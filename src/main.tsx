@@ -4,12 +4,12 @@ import {alignmentForPractice} from './scoreTransport';
 import {loopForScore,analysisForRange} from './loopResize';
 import {LoopTabTool} from './LoopTabTool';
 import {loopScoreFit,type TabDraft} from './loopTabs';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { ensureGp7, reconcileScoreState } from './gp7Document';
 import { flushOpenEditor, hasOpenEditor } from './editorSession';
-import { Activity, ArrowLeft, ArrowRight, Check, ChevronDown, FileAudio, FolderOpen, Guitar, Headphones, HelpCircle, KeyboardMusic, Link2, LoaderCircle, MoreHorizontal, Music2, Pause, Play, Plus, Repeat2, Save, SlidersHorizontal, Trash2, Volume2, X } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, Check, FileAudio, FolderOpen, Headphones, HelpCircle, LoaderCircle, Music2, Pause, Play, Plus, Repeat2, Save, SlidersHorizontal, Trash2, Volume2, X } from 'lucide-react';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { listen } from '@tauri-apps/api/event';
@@ -18,7 +18,7 @@ import { closeAfterSaving } from './windowClose';
 import { ProjectHome } from './ProjectHome';
 import { ProjectHeads } from './projectHeads';
 import { listProjects, openProject, createProject, saveProject, emptyWorkspace, type OpenProject, type RecentProject, type NewProject } from './projects';
-import { demoNotes, formatTime, loopTarget, parseMidi, peaksFrom, synthWav, validLoop, type Loop, type Note, type NoteTrack, type Session } from './music';
+import { demoNotes, formatTime, loopTarget, parseMidi, peaksFrom, synthWav, validLoop, type Loop, type LoopRhythm, type Note, type NoteTrack, type Session } from './music';
 import { loadSessions, saveSessions } from './storage';
 import { parseGuitarPro } from './guitarPro';
 import { AnalysisPanel } from './AnalysisPanel';
@@ -77,7 +77,7 @@ function App() {
   const [sourceVersion, setSourceVersion] = useState(0);
   loopsRef.current=loops;
   const currentRange=useRef({a,b});currentRange.current={a,b};
-  const [editRequest,setEditRequest]=useState(0);
+  const [editRequest]=useState(0);
   const storageFlushRef=useRef<()=>Promise<void>>(async()=>{});
   useEffect(()=>{
     if(!scoreDocument)return;
@@ -86,8 +86,7 @@ function App() {
     setNoteSource(scoreDocument.origin?.kind==='analysis'?'analysis':'score');
   },[scoreDocument]);
   const selectedLoop=loops.find(loop=>loop.id===selectedLoopId&&samePassage(a,b,loop.start,loop.end))??null;
-  const loopRhythm=selectedLoop?.rhythm??{bpm:null,beatsPerBar:4,beatUnit:4,bars:null};
-  function updateLoopRhythm(change:Partial<typeof loopRhythm>){if(selectedLoopId)setLoops(old=>old.map(loop=>loop.id===selectedLoopId?{...loop,rhythm:{...(loop.rhythm??{bpm:null,beatsPerBar:4,beatUnit:4,bars:null}),...change}}:loop));}
+  function updateLoopRhythm(change:Partial<LoopRhythm>){if(selectedLoopId)setLoops(old=>old.map(loop=>loop.id===selectedLoopId?{...loop,rhythm:{...(loop.rhythm??{bpm:null,beatsPerBar:4,beatUnit:4,bars:null}),...change}}:loop));}
   useEffect(()=>{if(practiceMode&&(!scoreDocument||!alignmentForPractice(scoreState?.alignment??null,a,b)))setPracticeMode(false);},[practiceMode,scoreDocument,scoreState?.alignment,a,b]);
   const loopValid = validLoop(a, b, duration);
 
@@ -289,7 +288,7 @@ function App() {
     } catch { setMessage('Die Dateiauswahl konnte nicht geöffnet werden. Du kannst die Datei auch ins Fenster ziehen.'); }
   }
   async function loadMidi(file: File) {
-    let generation = ++midiGeneration.current;
+    const generation = ++midiGeneration.current;
     restoreGeneration.current++;setRestoring(false);materialEditable.current=true;
     setBusy(true); setMessage('');
     try {

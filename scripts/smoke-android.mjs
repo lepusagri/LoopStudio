@@ -19,7 +19,7 @@ device(['forward','tcp:9222',`localabstract:webview_devtools_remote_${pid}`]);
 let pages;
 for(let i=0;i<45;i++){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),1500);
-    try{const list=await fetch('http://127.0.0.1:9222/json/list',{signal:controller.signal}).then(r=>r.json());if(list.some(p=>p.url.startsWith('http://tauri.localhost'))){pages=list;break;}}catch{}
+    try{const list=await fetch('http://127.0.0.1:9222/json/list',{signal:controller.signal}).then(r=>r.json());if(list.some(p=>p.url.startsWith('http://tauri.localhost'))){pages=list;break;}}catch{/* Seite noch nicht erreichbar – erneut versuchen */}
     finally{clearTimeout(timer);}
     await new Promise(r=>setTimeout(r,500));
 }

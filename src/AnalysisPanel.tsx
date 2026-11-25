@@ -3,7 +3,7 @@ import {StemMixer} from './StemMixer';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Activity, LoaderCircle, Sparkles, X } from 'lucide-react';
+import { LoaderCircle, Sparkles, X } from 'lucide-react';
 import { models, devices, type GlobalSettings } from './globalSettings';
 import { formatTime } from './music';
 import { passagePosition, stemVolume, instrumentSelections, type InstrumentSelection, type AnalysisResult, type StemLevel } from './analysis';
