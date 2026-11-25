@@ -8,13 +8,16 @@ export async function readWaveform(source: Blob | string, signal: AbortSignal): 
   if (typeof source === 'string') {
     const response = await fetch(source, { signal });
     if (!response.ok) throw new Error('Die Aufnahme konnte für die Wellenform nicht gelesen werden.');
-    if (Number(response.headers.get('content-length')) > limit) throw new Error('Wellenform bei Dateien bis 200 MB.');
+    if (Number(response.headers.get('content-length')) > limit)
+      throw new Error('Wellenform bei Dateien bis 200 MB.');
     file = await response.blob();
   } else file = source;
   if (file.size > limit) throw new Error('Wellenform bei Dateien bis 200 MB.');
   if (signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
   const context = new AudioContext();
-  const close = () => { void context.close().catch(() => {}); };
+  const close = () => {
+    void context.close().catch(() => {});
+  };
   signal.addEventListener('abort', close, { once: true });
   try {
     const buffer = await context.decodeAudioData(await file.arrayBuffer());
