@@ -62,3 +62,31 @@ export async function findCachedAnalysis(
 ): Promise<AnalysisResult | null> {
   return isTauri() ? invoke('find_cached_analysis', { source, start, end }) : null;
 }
+
+export type CachedMaterial = { id: Promise<string>; value: LoopMaterial };
+/**
+ * Reuses the last saved material while its inputs are unchanged (compared by identity).
+ * Autosave runs for view-only changes such as volume or A/B as well; this avoids
+ * serializing the score (base64) and sending the full material to the backend again.
+ * Relies on React state being updated immutably. Failed saves are not cached.
+ */
+export function createMaterialSaver(save: typeof saveMaterial = saveMaterial, size = 4) {
+  let entries: { key: readonly unknown[]; project: string | null; cached: CachedMaterial }[] = [];
+  return (key: readonly unknown[], build: () => LoopMaterial, project?: string | null): CachedMaterial => {
+    const target = project ?? null;
+    const hit = entries.find(
+      (entry) =>
+        entry.project === target &&
+        entry.key.length === key.length &&
+        entry.key.every((value, index) => Object.is(value, key[index])),
+    );
+    if (hit) return hit.cached;
+    const value = build();
+    const entry = { key, project: target, cached: { id: save(value, project), value } };
+    entries = [entry, ...entries].slice(0, size);
+    entry.cached.id.catch(() => {
+      entries = entries.filter((item) => item !== entry);
+    });
+    return entry.cached;
+  };
+}

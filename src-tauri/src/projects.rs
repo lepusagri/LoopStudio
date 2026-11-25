@@ -4,17 +4,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashSet,
     fs,
     io::{Read, Write},
     path::{Component, Path, PathBuf},
     sync::Mutex,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{Emitter, Manager};
 
 const FORMAT: &str = "loopstudio-project";
 const MANIFEST: &str = "project.loopstudio";
 const MAX_JSON: u64 = 64 * 1024 * 1024;
+/// Files younger than this are never removed by the cleanup, so writes that are still
+/// in flight (e.g. a second app instance) cannot lose data.
+const CLEANUP_GRACE: Duration = Duration::from_secs(60 * 60);
 #[derive(Default)]
 pub struct ProjectsState(pub Mutex<()>);
 #[derive(Clone, Serialize, Deserialize)]
@@ -328,6 +332,69 @@ fn refs(project: &Project) -> impl Iterator<Item = &str> {
         .filter_map(|l| l.material_id.as_deref())
         .chain(project.workspace.material_id.as_deref())
 }
+/// Material snapshots are content-addressed and never overwritten, so every edit leaves the
+/// previous snapshot (and replaced stem copies) behind. Remove `materials/*.json` and
+/// `assets/audio/*.wav` that the saved project no longer references. Conservative by design:
+/// if any referenced material cannot be read, nothing is removed; only files named like the
+/// app's own hashes are considered; files changed within `grace` are kept.
+fn collect_garbage(root: &Path, project: &Project, grace: Duration) -> Result<usize, String> {
+    let live: HashSet<&str> = refs(project).collect();
+    let mut stems = HashSet::new();
+    for id in &live {
+        let value = read_material(root, id)?;
+        for stem in value["analysis"]["stems"].as_array().into_iter().flatten() {
+            if let Some(path) = stem["path"].as_str() {
+                stems.insert(path.replace('\\', "/"));
+            }
+        }
+    }
+    let now = SystemTime::now();
+    let materials = sweep(root, "materials", "json", grace, now, |id| {
+        live.contains(id)
+    })?;
+    let audio = sweep(root, "assets/audio", "wav", grace, now, |id| {
+        stems.contains(&format!("assets/audio/{id}.wav"))
+    })?;
+    Ok(materials + audio)
+}
+fn sweep(
+    root: &Path,
+    folder: &str,
+    extension: &str,
+    grace: Duration,
+    now: SystemTime,
+    keep: impl Fn(&str) -> bool,
+) -> Result<usize, String> {
+    let entries = match fs::read_dir(root.join(folder)) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(e.to_string()),
+    };
+    let suffix = format!(".{extension}");
+    let mut removed = 0;
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name();
+        let Some(id) = name.to_str().and_then(|n| n.strip_suffix(&suffix)) else {
+            continue;
+        };
+        if !id_ok(id) || keep(id) {
+            continue;
+        }
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        let old_enough = metadata
+            .modified()
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age >= grace);
+        if metadata.is_file() && old_enough {
+            fs::remove_file(&path).map_err(|e| e.to_string())?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
 fn write_project(path: &Path, project: &Project) -> Result<(), String> {
     validate(project)?;
     let root = path.parent().ok_or("Projektordner fehlt")?;
@@ -428,6 +495,10 @@ pub async fn open_project(app: tauri::AppHandle, path: String) -> Result<Value, 
         let state = app.state::<ProjectsState>();
         let _guard = state.0.lock().map_err(|e| e.to_string())?;
         let (path, project) = project_at(Path::new(&path))?;
+        if let Some(root) = path.parent() {
+            // Best effort: a failed cleanup must never prevent opening the project.
+            let _ = collect_garbage(root, &project, CLEANUP_GRACE);
+        }
         response(&app, &path, &project)
     })
     .await
@@ -991,5 +1062,95 @@ mod tests {
         let invalid = base.join("invalid.loopstudio");
         fs::write(&invalid, b"{}").unwrap();
         assert!(external_editor_dir(invalid.to_str().unwrap()).is_err());
+    }
+    fn cleanup_project(name: &str) -> (tempfile::TempDir, PathBuf, Project, PathBuf, Vec<PathBuf>) {
+        let scratch = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(scratch.path()).unwrap();
+        let source = base.join("recording.wav");
+        fs::write(&source, b"recording").unwrap();
+        let cache = base.join("cache");
+        fs::create_dir(&cache).unwrap();
+        let allowed = vec![fs::canonicalize(&cache).unwrap()];
+        let (path, project) = create_on_disk(
+            &base,
+            name,
+            &source,
+            None,
+            session(vec![]),
+            Workspace::default(),
+            &base.join("no-global-materials"),
+            &allowed,
+            |_, _| {},
+        )
+        .unwrap();
+        (scratch, path, project, cache, allowed)
+    }
+    fn stem_material(stem: &Path, offset: f64) -> Value {
+        json!({"version":1,"analysis":{"start":0,"end":2,"stems":[{"id":4,"path":stem,"notes":[]}]},"score":null,"scoreState":null,"analysisTrack":4,"offset":offset})
+    }
+    #[test]
+    fn cleanup_removes_only_unreferenced_snapshots_and_stems() {
+        let (_scratch, path, mut project, cache, allowed) = cleanup_project("Cleanup");
+        let root = path.parent().unwrap().to_path_buf();
+        let (old_stem, new_stem) = (cache.join("old.wav"), cache.join("new.wav"));
+        fs::write(&old_stem, b"old guitar").unwrap();
+        fs::write(&new_stem, b"new guitar").unwrap();
+        let old = save_material(&root, &allowed, stem_material(&old_stem, 0.)).unwrap();
+        let current = save_material(&root, &allowed, stem_material(&new_stem, 1.)).unwrap();
+        let orphan = save_material(
+            &root,
+            &allowed,
+            json!({"version":1,"analysis":null,"score":null,"scoreState":null,"analysisTrack":0,"offset":2}),
+        )
+        .unwrap();
+        project.session.loops.push(crate::PracticeLoop {
+            id: "riff".into(),
+            name: "Riff".into(),
+            start: 0.,
+            end: 2.,
+            material_id: Some(current.clone()),
+            rhythm: None,
+        });
+        project.workspace.material_id = Some(current.clone());
+        write_project(&path, &project).unwrap();
+        fs::write(root.join("materials/notes.json"), b"not an app snapshot").unwrap();
+        assert_eq!(fs::read_dir(root.join("assets/audio")).unwrap().count(), 2);
+
+        // Freshly written files are protected by the grace period.
+        assert_eq!(collect_garbage(&root, &project, CLEANUP_GRACE).unwrap(), 0);
+        assert!(root.join(format!("materials/{old}.json")).exists());
+
+        assert_eq!(collect_garbage(&root, &project, Duration::ZERO).unwrap(), 3);
+        assert!(!root.join(format!("materials/{old}.json")).exists());
+        assert!(!root.join(format!("materials/{orphan}.json")).exists());
+        assert!(root.join("materials/notes.json").exists());
+        assert_eq!(fs::read_dir(root.join("assets/audio")).unwrap().count(), 1);
+        let kept = resolve_material(&root, read_material(&root, &current).unwrap()).unwrap();
+        let stem = kept["analysis"]["stems"][0]["path"].as_str().unwrap();
+        assert_eq!(fs::read(stem).unwrap(), b"new guitar");
+        let (_, reopened) = project_at(&path).unwrap();
+        assert_eq!(
+            collect_garbage(&root, &reopened, Duration::ZERO).unwrap(),
+            0
+        );
+    }
+    #[test]
+    fn cleanup_removes_nothing_when_a_referenced_material_is_unreadable() {
+        let (_scratch, path, mut project, cache, allowed) = cleanup_project("Damaged");
+        let root = path.parent().unwrap().to_path_buf();
+        let stem = cache.join("guitar.wav");
+        fs::write(&stem, b"guitar").unwrap();
+        let referenced = save_material(&root, &allowed, stem_material(&stem, 0.)).unwrap();
+        let orphan = save_material(&root, &allowed, stem_material(&stem, 1.)).unwrap();
+        project.workspace.material_id = Some(referenced.clone());
+        write_project(&path, &project).unwrap();
+        fs::write(
+            root.join(format!("materials/{referenced}.json")),
+            b"{\"damaged\":true}",
+        )
+        .unwrap();
+        assert!(collect_garbage(&root, &project, Duration::ZERO).is_err());
+        assert!(root.join(format!("materials/{orphan}.json")).exists());
+        assert_eq!(fs::read_dir(root.join("assets/audio")).unwrap().count(), 1);
     }
 }

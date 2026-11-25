@@ -67,6 +67,7 @@ import { AnalysisPanel } from './AnalysisPanel';
 import type { AnalysisResult } from './analysis';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import {
+  createMaterialSaver,
   findCachedAnalysis,
   loadMaterial,
   saveMaterial,
@@ -88,6 +89,8 @@ import { Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
 import { androidPreview } from './platform';
+
+const AUTOSAVE_DELAY_MS = 600;
 
 type Media = {
   key: string;
@@ -142,6 +145,8 @@ function App() {
     workspaceId = useRef<string | null>(null),
     pendingSeek = useRef<number | null>(null);
   const projectHeads = useRef(new ProjectHeads());
+  const projectMaterials = useRef(createMaterialSaver());
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const projectRef = useRef(project);
   projectRef.current = project;
   const flushRef = useRef<() => Promise<void>>(async () => {});
@@ -959,7 +964,12 @@ function App() {
     await flushOpenEditor();
     await storageFlushRef.current();
   }
+  function cancelAutosave() {
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    autosaveTimer.current = null;
+  }
   async function flushStorage() {
+    cancelAutosave();
     const forced = persistProject(true);
     if (!project) await Promise.all([...pendingMaterials.current.values()]);
     await saveQueue.current;
@@ -1186,26 +1196,30 @@ function App() {
     const path = project.path,
       generation = fileGeneration.current,
       revision = ++projectRevision.current;
-    const value: LoopMaterial = {
-      version: 1,
-      analysis,
-      score: scoreDocument ? serializeScore(scoreDocument) : null,
-      scoreState,
-      tabDraft: selectedLoop ? tabDraft : undefined,
-      analysisTrack: track,
-      offset,
-    };
+    const loopTabDraft = selectedLoop ? tabDraft : undefined;
+    // Only material inputs form the key; view-only changes (volume, A/B, view) reuse the last save.
+    const material = (materialAnalysis: AnalysisResult | null) =>
+      projectMaterials.current(
+        [materialAnalysis, scoreDocument, scoreState, loopTabDraft, track, offset],
+        () => ({
+          version: 1,
+          analysis: materialAnalysis,
+          score: scoreDocument ? serializeScore(scoreDocument) : null,
+          scoreState,
+          tabDraft: loopTabDraft,
+          analysisTrack: track,
+          offset,
+        }),
+        path,
+      );
     const saved = loops.find((l) => l.id === selectedLoopId && samePassage(a, b, l.start, l.end));
-    const draft = saveMaterial(value, path);
+    const draft = material(analysis).id;
     const matchingAnalysis = analysis && samePassage(a, b, analysis.start, analysis.end) ? analysis : null;
-    const attachment = saved
-      ? matchingAnalysis === analysis
-        ? draft
-        : saveMaterial({ ...value, analysis: matchingAnalysis }, path)
-      : null;
-    if (saved && attachment) {
+    const attached = saved ? material(matchingAnalysis) : null;
+    const attachment = attached?.id ?? null;
+    if (saved && attached && attachment) {
       pendingMaterials.current.set(saved.id, attachment);
-      projectHeads.current.stage(saved.id, { ...value, analysis: matchingAnalysis }, attachment);
+      projectHeads.current.stage(saved.id, attached.value, attachment);
     }
     // Attach rejection handlers immediately, even while an earlier disk write is queued.
     const prepared = Promise.all([
@@ -1257,8 +1271,15 @@ function App() {
       });
     return task;
   }
+  // Autosave after a short pause instead of on every change (e.g. while dragging a slider).
+  // Switching projects and closing the window flush immediately via flushStorage().
   useEffect(() => {
-    void persistProject();
+    cancelAutosave();
+    autosaveTimer.current = setTimeout(() => {
+      autosaveTimer.current = null;
+      void persistProject();
+    }, AUTOSAVE_DELAY_MS);
+    return cancelAutosave;
   }, [
     project?.path,
     ready,
