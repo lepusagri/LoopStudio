@@ -10,10 +10,14 @@ use std::{
 };
 
 pub fn environment(runtime: &Path) -> Result<Environment> {
-    Ok(ort::init_from(runtime.join("runtime").join(crate::platform_paths::library("onnxruntime")))?
-        .with_name("loopstudio-tab-tools")
-        .with_telemetry(false)
-        .build()?)
+    Ok(ort::init_from(
+        runtime
+            .join("runtime")
+            .join(crate::platform_paths::library("onnxruntime")),
+    )?
+    .with_name("loopstudio-tab-tools")
+    .with_telemetry(false)
+    .build()?)
 }
 fn session(environment: &Environment, path: &Path) -> Result<Session> {
     Session::builder(environment)?

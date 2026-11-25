@@ -48,7 +48,8 @@ impl Device {
         return Self::Cpu;
         #[cfg(windows)]
         if home
-            .join("runtime/openvino-2026.4.1").join(crate::platform_paths::library("openvino_c"))
+            .join("runtime/openvino-2026.4.1")
+            .join(crate::platform_paths::library("openvino_c"))
             .is_file()
         {
             Self::Openvino
@@ -58,7 +59,8 @@ impl Device {
     }
 
     pub fn runtime(self, home: &Path) -> PathBuf {
-        home.join("runtime").join(crate::platform_paths::library("onnxruntime"))
+        home.join("runtime")
+            .join(crate::platform_paths::library("onnxruntime"))
     }
 }
 

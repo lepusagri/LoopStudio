@@ -11,7 +11,6 @@ const SEGMENT: usize = 343_980;
 const OVERLAP: usize = SEGMENT / 4;
 const STRIDE: usize = SEGMENT - OVERLAP;
 
-
 pub fn stems(
     environment: &Environment,
     model: &Path,
@@ -78,7 +77,10 @@ pub fn stems(
             "Demucs produced invalid samples"
         );
         accumulate(&data, &mut result, &mut weight, start, length);
-        crate::progress("Instrumente trennen …", 10 + ((index + 1) * 40 / starts.len()) as u32);
+        crate::progress(
+            "Instrumente trennen …",
+            10 + ((index + 1) * 40 / starts.len()) as u32,
+        );
         println!(
             "  Demucs chunk {}/{}: {:.2}s",
             index + 1,
@@ -99,7 +101,13 @@ pub fn stems(
     Ok(result)
 }
 
-fn accumulate(data: &[f32], result: &mut [Vec<f32>], weight: &mut [f32], start: usize, length: usize) {
+fn accumulate(
+    data: &[f32],
+    result: &mut [Vec<f32>],
+    weight: &mut [f32],
+    start: usize,
+    length: usize,
+) {
     for i in 0..length {
         let w = window(i);
         weight[start + i] += w;
@@ -133,14 +141,26 @@ mod tests {
 
     #[test]
     fn six_stems_keep_channels_separate_in_final_partial_chunk() {
-        let mut data=vec![0.;12*SEGMENT];
-        for channel in 0..12 { data[channel*SEGMENT..(channel+1)*SEGMENT].fill((channel+1) as f32); }
-        let mut output=vec![vec![0.; 8];6]; let mut weights=vec![0.;4];
-        accumulate(&data,&mut output,&mut weights,1,3);
-        for stem in 0..6 { for frame in 1..4 { for channel in 0..2 {
-            assert!((output[stem][frame*2+channel]/weights[frame] - (stem*2+channel+1) as f32).abs()<1e-5);
-        } } }
-        assert_eq!(weights[0],0.);
+        let mut data = vec![0.; 12 * SEGMENT];
+        for channel in 0..12 {
+            data[channel * SEGMENT..(channel + 1) * SEGMENT].fill((channel + 1) as f32);
+        }
+        let mut output = vec![vec![0.; 8]; 6];
+        let mut weights = vec![0.; 4];
+        accumulate(&data, &mut output, &mut weights, 1, 3);
+        for stem in 0..6 {
+            for frame in 1..4 {
+                for channel in 0..2 {
+                    assert!(
+                        (output[stem][frame * 2 + channel] / weights[frame]
+                            - (stem * 2 + channel + 1) as f32)
+                            .abs()
+                            < 1e-5
+                    );
+                }
+            }
+        }
+        assert_eq!(weights[0], 0.);
     }
     #[test]
     fn overlap_add_preserves_constant_signal_at_boundaries() {

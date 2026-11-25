@@ -944,13 +944,19 @@ mod tests {
         let gp = include_bytes!("../../src/fixtures/editor-loop.gp");
         let midi = b"original midi bytes";
         for name in ["import.mid", "import.gp"] {
-        let value = json!({"version":1,"analysis":null,"score":{"id":"loop-score","name":name,"gpFormat":"gp7","gp":STANDARD.encode(gp),"midi":STANDARD.encode(midi),"notes":[{"midi":69,"time":0,"duration":0.5,"track":0,"velocity":0.8}]},"scoreState":null,"analysisTrack":0,"offset":8});
-        let id = save_material(&root, &[], value.clone()).unwrap();
-        let file = root.join(format!("assets/notation/{:x}.gp", Sha256::digest(gp)));
-        assert_eq!(fs::read(&file).unwrap(), gp);
-        assert!(!root.join(format!("assets/notation/{:x}.mid", Sha256::digest(gp))).exists());
-        assert_eq!(fs::read(root.join(format!("assets/notation/{:x}.mid", Sha256::digest(midi)))).unwrap(), midi);
-        assert_eq!(read_material(&root, &id).unwrap(), value);
+            let value = json!({"version":1,"analysis":null,"score":{"id":"loop-score","name":name,"gpFormat":"gp7","gp":STANDARD.encode(gp),"midi":STANDARD.encode(midi),"notes":[{"midi":69,"time":0,"duration":0.5,"track":0,"velocity":0.8}]},"scoreState":null,"analysisTrack":0,"offset":8});
+            let id = save_material(&root, &[], value.clone()).unwrap();
+            let file = root.join(format!("assets/notation/{:x}.gp", Sha256::digest(gp)));
+            assert_eq!(fs::read(&file).unwrap(), gp);
+            assert!(!root
+                .join(format!("assets/notation/{:x}.mid", Sha256::digest(gp)))
+                .exists());
+            assert_eq!(
+                fs::read(root.join(format!("assets/notation/{:x}.mid", Sha256::digest(midi))))
+                    .unwrap(),
+                midi
+            );
+            assert_eq!(read_material(&root, &id).unwrap(), value);
         }
     }
 
@@ -958,16 +964,32 @@ mod tests {
     fn external_editor_uses_a_validated_project_and_moves_with_it() {
         let temporary = tempfile::tempdir().unwrap();
         let base = fs::canonicalize(temporary.path()).unwrap();
-        let source = base.join("recording.wav");fs::write(&source,b"media").unwrap();
-        let (path, _) = create_on_disk(&base,"External",&source,None,session(vec![]),Workspace::default(),&base.join("legacy"),&[],|_,_|{}).unwrap();
+        let source = base.join("recording.wav");
+        fs::write(&source, b"media").unwrap();
+        let (path, _) = create_on_disk(
+            &base,
+            "External",
+            &source,
+            None,
+            session(vec![]),
+            Workspace::default(),
+            &base.join("legacy"),
+            &[],
+            |_, _| {},
+        )
+        .unwrap();
         let directory = external_editor_dir(path.to_str().unwrap()).unwrap();
-        assert_eq!(directory,path.parent().unwrap().join("assets/external-editor"));
-        fs::write(directory.join("test.gp"),b"score").unwrap();
-        let moved = base.join("Moved");fs::rename(path.parent().unwrap(),&moved).unwrap();
+        assert_eq!(
+            directory,
+            path.parent().unwrap().join("assets/external-editor")
+        );
+        fs::write(directory.join("test.gp"), b"score").unwrap();
+        let moved = base.join("Moved");
+        fs::rename(path.parent().unwrap(), &moved).unwrap();
         let directory = external_editor_dir(moved.join(MANIFEST).to_str().unwrap()).unwrap();
-        assert_eq!(fs::read(directory.join("test.gp")).unwrap(),b"score");
-        let invalid=base.join("invalid.loopstudio");fs::write(&invalid,b"{}").unwrap();
+        assert_eq!(fs::read(directory.join("test.gp")).unwrap(), b"score");
+        let invalid = base.join("invalid.loopstudio");
+        fs::write(&invalid, b"{}").unwrap();
         assert!(external_editor_dir(invalid.to_str().unwrap()).is_err());
     }
-
 }

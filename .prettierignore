@@ -1,0 +1,25 @@
+# Fremdcode und Generiertes
+vendor/
+public/
+dist/
+node_modules/
+package-lock.json
+src/fixtures/
+
+# Rust (cargo fmt) und Python
+src-tauri/
+native-analysis/
+native-tab-tools/
+shared/
+tooling/
+
+# Laufzeiten, Installer, Build-Artefakte
+engine/
+installers/
+.installer/
+.runtime-downloads/
+LoopStudio-runtime/
+LoopStudio-tools-runtime/
+
+# Dokumentation bleibt unverändert
+*.md
