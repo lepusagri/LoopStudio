@@ -15,18 +15,12 @@ import {
   ArrowRight,
   Check,
   FileAudio,
-  FolderOpen,
   Headphones,
-  HelpCircle,
-  LoaderCircle,
-  Music2,
   Pause,
   Play,
   Plus,
   Repeat2,
   Save,
-  SlidersHorizontal,
-  Trash2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -74,6 +68,14 @@ import {
   type LoopMaterial,
 } from './loopMaterials';
 import { TabTools } from './TabTools';
+import { Sidebar } from './Sidebar';
+import { SpeedTrainerControls } from './SpeedTrainerControls';
+import { CountInControls } from './CountInControls';
+import { PlaybackEngineControls } from './PlaybackEngineControls';
+import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
+import { defaultSpeedTrainer, speedAfterPass, speedOptions, type SpeedTrainer } from './speedTrainer';
+import { HelpDialog } from './HelpDialog';
+import { DropOverlay, ProjectBusyOverlay } from './Overlays';
 import { LoopRhythmPanel } from './LoopRhythmPanel';
 import { GlobalSettingsPanel } from './GlobalSettingsPanel';
 import {
@@ -89,6 +91,21 @@ import { androidPreview } from './platform';
 import { useMediaPlayer } from './useMediaPlayer';
 
 const AUTOSAVE_DELAY_MS = 600;
+const ENGINE_SETTING = 'loopstudio.audioEngine';
+function readEngineSetting() {
+  try {
+    return localStorage.getItem(ENGINE_SETTING) === 'on';
+  } catch {
+    return false;
+  }
+}
+function writeEngineSetting(enabled: boolean) {
+  try {
+    localStorage.setItem(ENGINE_SETTING, enabled ? 'on' : 'off');
+  } catch {
+    // Remembering the choice is a convenience only.
+  }
+}
 
 type Media = {
   key: string;
@@ -181,8 +198,27 @@ function App() {
     [busy, setBusy] = useState(false),
     [help, setHelp] = useState(false),
     [dragging, setDragging] = useState(false);
+  const [trainer, setTrainer] = useState<SpeedTrainer>(defaultSpeedTrainer),
+    [trainerPasses, setTrainerPasses] = useState(0);
+  // A different passage restarts the trainer at its start tempo.
+  const trainerRange = `${a}:${b}`;
+  const [trainedRange, setTrainedRange] = useState(trainerRange);
+  if (trainedRange !== trainerRange) {
+    setTrainedRange(trainerRange);
+    setTrainerPasses(0);
+    if (trainer.enabled) setSpeed(trainer.start);
+  }
+  const [engineEnabled, setEngineEnabled] = useState(() => readEngineSetting()),
+    [semitones, setSemitones] = useState(0);
+  function changeEngineEnabled(enabled: boolean) {
+    setEngineEnabled(enabled);
+    writeEngineSetting(enabled);
+  }
   const player = useMediaPlayer({
     source: media,
+    audio: media?.blob ?? media?.url ?? null,
+    engineEnabled,
+    semitones,
     speed,
     volume,
     a,
@@ -190,7 +226,54 @@ function App() {
     looping,
     onPlaybackError: () =>
       setMessage('Die Datei kann nicht wiedergegeben werden. Versuche MP3, WAV oder MP4 mit H.264/AAC.'),
+    onLoopWrap: () => {
+      if (!trainer.enabled) return;
+      const passes = trainerPasses + 1;
+      setTrainerPasses(passes);
+      setSpeed((current) => speedAfterPass(trainer, current, passes));
+    },
   });
+  const [countIn, setCountIn] = useState<CountInSettings>(defaultCountIn),
+    [counting, setCounting] = useState(false);
+  const countInAbort = useRef<AbortController | null>(null);
+  // Leaving the recording cancels a running count-in.
+  useEffect(() => () => countInAbort.current?.abort(), [media]);
+  /** Play/pause; with the count-in enabled, a looped start first clicks in at the loop tempo. */
+  async function playPause() {
+    if (countInAbort.current) {
+      countInAbort.current.abort();
+      countInAbort.current = null;
+      setCounting(false);
+      return;
+    }
+    const plan =
+      countIn.enabled && looping && loopValid && !playing
+        ? countInPlan(selectedLoop?.rhythm, countIn.bars, speed)
+        : null;
+    if (!plan || !media) return player.togglePlay();
+    player.pause();
+    seek(a!);
+    const controller = new AbortController();
+    countInAbort.current = controller;
+    setCounting(true);
+    try {
+      if (await playCountIn(plan, controller.signal)) await player.togglePlay();
+    } catch {
+      setMessage('Der Einzähler konnte nicht gestartet werden.');
+    } finally {
+      if (countInAbort.current === controller) {
+        countInAbort.current = null;
+        setCounting(false);
+      }
+    }
+  }
+  function changeTrainer(next: SpeedTrainer) {
+    if (next.enabled && (!trainer.enabled || next.start !== trainer.start)) {
+      setSpeed(next.start);
+      setTrainerPasses(0);
+    }
+    setTrainer(next);
+  }
   const { clock, duration, playing, loopValid, seek } = player;
   const [projectSaver] = useState(() =>
     createProjectSaver({
@@ -375,7 +458,7 @@ function App() {
       if (event.ctrlKey || event.metaKey || event.altKey || help || area !== 'studio') return;
       if (event.code === 'Space') {
         event.preventDefault();
-        void player.togglePlay();
+        void playPause();
       }
       if (event.code === 'KeyA') markA();
       if (event.code === 'KeyB') markB();
@@ -1248,120 +1331,24 @@ function App() {
           Einstellungen
         </button>
       </nav>
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-icon">
-            <Activity size={22} />
-          </span>
-          Loop<span>Studio</span>
-        </div>
-        <div className="sidebar-caption">DEIN ÜBUNGSRAUM</div>
-        <button
-          className={area === 'projects' ? 'nav-active' : 'nav-button'}
-          title="Projekte"
-          onClick={showProjects}
-        >
-          <FolderOpen size={17} /> Projekte {area === 'projects' && <span className="nav-dot" />}
-        </button>
-        <button
-          className={area === 'studio' ? 'nav-active' : 'nav-button'}
-          title="Übungsraum"
-          onClick={() => setArea('studio')}
-        >
-          <SlidersHorizontal size={17} /> Übungsraum {area === 'studio' && <span className="nav-dot" />}
-        </button>
-        <button
-          className={area === 'tools' ? 'nav-active' : 'nav-button'}
-          title="Tab-Werkzeuge"
-          disabled={androidPreview}
-          onClick={() => {
-            player.pause();
-            setDragging(false);
-            setArea('tools');
-          }}
-        >
-          <Music2 size={17} /> Tab-Werkzeuge {area === 'tools' && <span className="nav-dot" />}
-        </button>
-        <button
-          className={area === 'settings' ? 'nav-active' : 'nav-button'}
-          title="Globale Einstellungen"
-          disabled={androidPreview}
-          onClick={showSettings}
-        >
-          <SlidersHorizontal size={17} /> Globale Einstellungen{' '}
-          {area === 'settings' && <span className="nav-dot" />}
-        </button>
-        <div style={{ display: area === 'studio' ? undefined : 'none' }}>
-          <button className="nav-button" onClick={() => void chooseMedia()}>
-            <FolderOpen size={17} /> {project ? 'Projekt wechseln' : 'Datei öffnen'} <Plus size={15} />
-          </button>
-          <div className="sidebar-caption section-gap">AKTUELLE SESSION</div>
-          <div className="current-file">
-            <span className="file-icon">
-              <Music2 size={18} />
-            </span>
-            <div>
-              <strong>{media?.name || 'Keine Datei'}</strong>
-              <small>
-                {media?.demo
-                  ? 'Demo · C / Am / F / G'
-                  : media?.kind === 'video'
-                    ? 'Lokales Musikvideo'
-                    : media?.midiOnly
-                      ? 'Notendatei · synthetische Wiedergabe'
-                      : 'Lokale Audiodatei'}
-              </small>
-            </div>
-          </div>
-          <div className="sidebar-caption section-gap">
-            GESPEICHERTE LOOPS <span>{loops.length.toString().padStart(2, '0')}</span>
-          </div>
-          <div className="saved-loops">
-            {loops.length === 0 ? (
-              <div className="empty-loops">
-                <Repeat2 size={22} />
-                <p>
-                  Eine gute Passage?
-                  <br />
-                  Setze A und B und speichere sie hier.
-                </p>
-              </div>
-            ) : (
-              loops.map((loop) => (
-                <div className="saved-loop" key={loop.id}>
-                  <button onClick={() => void chooseLoop(loop)}>
-                    <Repeat2 size={15} />
-                    <span>
-                      <strong>{loop.name}</strong>
-                      <small>
-                        {formatTime(loop.start)} – {formatTime(loop.end)}
-                      </small>
-                    </span>
-                  </button>
-                  <button
-                    className="delete"
-                    title={`Loop ${loop.name} löschen`}
-                    onClick={() => deleteLoop(loop.id)}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-        <div className="sidebar-bottom">
-          <div className="local-badge">
-            <span /> Lokal auf deinem Gerät
-          </div>
-          <button className="nav-button" onClick={() => setHelp(true)}>
-            <HelpCircle size={16} /> Hilfe & Tastenkürzel
-          </button>
-          <small>
-            LoopStudio <span>0.8.0 · Local Studio</span>
-          </small>
-        </div>
-      </aside>
+      <Sidebar
+        area={area}
+        hasProject={!!project}
+        media={media}
+        loops={loops}
+        onProjects={showProjects}
+        onStudio={() => setArea('studio')}
+        onTools={() => {
+          player.pause();
+          setDragging(false);
+          setArea('tools');
+        }}
+        onSettings={showSettings}
+        onChooseMedia={() => void chooseMedia()}
+        onChooseLoop={(loop) => void chooseLoop(loop)}
+        onDeleteLoop={deleteLoop}
+        onHelp={() => setHelp(true)}
+      />
       {area === 'projects' && (
         <ProjectHome
           projects={recentProjects}
@@ -1580,7 +1567,7 @@ function App() {
                     className="play-button"
                     title={playing ? 'Pause (Leertaste)' : 'Abspielen (Leertaste)'}
                     disabled={!duration}
-                    onClick={() => void player.togglePlay()}
+                    onClick={() => void playPause()}
                   >
                     {playing ? (
                       <Pause size={21} fill="currentColor" />
@@ -1613,13 +1600,17 @@ function App() {
                     value={speed}
                     onChange={(event) => setSpeed(+event.target.value)}
                   >
-                    {[0.25, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2].map((rate) => (
+                    {speedOptions(speed).map((rate) => (
                       <option key={rate} value={rate}>
                         {Math.round(rate * 100)} %
                       </option>
                     ))}
                   </select>
-                  <span className="pitch-preserved">Tonhöhe bleibt</span>
+                  <span className="pitch-preserved">
+                    {player.engineStatus.state === 'ready' && semitones !== 0
+                      ? `Tonhöhe ${semitones > 0 ? '+' : '−'}${Math.abs(semitones)} HT`
+                      : 'Tonhöhe bleibt'}
+                  </span>
                 </div>
                 <div className="volume">
                   <Volume2 size={18} />
@@ -1685,6 +1676,27 @@ function App() {
                   </button>
                 </div>
               </div>
+              <SpeedTrainerControls
+                trainer={trainer}
+                speed={speed}
+                passes={trainerPasses}
+                disabled={!loopValid}
+                onChange={changeTrainer}
+              />
+              <PlaybackEngineControls
+                enabled={engineEnabled}
+                status={player.engineStatus}
+                semitones={semitones}
+                onEnabled={changeEngineEnabled}
+                onSemitones={setSemitones}
+              />
+              <CountInControls
+                settings={countIn}
+                bpm={selectedLoop?.rhythm?.bpm ?? null}
+                beatsPerBar={selectedLoop?.rhythm?.beatsPerBar ?? 4}
+                counting={counting}
+                onChange={setCountIn}
+              />
             </section>
           </PlayerMixerLayout>
           <div className="practice-setup">
@@ -1714,6 +1726,7 @@ function App() {
               onSettings={showSettings}
               key={sourceVersion}
               player={player.ref}
+              onOriginalMuted={player.setOriginalMuted}
               nativePath={media.nativePath}
               blob={media.blob}
               start={a}
@@ -1816,86 +1829,9 @@ function App() {
           }}
         />
       </div>
-      {projectBusy && (
-        <div className="project-operation">
-          <section role="status" aria-live="polite">
-            <LoaderCircle size={28} className="spinner" />
-            <h2>Dein Projekt wird vorbereitet.</h2>
-            <p>{projectBusy}</p>
-          </section>
-        </div>
-      )}
-      {dragging && (
-        <div className="drop-overlay">
-          <FolderOpen size={42} />
-          <h2>Deine Musik. Dein Tempo.</h2>
-          <p>Audio, Video, MIDI oder Guitar Pro hier ablegen</p>
-        </div>
-      )}
-      {help && (
-        <div className="modal-backdrop" onClick={() => setHelp(false)}>
-          <section
-            className="help-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Hilfe"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <button
-              autoFocus
-              className="close-modal icon-button"
-              onClick={() => setHelp(false)}
-              title="Hilfe schließen"
-            >
-              <X size={20} />
-            </button>
-            <div className="eyebrow">DEIN SCHNELLSTART</div>
-            <h2>Ein Loop. Ein bisschen besser.</h2>
-            <p>
-              Öffne eine lokale Audio- oder Videodatei. Setze beim Hören den Anfang mit A und das Ende mit B.
-              Die Passage wiederholt sich, bis du den Loop ausschaltest.
-            </p>
-            <dl>
-              <dt>Abspielen / Pause</dt>
-              <dd>Leertaste</dd>
-              <dt>Loop-Anfang / Ende</dt>
-              <dd>A / B</dd>
-              <dt>Loop an / aus</dt>
-              <dd>L</dd>
-              <dt>5 Sekunden springen</dt>
-              <dd>← / →</dd>
-            </dl>
-            <h3>Noten sichtbar machen</h3>
-            <p>
-              Analysiere eine A/B-Passage bis 3 Minuten, um sechs Instrumentenspuren und erkannte Noten zu
-              erhalten. Klicke im Mixer auf ein Instrument; seine Noten folgen dem Player. Mit M/S und den
-              Reglern hörst du einzelne Spuren. Außerhalb der analysierten Passage läuft das Original.
-              Alternativ: MIDI oder Guitar Pro (auch GP5) laden und die angezeigte Spur auswählen. „Notenstart
-              in Aufnahme“ richtet die Noten zur Aufnahme aus. Der eigene Notenplayer spielt MIDI und Guitar
-              Pro unabhängig von der Aufnahme. Wähle in beiden Playern eine Passage, verknüpfe sie und
-              aktiviere „Aufnahme folgen“. Die Zuordnung passt Position und Tempo an. Im Notenplayer steuert
-              die Spurauswahl auch den Syntheseklang.
-            </p>
-            <p>
-              Das Griffbrett zeigt gespeicherte Guitar-Pro-Positionen oder eine KI-gestützte Griffzuordnung
-              pro Note. Wähle dafür eine einzelne Spur. Zusätzliche Gitarrenstimmen sind separat auswählbar. H
-              entspricht dem internationalen B. Die Demo enthält bereits passende Noten.
-            </p>
-            <div className="help-note">
-              Demucs trennt Gitarre, Piano, Bass, Schlagzeug, Gesang und weitere Instrumente. Basic Pitch
-              schätzt die Tonhöhen. Ergebnisse sind keine fehlerfreien Transkriptionen; besonders Piano und
-              leise Instrumente können unvollständig sein. Schlagzeug erhält keine Klaviernoten. Unterstützte
-              Medienformate hängen von Windows/WebView2 ab.
-            </div>
-            <p className="muted">
-              Es wird nichts hochgeladen. Analysen und importierte Dateien aus Drag & Drop liegen im lokalen
-              App-Cache. Für dieselbe Datei und Passage werden vorhandene Analysen wiederverwendet. Beim Start
-              ein Projekt öffnen: Aufnahme, Loops und Noten werden gemeinsam wiederhergestellt. Für ältere
-              Sessions kann die Aufnahme weiterhin erneut geöffnet oder als Projekt übernommen werden.
-            </p>
-          </section>
-        </div>
-      )}
+      {projectBusy && <ProjectBusyOverlay message={projectBusy} />}
+      {dragging && <DropOverlay />}
+      {help && <HelpDialog onClose={() => setHelp(false)} />}
     </div>
   );
 }

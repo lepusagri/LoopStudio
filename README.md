@@ -214,6 +214,14 @@ Die Bearbeitung ist auch im MIDI-/Guitar-Pro-Notenplayer verfügbar. Änderungen
 
 GP-Dateien werden als Vorlage im Loop aufbewahrt; der Editor bearbeitet die daraus importierten Wiedergabenoten. Nach einer Änderung zeichnet alphaTab die bearbeitete Fassung mit vereinfachter 1/16-Notation bei Anfangstempo, maximal 256 Takte. Rhythmische Schreibweisen, Wiederholungszeichen und Spezialeffekte der ursprünglichen GP-Partitur werden dabei nicht vollständig rekonstruiert. Es handelt sich um eine bearbeitete Loop-Fassung, nicht um einen vollständigen Guitar-Pro-Dateieditor oder GP5-Export. Notenzeitwerte und Originalvorlage bleiben im gespeicherten Loop erhalten. Die Audiospur der Aufnahme wird durch Notenkorrekturen nicht neu synthetisiert.
 
+## Üben: Speed-Trainer, Einzähler, Audio-Engine
+
+Unter der Loop-Leiste im Player:
+
+- **Speed-Trainer:** Starttempo, Zieltempo, Schrittweite und „alle … Durchläufe“. Bei jedem Rücksprung von B nach A steigt das Tempo schrittweise bis zum Ziel. Eine andere Passage beginnt wieder beim Starttempo. Die Einstellungen gelten für die laufende Sitzung.
+- **Einzähler:** ein oder zwei Takte Klicks (betonte Eins) im Tempo und in der Taktart des gespeicherten Loops, passend zum Wiedergabetempo. Die Aufnahme setzt so ein, dass der erste Schlag im Loop genau einen Schlag nach dem letzten Klick folgt. Voraussetzung: bekanntes Loop-Tempo (Rhythmus erkennen oder eintragen).
+- **Audio-Engine (Beta):** Der Ton läuft über [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (WASM/AudioWorklet). Der Loop zwischen A und B läuft ohne Lücke oder Knacken, das Tempo ändert sich ohne Tonhöhenänderung, und die Tonhöhe lässt sich in Halbtönen verschieben (z. B. −1 für Songs in Es-Stimmung). Das Video läuft stumm mit und wird mit dem Ton synchron gehalten. Die Aufnahme wird dafür vollständig dekodiert: maximal 200 MB Datei und 15 Minuten. Die Wahl wird lokal gemerkt. Die getrennten Instrumentenspuren des Mixers laufen weiterhin über den Player und werden nicht transponiert. Für WebAssembly enthält die Content-Security-Policy `'wasm-unsafe-eval'`; beliebiges `eval` bleibt gesperrt.
+
 ## Player und Noten
 
 Audio/Video lokal öffnen oder ablegen. Anfang mit A, Ende mit B setzen; L schaltet den Loop, Leertaste die Aufnahme. Tempo 25–200 % bei erhaltener Tonhöhe. Die Analyse erzeugt einen Mixer mit Lautstärke, Stumm/Solo und Notenspurauswahl. Außerhalb der analysierten Passage läuft das Original.
@@ -253,6 +261,7 @@ Der Griffmodell-Test lässt sich separat aktivieren: `cargo test --manifest-path
 - [MuScriptor](https://github.com/muscriptor/muscriptor), MIT-Code; getrennte Modelllizenz CC BY-NC 4.0. Gepinnte Revisionen stehen in `native-analysis/src/muscriptor/mod.rs`.
 - [tab-labeler v3](https://huggingface.co/cstr/tab-labeler-onnx): cstr, CC BY 4.0, GuitarSet + EGSet12. Datei `tab-labeler-v3-egset.onnx`, Revision `434976baacaf194d99f09c3c784682766bedcf97`, SHA-256 `93114786c6f4781e7a0b69abd7e93a0d4966873f8e54908f97a1de8e8cf788af`.
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime), MIT; [OpenVINO](https://github.com/openvinotoolkit/openvino), Apache-2.0; [FFmpeg-Build](https://www.gyan.dev/ffmpeg/builds/), enthält GPL-Komponenten.
+- [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/), MIT, npm-Paket `signalsmith-stretch` 1.3.2 (Time-Stretch und Pitch-Shift der Audio-Engine).
 - [alphaTab](https://github.com/CoderLine/alphaTab), MPL-2.0. Bravura-Schriften samt OFL-Hinweisen unter `public/fonts/`.
 - [RapidOCR / PP-OCRv4](https://github.com/RapidAI/RapidOCR), Apache-2.0, Modell aus `rapidocr-onnxruntime==1.4.4`. Es werden nur ONNX-Gewichte übernommen.
 - [PDFium-Builds](https://github.com/bblanchon/pdfium-binaries), Chromium-Build 8138; Lizenzhinweise werden zusammen mit der DLL eingerichtet.

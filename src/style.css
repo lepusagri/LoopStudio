@@ -2580,3 +2580,49 @@ main {
 .android-preview .area-mobile {
   padding-bottom: 22px;
 }
+
+/* Speed-Trainer below the loop bar */
+.speed-trainer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  background: #151d16;
+  border-top: 1px solid #303d2d;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #a1b495;
+}
+.trainer-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #c9d8bf;
+  margin-right: 6px;
+}
+.trainer-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.trainer-field input,
+.trainer-field select {
+  width: 58px;
+  background: #1d291c;
+  border: 1px solid #34452f;
+  border-radius: 5px;
+  color: #dfe9d8;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+.trainer-status {
+  margin-left: auto;
+  color: #b9e07c;
+}
+.engine-error {
+  color: #e8a07a;
+}
+.trainer-field select {
+  width: auto;
+  min-width: 58px;
+}
