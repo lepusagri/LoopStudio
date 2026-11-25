@@ -225,6 +225,14 @@ button:active:not(:disabled) {
   margin-top: 4px;
   color: #778c7d;
 }
+.saved-loop small.loop-practice {
+  margin-top: 2px;
+  color: #a7c46b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 123px;
+}
 .saved-loop .delete {
   color: #819485;
 }

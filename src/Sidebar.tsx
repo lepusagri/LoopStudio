@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { formatTime, type Loop } from './music';
+import { practiceSummary } from './loopPractice';
 import { androidPreview } from './platform';
 
 export type Area = 'projects' | 'studio' | 'tools' | 'settings';
@@ -127,6 +128,11 @@ export function Sidebar({
                     <small>
                       {formatTime(loop.start)} – {formatTime(loop.end)}
                     </small>
+                    {practiceSummary(loop.practice) && (
+                      <small className="loop-practice" title="Gespeicherte Übungseinstellungen">
+                        {practiceSummary(loop.practice)}
+                      </small>
+                    )}
                   </span>
                 </button>
                 <button

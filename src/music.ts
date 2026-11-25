@@ -32,6 +32,8 @@ export type Loop = {
   end: number;
   materialId?: string;
   rhythm?: LoopRhythm;
+  /** Tempo, pitch, speed trainer and count-in last used with this loop. */
+  practice?: import('./loopPractice').LoopPractice;
 };
 export type Session = { key: string; loops: Loop[]; speed: number; offset: number };
 export const tuning = [64, 59, 55, 50, 45, 40];

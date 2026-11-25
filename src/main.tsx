@@ -74,6 +74,7 @@ import { CountInControls } from './CountInControls';
 import { PlaybackEngineControls } from './PlaybackEngineControls';
 import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
 import { defaultSpeedTrainer, speedAfterPass, speedOptions, type SpeedTrainer } from './speedTrainer';
+import { normalizeLoopPractice, practiceFromState, samePractice, stateFromPractice } from './loopPractice';
 import { HelpDialog } from './HelpDialog';
 import { DropOverlay, ProjectBusyOverlay } from './Overlays';
 import { LoopRhythmPanel } from './LoopRhythmPanel';
@@ -313,6 +314,23 @@ function App() {
   }, [scoreDocument]);
   const selectedLoop =
     loops.find((loop) => loop.id === selectedLoopId && samePassage(a, b, loop.start, loop.end)) ?? null;
+  // The selected loop remembers tempo, pitch, speed trainer and count-in.
+  useEffect(() => {
+    if (!selectedLoop) return;
+    const practice = practiceFromState({ speed, semitones, trainer, countIn }, selectedLoop.practice);
+    if (samePractice(practice, selectedLoop.practice)) return;
+    setLoops((old) => old.map((loop) => (loop.id === selectedLoop.id ? { ...loop, practice } : loop)));
+  }, [selectedLoop, speed, semitones, trainer, countIn]);
+  function applyPractice(loop: Loop) {
+    const practice = normalizeLoopPractice(loop.practice);
+    if (!practice) return;
+    const state = stateFromPractice(practice);
+    setTrainer(state.trainer);
+    setTrainerPasses(0);
+    setSpeed(state.speed);
+    setSemitones(state.semitones);
+    setCountIn(state.countIn);
+  }
   function updateLoopRhythm(change: Partial<LoopRhythm>) {
     if (selectedLoopId)
       setLoops((old) =>
@@ -541,6 +559,7 @@ function App() {
           end: b!,
           materialId,
           rhythm: { bpm: null, beatsPerBar: 4, beatUnit: 4, bars: null },
+          practice: practiceFromState({ speed, semitones, trainer, countIn }),
         },
       ]);
       materialEditable.current = true;
@@ -605,6 +624,7 @@ function App() {
     midiGeneration.current++;
     setBusy(false);
     setSelectedLoopId(loop.id);
+    applyPractice(loop);
     setRestoring(true);
     setA(loop.start);
     setB(loop.end);

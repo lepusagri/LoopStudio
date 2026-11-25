@@ -796,6 +796,7 @@ mod tests {
                 end: 10.,
                 material_id: Some(gp_id.clone()),
                 rhythm: None,
+                practice: None,
             },
             crate::PracticeLoop {
                 id: "piano".into(),
@@ -804,6 +805,7 @@ mod tests {
                 end: 25.,
                 material_id: Some(midi_id),
                 rhythm: None,
+                practice: None,
             },
         ];
         let workspace = Workspace {
@@ -1110,6 +1112,7 @@ mod tests {
             end: 2.,
             material_id: Some(current.clone()),
             rhythm: None,
+            practice: None,
         });
         project.workspace.material_id = Some(current.clone());
         write_project(&path, &project).unwrap();
