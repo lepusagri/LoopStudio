@@ -18,6 +18,7 @@ native-tab-tools/target/
 .runtime-downloads/
 
 LoopStudio-tools-runtime/
+LoopStudio-notes-runtime/
 public/fretwork/
 .installer/
 installers/
