@@ -10,6 +10,7 @@ import { mappedTime, validAlignment, alignmentForPractice, type Alignment } from
 import { SOUNDS, type SoundId } from './scoreSynth';
 import { canInstallFullBank } from './soundBank';
 import { useScoreSynth } from './useScoreSynth';
+import { t } from './i18n';
 
 export type ScorePlaybackState = {
   track: number;
@@ -50,7 +51,7 @@ export function ScoreStudio({
   onChange,
   active = true,
   editRequest = 0,
-  loadLabel = 'MIDI / Guitar Pro laden',
+  loadLabel,
   initialView = 'notation',
   onViewChange,
   selectedTrack,
@@ -266,7 +267,7 @@ export function ScoreStudio({
       setLinked(false);
       setPlaying(!playing);
     } catch {
-      setError('Notenwiedergabe konnte nicht gestartet werden.');
+      setError(t('Score playback could not be started.'));
     }
   }
   useEffect(() => {
@@ -288,20 +289,22 @@ export function ScoreStudio({
   return (
     <section
       className={`score-studio instrument-card ${compact ? 'score-practice' : ''}`}
-      aria-label="Loop-Partitur"
+      aria-label={t('Loop score')}
     >
       {compact ? (
         <div className="practice-score-bar">
-          <span>{doc.tracks.find((t) => t.id === track)?.name ?? doc.name} · folgt dem Video</span>
+          <span>
+            {doc.tracks.find((item) => item.id === track)?.name ?? doc.name} · {t('follows the video')}
+          </span>
           <button className="button subtle small" onClick={() => onCompactChange?.(false)}>
-            Vorbereiten
+            {t('Prepare')}
           </button>
         </div>
       ) : (
         <>
           <div className="instrument-toolbar">
             <div>
-              <strong>NOTENPLAYER</strong>
+              <strong>{t('SCORE PLAYER')}</strong>
               <p>{doc.name}</p>
             </div>
             <div className="practice-actions">
@@ -311,22 +314,22 @@ export function ScoreStudio({
                   disabled={!practiceAlignment}
                   title={
                     !practiceAlignment
-                      ? 'Zuerst die Notenpassage mit dem aktuellen Loop verknüpfen.'
-                      : 'Nur die synchronisierte Notenansicht zeigen'
+                      ? t('Link the score passage with the current loop first.')
+                      : t('Show only the synchronised notation')
                   }
                   onClick={() => onCompactChange(true)}
                 >
-                  Übungsansicht
+                  {t('Practice view')}
                 </button>
               )}
               <button className="button subtle" disabled={externalBusy} onClick={onLoad}>
-                {loadLabel}
+                {loadLabel ?? t('Load MIDI / Guitar Pro')}
               </button>
             </div>
           </div>
           <div className="score-controls">
             <button className="button light" onClick={() => void toggle()}>
-              {playing && !linked ? 'Noten pausieren' : 'Noten abspielen'}
+              {playing && !linked ? t('Pause notes') : t('Play notes')}
             </button>
             <button
               className="button subtle"
@@ -336,13 +339,13 @@ export function ScoreStudio({
                 clock.current = 0;
               }}
             >
-              Stopp
+              {t('Stop')}
             </button>
             <span>
               {formatTime(time)} / {formatTime(doc.duration)}
             </span>
             <label>
-              Notenspur{' '}
+              {t('Track')}{' '}
               <select
                 value={track}
                 onChange={(e) => {
@@ -351,10 +354,10 @@ export function ScoreStudio({
                   onTrackChange?.(next);
                 }}
               >
-                <option value={-1}>Alle Spuren</option>
-                {doc.tracks.map((t) => (
-                  <option value={t.id} key={t.id}>
-                    {t.name} · {t.count} Noten
+                <option value={-1}>{t('All tracks')}</option>
+                {doc.tracks.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name} · {t('{count} notes', { count: item.count })}
                   </option>
                 ))}
               </select>
@@ -370,9 +373,9 @@ export function ScoreStudio({
               </select>
             </label>
             <label>
-              Notenlautstärke{' '}
+              {t('Score volume')}{' '}
               <input
-                aria-label="Notenlautstärke"
+                aria-label={t('Score volume')}
                 type="range"
                 min="0"
                 max="1"
@@ -382,42 +385,42 @@ export function ScoreStudio({
               />
             </label>
             {(() => {
-              const selected = doc.tracks.find((t) => t.id === track);
+              const selected = doc.tracks.find((item) => item.id === track);
               return (
-                <label title={selected ? undefined : 'Eine Notenspur wählen, um ihren Klang zu ändern'}>
-                  Klang{' '}
+                <label title={selected ? undefined : t('Choose a track to change its sound')}>
+                  {t('Sound')}{' '}
                   <select
-                    aria-label="Klang der Notenspur"
+                    aria-label={t('Sound of the track')}
                     disabled={!selected}
                     value={selected ? sampler.soundFor(selected) : ''}
                     onChange={(e) => selected && sampler.setSound(selected, e.target.value as SoundId)}
                   >
-                    {!selected && <option value="">je Spur</option>}
+                    {!selected && <option value="">{t('per track')}</option>}
                     {SOUNDS.map((sound) => (
                       <option key={sound.id} value={sound.id}>
-                        {sound.label}
+                        {t(sound.label)}
                       </option>
                     ))}
                   </select>
                 </label>
               );
             })()}
-            {sampler.status === 'loading' && <span className="muted">Klang wird geladen …</span>}
+            {sampler.status === 'loading' && <span className="muted">{t('Loading sound …')}</span>}
             {canInstallFullBank() && sampler.fullBank !== true && (
               <button
                 className="button subtle small"
                 disabled={sampler.installing}
-                title="MuseScore-Klangbibliothek (MIT): Flügel und Gitarren in besserer Qualität"
+                title={t('MuseScore sound library (MIT): piano and guitars in better quality')}
                 onClick={() => void sampler.installFull()}
               >
-                {sampler.installing ? 'Bessere Klänge werden geladen …' : 'Bessere Klänge laden (51 MB)'}
+                {sampler.installing ? t('Loading better sounds …') : t('Load better sounds (51 MB)')}
               </button>
             )}
             {sampler.error && <span className="engine-error">{sampler.error}</span>}
           </div>
           <input
             className="score-seek"
-            aria-label="Position in Notendatei"
+            aria-label={t('Position in the score file')}
             disabled={linked}
             type="range"
             min="0"
@@ -431,9 +434,9 @@ export function ScoreStudio({
           />
           <div className="score-controls">
             <label>
-              Notenpassage von{' '}
+              {t('Score passage from')}{' '}
               <input
-                aria-label="Notenpassage Anfang"
+                aria-label={t('Score passage start')}
                 type="number"
                 min="0"
                 max={doc.duration}
@@ -444,12 +447,12 @@ export function ScoreStudio({
               s
             </label>
             <button className="button subtle small" onClick={() => setStart(time)}>
-              Hier starten
+              {t('Start here')}
             </button>
             <label>
-              bis{' '}
+              {t('to')}{' '}
               <input
-                aria-label="Notenpassage Ende"
+                aria-label={t('Score passage end')}
                 type="number"
                 min="0"
                 max={doc.duration}
@@ -460,7 +463,7 @@ export function ScoreStudio({
               s
             </label>
             <button className="button subtle small" onClick={() => setEnd(time)}>
-              Hier enden
+              {t('End here')}
             </button>
             <label>
               <input
@@ -469,7 +472,7 @@ export function ScoreStudio({
                 disabled={end <= start}
                 onChange={(e) => setLoop(e.target.checked)}
               />{' '}
-              Noten loopen
+              {t('Loop notes')}
             </label>
           </div>
           <div className="score-controls">
@@ -481,7 +484,7 @@ export function ScoreStudio({
                 setLinked(false);
               }}
             >
-              Notenpassage mit Aufnahme A/B verknüpfen
+              {t('Link score passage with recording A/B')}
             </button>
             <button
               className="button subtle"
@@ -492,29 +495,38 @@ export function ScoreStudio({
                   setPlaying(false);
                   setLinked(!linked);
                 } catch {
-                  setError('Audio konnte nicht aktiviert werden.');
+                  setError(t('Audio could not be enabled.'));
                 }
               }}
             >
-              {linked ? 'Synchronisation lösen' : 'Aufnahme folgen'}
+              {linked ? t('Unlink') : t('Follow recording')}
             </button>
             <span>
               {alignment
-                ? `${formatTime(alignment.scoreStart)}–${formatTime(alignment.scoreEnd)} Noten ↔ ${formatTime(alignment.mediaStart)}–${formatTime(alignment.mediaEnd)} Aufnahme`
-                : 'In beiden Playern eine Passage auswählen.'}
+                ? t('{scoreStart}–{scoreEnd} notes ↔ {mediaStart}–{mediaEnd} recording', {
+                    scoreStart: formatTime(alignment.scoreStart),
+                    scoreEnd: formatTime(alignment.scoreEnd),
+                    mediaStart: formatTime(alignment.mediaStart),
+                    mediaEnd: formatTime(alignment.mediaEnd),
+                  })
+                : t('Choose a passage in both players.')}
             </span>
           </div>
           <p className="analysis-hint score-description">
             {linked
-              ? 'Die Aufnahme steuert Position und Tempo der Noten. Wiedergabe oben starten. Außerhalb der verknüpften Passage bleibt der Notenklang stumm.'
-              : 'Eigene Wiedergabe mit Instrumentenklängen (SoundFont). Die gewählte Spur steuert Anzeige und Klangauswahl.'}
+              ? t(
+                  'The recording controls position and tempo of the notes. Start playback above. Outside the linked passage the score sound stays silent.',
+                )
+              : t(
+                  'Own playback with instrument sounds (SoundFont). The chosen track controls display and sound selection.',
+                )}
           </p>
           <div className="tabs score-controls">
             {[
-              ['notation', 'Noten & Tabulatur'],
-              ['guitar', 'Griffbrett'],
-              ['piano', 'Piano Waterfall'],
-              ['edit', 'Noten bearbeiten'],
+              ['notation', t('Notation & tablature')],
+              ['guitar', t('Fretboard')],
+              ['piano', t('Piano waterfall')],
+              ['edit', t('Edit notes')],
             ].map(([id, name]) => (
               <button
                 disabled={externalBusy}
@@ -543,7 +555,7 @@ export function ScoreStudio({
                   checked={leftHanded}
                   onChange={(e) => setLeftHanded(e.target.checked)}
                 />{' '}
-                Linkshändig
+                {t('Left-handed')}
               </label>
             )}
           </div>
@@ -577,7 +589,7 @@ export function ScoreStudio({
         ) : null)}
       {!compact && (
         <div className="note-status">
-          <span>JETZT</span>
+          <span>{t('NOW')}</span>
           <div className="note-chips">
             {activeNotes.length ? (
               activeNotes.map((midi) => <span key={midi}>{noteName(midi, true)}</span>)

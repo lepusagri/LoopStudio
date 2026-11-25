@@ -6,6 +6,7 @@ import {
   normalizeSpeedTrainer,
   type SpeedTrainer,
 } from './speedTrainer';
+import { t } from './i18n';
 
 /** Practice settings stored with a loop: restored when the loop is chosen again. */
 export type LoopPractice = {
@@ -85,7 +86,7 @@ export function samePractice(a: LoopPractice | undefined, b: LoopPractice | unde
   );
 }
 
-/** Short summary for the loop list, e.g. "70 → 100 % · −2 HT · Einzähler"; empty for defaults. */
+/** Short summary for the loop list, e.g. "70 → 100 % · −2 st · Count-in"; empty for defaults. */
 export function practiceSummary(practice: LoopPractice | undefined): string {
   if (!practice) return '';
   const percent = (rate: number) => Math.round(rate * 100);
@@ -94,7 +95,7 @@ export function practiceSummary(practice: LoopPractice | undefined): string {
     parts.push(`${percent(practice.trainer.start)} → ${percent(practice.trainer.target)} %`);
   else if (practice.speed !== 1) parts.push(`${percent(practice.speed)} %`);
   if (practice.semitones)
-    parts.push(`${practice.semitones > 0 ? '+' : '−'}${Math.abs(practice.semitones)} HT`);
-  if (practice.countIn.enabled) parts.push('Einzähler');
+    parts.push(`${practice.semitones > 0 ? '+' : '−'}${Math.abs(practice.semitones)} ${t('st')}`);
+  if (practice.countIn.enabled) parts.push(t('Count-in'));
   return parts.join(' · ');
 }

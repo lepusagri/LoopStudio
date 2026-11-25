@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { NoteTrack } from './music';
 import { channelForIndex, defaultSound, ScoreSynth, SOUNDS, type SoundId } from './scoreSynth';
 import { installFullSoundBank, loadSoundBank } from './soundBank';
+import { t } from './i18n';
 
 export type SynthStatus = 'idle' | 'loading' | 'ready' | 'error';
 const PREFIX = 'loopstudio.sound.';
@@ -55,7 +56,9 @@ export function useScoreSynth(tracks: NoteTrack[]) {
       setStatus('ready');
     } catch (e) {
       setStatus('error');
-      setError(`Notenklang nicht verfügbar: ${e instanceof Error ? e.message : String(e)}`);
+      setError(
+        t('Score sound not available: {reason}', { reason: e instanceof Error ? e.message : String(e) }),
+      );
     }
   }
   /** Forget the sampler (its AudioContext was closed or the bank changed). */

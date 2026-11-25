@@ -49,10 +49,13 @@ fn ready(home: &Path) -> bool {
 }
 
 fn runtime() -> Result<PathBuf, String> {
-    candidates()
-        .into_iter()
-        .find(|p| ready(p))
-        .ok_or_else(|| "Notenerkennung fehlt. Einmal setup-notes-ocr.ps1 ausführen.".into())
+    candidates().into_iter().find(|p| ready(p)).ok_or_else(|| {
+        crate::tr!(
+            "Sheet music recognition missing. Run setup-notes-ocr.ps1 once.",
+            "Notenerkennung fehlt. Einmal setup-notes-ocr.ps1 ausführen."
+        )
+        .into()
+    })
 }
 
 fn valid_id(id: &str) -> bool {
@@ -79,14 +82,19 @@ pub fn notes_ocr_status() -> Value {
 /// Prüft, dass alle Eingaben von `stage_tab_input` stammen, und liefert ihre Endungen.
 fn validate_inputs(staged: &Path, sources: &[String]) -> Result<Vec<(PathBuf, String)>, String> {
     if sources.is_empty() || sources.len() > MAX_PAGES {
-        return Err(format!("Bitte 1 bis {MAX_PAGES} Seiten wählen."));
+        return Err(crate::trf!(
+            "Please choose 1 to {MAX_PAGES} pages.",
+            "Bitte 1 bis {MAX_PAGES} Seiten wählen."
+        ));
     }
-    let root = fs::canonicalize(staged).map_err(|_| "Keine Eingabedatei vorhanden.".to_string())?;
+    let root = fs::canonicalize(staged).map_err(|_| {
+        crate::tr!("No input file available.", "Keine Eingabedatei vorhanden.").to_string()
+    })?;
     let mut inputs = Vec::with_capacity(sources.len());
     for source in sources {
         let path = fs::canonicalize(source).map_err(|e| e.to_string())?;
         if path.parent() != Some(root.as_path()) {
-            return Err("Ungültige Eingabedatei".into());
+            return Err(crate::tr!("Invalid input file", "Ungültige Eingabedatei").into());
         }
         let ext = path
             .extension()
@@ -94,18 +102,28 @@ fn validate_inputs(staged: &Path, sources: &[String]) -> Result<Vec<(PathBuf, St
             .map(str::to_ascii_lowercase)
             .unwrap_or_default();
         if !["png", "jpg", "pdf"].contains(&ext.as_str()) {
-            return Err("Die Notenerkennung liest PNG, JPEG und PDF.".into());
+            return Err(crate::tr!(
+                "Sheet music recognition reads PNG, JPEG and PDF.",
+                "Die Notenerkennung liest PNG, JPEG und PDF."
+            )
+            .into());
         }
         let meta = path.metadata().map_err(|e| e.to_string())?;
         if !meta.is_file() || meta.len() > MAX_INPUT {
-            return Err("Eingabe fehlt oder überschreitet 40 MB.".into());
+            return Err(crate::tr!(
+                "Input missing or larger than 40 MB.",
+                "Eingabe fehlt oder überschreitet 40 MB."
+            )
+            .into());
         }
         inputs.push((path, ext));
     }
     if inputs.len() > 1 && inputs.iter().any(|(_, ext)| ext == "pdf") {
-        return Err(
-            "Ein PDF bitte einzeln erkennen lassen, nicht zusammen mit weiteren Seiten.".into(),
-        );
+        return Err(crate::tr!(
+            "Please recognise a PDF on its own, not together with other pages.",
+            "Ein PDF bitte einzeln erkennen lassen, nicht zusammen mit weiteren Seiten."
+        )
+        .into());
     }
     Ok(inputs)
 }
@@ -133,7 +151,14 @@ impl Progress {
             |fraction: u32, done: usize| (5 + share * done as u32 + share * fraction / 100).min(97);
         let (text, fraction) = if line.starts_with("Starting Inference") {
             self.staffs = 0;
-            ("Notenlinien und Symbole werden gesucht …".to_owned(), 5)
+            (
+                crate::tr!(
+                    "Looking for staff lines and symbols …",
+                    "Notenlinien und Symbole werden gesucht …"
+                )
+                .to_owned(),
+                5,
+            )
         } else if let Some(count) = line
             .strip_prefix("Found ")
             .and_then(|rest| rest.strip_suffix(" staffs"))
@@ -141,28 +166,45 @@ impl Progress {
         {
             self.staffs = count;
             self.staffs_total += count;
-            (format!("{count} Notensysteme gefunden …"), 30)
+            (
+                crate::trf!("{count} staffs found …", "{count} Notensysteme gefunden …"),
+                30,
+            )
         } else if let Some(index) = line
             .strip_prefix("Running TrOmr inference on staff image ")
             .and_then(|n| n.trim().parse::<usize>().ok())
         {
             let total = self.staffs.max(index + 1);
             (
-                format!("Notensystem {} von {total} wird gelesen …", index + 1),
+                crate::trf!(
+                    "Reading staff {} of {total} …",
+                    "Notensystem {} von {total} wird gelesen …",
+                    index + 1
+                ),
                 35 + (55 * index / total) as u32,
             )
         } else if line.starts_with("Writing XML") {
-            ("MusicXML wird geschrieben …".to_owned(), 95)
+            (
+                crate::tr!("Writing MusicXML …", "MusicXML wird geschrieben …").to_owned(),
+                95,
+            )
         } else if line.starts_with("Finished ") && !line.starts_with("Finished parsing") {
             self.done += 1;
-            return Some(("Seite fertig".to_owned(), at(0, self.done)));
+            return Some((
+                crate::tr!("Page done", "Seite fertig").to_owned(),
+                at(0, self.done),
+            ));
         } else if line.starts_with("Merging") || line.starts_with("Starting with") {
-            return Some(("Seiten werden zusammengeführt …".to_owned(), 97));
+            return Some((
+                crate::tr!("Merging pages …", "Seiten werden zusammengeführt …").to_owned(),
+                97,
+            ));
         } else {
             return None;
         };
         let text = if self.pages > 1 {
-            format!(
+            crate::trf!(
+                "Page {} of {}: {text}",
                 "Seite {} von {}: {text}",
                 (self.done + 1).min(self.pages),
                 self.pages
@@ -200,14 +242,18 @@ pub async fn run_notes_ocr(
     job_id: String,
 ) -> Result<Value, String> {
     if !valid_id(&job_id) {
-        return Err("Ungültiger Erkennungsauftrag".into());
+        return Err(crate::tr!("Invalid recognition job", "Ungültiger Erkennungsauftrag").into());
     }
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let state = app.state::<NotesState>();
         let mut active = state.active.lock().map_err(|e| e.to_string())?;
         if active.is_some() {
-            return Err("Eine Notenerkennung läuft bereits.".into());
+            return Err(crate::tr!(
+                "A recognition is already running.",
+                "Eine Notenerkennung läuft bereits."
+            )
+            .into());
         }
         *active = Some((job_id.clone(), cancel.clone()));
     }
@@ -260,7 +306,10 @@ fn run(
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    let err = child.stderr.take().ok_or("Werkzeugausgabe fehlt")?;
+    let err = child
+        .stderr
+        .take()
+        .ok_or(crate::tr!("Tool output missing", "Werkzeugausgabe fehlt"))?;
     let notify = app.clone();
     let id = job_id.to_owned();
     let log_path = dir.join("homr.log");
@@ -268,7 +317,7 @@ fn run(
     let page_count = if inputs[0].1 == "pdf" { 1 } else { pages.len() };
     let _ = app.emit(
         "notes-ocr-progress",
-        json!({"jobId": id, "message": "Erkennung wird gestartet …", "percent": 2}),
+        json!({"jobId": id, "message": crate::tr!("Starting recognition …", "Erkennung wird gestartet …"), "percent": 2}),
     );
     let reader = std::thread::spawn(move || {
         let mut log = String::new();
@@ -294,7 +343,11 @@ fn run(
             let _ = child.kill();
             let _ = child.wait();
             let _ = reader.join();
-            return Err("Notenerkennung abgebrochen oder Zeitlimit (10 Minuten) erreicht.".into());
+            return Err(crate::tr!(
+                "Recognition cancelled or time limit (10 minutes) reached.",
+                "Notenerkennung abgebrochen oder Zeitlimit (10 Minuten) erreicht."
+            )
+            .into());
         }
         match child.try_wait() {
             Ok(Some(s)) => break s,
@@ -308,7 +361,7 @@ fn run(
     };
     let (log, staves) = reader.join().unwrap_or_default();
     if cancel.load(Ordering::Relaxed) {
-        return Err("Notenerkennung abgebrochen".into());
+        return Err(crate::tr!("Recognition cancelled", "Notenerkennung abgebrochen").into());
     }
     let output = pages[0].with_extension("musicxml");
     if !status.success() || !output.is_file() {
@@ -319,13 +372,16 @@ fn run(
                 line.contains("rror") || line.contains("No staffs") || line.contains("not")
             })
             .or_else(|| log.lines().rev().find(|line| !line.trim().is_empty()))
-            .unwrap_or("unbekannter Fehler");
-        return Err(format!(
-            "Keine Noten erkannt. Bitte ein schärferes, gerade aufgenommenes Bild verwenden. ({reason})"
+            .unwrap_or(crate::tr!("unknown error", "unbekannter Fehler"));
+        return Err(crate::trf!("No notes recognised. Please use a sharper image taken straight on. ({reason})", "Keine Noten erkannt. Bitte ein schärferes, gerade aufgenommenes Bild verwenden. ({reason})"
         ));
     }
     if output.metadata().map_err(|e| e.to_string())?.len() > MAX_RESULT {
-        return Err("Das Erkennungsergebnis ist zu groß.".into());
+        return Err(crate::tr!(
+            "The recognition result is too large.",
+            "Das Erkennungsergebnis ist zu groß."
+        )
+        .into());
     }
     let musicxml = fs::read_to_string(&output).map_err(|e| e.to_string())?;
     let title = log
@@ -351,7 +407,7 @@ pub fn save_notes_ocr_result(
     destination: String,
 ) -> Result<(), String> {
     if !valid_id(&job_id) {
-        return Err("Ungültiges Ergebnis".into());
+        return Err(crate::tr!("Invalid result", "Ungültiges Ergebnis").into());
     }
     let source = jobs_dir(&app)?.join(&job_id).join("seite-01.musicxml");
     fs::copy(source, destination).map_err(|e| e.to_string())?;
@@ -370,14 +426,11 @@ mod tests {
             p.update("Found 3 connected staffs (after merging):  [1, 1, 1]"),
             None
         );
-        assert_eq!(
-            p.update("Found 3 staffs").unwrap().0,
-            "3 Notensysteme gefunden …"
-        );
+        assert_eq!(p.update("Found 3 staffs").unwrap().0, "3 staffs found …");
         let (text, percent) = p
             .update("Running TrOmr inference on staff image 1")
             .unwrap();
-        assert_eq!(text, "Notensystem 2 von 3 wird gelesen …");
+        assert_eq!(text, "Reading staff 2 of 3 …");
         assert!((40..90).contains(&percent));
         assert!(p.update("Writing XML [[clef_G2]]").unwrap().1 >= 85);
         assert!(p.update("Finished parsing 1 staves").is_none());
@@ -386,7 +439,7 @@ mod tests {
         two.update("Found 2 staffs");
         two.update("Finished seite-01.png");
         let (text, percent) = two.update("Found 4 staffs").unwrap();
-        assert_eq!(text, "Seite 2 von 2: 4 Notensysteme gefunden …");
+        assert_eq!(text, "Page 2 of 2: 4 staffs found …");
         assert!(percent > 50);
         assert_eq!(two.staffs_total, 6);
     }

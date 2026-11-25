@@ -76,5 +76,5 @@ it('retains MIDI pitch, timing, track and duration without inventing GP data', a
   expect(samePassage(18, 20, 8, 10)).toBe(false);
 });
 it('reports a missing saved attachment', async () => {
-  await expect(loadMaterial('missing')).rejects.toThrow('fehlen');
+  await expect(loadMaterial('missing')).rejects.toThrow('missing');
 });

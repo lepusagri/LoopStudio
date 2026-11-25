@@ -78,7 +78,7 @@ pub fn stems(
         );
         accumulate(&data, &mut result, &mut weight, start, length);
         crate::progress(
-            "Instrumente trennen …",
+            crate::tr!("Separating instruments …", "Instrumente trennen …"),
             10 + ((index + 1) * 40 / starts.len()) as u32,
         );
         println!(

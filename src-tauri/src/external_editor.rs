@@ -12,6 +12,7 @@ use std::{
 use tauri::Manager;
 
 const MAX_GP: usize = 20 * 1024 * 1024;
+// Fixed name, independent of the interface language: existing working copies keep being found.
 const WORKING_FILE: &str = "Loop-Partitur.gp";
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,41 +52,68 @@ fn valid_owner(document_id: &str, context: &str) -> Result<(), String> {
         || context.is_empty()
         || context.len() > 200
     {
-        return Err("Ungültige Zuordnung der externen Partitur.".into());
+        return Err(crate::tr!(
+            "Invalid assignment of the external score.",
+            "Ungültige Zuordnung der externen Partitur."
+        )
+        .into());
     }
     Ok(())
 }
 fn gp_bytes(encoded: &str) -> Result<Vec<u8>, String> {
     if encoded.len() > MAX_GP.div_ceil(3) * 4 {
-        return Err("Die Partitur überschreitet 20 MB.".into());
+        return Err(crate::tr!(
+            "The score exceeds 20 MB.",
+            "Die Partitur überschreitet 20 MB."
+        )
+        .into());
     }
     let bytes = STANDARD
         .decode(encoded)
-        .map_err(|_| "Ungültige Notendaten.")?;
+        .map_err(|_| crate::tr!("Invalid note data.", "Ungültige Notendaten."))?;
     if bytes.len() > MAX_GP || !bytes.starts_with(b"PK\x03\x04") {
-        return Err("Bitte eine gültige Guitar-Pro-Datei im .gp-Format verwenden.".into());
+        return Err(crate::tr!(
+            "Please use a valid Guitar Pro file in .gp format.",
+            "Bitte eine gültige Guitar-Pro-Datei im .gp-Format verwenden."
+        )
+        .into());
     }
     Ok(bytes)
 }
 fn bounded_read(path: &Path) -> Result<Vec<u8>, String> {
-    let file = fs::File::open(path)
-        .map_err(|e| format!("Externe Partitur konnte nicht gelesen werden: {e}"))?;
+    let file = fs::File::open(path).map_err(|e| {
+        crate::trf!(
+            "The external score could not be read: {e}",
+            "Externe Partitur konnte nicht gelesen werden: {e}"
+        )
+    })?;
     let metadata = file.metadata().map_err(|e| e.to_string())?;
     if !metadata.is_file() || metadata.len() > MAX_GP as u64 {
-        return Err("Externe Partitur fehlt oder überschreitet 20 MB.".into());
+        return Err(crate::tr!(
+            "External score missing or larger than 20 MB.",
+            "Externe Partitur fehlt oder überschreitet 20 MB."
+        )
+        .into());
     }
     let mut bytes = Vec::new();
     file.take(MAX_GP as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     if bytes.len() > MAX_GP {
-        return Err("Die Partitur überschreitet 20 MB.".into());
+        return Err(crate::tr!(
+            "The score exceeds 20 MB.",
+            "Die Partitur überschreitet 20 MB."
+        )
+        .into());
     }
     Ok(bytes)
 }
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let mut temporary = tempfile::NamedTempFile::new_in(path.parent().ok_or("Notenordner fehlt")?)
-        .map_err(|e| e.to_string())?;
+    let mut temporary = tempfile::NamedTempFile::new_in(
+        path.parent()
+            .ok_or(crate::tr!("Notes folder missing", "Notenordner fehlt"))?,
+    )
+    .map_err(|e| e.to_string())?;
     temporary.write_all(bytes).map_err(|e| e.to_string())?;
     temporary.as_file().sync_all().map_err(|e| e.to_string())?;
     temporary.persist(path).map_err(|e| e.error.to_string())?;
@@ -105,27 +133,52 @@ fn root(app: &tauri::AppHandle, project: Option<&str>) -> Result<PathBuf, String
 }
 fn contained(root: &Path, path: &Path) -> Result<PathBuf, String> {
     let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
-    let path = fs::canonicalize(path)
-        .map_err(|_| "Die externe Arbeitskopie fehlt. Bitte erneut in Guitar Pro öffnen.")?;
+    let path = fs::canonicalize(path).map_err(|_| {
+        crate::tr!(
+            "The external working copy is missing. Please open it in Guitar Pro again.",
+            "Die externe Arbeitskopie fehlt. Bitte erneut in Guitar Pro öffnen."
+        )
+    })?;
     if !path.starts_with(&root) {
-        return Err("Die externe Datei liegt außerhalb des Notenordners.".into());
+        return Err(crate::tr!(
+            "The external file is outside the notes folder.",
+            "Die externe Datei liegt außerhalb des Notenordners."
+        )
+        .into());
     }
     Ok(path)
 }
 fn session_dir(root: &Path, id: &str, document_id: &str, context: &str) -> Result<PathBuf, String> {
     valid_owner(document_id, context)?;
     if !valid_id(id) {
-        return Err("Ungültige externe Partitur-ID.".into());
+        return Err(crate::tr!(
+            "Invalid external score ID.",
+            "Ungültige externe Partitur-ID."
+        )
+        .into());
     }
     let directory = contained(root, &root.join(id))?;
     let manifest = contained(root, &directory.join("session.json"))?;
     if fs::metadata(&manifest).map_err(|e| e.to_string())?.len() > 4096 {
-        return Err("Ungültige externe Partitur-Zuordnung.".into());
+        return Err(crate::tr!(
+            "Invalid external score assignment.",
+            "Ungültige externe Partitur-Zuordnung."
+        )
+        .into());
     }
     let session: Session = serde_json::from_slice(&fs::read(manifest).map_err(|e| e.to_string())?)
-        .map_err(|_| "Externe Partitur-Zuordnung ist beschädigt.")?;
+        .map_err(|_| {
+            crate::tr!(
+                "The external score assignment is damaged.",
+                "Externe Partitur-Zuordnung ist beschädigt."
+            )
+        })?;
     if session.version != 1 || session.document_id != document_id || session.context != context {
-        return Err("Die externe Partitur gehört zu einem anderen Loop oder Dokument.".into());
+        return Err(crate::tr!(
+            "The external score belongs to a different loop or document.",
+            "Die externe Partitur gehört zu einem anderen Loop oder Dokument."
+        )
+        .into());
     }
     Ok(directory)
 }
@@ -165,7 +218,7 @@ fn export(
     Ok(Exported {
         session_id: directory
             .file_name()
-            .ok_or("Partitur-ID fehlt")?
+            .ok_or(crate::tr!("Score ID missing", "Partitur-ID fehlt"))?
             .to_string_lossy()
             .into_owned(),
         path: dunce::simplified(&path).to_string_lossy().into_owned(),
@@ -183,7 +236,7 @@ fn read_changes(
     let directory = session_dir(root, id, document_id, context)?;
     let current = gp_bytes(current)?;
     if hash(&current) != baseline {
-        return Err("Die Partitur wurde inzwischen in LoopStudio geändert. Bitte eine neue Arbeitskopie in Guitar Pro öffnen; die bisherige externe Datei bleibt erhalten.".into());
+        return Err(crate::tr!("The score has since been changed in LoopStudio. Please open a new working copy in Guitar Pro; the previous external file is kept.", "Die Partitur wurde inzwischen in LoopStudio geändert. Bitte eine neue Arbeitskopie in Guitar Pro öffnen; die bisherige externe Datei bleibt erhalten.").into());
     }
     let path = contained(root, &directory.join(WORKING_FILE))?;
     let first = bounded_read(&path)?;
@@ -191,20 +244,29 @@ fn read_changes(
     let path = contained(root, &directory.join(WORKING_FILE))?;
     let bytes = bounded_read(&path)?;
     if first != bytes {
-        return Err("Guitar Pro speichert noch. Bitte kurz warten und erneut übernehmen.".into());
+        return Err(crate::tr!(
+            "Guitar Pro is still saving. Please wait a moment and take it over again.",
+            "Guitar Pro speichert noch. Bitte kurz warten und erneut übernehmen."
+        )
+        .into());
     }
     if !bytes.starts_with(b"PK\x03\x04") {
-        return Err(
+        return Err(crate::tr!(
+            "The external file is not completely saved yet or is not a .gp document.",
             "Die externe Datei ist noch nicht vollständig gespeichert oder kein .gp-Dokument."
-                .into(),
-        );
+        )
+        .into());
     }
     let history = contained(root, &directory.join("history"))?;
     let backup = history.join(format!("{baseline}.gp"));
     if backup.exists() {
         let backup = contained(root, &backup)?;
         if bounded_read(&backup)? != current {
-            return Err("Die Sicherung der bisherigen Notenfassung ist beschädigt.".into());
+            return Err(crate::tr!(
+                "The backup of the previous score version is damaged.",
+                "Die Sicherung der bisherigen Notenfassung ist beschädigt."
+            )
+            .into());
         }
     } else {
         let mut temporary = tempfile::NamedTempFile::new_in(&history).map_err(|e| e.to_string())?;
@@ -223,8 +285,12 @@ fn read_changes(
 }
 
 fn executable(path: &Path) -> Result<PathBuf, String> {
-    let path = fs::canonicalize(path)
-        .map_err(|_| "Guitar Pro wurde nicht gefunden. Bitte GuitarPro.exe auswählen.")?;
+    let path = fs::canonicalize(path).map_err(|_| {
+        crate::tr!(
+            "Guitar Pro was not found. Please choose GuitarPro.exe.",
+            "Guitar Pro wurde nicht gefunden. Bitte GuitarPro.exe auswählen."
+        )
+    })?;
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -232,9 +298,11 @@ fn executable(path: &Path) -> Result<PathBuf, String> {
         .to_ascii_lowercase()
         .replace([' ', '-', '_'], "");
     if !path.is_file() || !name.starts_with("guitarpro") || !name.ends_with(".exe") {
-        return Err(
-            "Bitte die GuitarPro.exe der installierten Guitar-Pro-Version auswählen.".into(),
-        );
+        return Err(crate::tr!(
+            "Please choose the GuitarPro.exe of the installed Guitar Pro version.",
+            "Bitte die GuitarPro.exe der installierten Guitar-Pro-Version auswählen."
+        )
+        .into());
     }
     Ok(path)
 }

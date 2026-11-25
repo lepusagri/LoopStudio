@@ -14,6 +14,7 @@ import {
   type AnalysisResult,
   type StemLevel,
 } from './analysis';
+import { t } from './i18n';
 
 type Props = {
   player: RefObject<HTMLVideoElement | null>;
@@ -60,7 +61,8 @@ export function AnalysisPanel(props: Props) {
           if (!disposed.current) setReady(value);
         })
         .catch((e) => {
-          if (!disposed.current) setError(`Analysebereitschaft konnte nicht geprüft werden: ${String(e)}`);
+          if (!disposed.current)
+            setError(t('Could not check whether the analysis is ready: {reason}', { reason: String(e) }));
         });
     return () => {
       disposed.current = true;
@@ -80,7 +82,7 @@ export function AnalysisPanel(props: Props) {
       element.preservesPitch = true;
       element.onerror = () => {
         setMixing(false);
-        setError(`Die Audiospur ${stem.name} konnte nicht geladen werden. Bitte erneut analysieren.`);
+        setError(t('The audio track {name} could not be loaded. Please analyse again.', { name: stem.name }));
       };
       return { stem, element, pending: false };
     });
@@ -112,7 +114,7 @@ export function AnalysisPanel(props: Props) {
               .catch((e) => {
                 if (!closed && e.name !== 'AbortError') {
                   setMixing(false);
-                  setError('Spurwiedergabe konnte nicht starten. Bitte erneut auf Abspielen klicken.');
+                  setError(t('Track playback could not start. Please click play again.'));
                 }
               })
               .finally(() => {
@@ -147,7 +149,7 @@ export function AnalysisPanel(props: Props) {
     setExpanded(true);
     setCompleted('');
     setError('');
-    setProgress({ message: 'Analyse vorbereiten …', percent: 0 });
+    setProgress({ message: t('Preparing the analysis …'), percent: 0 });
     let unlisten: (() => void) | undefined;
     try {
       unlisten = await listen<{ jobId: string; message: string; percent: number }>(
@@ -159,10 +161,10 @@ export function AnalysisPanel(props: Props) {
       let source = props.nativePath;
       if (!source && props.blob) {
         if (props.blob.size > 512 * 1024 * 1024)
-          throw new Error('Bitte diese große Datei über „Datei öffnen“ auswählen.');
+          throw new Error(t('Please choose this large file with “Open file”.'));
         source = await invoke<string>('stage_media', await props.blob.arrayBuffer());
       }
-      if (!source) throw new Error('Bitte eine lokale Audio- oder Videodatei öffnen.');
+      if (!source) throw new Error(t('Please open a local audio or video file.'));
       if (disposed.current || job.current !== id) return;
       const data = await invoke<AnalysisResult>('analyze_passage', {
         source,
@@ -180,7 +182,7 @@ export function AnalysisPanel(props: Props) {
       await props.onResult(data);
       if (!disposed.current)
         setCompleted(
-          `${result ? 'Neu berechnet' : 'Analyse abgeschlossen'} · ${data.stems.map((stem) => `${stem.name}: ${stem.notes.length} Noten`).join(' · ')}`,
+          `${result ? t('Recalculated') : t('Analysis complete')} · ${data.stems.map((stem) => `${stem.name}: ${t('{count} notes', { count: stem.notes.length })}`).join(' · ')}`,
         );
     } catch (e) {
       if (!disposed.current) setError(String(e));
@@ -194,7 +196,7 @@ export function AnalysisPanel(props: Props) {
     const id = job.current;
     if (!id) return;
     job.current = null;
-    setProgress({ message: 'Analyse wird abgebrochen …', percent: 0 });
+    setProgress({ message: t('Cancelling the analysis …'), percent: 0 });
     try {
       await invoke('cancel_analysis', { jobId: id });
     } catch (e) {
@@ -211,15 +213,15 @@ export function AnalysisPanel(props: Props) {
   const selectionChanged =
     result && (props.start !== result.start || Math.abs((props.end ?? 0) - result.end) > 0.05);
   const disabledReason = !props.settingsReady
-    ? 'Globale Einstellungen noch nicht geladen. Bitte die Einstellungen öffnen.'
+    ? t('Global settings not loaded yet. Please open the settings.')
     : !ready
-      ? 'Lokale Analyseumgebung noch nicht bereit.'
+      ? t('The local analysis environment is not ready yet.')
       : !props.valid
-        ? 'Bitte eine gültige Passage mit A und B wählen.'
+        ? t('Please choose a valid passage with A and B.')
         : tooLong
-          ? 'Bitte eine Passage bis drei Minuten wählen.'
+          ? t('Please choose a passage of up to three minutes.')
           : busy
-            ? 'Analyse läuft bereits.'
+            ? t('An analysis is already running.')
             : '';
   const mixer = result ? (
     <StemMixer
@@ -240,31 +242,29 @@ export function AnalysisPanel(props: Props) {
         hidden={props.practiceMode}
         open={expanded}
         onToggle={(e) => setExpanded(e.currentTarget.open)}
-        aria-label="Instrumente heraushören"
+        aria-label={t('Pick out instruments')}
       >
         <summary>
-          Instrumente heraushören
-          {busy ? ` · ${Math.round(progress.percent)} %` : result ? ' · Analyse vorhanden' : ''}
+          {t('Pick out instruments')}
+          {busy ? ` · ${Math.round(progress.percent)} %` : result ? ` · ${t('analysis available')}` : ''}
         </summary>
         <div className="analysis-heading">
           <div>
-            <h3>Instrumente heraushören.</h3>
+            <h3>{t('Pick out instruments.')}</h3>
             <p>
               {props.valid
-                ? `${formatTime(props.start!)} – ${formatTime(props.end!)} · ${formatTime(props.end! - props.start!)} ausgewählt`
-                : 'Setze A und B im Player, um eine Passage zu analysieren.'}
+                ? `${formatTime(props.start!)} – ${formatTime(props.end!)} · ${t('{length} selected', { length: formatTime(props.end! - props.start!) })}`
+                : t('Set A and B in the player to analyse a passage.')}
             </p>
           </div>
           <button
             className="button light"
-            title={
-              disabledReason || 'Die gewählte Passage wird mit den globalen Modelleinstellungen berechnet.'
-            }
+            title={disabledReason || t('The chosen passage is analysed with the global model settings.')}
             disabled={!!disabledReason}
             onClick={() => void analyze()}
           >
             {busy ? <LoaderCircle size={16} className="spinner" /> : <Sparkles size={16} />}{' '}
-            {result ? 'Passage erneut analysieren' : 'Passage analysieren'}
+            {result ? t('Analyse passage again') : t('Analyse passage')}
           </button>
         </div>
         {disabledReason && !busy && (
@@ -283,21 +283,21 @@ export function AnalysisPanel(props: Props) {
               }
             }}
           >
-            Analysebereitschaft erneut prüfen
+            {t('Check analysis readiness again')}
           </button>
         )}
         <div className="analysis-settings-summary">
           <span>
             {props.settingsReady
-              ? `${models[transcriber]} · ${devices[device]}`
-              : 'Globale Einstellungen werden geladen …'}
+              ? `${t(models[transcriber])} · ${t(devices[device])}`
+              : t('Loading global settings …')}
           </span>
           <button className="button subtle small" onClick={props.onSettings}>
-            Einstellungen
+            {t('Settings')}
           </button>
         </div>
         <label className="score-controls">
-          Instrumentauswahl{' '}
+          {t('Instruments')}{' '}
           <select
             disabled={busy}
             value={instruments}
@@ -305,24 +305,26 @@ export function AnalysisPanel(props: Props) {
           >
             {Object.entries(instrumentSelections).map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
         </label>
         <p className="analysis-hint">
-          Noten für die gewählten Instrumente erkennen. Alle sechs Audiospuren bleiben im Mixer verfügbar.
+          {t('Detect notes for the chosen instruments. All six audio tracks stay available in the mixer.')}
         </p>
         {!ready && (
           <p className="analysis-hint">
             {isTauri()
-              ? 'Native Analyse noch nicht bereit. build-local.ps1 und setup-analysis.ps1 im Projektordner ausführen.'
-              : 'Die automatische Analyse ist in der Desktop-App verfügbar.'}
+              ? t(
+                  'Native analysis not ready yet. Run build-local.ps1 and setup-analysis.ps1 in the project folder.',
+                )
+              : t('Automatic analysis is available in the desktop app.')}
           </p>
         )}
         {tooLong && (
           <p className="analysis-hint">
-            Bitte eine Passage bis 3 Minuten wählen. Zum Einstieg sind 10–30 Sekunden sinnvoll.
+            {t('Please choose a passage of up to 3 minutes. 10–30 seconds is a good start.')}
           </p>
         )}
         {busy && (
@@ -331,11 +333,11 @@ export function AnalysisPanel(props: Props) {
               <LoaderCircle size={16} className="spinner" />
               <span>{progress.message}</span>
               <button className="button subtle small" onClick={() => void cancel()}>
-                <X size={13} /> Abbrechen
+                <X size={13} /> {t('Cancel')}
               </button>
             </div>
             <progress max="100" value={Math.max(0, progress.percent)} />
-            <small>Berechnung auf diesem PC. Bei längeren Passagen kann das einige Minuten dauern.</small>
+            <small>{t('Processed on this PC. Longer passages can take a few minutes.')}</small>
           </div>
         )}
         {completed && (

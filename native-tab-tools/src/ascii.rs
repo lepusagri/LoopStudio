@@ -39,7 +39,11 @@ pub fn parse(text: &str, title: &str, bpm: u16, meter: Option<(u8, u8)>) -> Resu
         ensure!(
             rows.iter()
                 .all(|r| borders.iter().all(|&x| r.get(x) == Some(&'|'))),
-            "Die sechs Text-Tab-Zeilen haben unterschiedliche Taktgrenzen."
+            "{}",
+            crate::trf!(
+                "The six text tab lines have different bar lines.",
+                "Die sechs Text-Tab-Zeilen haben unterschiedliche Taktgrenzen."
+            )
         );
         for range in borders.windows(2) {
             if range[1] - range[0] < 2 {
@@ -59,7 +63,14 @@ pub fn parse(text: &str, title: &str, bpm: u16, meter: Option<(u8, u8)>) -> Resu
                             x += 1;
                         }
                         let fret: u8 = fret.parse()?;
-                        ensure!(fret <= 36, "Ungültige Bundzahl im Text-PDF.");
+                        ensure!(
+                            fret <= 36,
+                            "{}",
+                            crate::trf!(
+                                "Invalid fret number in the text PDF.",
+                                "Ungültige Bundzahl im Text-PDF."
+                            )
+                        );
                         events.entry(start).or_default().push(Note {
                             string: string as u8 + 1,
                             fret,
@@ -96,14 +107,15 @@ pub fn parse(text: &str, title: &str, bpm: u16, meter: Option<(u8, u8)>) -> Resu
             });
             ensure!(
                 score.bars.len() <= 500 && score.note_count() <= 10000,
-                "Zu viele Takte oder Noten."
+                "{}",
+                crate::trf!("Too many bars or notes.", "Zu viele Takte oder Noten.")
             );
         }
     }
     if score.bars.is_empty() {
         return Ok(None);
     }
-    score.warnings.push("Text-Tabulatur: Rhythmus gleichmäßig pro Takt geschätzt; Spieltechniken, Wiederholungen und nicht ausgeschriebene Pausen bitte anhand der Vorlage ergänzen.".into());
+    score.warnings.push(crate::tr!("Text tablature: rhythm estimated evenly per bar; please add playing techniques, repeats and unwritten rests from the original.", "Text-Tabulatur: Rhythmus gleichmäßig pro Takt geschätzt; Spieltechniken, Wiederholungen und nicht ausgeschriebene Pausen bitte anhand der Vorlage ergänzen.").into());
     score.validate()?;
     Ok(Some(score))
 }

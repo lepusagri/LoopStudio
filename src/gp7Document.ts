@@ -4,11 +4,12 @@ import type { Note } from './music';
 import { parseGuitarPro } from './guitarPro';
 import { notationTex } from './notationData';
 import { assignFingerings } from './fingering';
+import { t } from './i18n';
 
 export type ScoreOrigin = { kind: 'analysis' | 'import'; start?: number; end?: number; trackIds?: number[] };
 export type ScoreSource = Pick<ScoreDocument, 'notes' | 'tracks' | 'duration' | 'bpm'>;
 export async function updatedGp7(document: ScoreDocument, bytes: ArrayBuffer): Promise<ScoreDocument> {
-  if (bytes.byteLength > 20 * 1024 * 1024) throw new Error('Die Partitur überschreitet 20 MB.');
+  if (bytes.byteLength > 20 * 1024 * 1024) throw new Error(t('The score exceeds 20 MB.'));
   const parsed = await parseGuitarPro(bytes, { allowEmpty: true });
   return {
     ...document,
@@ -68,7 +69,7 @@ export async function ensureGp7(document: ScoreDocument): Promise<ScoreDocument>
   const bpm = Number.isFinite(document.bpm) && document.bpm > 0 ? document.bpm : 120;
   const duration = Math.max(document.duration, ...document.notes.map((n) => n.time + n.duration), 0.125);
   if (!Number.isFinite(duration) || duration / (60 / bpm / 4) > 4096)
-    throw new Error('Für die Umwandlung bitte eine Passage mit höchstens 256 Takten verwenden.');
+    throw new Error(t('Please use a passage of at most 256 bars for the conversion.'));
   const score = new at.model.Score();
   score.title = document.name;
   const ids: number[] = [],
@@ -80,7 +81,9 @@ export async function ensureGp7(document: ScoreDocument): Promise<ScoreDocument>
       try {
         notes = (await assignFingerings(notes)).notes;
       } catch {
-        warnings.push(`${track.name}: Griffzuordnung nicht verfügbar; Tonhöhen bleiben als Noten erhalten.`);
+        warnings.push(
+          t('{track}: fingering not available; pitches are kept as notes.', { track: track.name }),
+        );
       }
     }
     const groups = new Map<string, Note[]>();
@@ -122,7 +125,7 @@ export async function ensureGp7(document: ScoreDocument): Promise<ScoreDocument>
     score.addTrack(target);
     ids.push(track.id);
   }
-  if (!score.tracks.length) throw new Error('Für diese Passage sind noch keine Noten vorhanden.');
+  if (!score.tracks.length) throw new Error(t('There are no notes for this passage yet.'));
   let barId = 0,
     voiceId = 0,
     beatId = 0,
@@ -151,7 +154,7 @@ export async function ensureGp7(document: ScoreDocument): Promise<ScoreDocument>
         bpm: document.bpm,
       },
       origin: { ...document.origin, kind: document.origin?.kind ?? 'import', trackIds: ids },
-      conversionNote: `Aus Zeitdaten auf ein 1/16-Raster bei ${bpm} BPM übertragen. Original-Zeitdaten bleiben erhalten.${warnings.length ? ' ' + warnings.join(' ') : ''}`,
+      conversionNote: `${t('Transferred from timing data to a 1/16 grid at {bpm} BPM. The original timing data is kept.', { bpm })}${warnings.length ? ' ' + warnings.join(' ') : ''}`,
     },
     bytes,
   );

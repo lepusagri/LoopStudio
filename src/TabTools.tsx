@@ -6,6 +6,7 @@ import { parseGuitarPro } from './guitarPro';
 import { TabStringSelection } from './TabStringSelection';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { SheetMusicTool } from './SheetMusicTool';
+import { t } from './i18n';
 
 type Crop = { x: number; y: number; width: number; height: number };
 type Result = {
@@ -81,12 +82,12 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
   }
   async function load(file: File) {
     if (!isTauri()) {
-      setError('Die lokalen Tab-Werkzeuge sind in der Desktop-App verfügbar.');
+      setError(t('The local tab tools are available in the desktop app.'));
       return;
     }
     setError('');
     try {
-      if (file.size > 40 * 1024 * 1024) throw new Error('Maximal 40 MB pro Datei.');
+      if (file.size > 40 * 1024 * 1024) throw new Error(t('At most 40 MB per file.'));
       const data = await invoke<{ path: string; kind: string }>('stage_tab_input', await file.arrayBuffer());
       if (engine === 'pdf') setClips([]);
       setWork((old) => ({ ...old, [engine]: { ...data, name: file.name } }));
@@ -98,7 +99,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
     try {
       const path = await open({
         multiple: false,
-        filters: [{ name: 'Lokales Video', extensions: ['mp4', 'mkv', 'webm', 'mov', 'm4v'] }],
+        filters: [{ name: t('Local video'), extensions: ['mp4', 'mkv', 'webm', 'mov', 'm4v'] }],
       });
       if (typeof path === 'string') {
         setVideo(await invoke<string>('prepare_tab_video', { source: path }));
@@ -144,16 +145,16 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
     try {
       const path = await invoke<string>('extract_tab_frame', { source: video, time, crop });
       if (engine === 'pdf') {
-        if (clips.length >= 8) throw new Error('Maximal acht Ausschnitte pro PDF.');
+        if (clips.length >= 8) throw new Error(t('At most eight clips per PDF.'));
         setClips((old) => [...old, { id: crypto.randomUUID(), path, time }]);
         setWork((old) => ({ ...old, pdf: undefined }));
-        setMessage('Ausschnitt zur gemeinsamen PDF-Seite hinzugefügt.');
+        setMessage(t('Clip added to the shared PDF page.'));
       } else {
         setWork((old) => ({
           ...old,
-          [engine]: { path, kind: 'png', name: `Videotab bei ${time.toFixed(2)} s` },
+          [engine]: { path, kind: 'png', name: t('Video tab at {seconds} s', { seconds: time.toFixed(2) }) },
         }));
-        setMessage('Bildausschnitt übernommen. Jetzt die Erkennung starten.');
+        setMessage(t('Image clip taken over. Now start the recognition.'));
       }
     } catch (e) {
       setError(String(e));
@@ -170,7 +171,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
       if (destination) {
         setBusy(true);
         await invoke('compose_tab_pdf', { sources: clips.map((item) => item.path), destination });
-        setMessage('Zusammengesetztes PDF gespeichert.');
+        setMessage(t('Combined PDF saved.'));
       }
     } catch (e) {
       setError(String(e));
@@ -186,7 +187,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
     setBusy(true);
     setError('');
     setProgress(0);
-    setMessage('Werkzeug wird vorbereitet …');
+    setMessage(t('Preparing the tool …'));
     let unlisten: (() => void) | undefined;
     try {
       unlisten = await listen<{ jobId: string; message: string; percent: number }>(
@@ -227,7 +228,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
           state: undefined,
         },
       }));
-      setMessage('Ergebnis bereit. Bitte gegen das Bild prüfen.');
+      setMessage(t('Result ready. Please check it against the image.'));
     } catch (e) {
       if (alive.current && token === generation.current) {
         setMessage('');
@@ -243,7 +244,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
     if (job.current) {
       generation.current++;
       await invoke('cancel_tab_tool', { jobId: job.current });
-      setMessage('Erkennung wird abgebrochen …');
+      setMessage(t('Cancelling the recognition …'));
     }
   }
   async function exportResult(kind: 'gp5' | 'json' | 'tokens') {
@@ -251,10 +252,10 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
     try {
       const path = await save({
         defaultPath:
-          kind === 'gp5' ? current.result.filename : `tab-ergebnis.${kind === 'tokens' ? 'txt' : 'json'}`,
+          kind === 'gp5' ? current.result.filename : `tab-result.${kind === 'tokens' ? 'txt' : 'json'}`,
         filters: [
           {
-            name: kind === 'gp5' ? 'Guitar Pro 5' : kind === 'tokens' ? 'OMR-Rohdaten' : 'Prüfbericht',
+            name: kind === 'gp5' ? 'Guitar Pro 5' : kind === 'tokens' ? t('Raw OMR data') : t('Check report'),
             extensions: [kind === 'tokens' ? 'txt' : kind],
           },
         ],
@@ -277,18 +278,20 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
     >
       <header className="topbar">
         <div className="breadcrumb">
-          Werkzeuge <span>/</span> <strong>{tool === 'notes' ? 'Notenerkennung' : 'Tab-Erkennung'}</strong>
+          {t('Tools')} <span>/</span>{' '}
+          <strong>{tool === 'notes' ? t('Sheet music recognition') : t('Tab recognition')}</strong>
         </div>
-        <span className="privacy">LOKALE DATEIEN · EIGENER ARBEITSBEREICH</span>
+        <span className="privacy">{t('LOCAL FILES · SEPARATE WORKSPACE')}</span>
       </header>
       <div className="workspace">
         <section className="heading">
           <div>
-            <div className="eyebrow">TABS UND NOTEN AUS BILDERN</div>
-            <h1>Werkzeuge</h1>
+            <div className="eyebrow">{t('TABS AND NOTES FROM IMAGES')}</div>
+            <h1>{t('Tools')}</h1>
             <p>
-              Tabulaturen und Noten aus PDFs, Fotos und Videoeinblendungen erkennen, anhören, prüfen und als
-              eigene Notenfassung weiterverwenden.
+              {t(
+                'Recognise tablature and notes from PDFs, photos and video overlays, listen, check and use them as your own score.',
+              )}
             </p>
           </div>
         </section>
@@ -300,7 +303,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
           >
             <strong>PDF-to-GP5</strong>
             <span>PDF / Screenshot → Guitar Pro</span>
-            <small>Lokale OCR · Ergebnis immer prüfen</small>
+            <small>{t('Local OCR · always check the result')}</small>
           </button>
           <button
             className={tool === 'omr' ? 'tool-card active' : 'tool-card'}
@@ -308,17 +311,17 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
             onClick={() => changeEngine('omr')}
           >
             <strong>Guitar Tab OMR</strong>
-            <span>Tabulaturzeile → erkannte Noten</span>
-            <small>Experimentelles Modell · einzelner Bildausschnitt</small>
+            <span>{t('Tab line → recognised notes')}</span>
+            <small>{t('Experimental model · single image clip')}</small>
           </button>
           <button
             className={tool === 'notes' ? 'tool-card active' : 'tool-card'}
             disabled={busy}
             onClick={() => changeEngine('notes')}
           >
-            <strong>Noten aus Foto</strong>
-            <span>Klavier- / Gitarrennoten → abspielbare Partitur</span>
-            <small>Lokale Notenerkennung (homr) · Ergebnis immer prüfen</small>
+            <strong>{t('Notes from photo')}</strong>
+            <span>{t('Piano / guitar sheet music → playable score')}</span>
+            <small>{t('Local music recognition (homr) · always check the result')}</small>
           </button>
         </div>
         {/* Bleibt beim Wechsel zwischen den Werkzeugen erhalten, damit das Erkennungsergebnis nicht verloren geht. */}
@@ -331,7 +334,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
               <div className="instrument-toolbar">
                 <strong>{engine === 'pdf' ? 'PDF-to-GP5' : 'Guitar Tab OMR'}</strong>
                 <button className="button subtle" disabled={busy} onClick={() => input.current?.click()}>
-                  {engine === 'pdf' ? 'PDF / Bild auswählen' : 'Tab-Bild auswählen'}
+                  {engine === 'pdf' ? t('Choose PDF / image') : t('Choose tab image')}
                 </button>
               </div>
               <input
@@ -349,7 +352,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                 <label>
                   Tempo (BPM){' '}
                   <input
-                    aria-label="Werkzeugtempo"
+                    aria-label={t('Tool tempo')}
                     type="number"
                     min="20"
                     max="400"
@@ -360,8 +363,8 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                 </label>
                 <span>
                   {engine === 'pdf' && clips.length
-                    ? `${clips.length} Ausschnitte auf einer PDF-Seite`
-                    : current?.name || 'Noch keine Datei ausgewählt'}
+                    ? t('{count} clips on one PDF page', { count: clips.length })
+                    : current?.name || t('No file chosen yet')}
                 </span>
                 <button
                   className="button light"
@@ -373,11 +376,11 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                   }
                   onClick={() => void run()}
                 >
-                  Erkennung starten
+                  {t('Start recognition')}
                 </button>
                 {busy && job.current && (
                   <button className="button subtle" onClick={() => void cancel()}>
-                    Abbrechen
+                    {t('Cancel')}
                   </button>
                 )}
               </div>
@@ -389,34 +392,40 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
               {!status[engine] && (
                 <p className="analysis-hint score-description">
                   {isTauri()
-                    ? `Optionale Werkzeug-Laufzeit fehlt. Einmal ${status.setupScript} ausführen.`
-                    : 'Die Erkennung benötigt die lokale Desktop-App.'}
+                    ? t('The optional tool runtime is missing. Run {script} once.', {
+                        script: status.setupScript,
+                      })
+                    : t('Recognition needs the local desktop app.')}
                 </p>
               )}
               <p className="analysis-hint score-description">
                 {engine === 'pdf'
-                  ? 'Liest PDFs und klare Tab-Bilder mit dem lokalen PDF-to-GP5-Konverter. Bei Bildern können Zahlen und Rhythmus falsch erkannt werden.'
-                  : 'Liest eine einzelne, klar ausgeschnittene Tabulaturzeile mit dem veröffentlichten Guitar-Tab-OMR-Modell. Ausgabe und Taktgrenzen unbedingt prüfen. Aktuell CPU; separate optionale Testlaufzeit.'}
+                  ? t(
+                      'Reads PDFs and clear tab images with the local PDF-to-GP5 converter. In images, numbers and rhythm may be misread.',
+                    )
+                  : t(
+                      'Reads a single, cleanly cropped tab line with the published Guitar Tab OMR model. Always check output and bar lines. Currently CPU; separate optional test runtime.',
+                    )}
               </p>
               {current && current.kind !== 'pdf' && (
                 <img
                   className="tool-input-preview"
                   src={convertFileSrc(current.path)}
-                  alt="Eingabebild der Tab-Erkennung"
+                  alt={t('Input image for tab recognition')}
                 />
               )}
             </section>
             <details className="instrument-card tool-panel" open>
-              <summary>Tabulatur aus einem lokalen Video ausschneiden</summary>
+              <summary>{t('Cut tablature from a local video')}</summary>
               <div className="score-controls">
                 <button
                   className="button subtle"
                   disabled={busy || !isTauri()}
                   onClick={() => void chooseVideo()}
                 >
-                  Video auswählen
+                  {t('Choose video')}
                 </button>
-                <span className="tool-path">{video || 'Eigene Videoauswahl für die Tab-Werkzeuge'}</span>
+                <span className="tool-path">{video || t('Separate video choice for the tab tools')}</span>
               </div>
               {video && (
                 <>
@@ -434,10 +443,10 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                   />
                   <div className="tool-scrub">
                     <button className="button subtle" disabled={busy} onClick={() => seek(time - 0.1)}>
-                      −0,1 s
+                      −{t('0.1 s')}
                     </button>
                     <input
-                      aria-label="Videozeitstelle"
+                      aria-label={t('Video position')}
                       type="range"
                       min="0"
                       max={duration || 1}
@@ -447,11 +456,11 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                       onChange={(e) => seek(+e.target.value)}
                     />
                     <button className="button subtle" disabled={busy} onClick={() => seek(time + 0.1)}>
-                      +0,1 s
+                      +{t('0.1 s')}
                     </button>
                     <span>{time.toFixed(2)} s</span>
                     <button className="button light" disabled={busy} onClick={() => void getFrame()}>
-                      Standbild übernehmen
+                      {t('Take frame')}
                     </button>
                   </div>
                 </>
@@ -459,14 +468,15 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
               {frame && (
                 <>
                   <p className="analysis-hint score-description">
-                    Im Bild ein Rechteck um eine vollständige Tabulaturzeile ziehen. Angeschnittene Takte
-                    möglichst ausschließen.
+                    {t(
+                      'Drag a rectangle around a complete tab line in the image. Leave out cut-off bars if possible.',
+                    )}
                   </p>
                   <div className="tool-frame">
                     <img
                       draggable={false}
                       src={convertFileSrc(frame)}
-                      alt="Videobild für die Tab-Bereichsauswahl"
+                      alt={t('Video frame for choosing the tab area')}
                       onPointerDown={(e) => {
                         drag.current = coordinate(e);
                         e.currentTarget.setPointerCapture(e.pointerId);
@@ -505,10 +515,10 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                       disabled={busy || (engine === 'pdf' && clips.length >= 8)}
                       onClick={() => void applyCrop()}
                     >
-                      {engine === 'pdf' ? 'Zur PDF-Seite hinzufügen' : 'Für Guitar Tab OMR übernehmen'}
+                      {engine === 'pdf' ? t('Add to PDF page') : t('Use for Guitar Tab OMR')}
                     </button>
                     <button className="button subtle" onClick={() => setCrop(full)}>
-                      Ganzes Bild
+                      {t('Whole image')}
                     </button>
                   </div>
                 </>
@@ -518,15 +528,15 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                   <div className="score-controls">
                     <strong>Ausschnitte von oben nach unten ({clips.length}/8)</strong>
                     <button className="button subtle" disabled={busy} onClick={() => void exportPdf()}>
-                      PDF speichern
+                      {t('Save PDF')}
                     </button>
                   </div>
                   <div className="tool-page-list">
                     {clips.map((item, index) => (
                       <div className="tool-page" key={item.id}>
-                        <img src={convertFileSrc(item.path)} alt={`Ausschnitt ${index + 1}`} />
+                        <img src={convertFileSrc(item.path)} alt={t('Clip {n}', { n: index + 1 })} />
                         <span>
-                          Ausschnitt {index + 1} · {item.time.toFixed(2)} s
+                          {t('Clip {n}', { n: index + 1 })} · {item.time.toFixed(2)} s
                         </span>
                         <button
                           className="button subtle"
@@ -564,7 +574,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                             setWork((old) => ({ ...old, pdf: undefined }));
                           }}
                         >
-                          Entfernen
+                          {t('Remove')}
                         </button>
                       </div>
                     ))}
@@ -586,20 +596,22 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
             {current?.result && (
               <section className="instrument-card tool-panel">
                 <div className="score-controls">
-                  <strong>Prüfen und weiterverwenden</strong>
+                  <strong>{t('Check and use')}</strong>
                   <span>
-                    {current.result.report.notes ?? '—'} Einträge ·{' '}
-                    {current.result.report.measures ?? current.result.report.bars ?? '—'} Takte
+                    {t('{entries} entries · {bars} bars', {
+                      entries: current.result.report.notes ?? '—',
+                      bars: current.result.report.measures ?? current.result.report.bars ?? '—',
+                    })}
                   </span>
                   <button className="button subtle" onClick={() => void exportResult('gp5')}>
-                    Erkanntes GP5 speichern
+                    {t('Save recognised GP5')}
                   </button>
                   <button className="button subtle" onClick={() => void exportResult('json')}>
-                    Prüfbericht speichern
+                    {t('Save check report')}
                   </button>
                   {current.result.tokens && (
                     <button className="button subtle" onClick={() => void exportResult('tokens')}>
-                      OMR-Rohdaten speichern
+                      {t('Save raw OMR data')}
                     </button>
                   )}
                   <button
@@ -609,7 +621,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                       if (current.document) onImport({ ...current.document, id: crypto.randomUUID() });
                     }}
                   >
-                    Bearbeitete Fassung im Übungsraum öffnen
+                    {t('Open edited version in the practice room')}
                   </button>
                 </div>
                 {current.result.report.warnings?.map((warning, i) => (
@@ -618,12 +630,13 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                   </p>
                 ))}
                 <p className="analysis-hint score-description">
-                  Die GP5-Datei enthält das direkte Erkennungsergebnis. Korrekturen in der Vorschau werden
-                  beim ausdrücklichen Übernehmen als Loop-Fassung weitergegeben.
+                  {t(
+                    'The GP5 file contains the direct recognition result. Corrections in the preview are passed on as a loop version when you explicitly take it over.',
+                  )}
                 </p>
                 {current.result.tokens && (
                   <details className="tool-raw">
-                    <summary>Erkannte OMR-Symbole ansehen</summary>
+                    <summary>{t('Show recognised OMR symbols')}</summary>
                     <pre>{current.result.tokens}</pre>
                   </details>
                 )}
@@ -631,7 +644,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
             )}
             {current?.document && (
               <ScoreStudio
-                loadLabel="Anderes PDF / Tab-Bild wählen"
+                loadLabel={t('Choose another PDF / tab image')}
                 active={active}
                 key={current.document.id}
                 document={current.document}
@@ -650,19 +663,19 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
           </>
         )}
         <p className="analysis-hint">
-          Werkzeuge:{' '}
+          {t('Tools')}:{' '}
           <a href="https://github.com/F100Pilot/PDF-to-GP5" target="_blank" rel="noreferrer">
             PDF-to-GP5 (MIT)
           </a>{' '}
           ·{' '}
           <a href="https://huggingface.co/kk9293/guitar-tab-omr" target="_blank" rel="noreferrer">
-            Guitar Tab OMR (experimentell, Modelllizenz „other“)
+            {t('Guitar Tab OMR (experimental, model licence “other”)')}
           </a>{' '}
           ·{' '}
           <a href="https://github.com/liebharc/homr" target="_blank" rel="noreferrer">
             homr (AGPL-3.0)
           </a>
-          . Modellgewichte werden separat lokal geladen.
+          . {t('Model weights are downloaded separately to this computer.')}
         </p>
       </div>
     </main>

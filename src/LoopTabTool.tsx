@@ -11,11 +11,12 @@ import { FretworkEditor } from './FretworkEditor';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
 import type { Loop } from './music';
 import type { ScoreDocument } from './ScoreStudio';
+import { t } from './i18n';
 type Crop = { x: number; y: number; width: number; height: number };
 const full: Crop = { x: 0, y: 0, width: 1, height: 1 };
 async function imageData(path: string) {
   const response = await fetch(convertFileSrc(path));
-  if (!response.ok) throw new Error('Bild/PDF konnte nicht gelesen werden.');
+  if (!response.ok) throw new Error(t('The image/PDF could not be read.'));
   const bytes = new Uint8Array(await response.arrayBuffer());
   let value = '';
   for (let i = 0; i < bytes.length; i += 32768) value += String.fromCharCode(...bytes.subarray(i, i + 32768));
@@ -81,7 +82,7 @@ export function LoopTabTool({
     setError('');
     try {
       await onResize(candidate, useFirstBeat);
-      if (alive.current) setMessage('Loopdauer und gesamte Partitur übernommen.');
+      if (alive.current) setMessage(t('Loop duration and the whole score taken over.'));
     } catch (e) {
       if (alive.current) setError(String(e));
     } finally {
@@ -109,12 +110,12 @@ export function LoopTabTool({
       source ??
       (blob
         ? await invoke<string>('stage_media', await blob.arrayBuffer())
-        : Promise.reject(new Error('Die lokale Aufnahme fehlt.')))
+        : Promise.reject(new Error(t('The local recording is missing.'))))
     );
   }
   async function capture() {
     if (player.current?.seeking) {
-      setError('Bitte warten, bis das Video an der gewählten Position angekommen ist.');
+      setError(t('Please wait until the video has reached the chosen position.'));
       return;
     }
     player.current?.pause();
@@ -147,7 +148,7 @@ export function LoopTabTool({
   }
   function changeClips(clips: TabDraft['clips']) {
     onDraft({ ...draft, clips, pdf: undefined, candidate: undefined });
-    setMessage('Ausschnitte geändert. Erkennung kann neu gestartet werden.');
+    setMessage(t('Clips changed. Recognition can be started again.'));
   }
   async function add() {
     setBusy(true);
@@ -160,7 +161,7 @@ export function LoopTabTool({
       });
       const image = await imageData(path);
       if (draft.clips.reduce((n, c) => n + c.image.length, 0) + image.length > 24 * 1024 * 1024)
-        throw new Error('Die Ausschnitte sind zusammen zu groß. Bitte kleinere Tab-Bereiche wählen.');
+        throw new Error(t('The clips are too large together. Please choose smaller tab areas.'));
       if (alive.current) changeClips([...draft.clips, { id: crypto.randomUUID(), time: frameTime, image }]);
     } catch (e) {
       if (alive.current) setError(String(e));
@@ -185,7 +186,7 @@ export function LoopTabTool({
       if (!destination) return;
       setBusy(true);
       await compose(destination);
-      if (alive.current) setMessage('PDF gespeichert. Die Ausschnitte bleiben beim Loop erhalten.');
+      if (alive.current) setMessage(t('PDF saved. The clips stay with the loop.'));
     } catch (e) {
       if (alive.current) setError(String(e));
     } finally {
@@ -220,12 +221,12 @@ export function LoopTabTool({
       const doc = await ensureGp7({
         ...parsed,
         id: crypto.randomUUID(),
-        name: `${loop.name} · erkannte Tabs.gp`,
+        name: `${loop.name} · ${t('detected tabs')}.gp`,
         gp: bytes,
       });
       if (alive.current) {
         onDraft({ ...draft, pdf, warnings: result.report.warnings, candidate: serializeScore(doc) });
-        setMessage('Ergebnis gespeichert. Takte vergleichen und vor dem Übernehmen prüfen.');
+        setMessage(t('Result saved. Compare the bars and check before taking it over.'));
       }
     } catch (e) {
       if (alive.current) {
@@ -248,7 +249,7 @@ export function LoopTabTool({
           ? await replaceScoreTrack(activeDocument, doc, +target)
           : doc;
       await onApply(next, align);
-      if (alive.current) setMessage('Partitur für diesen Loop übernommen.');
+      if (alive.current) setMessage(t('Score taken over for this loop.'));
     } catch (e) {
       if (alive.current) setError(String(e));
     } finally {
@@ -261,40 +262,40 @@ export function LoopTabTool({
       onToggle={(e) => setOpened(e.currentTarget.open)}
     >
       <summary>
-        Tabs aus dem Video übernehmen · {draft.clips.length} Ausschnitte
-        {candidate ? ' · Ergebnis vorhanden' : ''}
+        {t('Take tabs from the video · {count} clips', { count: draft.clips.length })}
+        {candidate ? ` · ${t('result available')}` : ''}
       </summary>
       {opened && (
         <>
           <p className="analysis-hint score-description">
-            Video oben abspielen oder mit dem Schieber zur Tabulatur gehen. Ganze Takte mit allen sechs Saiten
-            ausschneiden; doppelte Takte vermeiden. Die Ausschnitte werden auf einer PDF-Seite untereinander
-            angeordnet.
+            {t(
+              'Play the video above or move the slider to the tablature. Cut out whole bars with all six strings; avoid duplicate bars. The clips are arranged one below the other on a PDF page.',
+            )}
           </p>
           <div className="score-controls">
             <button className="button subtle" disabled={busy} onClick={() => void capture()}>
-              Aktuelles Standbild ausschneiden
+              {t('Cut out the current frame')}
             </button>
             <button
               className="button subtle"
               disabled={busy || !draft.clips.length}
               onClick={() => void exportPdf()}
             >
-              PDF speichern
+              {t('Save PDF')}
             </button>
             <button
               className="button light"
               disabled={busy || !ready || !draft.clips.length || !loop.rhythm?.bpm}
               onClick={() => void recognize()}
             >
-              {busy ? 'Wird verarbeitet …' : 'Tabs erkennen'}
+              {busy ? t('Processing …') : t('Recognise tabs')}
             </button>
             {busy && job.current && (
               <button
                 className="button subtle"
                 onClick={() => void invoke('cancel_tab_tool', { jobId: job.current })}
               >
-                Abbrechen
+                {t('Cancel')}
               </button>
             )}
           </div>
@@ -303,11 +304,13 @@ export function LoopTabTool({
           </div>
           {!loop.rhythm?.bpm && (
             <p className="analysis-hint score-description">
-              Vor der Erkennung das Tempo des Loops bestätigen.
+              {t('Confirm the loop tempo before recognition.')}
             </p>
           )}
           {!ready && (
-            <p className="analysis-hint score-description">Die optionale PDF-to-GP5-Laufzeit fehlt.</p>
+            <p className="analysis-hint score-description">
+              {t('The optional PDF-to-GP5 runtime is missing.')}
+            </p>
           )}
           {frame && (
             <>
@@ -315,7 +318,7 @@ export function LoopTabTool({
                 <img
                   src={convertFileSrc(frame)}
                   draggable={false}
-                  alt="Standbild zum Ausschneiden"
+                  alt={t('Frame to cut from')}
                   onPointerDown={(e) => {
                     drag.current = coordinate(e);
                     e.currentTarget.setPointerCapture(e.pointerId);
@@ -349,13 +352,13 @@ export function LoopTabTool({
                 />
               </div>
               <div className="score-controls">
-                <span>Standbild bei {frameTime.toFixed(2)} s</span>
+                <span>{t('Frame at {seconds} s', { seconds: frameTime.toFixed(2) })}</span>
                 <button
                   className="button light"
                   disabled={busy || draft.clips.length >= 8}
                   onClick={() => void add()}
                 >
-                  Ausschnitt hinzufügen
+                  {t('Add clip')}
                 </button>
               </div>
             </>
@@ -363,7 +366,7 @@ export function LoopTabTool({
           <div className="tool-pages tool-page-list">
             {draft.clips.map((clip, i) => (
               <div className="tool-page" key={clip.id}>
-                <img src={`data:image/png;base64,${clip.image}`} alt={`Tab-Ausschnitt ${i + 1}`} />
+                <img src={`data:image/png;base64,${clip.image}`} alt={t('Tab clip {n}', { n: i + 1 })} />
                 <span>
                   {i + 1} · {clip.time.toFixed(2)} s
                 </span>
@@ -386,7 +389,7 @@ export function LoopTabTool({
                   disabled={busy}
                   onClick={() => changeClips(draft.clips.filter((c) => c.id !== clip.id))}
                 >
-                  Entfernen
+                  {t('Remove')}
                 </button>
               </div>
             ))}
@@ -395,11 +398,14 @@ export function LoopTabTool({
             <>
               <div className="score-controls">
                 <strong>
-                  Ergebnis: {candidate.barCount ?? '?'} Takte · {candidate.bpm} BPM ·{' '}
-                  {candidate.duration.toFixed(2)} s
+                  {t('Result: {bars} bars · {bpm} BPM · {seconds} s', {
+                    bars: candidate.barCount ?? '?',
+                    bpm: candidate.bpm,
+                    seconds: candidate.duration.toFixed(2),
+                  })}
                 </strong>
                 <button className="button subtle" disabled={busy} onClick={() => setEditing(true)}>
-                  Prüfen / bearbeiten
+                  {t('Check / edit')}
                 </button>
               </div>
               {fit.problems.map((problem) => (
@@ -410,66 +416,82 @@ export function LoopTabTool({
               <div className="score-controls">
                 {activeDocument && (
                   <label>
-                    Übernahmeziel{' '}
+                    {t('Target')}{' '}
                     <select disabled={busy} value={target} onChange={(e) => setTarget(e.target.value)}>
-                      <option value="all">Gesamte Partitur</option>
+                      <option value="all">{t('Whole score')}</option>
                       {activeDocument.tracks.map((track) => (
                         <option key={track.id} value={track.id}>
-                          Nur {track.name} ersetzen
+                          {t('Replace only {track}', { track: track.name })}
                         </option>
                       ))}
                     </select>
                   </label>
                 )}
                 <button className="button light" disabled={busy} onClick={() => void apply(false)}>
-                  Als Loop-Partitur übernehmen
+                  {t('Take over as loop score')}
                 </button>
                 <button
                   className="button subtle"
                   disabled={busy || !fit.canAlign}
                   onClick={() => void apply(true)}
                 >
-                  Übernehmen und mit Loop verknüpfen
+                  {t('Take over and link with the loop')}
                 </button>
-                <span>Dauerabweichung: {fit.durationDifference.toFixed(2)} s</span>
+                <span>
+                  {t('Duration difference: {seconds} s', { seconds: fit.durationDifference.toFixed(2) })}
+                </span>
               </div>
             </>
           )}
           {candidate && (
             <details className="tool-raw">
-              <summary>Loopdauer an Partitur anpassen</summary>
+              <summary>{t('Fit the loop duration to the score')}</summary>
               <p>
-                Die gesamte erkannte Partitur wird übernommen. Loop-Tempo, Taktart und Taktzahl folgen der
-                Partitur; der gewählte Start gilt als deren Beginn. Die bisherige Partitur bleibt
-                wiederherstellbar.
+                {t(
+                  'The whole recognised score is taken over. Loop tempo, time signature and number of bars follow the score; the chosen start counts as its beginning. The previous score can be restored.',
+                )}
               </p>
               <div className="score-controls">
                 <label>
-                  Startpunkt{' '}
+                  {t('Start point')}{' '}
                   <select
                     disabled={busy}
                     value={useFirstBeat ? 'beat' : 'a'}
                     onChange={(e) => setUseFirstBeat(e.target.value === 'beat')}
                   >
-                    <option value="a">A beibehalten ({loop.start.toFixed(3)} s)</option>
+                    <option value="a">{t('Keep A ({seconds} s)', { seconds: loop.start.toFixed(3) })}</option>
                     {(loop.rhythm?.firstBeat ?? 0) > 0 && (
                       <option value="beat">
-                        Gespeicherten Taktbeginn verwenden (+{loop.rhythm!.firstBeat!.toFixed(3)} s)
+                        {t('Use the stored downbeat (+{seconds} s)', {
+                          seconds: loop.rhythm!.firstBeat!.toFixed(3),
+                        })}
                       </option>
                     )}
                   </select>
                 </label>
                 {resized && (
                   <span>
-                    A: {resized.start.toFixed(3)} s · B: {resized.end.toFixed(3)} s · Länge:{' '}
-                    {candidate.duration.toFixed(3)} s (
-                    {Math.abs(candidate.duration - (loop.end - loop.start)).toFixed(3)} s{' '}
-                    {candidate.duration < loop.end - loop.start ? 'kürzer' : 'länger'})
+                    {t('A: {a} s · B: {b} s · length: {length} s', {
+                      a: resized.start.toFixed(3),
+                      b: resized.end.toFixed(3),
+                      length: candidate.duration.toFixed(3),
+                    })}{' '}
+                    (
+                    {t(
+                      candidate.duration < loop.end - loop.start
+                        ? '{seconds} s shorter'
+                        : '{seconds} s longer',
+                      {
+                        seconds: Math.abs(candidate.duration - (loop.end - loop.start)).toFixed(3),
+                      },
+                    )}
+                    )
                   </span>
                 )}
                 <button className="button light" disabled={busy || !resized} onClick={() => void resize()}>
-                  Loop {candidate.duration < loop.end - loop.start ? 'kürzen' : 'anpassen'} und gesamte
-                  Partitur übernehmen
+                  {candidate.duration < loop.end - loop.start
+                    ? t('Shorten the loop and take over the whole score')
+                    : t('Adjust the loop and take over the whole score')}
                 </button>
               </div>
               {resizeError && <p className="analysis-hint">{resizeError}</p>}
@@ -482,7 +504,7 @@ export function LoopTabTool({
                 disabled={busy}
                 onClick={() => void apply(false, restoreScore(draft.previousScore!))}
               >
-                Vorherige Partitur wiederherstellen
+                {t('Restore the previous score')}
               </button>
             </div>
           )}

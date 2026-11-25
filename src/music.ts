@@ -1,3 +1,4 @@
+import { language, t } from './i18n';
 import { Midi } from '@tonejs/midi';
 
 export type FretPosition = {
@@ -37,9 +38,12 @@ export type Loop = {
 };
 export type Session = { key: string; loops: Loop[]; speed: number; offset: number };
 export const tuning = [64, 59, 55, 50, 45, 40];
-const names = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'H'];
+// German note names call B “H” (and B♭ “B”, written here as A♯).
+const names = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 export function noteName(midi: number, octave = false) {
-  return names[((midi % 12) + 12) % 12] + (octave ? Math.floor(midi / 12) - 1 : '');
+  const pitch = ((midi % 12) + 12) % 12;
+  const name = pitch === 11 && language() === 'de' ? 'H' : names[pitch];
+  return name + (octave ? Math.floor(midi / 12) - 1 : '');
 }
 export function formatTime(seconds: number) {
   const value = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
@@ -77,7 +81,7 @@ export function parseMidi(buffer: ArrayBuffer): {
     if (!track.notes.length || track.instrument.percussion) return;
     tracks.push({
       id,
-      name: track.name || track.instrument.name || `Spur ${id + 1}`,
+      name: track.name || track.instrument.name || t('Track {n}', { n: id + 1 }),
       count: track.notes.length,
     });
     track.notes.forEach((note) =>
@@ -91,8 +95,8 @@ export function parseMidi(buffer: ArrayBuffer): {
     );
   });
   notes.sort((a, b) => a.time - b.time);
-  if (!notes.length) throw new Error('Diese MIDI-Datei enthält keine spielbaren Tonspuren.');
-  if (notes.length > 200000) throw new Error('Die MIDI-Datei ist zu groß (maximal 200.000 Noten).');
+  if (!notes.length) throw new Error(t('This MIDI file contains no playable tracks.'));
+  if (notes.length > 200000) throw new Error(t('The MIDI file is too large (at most 200,000 notes).'));
   return { notes, tracks, duration: midi.duration, bpm: Math.round(midi.header.tempos[0]?.bpm || 120) };
 }
 
@@ -123,12 +127,14 @@ export function synthWav(notes: Note[], duration: number): { blob: Blob; samples
   const rate = 22050;
   if (!Number.isFinite(duration) || duration <= 0 || duration > 300)
     throw new Error(
-      'MIDI-Solo-Wiedergabe unterstützt bis zu 5 Minuten. Für längere Stücke zuerst eine Audiodatei öffnen.',
+      t('MIDI-only playback supports up to 5 minutes. For longer pieces open an audio file first.'),
     );
   const renderWork = notes.reduce((sum, note) => sum + Math.min(note.duration, 8) + 0.15, 0);
   if (notes.length > 20000 || renderWork > 4500)
     throw new Error(
-      'Diese MIDI-Datei ist zu komplex für die einfache Solo-Synthese. Öffne zuerst die passende Audioaufnahme und lade dann die MIDI-Datei dazu.',
+      t(
+        'This MIDI file is too complex for the simple solo synthesis. Open the matching audio recording first and then load the MIDI file.',
+      ),
     );
   const samples = new Float32Array(Math.ceil((duration + 0.5) * rate));
   for (const note of notes) {

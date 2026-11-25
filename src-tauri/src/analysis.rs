@@ -59,10 +59,10 @@ impl AnalysisOptions {
             || !["auto", "cpu", "openvino"].contains(&self.device.as_str())
             || !["all", "guitar", "piano"].contains(&self.instruments.as_str())
         {
-            return Err("Ungültige Modellauswahl".into());
+            return Err(crate::tr!("Invalid model choice", "Ungültige Modellauswahl").into());
         }
         if self.hf_token.as_ref().is_some_and(|t| t.len() > 4096) {
-            return Err("Ungültiger Zugangstoken".into());
+            return Err(crate::tr!("Invalid access token", "Ungültiger Zugangstoken").into());
         }
         Ok(())
     }
@@ -77,7 +77,7 @@ pub(crate) fn runtime_dir() -> Result<PathBuf, String> {
     let adjacent = std::env::current_exe()
         .map_err(|e| e.to_string())?
         .parent()
-        .ok_or("Programmordner fehlt")?
+        .ok_or(crate::tr!("Program folder missing", "Programmordner fehlt"))?
         .join("LoopStudio-runtime");
     let development = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../LoopStudio-runtime");
     let configured = std::env::var_os("LOOPSTUDIO_RUNTIME").map(PathBuf::from);
@@ -91,7 +91,7 @@ pub(crate) fn runtime_dir() -> Result<PathBuf, String> {
                 .is_file()
         })
         .ok_or_else(|| {
-            "Die native Analyseumgebung fehlt. Bitte setup-analysis.ps1 im Projektordner ausführen."
+            crate::tr!("The native analysis environment is missing. Please run setup-analysis.ps1 in the project folder.", "Die native Analyseumgebung fehlt. Bitte setup-analysis.ps1 im Projektordner ausführen.")
                 .into()
         })
 }
@@ -132,10 +132,14 @@ pub fn stage_media(
     request: tauri::ipc::Request<'_>,
 ) -> Result<String, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Binäre Mediendatei erwartet".into());
+        return Err(crate::tr!("Binary media file expected", "Binäre Mediendatei erwartet").into());
     };
     if bytes.is_empty() || bytes.len() > 512 * 1024 * 1024 {
-        return Err("Für größere Dateien bitte Datei öffnen verwenden.".into());
+        return Err(crate::tr!(
+            "For larger files please use Open file.",
+            "Für größere Dateien bitte Datei öffnen verwenden."
+        )
+        .into());
     }
     let mut hash = DefaultHasher::new();
     bytes.hash(&mut hash);
@@ -170,14 +174,18 @@ pub async fn analyze_passage(
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
     {
-        return Err("Ungültiger Analyseauftrag".into());
+        return Err(crate::tr!("Invalid analysis job", "Ungültiger Analyseauftrag").into());
     }
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let state = app.state::<AnalysisState>();
         let mut active = state.active.lock().map_err(|e| e.to_string())?;
         if active.is_some() {
-            return Err("Eine Analyse läuft bereits.".into());
+            return Err(crate::tr!(
+                "An analysis is already running.",
+                "Eine Analyse läuft bereits."
+            )
+            .into());
         }
         *active = Some((job_id.clone(), cancel.clone()));
     }
@@ -209,7 +217,11 @@ fn validate_range(start: f64, end: f64) -> Result<(), String> {
         || start < 0.
         || !(0.1..=180.).contains(&(end - start))
     {
-        return Err("Bitte eine Passage zwischen 0,1 Sekunden und 3 Minuten wählen.".into());
+        return Err(crate::tr!(
+            "Please choose a passage between 0.1 seconds and 3 minutes.",
+            "Bitte eine Passage zwischen 0,1 Sekunden und 3 Minuten wählen."
+        )
+        .into());
     }
     Ok(())
 }
@@ -353,13 +365,21 @@ fn run_job(
         .join(crate::platform_paths::binary("loopstudio-analysis"))
         .is_file()
     {
-        return Err("Der native Analyseprozess fehlt. Bitte build-local.ps1 und setup-analysis.ps1 ausführen.".into());
+        return Err(crate::tr!("The native analysis process is missing. Please run build-local.ps1 and setup-analysis.ps1.", "Der native Analyseprozess fehlt. Bitte build-local.ps1 und setup-analysis.ps1 ausführen.").into());
     }
-    let source =
-        fs::canonicalize(source).map_err(|_| "Die Originaldatei ist nicht mehr erreichbar.")?;
+    let source = fs::canonicalize(source).map_err(|_| {
+        crate::tr!(
+            "The original file can no longer be reached.",
+            "Die Originaldatei ist nicht mehr erreichbar."
+        )
+    })?;
     let metadata = source.metadata().map_err(|e| e.to_string())?;
     if !metadata.is_file() {
-        return Err("Bitte eine Audio- oder Videodatei auswählen.".into());
+        return Err(crate::tr!(
+            "Please choose an audio or video file.",
+            "Bitte eine Audio- oder Videodatei auswählen."
+        )
+        .into());
     }
     let key = analysis_key(&source, &metadata, start, end, &options, &runtime);
     let root = app
@@ -389,6 +409,7 @@ fn run_job(
         let log = fs::File::create(output.join("analysis.log")).map_err(|e| e.to_string())?;
         let mut command =
             Command::new(runtime.join(crate::platform_paths::binary("loopstudio-analysis")));
+        command.env("LOOPSTUDIO_LANGUAGE", crate::i18n::code());
         command
             .arg("--source")
             .arg(source)
@@ -418,10 +439,16 @@ fn run_job(
         }
         #[cfg(windows)]
         command.creation_flags(0x08000000);
-        let mut child = command
-            .spawn()
-            .map_err(|e| format!("Analyse konnte nicht gestartet werden: {e}"))?;
-        let stdout = child.stdout.take().ok_or("Analyseausgabe fehlt")?;
+        let mut child = command.spawn().map_err(|e| {
+            crate::trf!(
+                "The analysis could not be started: {e}",
+                "Analyse konnte nicht gestartet werden: {e}"
+            )
+        })?;
+        let stdout = child.stdout.take().ok_or(crate::tr!(
+            "Analysis output missing",
+            "Analyseausgabe fehlt"
+        ))?;
         let event_app = app.clone();
         let id = job_id.to_owned();
         let reader = std::thread::spawn(move || {
@@ -441,7 +468,7 @@ fn run_job(
             if cancel.load(Ordering::Relaxed) {
                 kill_worker(&mut child);
                 // The worker can have completed just before cancellation; never remove its valid cache.
-                return Err("Analyse abgebrochen.".into());
+                return Err(crate::tr!("Analysis cancelled.", "Analyse abgebrochen.").into());
             }
             match child.try_wait() {
                 Ok(Some(status)) => break status,
@@ -467,11 +494,14 @@ fn run_job(
             if let Some(token) = options.hf_token.as_ref().filter(|s| !s.is_empty()) {
                 message = message.replace(token, "[Token]");
             }
-            return Err(format!("Analyse fehlgeschlagen: {message}"));
+            return Err(crate::trf!(
+                "Analysis failed: {message}",
+                "Analyse fehlgeschlagen: {message}"
+            ));
         }
     }
     if cancel.load(Ordering::Relaxed) {
-        return Err("Analyse abgebrochen.".into());
+        return Err(crate::tr!("Analysis cancelled.", "Analyse abgebrochen.").into());
     }
     let result: Value = serde_json::from_slice(&fs::read(manifest).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;

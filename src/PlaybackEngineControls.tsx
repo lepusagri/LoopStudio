@@ -1,5 +1,6 @@
 import { AudioLines } from 'lucide-react';
 import type { EngineStatus } from './useMediaPlayer';
+import { t } from './i18n';
 
 type Props = {
   enabled: boolean;
@@ -10,7 +11,8 @@ type Props = {
 };
 
 const SEMITONES = Array.from({ length: 25 }, (_, i) => i - 12);
-const label = (value: number) => (value === 0 ? 'Original' : `${value > 0 ? '+' : '−'}${Math.abs(value)} HT`);
+const label = (value: number) =>
+  value === 0 ? t('Original') : `${value > 0 ? '+' : '−'}${Math.abs(value)} ${t('st')}`;
 
 /** Switches the audio engine (gapless loop, transposition) and sets the pitch shift. */
 export function PlaybackEngineControls({ enabled, status, semitones, onEnabled, onSemitones }: Props) {
@@ -19,13 +21,13 @@ export function PlaybackEngineControls({ enabled, status, semitones, onEnabled, 
     <div className="speed-trainer">
       <label
         className="trainer-toggle"
-        title="Ton über die Audio-Engine: Loop ohne Lücke, Tonhöhe verschiebbar"
+        title={t('Sound through the audio engine: gapless loop, adjustable pitch')}
       >
         <input type="checkbox" checked={enabled} onChange={(event) => onEnabled(event.target.checked)} />
-        <AudioLines size={15} /> Audio-Engine (Beta)
+        <AudioLines size={15} /> {t('Audio engine (beta)')}
       </label>
-      <label className="trainer-field" title="Tonhöhe in Halbtönen, z. B. −1 für Songs in Es-Stimmung">
-        <span>Tonhöhe</span>
+      <label className="trainer-field" title={t('Pitch in semitones, e.g. −1 for songs in E♭ tuning')}>
+        <span>{t('Pitch')}</span>
         <select
           value={semitones}
           disabled={!ready}
@@ -40,10 +42,11 @@ export function PlaybackEngineControls({ enabled, status, semitones, onEnabled, 
       </label>
       <span className={status.state === 'error' ? 'engine-error' : 'muted'} role="status">
         {status.state === 'off' &&
-          (enabled ? 'Keine Aufnahme geladen.' : 'Aus: Loop über den Player, Tonhöhe fest.')}
-        {status.state === 'loading' && 'Aufnahme wird für die Audio-Engine vorbereitet …'}
-        {status.state === 'ready' && 'Aktiv: Loop ohne Lücke, Tonhöhe verschiebbar.'}
-        {status.state === 'error' && `Nicht verfügbar: ${status.message} Wiedergabe läuft über den Player.`}
+          (enabled ? t('No recording loaded.') : t('Off: loop through the player, fixed pitch.'))}
+        {status.state === 'loading' && t('Preparing the recording for the audio engine …')}
+        {status.state === 'ready' && t('On: gapless loop, adjustable pitch.')}
+        {status.state === 'error' &&
+          t('Not available: {reason} Playback runs through the player.', { reason: status.message })}
       </span>
     </div>
   );

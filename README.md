@@ -8,6 +8,12 @@ Die Griffberechnung verwendet seit 0.5.1 eine gemeinsame ONNX-Umgebung pro App-P
 
 Version 0.7.2 behebt das Schließen des Fensters nach dem Speichern und lädt die Medienmetadaten beim erneuten Öffnen desselben Projekts neu. Das Löschen des ausgewählten oder letzten Loops deaktiviert die A/B-Wiederholung, ohne Aufnahme oder Noten zu löschen.
 
+## Sprache / Language
+
+Die Oberfläche ist standardmäßig Englisch. Unten in der Seitenleiste oder unter **Globale Einstellungen → Sprache** lässt sich auf Deutsch umschalten; die Wahl wird lokal gemerkt und gilt sofort, auch für Meldungen der Analyse, der Tab-Werkzeuge und der Notenerkennung. Neue Texte werden im Code englisch mit `t('…')` geschrieben; die deutsche Fassung steht in `src/i18n.de.ts`. Ein Test meldet fehlende oder überzählige Übersetzungen. Im Rust-Teil gibt es dafür `tr!`/`trf!`; Hilfsprogramme bekommen die Sprache über `LOOPSTUDIO_LANGUAGE`.
+
+The interface is English by default. Switch to German at the bottom of the sidebar or under **Global settings → Language**.
+
 ## GP7-Partituren und Fretwork
 
 Jeder bearbeitete Loop verwendet jetzt ein GP7-Dokument (`.gp`) als verbindliche Notenfassung.

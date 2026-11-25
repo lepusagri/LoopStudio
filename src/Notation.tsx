@@ -4,6 +4,7 @@ import type { ScoreDocument } from './ScoreStudio';
 import type { Note } from './music';
 import { notationTex } from './notationData';
 import { assignFingerings } from './fingering';
+import { t } from './i18n';
 
 export function Notation({
   doc,
@@ -140,37 +141,40 @@ export function Notation({
         <div className="score-controls">
           {
             <label>
-              Zeile{' '}
+              {t('Staff')}{' '}
               <select value={staff} onChange={(e) => setStaff(e.target.value)}>
-                <option value="tab">Tabulatur</option>
-                <option value="score">Noten</option>
+                <option value="tab">{t('Tablature')}</option>
+                <option value="score">{t('Notation')}</option>
               </select>
             </label>
           }
           {staff === 'tab' && voices.length > 1 && (
             <label>
-              Gitarrenstimme{' '}
+              {t('Guitar voice')}{' '}
               <select value={voice} onChange={(e) => setVoice(+e.target.value)}>
                 {voices.map((v) => (
                   <option key={v} value={v}>
-                    {v === 1 ? 'Hauptstimme' : `Zusätzliche Stimme ${v}`}
+                    {v === 1 ? t('Main voice') : t('Additional voice {n}', { n: v })}
                   </option>
                 ))}
               </select>
             </label>
           )}
-          <span>Eine Zeile · folgt der Wiedergabe · horizontal scrollbar</span>
+          <span>{t('One line · follows playback · scrolls horizontally')}</span>
         </div>
       )}
       {!singleTrack && (
         <p className="analysis-hint score-description">
-          Bitte eine einzelne Notenspur für die Notenzeile auswählen.
+          {t('Please choose a single track for the notation.')}
         </p>
       )}
       {!compact && (!doc.gp || doc.edited) && (
         <p className="analysis-hint score-description">
-          {doc.edited ? 'Bearbeitete Loop-Fassung' : 'MIDI / Analyse'} · vereinfachte 1/16-Notation bei{' '}
-          {doc.bpm} BPM, maximal 256 Takte. Klang und Zeitpositionen folgen den gespeicherten Notenwerten.
+          {doc.edited ? t('Edited loop version') : t('MIDI / analysis')} ·{' '}
+          {t(
+            'simplified 1/16 notation at {bpm} BPM, at most 256 bars. Sound and timing follow the stored note values.',
+            { bpm: doc.bpm },
+          )}
         </p>
       )}
       {error && (
@@ -179,7 +183,7 @@ export function Notation({
         </p>
       )}
       {singleTrack && (
-        <div className="notation-viewport" ref={viewport} aria-label="Scrollende Notenzeile">
+        <div className="notation-viewport" ref={viewport} aria-label={t('Scrolling notation')}>
           <div className="notation-sheet" ref={host} />
         </div>
       )}

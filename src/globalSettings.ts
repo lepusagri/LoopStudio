@@ -11,16 +11,17 @@ export const defaultSettings: GlobalSettings = {
   modelPaths: {},
   hfToken: '',
 };
+/** Display names; shown through t(). */
 export const models: Record<string, string> = {
   'basic-pitch': 'Basic Pitch',
-  'muscriptor-small': 'MuScriptor Small · 0,41 GB',
-  'muscriptor-medium': 'MuScriptor Medium · 1,23 GB',
-  'muscriptor-large': 'MuScriptor Large · 5,47 GB',
+  'muscriptor-small': 'MuScriptor Small · 0.41 GB',
+  'muscriptor-medium': 'MuScriptor Medium · 1.23 GB',
+  'muscriptor-large': 'MuScriptor Large · 5.47 GB',
 };
 export const devices: Record<string, string> = {
-  auto: 'Automatisch · Intel Arc bevorzugen',
+  auto: 'Automatic · prefer Intel Arc',
   cpu: 'CPU',
-  openvino: 'Intel-GPU · OpenVINO',
+  openvino: 'Intel GPU · OpenVINO',
 };
 export async function loadGlobalSettings(): Promise<GlobalSettings> {
   if (isTauri()) return invoke('load_global_settings');

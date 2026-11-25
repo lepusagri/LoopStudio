@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, sync::Mutex};
 use tauri::Manager;
+#[macro_use]
+mod i18n;
 mod analysis;
 mod external_editor;
 mod fingering;
@@ -109,7 +111,9 @@ fn validate_session(session: &PracticeSession) -> Result<(), String> {
         || !session.offset.is_finite()
         || session.offset.abs() > 86400.0
     {
-        return Err("Ungültige Übungseinstellungen".into());
+        return Err(
+            crate::tr!("Invalid practice settings", "Ungültige Übungseinstellungen").into(),
+        );
     }
     for item in &session.loops {
         if !item.start.is_finite()
@@ -135,7 +139,7 @@ fn validate_session(session: &PracticeSession) -> Result<(), String> {
             })
             || item.practice.as_ref().is_some_and(|p| !p.valid())
         {
-            return Err("Ungültiger Loop".into());
+            return Err(crate::tr!("Invalid loop", "Ungültiger Loop").into());
         }
     }
     Ok(())
@@ -166,7 +170,7 @@ fn save_sessions(
     sessions: Vec<PracticeSession>,
 ) -> Result<(), String> {
     if sessions.len() > 100 {
-        return Err("Maximal 100 Übungsdateien".into());
+        return Err(crate::tr!("At most 100 practice files", "Maximal 100 Übungsdateien").into());
     }
     for session in &sessions {
         validate_session(session)?;
@@ -236,6 +240,7 @@ pub fn run() {
             tab_tools::run_tab_tool,
             tab_tools::cancel_tab_tool,
             tab_tools::save_tab_artifact,
+            i18n::set_language,
             notes_ocr::notes_ocr_status,
             notes_ocr::run_notes_ocr,
             notes_ocr::cancel_notes_ocr,
@@ -250,7 +255,10 @@ pub fn run() {
             analysis::cancel_analysis
         ])
         .run(tauri::generate_context!())
-        .expect("LoopStudio konnte nicht gestartet werden");
+        .expect(crate::tr!(
+            "LoopStudio could not be started",
+            "LoopStudio konnte nicht gestartet werden"
+        ));
 }
 
 #[cfg(test)]

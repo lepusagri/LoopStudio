@@ -14,7 +14,11 @@ pub fn load_image(path: &Path) -> Result<DynamicImage> {
         .into_dimensions()?;
     ensure!(
         w > 0 && h > 0 && u64::from(w) * u64::from(h) <= MAX_PIXELS,
-        "Das Bild überschreitet 20 Megapixel."
+        "{}",
+        crate::trf!(
+            "The image exceeds 20 megapixels.",
+            "Das Bild überschreitet 20 Megapixel."
+        )
     );
     let image = reader.decode()?;
     // Composite transparency onto white rather than interpreting it as black.
@@ -34,27 +38,43 @@ pub fn pdfium(runtime: &Path) -> Result<Pdfium> {
                 .join("runtime")
                 .join(crate::platform_paths::library("pdfium")),
         )
-        .context("PDFium fehlt. setup-tab-tools.ps1 ausführen.")?,
+        .context(crate::tr!(
+            "PDFium missing. Run setup-tab-tools.ps1.",
+            "PDFium fehlt. setup-tab-tools.ps1 ausführen."
+        ))?,
     ))
 }
 pub fn compose(runtime: &Path, paths: &[PathBuf], output: &Path) -> Result<()> {
     ensure!(
         (1..=8).contains(&paths.len()),
-        "Bitte 1 bis 8 Bildausschnitte wählen."
+        "{}",
+        crate::trf!(
+            "Please choose 1 to 8 image clips.",
+            "Bitte 1 bis 8 Bildausschnitte wählen."
+        )
     );
     let mut images = Vec::new();
     let (mut width, mut height) = (0u32, 60u32);
     for path in paths {
         let image = load_image(path)?.to_rgb8();
-        width = width.max(image.width().checked_add(80).context("Bild zu breit")?);
+        width = width.max(
+            image
+                .width()
+                .checked_add(80)
+                .context(crate::tr!("Image too wide", "Bild zu breit"))?,
+        );
         height = height
             .checked_add(image.height() + 60)
-            .context("Bild zu hoch")?;
+            .context(crate::tr!("Image too tall", "Bild zu hoch"))?;
         images.push(image);
     }
     ensure!(
         u64::from(width) * u64::from(height) <= MAX_PIXELS,
-        "Die zusammengesetzte PDF-Seite ist zu groß (maximal 20 Megapixel)."
+        "{}",
+        crate::trf!(
+            "The combined PDF page is too large (at most 20 megapixels).",
+            "Die zusammengesetzte PDF-Seite ist zu groß (maximal 20 Megapixel)."
+        )
     );
     let mut page_image = RgbImage::from_pixel(width, height, Rgb([255; 3]));
     let mut y = 60;
@@ -87,19 +107,25 @@ pub fn pages(runtime: &Path, path: &Path) -> Result<Vec<DynamicImage>> {
     let document = pdfium.load_pdf_from_file(path, None)?;
     ensure!(
         !document.pages().is_empty() && document.pages().len() <= 15,
-        "Maximal 15 PDF-Seiten."
+        "{}",
+        crate::trf!("At most 15 PDF pages.", "Maximal 15 PDF-Seiten.")
     );
     // Process images one page at a time in callers when this limit changes.
     ensure!(
         document.pages().len() <= 8,
-        "Maximal 8 PDF-Bildseiten pro Auftrag."
+        "{}",
+        crate::trf!(
+            "At most 8 PDF image pages per job.",
+            "Maximal 8 PDF-Bildseiten pro Auftrag."
+        )
     );
     let mut images = Vec::new();
     for page in document.pages().iter() {
         let ratio = page.height().value / page.width().value;
         ensure!(
             ratio.is_finite() && ratio > 0. && ratio < 100.,
-            "Ungültige PDF-Seitengröße."
+            "{}",
+            crate::trf!("Invalid PDF page size.", "Ungültige PDF-Seitengröße.")
         );
         let width = 1800_i32
             .min((MAX_PIXELS as f64 / ratio as f64).sqrt() as i32)
@@ -112,7 +138,8 @@ pub fn pages(runtime: &Path, path: &Path) -> Result<Vec<DynamicImage>> {
         let image = bitmap.as_image();
         ensure!(
             image.width() as u64 * image.height() as u64 <= MAX_PIXELS,
-            "PDF-Seite zu groß."
+            "{}",
+            crate::trf!("PDF page too large.", "PDF-Seite zu groß.")
         );
         images.push(image);
     }
@@ -130,7 +157,8 @@ pub fn ascii_pdf(
     let document = pdfium.load_pdf_from_file(path, None)?;
     ensure!(
         !document.pages().is_empty() && document.pages().len() <= 15,
-        "Maximal 15 PDF-Seiten."
+        "{}",
+        crate::trf!("At most 15 PDF pages.", "Maximal 15 PDF-Seiten.")
     );
     let mut score = None;
     for page in document.pages().iter() {

@@ -1,5 +1,6 @@
 import { Gauge } from 'lucide-react';
 import { normalizeSpeedTrainer, type SpeedTrainer } from './speedTrainer';
+import { t } from './i18n';
 
 type Props = {
   trainer: SpeedTrainer;
@@ -34,25 +35,25 @@ export function SpeedTrainerControls({ trainer, speed, passes, disabled, onChang
   const done = trainer.enabled && speed >= trainer.target;
   return (
     <div className="speed-trainer">
-      <label className="trainer-toggle" title="Tempo pro Loop-Durchlauf schrittweise erhöhen">
+      <label className="trainer-toggle" title={t('Raise the tempo step by step with each loop pass')}>
         <input
           type="checkbox"
           checked={trainer.enabled}
           disabled={disabled}
           onChange={(event) => update({ enabled: event.target.checked })}
         />
-        <Gauge size={15} /> Speed-Trainer
+        <Gauge size={15} /> {t('Speed trainer')}
       </label>
-      {number('Start %', percent(trainer.start), 25, 200, (v) => update({ start: v / 100 }))}
-      {number('Ziel %', percent(trainer.target), 25, 200, (v) => update({ target: v / 100 }))}
+      {number(t('Start %'), percent(trainer.start), 25, 200, (v) => update({ start: v / 100 }))}
+      {number(t('Target %'), percent(trainer.target), 25, 200, (v) => update({ target: v / 100 }))}
       {number('+ %', percent(trainer.step), 1, 50, (v) => update({ step: v / 100 }))}
-      {number('alle … Durchläufe', trainer.every, 1, 20, (v) => update({ every: v }))}
+      {number(t('every … passes'), trainer.every, 1, 20, (v) => update({ every: v }))}
       {trainer.enabled && (
         <span className="trainer-status" role="status">
-          {done ? 'Zieltempo erreicht' : `Durchlauf ${passes}`} · {percent(speed)} %
+          {done ? t('Target tempo reached') : t('Pass {passes}', { passes })} · {percent(speed)} %
         </span>
       )}
-      {disabled && <span className="muted">Zuerst A und B setzen.</span>}
+      {disabled && <span className="muted">{t('Set A and B first.')}</span>}
     </div>
   );
 }

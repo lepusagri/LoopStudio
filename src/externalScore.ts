@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { ScoreDocument } from './ScoreStudio';
 import { ensureGp7, updatedGp7 } from './gp7Document';
+import { t } from './i18n';
 
 export type ExternalEdit = { sessionId: string; baselineHash: string; context: string };
 type Exported = { sessionId: string; baselineHash: string; path: string };
@@ -18,7 +19,7 @@ export async function gpHash(bytes: ArrayBuffer): Promise<string> {
 }
 function assertCurrent(isCurrent: () => boolean) {
   if (!isCurrent())
-    throw new Error('Der Loop oder die Partitur wurde gewechselt. Die externe Arbeitskopie bleibt erhalten.');
+    throw new Error(t('The loop or the score has changed. The external working copy is kept.'));
 }
 export async function exportExternalScore(
   document: ScoreDocument,
@@ -36,7 +37,7 @@ export async function exportExternalScore(
   });
   assertCurrent(isCurrent);
   if ((await gpHash(canonical.gp!)) !== result.baselineHash)
-    throw new Error('Die externe Arbeitskopie stimmt nicht mit der Partitur überein.');
+    throw new Error(t('The external working copy does not match the score.'));
   assertCurrent(isCurrent);
   return {
     document: {
@@ -54,10 +55,12 @@ export async function prepareExternalImport(
 ) {
   const edit = document.externalEdit;
   if (!edit || edit.context !== context || !document.gp || document.edited)
-    throw new Error('Bitte diese Partitur zuerst in Guitar Pro öffnen.');
+    throw new Error(t('Please open this score in Guitar Pro first.'));
   if ((await gpHash(document.gp)) !== edit.baselineHash)
     throw new Error(
-      'Die Partitur wurde inzwischen in LoopStudio geändert. Bitte eine neue Arbeitskopie in Guitar Pro öffnen. Die bisherige externe Datei bleibt erhalten.',
+      t(
+        'The score has since been changed in LoopStudio. Please open a new working copy in Guitar Pro. The previous external file is kept.',
+      ),
     );
   assertCurrent(isCurrent);
   const result = await invoke<Imported>('read_external_score', {
@@ -71,7 +74,7 @@ export async function prepareExternalImport(
   assertCurrent(isCurrent);
   const bytes = Uint8Array.from(atob(result.gp), (c) => c.charCodeAt(0)).buffer;
   if ((await gpHash(bytes)) !== result.hash)
-    throw new Error('Die externe Datei konnte nicht vollständig gelesen werden. Bitte erneut übernehmen.');
+    throw new Error(t('The external file could not be read completely. Please take it over again.'));
   assertCurrent(isCurrent);
   if (result.hash === edit.baselineHash)
     return { document: null, path: result.path, backupPath: result.backupPath };

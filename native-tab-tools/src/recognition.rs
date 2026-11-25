@@ -24,7 +24,13 @@ fn session(environment: &Environment, path: &Path) -> Result<Session> {
         .with_intra_threads(4)
         .map_err(|e| anyhow::anyhow!(e.to_string()))?
         .commit_from_file(path)
-        .with_context(|| format!("Modell konnte nicht geladen werden: {}", path.display()))
+        .with_context(|| {
+            crate::trf!(
+                "The model could not be loaded: {}",
+                "Modell konnte nicht geladen werden: {}",
+                path.display()
+            )
+        })
 }
 pub struct Ocr {
     session: Session,
@@ -33,10 +39,10 @@ pub struct Ocr {
 impl Ocr {
     pub fn new(environment: &Environment, runtime: &Path) -> Result<Self> {
         let session = session(environment, &runtime.join("models/ocr/recognizer.onnx"))?;
-        let characters = session
-            .metadata()?
-            .custom("character")
-            .context("OCR-Zeichentabelle fehlt")?;
+        let characters = session.metadata()?.custom("character").context(crate::tr!(
+            "OCR character table missing",
+            "OCR-Zeichentabelle fehlt"
+        ))?;
         let mut characters: Vec<_> = characters.lines().map(str::to_owned).collect();
         characters.insert(0, "".into());
         characters.push(" ".into());
@@ -64,7 +70,8 @@ impl Ocr {
         let (shape, data) = output[0].try_extract_tensor::<f32>()?;
         ensure!(
             shape.len() == 3 && shape[0] == 1 && shape[2] as usize == self.characters.len(),
-            "Ungültige OCR-Modellausgabe."
+            "{}",
+            crate::trf!("Invalid OCR model output.", "Ungültige OCR-Modellausgabe.")
         );
         let mut result = String::new();
         let mut confidence = 0.;
@@ -75,7 +82,7 @@ impl Ocr {
                 .iter()
                 .enumerate()
                 .max_by(|a, b| a.1.total_cmp(b.1))
-                .context("Leere OCR-Ausgabe")?;
+                .context(crate::tr!("Empty OCR output", "Leere OCR-Ausgabe"))?;
             if index != 0 && index != previous {
                 result.push_str(&self.characters[index]);
                 confidence += prob;
@@ -114,33 +121,41 @@ pub struct Omr {
 impl Omr {
     pub fn new(environment: &Environment, runtime: &Path) -> Result<Self> {
         let root = runtime.join("models/omr");
-        let manifest: Manifest = serde_json::from_slice(
-            &fs::read(root.join("manifest.json"))
-                .context("OMR-ONNX-Modell fehlt. setup-tab-tools.ps1 ausführen.")?,
-        )?;
+        let manifest: Manifest =
+            serde_json::from_slice(&fs::read(root.join("manifest.json")).context(crate::tr!(
+                "OMR ONNX model missing. Run setup-tab-tools.ps1.",
+                "OMR-ONNX-Modell fehlt. setup-tab-tools.ps1 ausführen."
+            ))?)?;
         ensure!(
             manifest.format_version == 1
                 && manifest.width == 1200
                 && manifest.height == 224
                 && (2..=384).contains(&manifest.max_length),
-            "Nicht unterstütztes OMR-Modellformat."
+            "{}",
+            crate::trf!(
+                "Unsupported OMR model format.",
+                "Nicht unterstütztes OMR-Modellformat."
+            )
         );
         ensure!(
             (4..=2048).contains(&manifest.vocab.len()),
-            "Ungültiges OMR-Vokabular."
+            "{}",
+            crate::trf!("Invalid OMR vocabulary.", "Ungültiges OMR-Vokabular.")
         );
         let mut tokens = vec![String::new(); manifest.vocab.len()];
         for (name, &id) in &manifest.vocab {
             ensure!(
                 id < tokens.len() && tokens[id].is_empty(),
-                "Ungültige OMR-Symbolnummer."
+                "{}",
+                crate::trf!("Invalid OMR symbol number.", "Ungültige OMR-Symbolnummer.")
             );
             tokens[id] = name.clone();
         }
         for token in ["<BOS>", "<EOS>", "BAR", "BEAT"] {
             ensure!(
                 manifest.vocab.contains_key(token),
-                "OMR-Vokabular unvollständig."
+                "{}",
+                crate::trf!("OMR vocabulary incomplete.", "OMR-Vokabular unvollständig.")
             );
         }
         for (name, hash) in [
@@ -149,7 +164,11 @@ impl Omr {
         ] {
             ensure!(
                 format!("{:x}", Sha256::digest(fs::read(root.join(name))?)) == *hash,
-                "OMR-Modellprüfsumme stimmt nicht: {name}"
+                "{}",
+                crate::trf!(
+                    "OMR model checksum does not match: {name}",
+                    "OMR-Modellprüfsumme stimmt nicht: {name}"
+                )
             );
         }
         Ok(Self {
@@ -196,7 +215,8 @@ impl Omr {
             ensure!(
                 shape.as_ref() == [1, self.tokens.len() as i64]
                     && logits.iter().all(|n| n.is_finite()),
-                "Ungültige OMR-Ausgabe."
+                "{}",
+                crate::trf!("Invalid OMR output.", "Ungültige OMR-Ausgabe.")
             );
             let state = DecodeState::from_tokens(&emitted);
             let next = (0..logits.len())
@@ -206,7 +226,10 @@ impl Omr {
                         .total_cmp(&(logits[b] - state.penalty(&self.tokens[b])))
                         .then_with(|| b.cmp(&a))
                 })
-                .context("Keine gültige OMR-Fortsetzung.")?;
+                .context(crate::tr!(
+                    "No valid OMR continuation.",
+                    "Keine gültige OMR-Fortsetzung."
+                ))?;
             ids.push(next as i64);
             if next == eos {
                 ended = true;

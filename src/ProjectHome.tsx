@@ -5,6 +5,7 @@ import { FolderOpen, Plus, Play, Repeat2, FileAudio } from 'lucide-react';
 import type { Session } from './music';
 import type { NewProject, RecentProject } from './projects';
 import { androidPreview } from './platform';
+import { locale, t } from './i18n';
 
 type Props = {
   projects: RecentProject[];
@@ -62,7 +63,7 @@ export function ProjectHome({
     try {
       const path = await open({
         multiple: false,
-        filters: [{ name: 'LoopStudio-Projekt', extensions: ['loopstudio'] }],
+        filters: [{ name: t('LoopStudio project'), extensions: ['loopstudio'] }],
       });
       if (typeof path === 'string') onOpen(path);
     } catch (e) {
@@ -121,17 +122,17 @@ export function ProjectHome({
     <main className="project-home">
       <header className="topbar">
         <div className="breadcrumb">
-          Arbeitsplatz <span>/</span>
-          <strong>Projekte</strong>
+          {t('Workspace')} <span>/</span>
+          <strong>{t('Projects')}</strong>
         </div>
-        <span className="privacy">DEINE MUSIK · DEINE ÜBUNGSSESSIONS</span>
+        <span className="privacy">{t('YOUR MUSIC · YOUR PRACTICE SESSIONS')}</span>
       </header>
       <div className="workspace">
         <section className="heading">
           <div>
-            <div className="eyebrow">DA WEITERMACHEN, WO DU AUFGEHÖRT HAST</div>
-            <h1>Deine Übungsprojekte.</h1>
-            <p>Eine Aufnahme, alle Loops und deine Noten – zusammen an einem Ort.</p>
+            <div className="eyebrow">{t('PICK UP WHERE YOU LEFT OFF')}</div>
+            <h1>{t('Your practice projects.')}</h1>
+            <p>{t('One recording, all loops and your notes – together in one place.')}</p>
           </div>
         </section>
         <div className="project-actions">
@@ -146,14 +147,14 @@ export function ProjectHome({
               setLocalError('');
             }}
           >
-            <Plus size={17} /> Neues Projekt
+            <Plus size={17} /> {t('New project')}
           </button>
           <button
             className="button subtle"
             disabled={!!busy || !isTauri() || androidPreview}
             onClick={() => void chooseProject()}
           >
-            <FolderOpen size={17} /> Projekt öffnen
+            <FolderOpen size={17} /> {t('Open project')}
           </button>
           {current && (
             <button
@@ -166,24 +167,27 @@ export function ProjectHome({
                 setInheritCurrent(true);
               }}
             >
-              Aktuelle Session als Projekt speichern
+              {t('Save current session as project')}
             </button>
           )}
           <button className="button subtle" disabled={!!busy} onClick={onDemo}>
-            <Play size={15} /> Demo ausprobieren
+            <Play size={15} /> {t('Try the demo')}
           </button>
         </div>
         {!isTauri() && (
           <p className="analysis-hint">
-            Projektordner werden in der Desktop-App gespeichert. Die Demo kannst du hier ausprobieren.
+            {t('Project folders are saved in the desktop app. You can try the demo here.')}
           </p>
         )}
         {form && (
-          <section className="instrument-card project-create" aria-label="Projekt anlegen">
-            <h2>{inheritCurrent ? 'Aktuelle Übungssession übernehmen' : 'Neues Übungsprojekt'}</h2>
+          <section className="instrument-card project-create" aria-label={t('Create project')}>
+            <h2>
+              {inheritCurrent ? t('Take over the current practice session') : t('New practice project')}
+            </h2>
             <p className="analysis-hint">
-              Im Zielordner wird ein eigener Projektordner angelegt. Die Aufnahme wird hineinkopiert.
-              Vorhandene Loops dieser Aufnahme werden übernommen.
+              {t(
+                'A project folder is created in the target folder and the recording is copied into it. Existing loops of this recording are taken over.',
+              )}
             </p>
             <form
               onSubmit={(e) => {
@@ -192,7 +196,7 @@ export function ProjectHome({
               }}
             >
               <label>
-                Projektname
+                {t('Project name')}
                 <input
                   required
                   maxLength={80}
@@ -202,7 +206,7 @@ export function ProjectHome({
                 />
               </label>
               <label>
-                Audio-/Videodatei
+                {t('Audio / video file')}
                 <div className="project-path-control">
                   <input
                     required
@@ -216,12 +220,12 @@ export function ProjectHome({
                     disabled={!!busy || inheritCurrent || !isTauri()}
                     onClick={() => void chooseSource()}
                   >
-                    Aufnahme auswählen
+                    {t('Choose recording')}
                   </button>
                 </div>
               </label>
               <label>
-                Übergeordneter Ordner
+                {t('Parent folder')}
                 <div className="project-path-control">
                   <input
                     required
@@ -235,7 +239,7 @@ export function ProjectHome({
                     disabled={!!busy || !isTauri()}
                     onClick={() => void chooseParent()}
                   >
-                    Ordner auswählen
+                    {t('Choose folder')}
                   </button>
                 </div>
               </label>
@@ -244,7 +248,7 @@ export function ProjectHome({
                   className="button light"
                   disabled={!!busy || !name.trim() || !source || !parent || !isTauri()}
                 >
-                  Projekt anlegen
+                  {t('Create project')}
                 </button>
                 <button
                   type="button"
@@ -252,7 +256,7 @@ export function ProjectHome({
                   disabled={!!busy}
                   onClick={() => setForm(false)}
                 >
-                  Abbrechen
+                  {t('Cancel')}
                 </button>
               </div>
             </form>
@@ -269,9 +273,9 @@ export function ProjectHome({
           </p>
         )}
         <div className="project-list-heading">
-          <h2>Zuletzt verwendet</h2>
+          <h2>{t('Recently used')}</h2>
           <button className="button subtle" disabled={!!busy} onClick={onRefresh}>
-            Aktualisieren
+            {t('Refresh')}
           </button>
         </div>
         <div className="project-list">
@@ -287,27 +291,26 @@ export function ProjectHome({
                 <strong>{item.name}</strong>
                 <small>
                   <FileAudio size={13} /> {item.mediaName} · {item.loopCount}{' '}
-                  {item.loopCount === 1 ? 'Loop' : 'Loops'}
+                  {item.loopCount === 1 ? t('loop') : t('loops')}
                 </small>
                 <small className="project-path">{item.path}</small>
               </span>
-              <time>{new Date(item.updatedAt * 1000).toLocaleDateString('de-DE')}</time>
+              <time>{new Date(item.updatedAt * 1000).toLocaleDateString(locale())}</time>
             </button>
           ))}
           {!projects.length && (
             <div className="project-empty">
               <FolderOpen size={32} />
-              <h3>Platz für deine nächste Übung.</h3>
-              <p>Lege ein Projekt mit einer lokalen Aufnahme an oder öffne eine vorhandene Projektdatei.</p>
+              <h3>{t('Room for your next practice.')}</h3>
+              <p>{t('Create a project from a local recording or open an existing project file.')}</p>
             </div>
           )}
         </div>
         {!!old.length && (
           <section className="project-legacy">
-            <h2>Bisherige Übungen übernehmen</h2>
+            <h2>{t('Take over earlier practice sessions')}</h2>
             <p className="analysis-hint">
-              Deine bisherigen Loops bleiben erhalten. Wähle eine Aufnahme, um daraus ein vollständiges
-              Projekt anzulegen.
+              {t('Your earlier loops are kept. Choose a recording to create a complete project from it.')}
             </p>
             {old.map((session) => (
               <button
@@ -330,18 +333,18 @@ export function ProjectHome({
                 <span>
                   <strong>{session.key.split(/[\\/]/).pop()}</strong>
                   <small>
-                    {session.loops.length} Loops · {session.key}
+                    {session.loops.length} {t('loops')} · {session.key}
                   </small>
                 </span>
-                <span>Als Projekt übernehmen</span>
+                <span>{t('Turn into project')}</span>
               </button>
             ))}
           </section>
         )}
         <p className="analysis-hint project-footnote">
-          Ein Projekt enthält eine .loopstudio-Datei und die zugehörigen Medien- und Notenordner. Zum
-          Verschieben oder Sichern den gesamten Projektordner mitnehmen. Änderungen im Übungsraum werden
-          automatisch gespeichert.
+          {t(
+            'A project contains a .loopstudio file and its media and notes folders. To move or back it up, take the whole project folder. Changes in the practice room are saved automatically.',
+          )}
         </p>
       </div>
     </main>

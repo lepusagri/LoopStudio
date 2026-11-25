@@ -83,12 +83,18 @@ fn id_ok(id: &str) -> bool {
 }
 fn read_json(path: &Path) -> Result<Value, String> {
     if fs::metadata(path).map_err(|e| e.to_string())?.len() > MAX_JSON {
-        return Err("Projektdatei überschreitet 64 MB.".into());
+        return Err(crate::tr!(
+            "The project file exceeds 64 MB.",
+            "Projektdatei überschreitet 64 MB."
+        )
+        .into());
     }
     serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
-    let parent = path.parent().ok_or("Speicherordner fehlt")?;
+    let parent = path
+        .parent()
+        .ok_or(crate::tr!("Storage folder missing", "Speicherordner fehlt"))?;
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
     temp.write_all(data).map_err(|e| e.to_string())?;
@@ -103,12 +109,24 @@ fn inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
         || relative.contains('\\')
         || relative.contains(':')
     {
-        return Err("Ungültiger relativer Projektpfad".into());
+        return Err(crate::tr!(
+            "Invalid relative project path",
+            "Ungültiger relativer Projektpfad"
+        )
+        .into());
     }
-    let resolved =
-        fs::canonicalize(root.join(path)).map_err(|_| format!("Projektdatei fehlt: {relative}"))?;
+    let resolved = fs::canonicalize(root.join(path)).map_err(|_| {
+        crate::trf!(
+            "Project file missing: {relative}",
+            "Projektdatei fehlt: {relative}"
+        )
+    })?;
     if !resolved.starts_with(root) || !resolved.is_file() {
-        return Err("Datei liegt außerhalb des Projekts".into());
+        return Err(crate::tr!(
+            "File is outside the project",
+            "Datei liegt außerhalb des Projekts"
+        )
+        .into());
     }
     Ok(resolved)
 }
@@ -119,7 +137,7 @@ fn destination(root: &Path, relative: &str) -> Result<PathBuf, String> {
         || relative.contains('\\')
         || relative.contains(':')
     {
-        return Err("Ungültiger Projektzielpfad".into());
+        return Err(crate::tr!("Invalid project target path", "Ungültiger Projektzielpfad").into());
     }
     let mut parent = root.to_path_buf();
     if let Some(parts) = path.parent() {
@@ -132,7 +150,11 @@ fn destination(root: &Path, relative: &str) -> Result<PathBuf, String> {
                 .map_err(|e| e.to_string())?
                 .starts_with(root)
             {
-                return Err("Projektziel liegt außerhalb des Projektordners".into());
+                return Err(crate::tr!(
+                    "Project target is outside the project folder",
+                    "Projektziel liegt außerhalb des Projektordners"
+                )
+                .into());
             }
         }
     }
@@ -142,19 +164,27 @@ fn destination(root: &Path, relative: &str) -> Result<PathBuf, String> {
             .map_err(|e| e.to_string())?
             .starts_with(root)
     {
-        return Err("Projektziel liegt außerhalb des Projektordners".into());
+        return Err(crate::tr!(
+            "Project target is outside the project folder",
+            "Projektziel liegt außerhalb des Projektordners"
+        )
+        .into());
     }
     Ok(target)
 }
 fn validate(project: &Project) -> Result<(), String> {
     if project.format != FORMAT || project.version != 1 {
-        return Err("Unbekanntes LoopStudio-Projektformat".into());
+        return Err(crate::tr!(
+            "Unknown LoopStudio project format",
+            "Unbekanntes LoopStudio-Projektformat"
+        )
+        .into());
     }
     if project.name.trim().is_empty()
         || project.name.len() > 300
         || !["audio", "video"].contains(&project.media.kind.as_str())
     {
-        return Err("Ungültige Projektangaben".into());
+        return Err(crate::tr!("Invalid project details", "Ungültige Projektangaben").into());
     }
     crate::validate_session(&project.session)?;
     let w = &project.workspace;
@@ -171,43 +201,64 @@ fn validate(project: &Project) -> Result<(), String> {
             .as_ref()
             .is_some_and(|id| !project.session.loops.iter().any(|l| &l.id == id))
     {
-        return Err("Ungültiger Projekt-Arbeitsstand".into());
+        return Err(crate::tr!(
+            "Invalid project workspace state",
+            "Ungültiger Projekt-Arbeitsstand"
+        )
+        .into());
     }
     Ok(())
 }
 fn project_at(path: &Path) -> Result<(PathBuf, Project), String> {
-    let path =
-        fs::canonicalize(path).map_err(|e| format!("Projekt konnte nicht geöffnet werden: {e}"))?;
+    let path = fs::canonicalize(path).map_err(|e| {
+        crate::trf!(
+            "The project could not be opened: {e}",
+            "Projekt konnte nicht geöffnet werden: {e}"
+        )
+    })?;
     if path.extension().and_then(|e| e.to_str()) != Some("loopstudio") {
-        return Err("Bitte eine .loopstudio-Projektdatei wählen.".into());
+        return Err(crate::tr!(
+            "Please choose a .loopstudio project file.",
+            "Bitte eine .loopstudio-Projektdatei wählen."
+        )
+        .into());
     }
     let project: Project = serde_json::from_value(read_json(&path)?)
-        .map_err(|e| format!("Beschädigte Projektdatei: {e}"))?;
+        .map_err(|e| crate::trf!("Damaged project file: {e}", "Beschädigte Projektdatei: {e}"))?;
     validate(&project)?;
     Ok((path, project))
 }
 
 pub(crate) fn external_editor_dir(path: &str) -> Result<PathBuf, String> {
     let (manifest, _) = project_at(Path::new(path))?;
-    let root = manifest.parent().ok_or("Projektordner fehlt")?;
+    let root = manifest
+        .parent()
+        .ok_or(crate::tr!("Project folder missing", "Projektordner fehlt"))?;
     let target = destination(root, "assets/external-editor/marker")?;
-    Ok(target.parent().ok_or("Notenordner fehlt")?.to_path_buf())
+    Ok(target
+        .parent()
+        .ok_or(crate::tr!("Notes folder missing", "Notenordner fehlt"))?
+        .to_path_buf())
 }
 fn read_material(root: &Path, id: &str) -> Result<Value, String> {
     if !id_ok(id) {
-        return Err("Ungültige Notendaten-ID".into());
+        return Err(crate::tr!("Invalid note data ID", "Ungültige Notendaten-ID").into());
     }
     let path = inside(root, &format!("materials/{id}.json"))?;
     if fs::metadata(&path).map_err(|e| e.to_string())?.len() > MAX_JSON {
-        return Err("Notendaten zu groß".into());
+        return Err(crate::tr!("Note data too large", "Notendaten zu groß").into());
     }
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     if format!("{:x}", Sha256::digest(&bytes)) != id {
-        return Err("Gespeicherte Projekt-Notendaten sind beschädigt.".into());
+        return Err(crate::tr!(
+            "The saved project note data is damaged.",
+            "Gespeicherte Projekt-Notendaten sind beschädigt."
+        )
+        .into());
     }
     let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     if value["version"] != 1 {
-        return Err("Unbekanntes Notendatenformat".into());
+        return Err(crate::tr!("Unknown note data format", "Unbekanntes Notendatenformat").into());
     }
     Ok(value)
 }
@@ -218,14 +269,22 @@ fn resolve_material(root: &Path, mut value: Value) -> Result<Value, String> {
         .and_then(Value::as_array_mut)
     {
         for stem in stems {
-            let file = inside(root, stem["path"].as_str().ok_or("Audiospur-Pfad fehlt")?)?;
+            let file = inside(
+                root,
+                stem["path"].as_str().ok_or(crate::tr!(
+                    "Audio track path missing",
+                    "Audiospur-Pfad fehlt"
+                ))?,
+            )?;
             stem["path"] = json!(file.to_string_lossy());
         }
     }
     Ok(value)
 }
 fn copy_file(source: &Path, destination: &Path) -> Result<(), String> {
-    let parent = destination.parent().ok_or("Zielordner fehlt")?;
+    let parent = destination
+        .parent()
+        .ok_or(crate::tr!("Target folder missing", "Zielordner fehlt"))?;
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
     std::io::copy(
@@ -239,7 +298,7 @@ fn copy_file(source: &Path, destination: &Path) -> Result<(), String> {
 }
 fn save_material(root: &Path, allowed: &[PathBuf], mut value: Value) -> Result<String, String> {
     if value["version"] != 1 {
-        return Err("Unbekanntes Notendatenformat".into());
+        return Err(crate::tr!("Unknown note data format", "Unbekanntes Notendatenformat").into());
     }
     if let Some(stems) = value
         .get_mut("analysis")
@@ -247,10 +306,18 @@ fn save_material(root: &Path, allowed: &[PathBuf], mut value: Value) -> Result<S
         .and_then(Value::as_array_mut)
     {
         for stem in stems {
-            let input = stem["path"].as_str().ok_or("Audiospur-Pfad fehlt")?;
+            let input = stem["path"].as_str().ok_or(crate::tr!(
+                "Audio track path missing",
+                "Audiospur-Pfad fehlt"
+            ))?;
             let source = if Path::new(input).is_absolute() {
-                fs::canonicalize(input)
-                    .map_err(|_| "Eine analysierte Audiospur fehlt.".to_owned())?
+                fs::canonicalize(input).map_err(|_| {
+                    crate::tr!(
+                        "An analysed audio track is missing.",
+                        "Eine analysierte Audiospur fehlt."
+                    )
+                    .to_owned()
+                })?
             } else {
                 inside(root, input)?
             };
@@ -262,7 +329,11 @@ fn save_material(root: &Path, allowed: &[PathBuf], mut value: Value) -> Result<S
                     .replace('\\', "/")
             } else {
                 if !source.is_file() || !allowed.iter().any(|p| source.starts_with(p)) {
-                    return Err("Audiospur liegt außerhalb der erlaubten Analyseordner".into());
+                    return Err(crate::tr!(
+                        "The audio track is outside the allowed analysis folders",
+                        "Audiospur liegt außerhalb der erlaubten Analyseordner"
+                    )
+                    .into());
                 }
                 let metadata = source.metadata().map_err(|e| e.to_string())?;
                 let key = format!(
@@ -284,11 +355,19 @@ fn save_material(root: &Path, allowed: &[PathBuf], mut value: Value) -> Result<S
     // Preserve original GP/MIDI files as usable files as well as in the editable snapshot.
     for (field, default_ext) in [("gp", "gp5"), ("midi", "mid")] {
         if let Some(encoded) = value["score"][field].as_str() {
-            let bytes = STANDARD
-                .decode(encoded)
-                .map_err(|_| "Original-Notendatei ist beschädigt".to_owned())?;
+            let bytes = STANDARD.decode(encoded).map_err(|_| {
+                crate::tr!(
+                    "The original score file is damaged",
+                    "Original-Notendatei ist beschädigt"
+                )
+                .to_owned()
+            })?;
             if bytes.len() > 20 * 1024 * 1024 {
-                return Err("Original-Notendatei überschreitet 20 MB".into());
+                return Err(crate::tr!(
+                    "The original score file exceeds 20 MB",
+                    "Original-Notendatei überschreitet 20 MB"
+                )
+                .into());
             }
             let ext = Path::new(value["score"]["name"].as_str().unwrap_or(""))
                 .extension()
@@ -315,7 +394,11 @@ fn save_material(root: &Path, allowed: &[PathBuf], mut value: Value) -> Result<S
     }
     let data = serde_json::to_vec(&value).map_err(|e| e.to_string())?;
     if data.len() as u64 > MAX_JSON {
-        return Err("Maximal 64 MB Notendaten pro Loop".into());
+        return Err(crate::tr!(
+            "At most 64 MB of note data per loop",
+            "Maximal 64 MB Notendaten pro Loop"
+        )
+        .into());
     }
     let id = format!("{:x}", Sha256::digest(&data));
     let target = destination(root, &format!("materials/{id}.json"))?;
@@ -397,7 +480,9 @@ fn sweep(
 }
 fn write_project(path: &Path, project: &Project) -> Result<(), String> {
     validate(project)?;
-    let root = path.parent().ok_or("Projektordner fehlt")?;
+    let root = path
+        .parent()
+        .ok_or(crate::tr!("Project folder missing", "Projektordner fehlt"))?;
     inside(root, &project.media.file)?;
     for id in refs(project) {
         inside(root, &format!("materials/{id}.json"))?;
@@ -418,8 +503,12 @@ fn list_recent(path: &Path) -> Result<Vec<RecentProject>, String> {
     if !path.exists() {
         return Ok(vec![]);
     }
-    serde_json::from_value(read_json(path)?)
-        .map_err(|e| format!("Projektliste konnte nicht geladen werden: {e}"))
+    serde_json::from_value(read_json(path)?).map_err(|e| {
+        crate::trf!(
+            "The project list could not be loaded: {e}",
+            "Projektliste konnte nicht geladen werden: {e}"
+        )
+    })
 }
 fn remember(app: &tauri::AppHandle, path: &Path, project: &Project) -> Result<(), String> {
     let index = recent(app)?;
@@ -455,7 +544,9 @@ fn allowed(app: &tauri::AppHandle) -> Result<Vec<PathBuf>, String> {
     .collect())
 }
 fn response(app: &tauri::AppHandle, path: &Path, project: &Project) -> Result<Value, String> {
-    let root = path.parent().ok_or("Projektordner fehlt")?;
+    let root = path
+        .parent()
+        .ok_or(crate::tr!("Project folder missing", "Projektordner fehlt"))?;
     let media = inside(root, &project.media.file)?;
     app.asset_protocol_scope()
         .allow_file(&media)
@@ -512,13 +603,16 @@ pub async fn save_project_material(
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if data.len() as u64 > MAX_JSON {
-            return Err("Notendaten überschreiten 64 MB".into());
+            return Err(
+                crate::tr!("Note data exceeds 64 MB", "Notendaten überschreiten 64 MB").into(),
+            );
         }
         let state = app.state::<ProjectsState>();
         let _guard = state.0.lock().map_err(|e| e.to_string())?;
         let (path, _) = project_at(Path::new(&path))?;
         save_material(
-            path.parent().ok_or("Projektordner fehlt")?,
+            path.parent()
+                .ok_or(crate::tr!("Project folder missing", "Projektordner fehlt"))?,
             &allowed(&app)?,
             serde_json::from_str(&data).map_err(|e| e.to_string())?,
         )
@@ -534,7 +628,9 @@ pub async fn load_project_material(
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (path, _) = project_at(Path::new(&path))?;
-        let root = path.parent().ok_or("Projektordner fehlt")?;
+        let root = path
+            .parent()
+            .ok_or(crate::tr!("Project folder missing", "Projektordner fehlt"))?;
         let value = resolve_material(root, read_material(root, &id)?)?;
         if let Some(stems) = value["analysis"]["stems"].as_array() {
             for stem in stems {
@@ -590,7 +686,7 @@ fn folder_name(name: &str) -> Result<&str, String> {
         .contains(&base.as_str())
     {
         return Err(
-            "Bitte einen Projektnamen mit maximal 80 Zeichen ohne Windows-Sonderzeichen wählen."
+            crate::tr!("Please choose a project name of at most 80 characters without Windows special characters.", "Bitte einen Projektnamen mit maximal 80 Zeichen ohne Windows-Sonderzeichen wählen.")
                 .into(),
         );
     }
@@ -613,13 +709,22 @@ fn create_on_disk(
     let parent = fs::canonicalize(parent).map_err(|e| e.to_string())?;
     let target = parent.join(name);
     if target.exists() {
-        return Err("Ein Ordner mit diesem Projektnamen existiert bereits. Bitte einen anderen Namen wählen.".into());
+        return Err(crate::tr!("A folder with this project name already exists. Please choose another name.", "Ein Ordner mit diesem Projektnamen existiert bereits. Bitte einen anderen Namen wählen.").into());
     }
-    let source =
-        fs::canonicalize(source).map_err(|_| "Aufnahme wurde nicht gefunden.".to_owned())?;
+    let source = fs::canonicalize(source).map_err(|_| {
+        crate::tr!(
+            "The recording was not found.",
+            "Aufnahme wurde nicht gefunden."
+        )
+        .to_owned()
+    })?;
     let metadata = source.metadata().map_err(|e| e.to_string())?;
     if !metadata.is_file() || metadata.len() == 0 {
-        return Err("Bitte eine Audio-/Videodatei wählen.".into());
+        return Err(crate::tr!(
+            "Please choose an audio/video file.",
+            "Bitte eine Audio-/Videodatei wählen."
+        )
+        .into());
     }
     let filename = media_name.map(str::to_owned).unwrap_or_else(|| {
         source
@@ -633,7 +738,7 @@ fn create_on_disk(
         || filename == "."
         || filename == ".."
     {
-        return Err("Ungültiger Aufnahmename".into());
+        return Err(crate::tr!("Invalid recording name", "Ungültiger Aufnahmename").into());
     }
     let extension = Path::new(&filename)
         .extension()
@@ -645,7 +750,11 @@ fn create_on_disk(
     } else if ["mp3", "wav", "flac", "ogg", "m4a", "aac", "opus"].contains(&extension.as_str()) {
         "audio"
     } else {
-        return Err("Dateiformat der Aufnahme wird nicht unterstützt.".into());
+        return Err(crate::tr!(
+            "The recording's file format is not supported.",
+            "Dateiformat der Aufnahme wird nicht unterstützt."
+        )
+        .into());
     };
     let temp = tempfile::Builder::new()
         .prefix(".loopstudio-new-")
@@ -675,9 +784,11 @@ fn create_on_disk(
         || after.len() != metadata.len()
         || after.modified().ok() != metadata.modified().ok()
     {
-        return Err(
-            "Die Aufnahme wurde während des Kopierens verändert. Bitte erneut versuchen.".into(),
-        );
+        return Err(crate::tr!(
+            "The recording changed while it was being copied. Please try again.",
+            "Die Aufnahme wurde während des Kopierens verändert. Bitte erneut versuchen."
+        )
+        .into());
     }
     let mut mapping = std::collections::HashMap::new();
     for old in session
@@ -690,13 +801,25 @@ fn create_on_disk(
             continue;
         }
         if !id_ok(old) {
-            return Err("Ungültige bisherige Notendaten".into());
+            return Err(crate::tr!(
+                "Invalid earlier note data",
+                "Ungültige bisherige Notendaten"
+            )
+            .into());
         }
         let bytes = fs::read(global_materials.join(format!("{old}.json"))).map_err(|_| {
-            "Bisherige Loop-Notendaten fehlen. Das Projekt wurde nicht angelegt.".to_owned()
+            crate::tr!(
+                "Earlier loop note data is missing. The project was not created.",
+                "Bisherige Loop-Notendaten fehlen. Das Projekt wurde nicht angelegt."
+            )
+            .to_owned()
         })?;
         if bytes.len() as u64 > MAX_JSON || format!("{:x}", Sha256::digest(&bytes)) != *old {
-            return Err("Bisherige Loop-Notendaten sind beschädigt.".into());
+            return Err(crate::tr!(
+                "Earlier loop note data is damaged.",
+                "Bisherige Loop-Notendaten sind beschädigt."
+            )
+            .into());
         }
         let value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
         mapping.insert(old.clone(), save_material(&root, allowed, value)?);
@@ -726,7 +849,11 @@ fn create_on_disk(
     write_project(&root.join(MANIFEST), &project)?;
     // Both paths are verified siblings under the user-selected parent before moving a directory.
     if root.parent() != Some(parent.as_path()) || target.parent() != Some(parent.as_path()) {
-        return Err("Ungültiger Projektzielordner".into());
+        return Err(crate::tr!(
+            "Invalid project target folder",
+            "Ungültiger Projektzielordner"
+        )
+        .into());
     }
     fs::rename(&root, &target).map_err(|e| e.to_string())?;
     Ok((target.join(MANIFEST), project))
@@ -744,7 +871,7 @@ pub async fn create_project(
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<ProjectsState>();let _guard=state.0.lock().map_err(|e|e.to_string())?;
         let data=app.path().app_data_dir().map_err(|e|e.to_string())?;
-        let(path,project)=create_on_disk(Path::new(&parent),&name,Path::new(&source),media_name.as_deref(),session,workspace,&data.join("loop-materials"),&allowed(&app)?,|copied,total|{let _=app.emit("project-progress",json!({"percent":if total==0{0.0}else{100.0*copied as f64/total as f64},"message":"Aufnahme wird ins Projekt kopiert …"}));})?;
+        let(path,project)=create_on_disk(Path::new(&parent),&name,Path::new(&source),media_name.as_deref(),session,workspace,&data.join("loop-materials"),&allowed(&app)?,|copied,total|{let _=app.emit("project-progress",json!({"percent":if total==0{0.0}else{100.0*copied as f64/total as f64},"message":crate::tr!("Copying the recording into the project …", "Aufnahme wird ins Projekt kopiert …")}));})?;
         response(&app,&path,&project)
     }).await.map_err(|e|e.to_string())?
 }
@@ -928,7 +1055,7 @@ mod tests {
             save_material(root, &[], json!({"version":1,"analysis":null,"score":null})).unwrap();
         assert!(read_material(root, &id).unwrap()["analysis"].is_null());
         fs::write(root.join(format!("materials/{id}.json")), b"broken").unwrap();
-        assert!(read_material(root, &id).unwrap_err().contains("beschädigt"));
+        assert!(read_material(root, &id).unwrap_err().contains("damaged"));
         for path in [
             "../song.wav",
             "/song.wav",

@@ -25,7 +25,7 @@ it('stores the current tempo, pitch and count-in with a loop', () => {
     countIn: { enabled: true, bars: 2 },
   });
   expect(stateFromPractice(practice).speed).toBe(0.75);
-  expect(practiceSummary(practice)).toBe('75 % · −2 HT · Einzähler');
+  expect(practiceSummary(practice)).toBe('75 % · −2 st · Count-in');
 });
 
 it('keeps the fixed tempo while the speed trainer raises the playback speed', () => {

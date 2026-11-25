@@ -124,10 +124,10 @@ it('does not import unchanged files or overwrite intervening internal edits', as
   vi.mocked(invoke).mockReset();
   await expect(
     prepareExternalImport({ ...doc, gp: await pitchEdit(doc) }, 'loop:1', undefined, () => true),
-  ).rejects.toThrow('inzwischen in LoopStudio geändert');
+  ).rejects.toThrow('has since been changed in LoopStudio');
   expect(invoke).not.toHaveBeenCalled();
   await expect(prepareExternalImport(doc, 'loop:2', undefined, () => true)).rejects.toThrow(
-    'zuerst in Guitar Pro öffnen',
+    'open this score in Guitar Pro first',
   );
 });
 it('does not attach an externally renamed instrument to a different analysis stem', async () => {
@@ -167,6 +167,6 @@ it('rejects corrupt results and discards late reads after a loop switch', async 
       backupPath: 'history/previous.gp',
     };
   });
-  await expect(prepareExternalImport(doc, 'loop:1', undefined, () => current)).rejects.toThrow('gewechselt');
+  await expect(prepareExternalImport(doc, 'loop:1', undefined, () => current)).rejects.toThrow('has changed');
   expect(await gpHash(doc.gp!)).toBe(doc.externalEdit.baselineHash);
 });

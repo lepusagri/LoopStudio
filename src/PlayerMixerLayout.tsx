@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { t } from './i18n';
 
 export function PlayerMixerLayout({
   children,
@@ -19,16 +20,16 @@ export function PlayerMixerLayout({
       {hasMixer && (
         <aside
           className={`player-mixer-sidebar ${collapsed ? 'is-collapsed' : ''}`}
-          aria-label="Mixerbereich"
+          aria-label={t('Mixer area')}
         >
           <button
             className="mixer-collapse-toggle"
-            aria-label={collapsed ? 'Spurmixer öffnen' : 'Spurmixer seitlich einklappen'}
+            aria-label={collapsed ? t('Open track mixer') : t('Collapse track mixer to the side')}
             aria-expanded={!collapsed}
             onClick={() => setCollapsed((value) => !value)}
           >
             {collapsed ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
-            <span>{collapsed ? 'Spurmixer öffnen' : 'Mixer einklappen'}</span>
+            <span>{collapsed ? t('Open track mixer') : t('Collapse mixer')}</span>
           </button>
           <div className="player-mixer-host" ref={onMixerHost} />
         </aside>

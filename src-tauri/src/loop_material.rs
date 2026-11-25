@@ -9,11 +9,15 @@ fn valid_id(id: &str) -> bool {
 
 fn write_material(dir: &Path, data: &str) -> Result<String, String> {
     if data.len() > 64 * 1024 * 1024 {
-        return Err("Die Notendaten sind zu groß zum Speichern (maximal 64 MB).".into());
+        return Err(crate::tr!(
+            "The note data is too large to save (at most 64 MB).",
+            "Die Notendaten sind zu groß zum Speichern (maximal 64 MB)."
+        )
+        .into());
     }
     let value: Value = serde_json::from_str(data).map_err(|e| e.to_string())?;
     if value["version"] != 1 {
-        return Err("Unbekanntes Notendatenformat".into());
+        return Err(crate::tr!("Unknown note data format", "Unbekanntes Notendatenformat").into());
     }
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let id = format!("{:x}", Sha256::digest(data.as_bytes()));
@@ -28,12 +32,21 @@ fn write_material(dir: &Path, data: &str) -> Result<String, String> {
 
 fn read_material(dir: &Path, id: &str) -> Result<String, String> {
     if !valid_id(id) {
-        return Err("Ungültige Notendaten-ID".into());
+        return Err(crate::tr!("Invalid note data ID", "Ungültige Notendaten-ID").into());
     }
-    let bytes = fs::read(dir.join(format!("{id}.json")))
-        .map_err(|_| "Die gespeicherten Notendaten fehlen.".to_owned())?;
+    let bytes = fs::read(dir.join(format!("{id}.json"))).map_err(|_| {
+        crate::tr!(
+            "The saved note data is missing.",
+            "Die gespeicherten Notendaten fehlen."
+        )
+        .to_owned()
+    })?;
     if format!("{:x}", Sha256::digest(&bytes)) != id.to_lowercase() {
-        return Err("Die gespeicherten Notendaten sind beschädigt.".into());
+        return Err(crate::tr!(
+            "The saved note data is damaged.",
+            "Die gespeicherten Notendaten sind beschädigt."
+        )
+        .into());
     }
     String::from_utf8(bytes).map_err(|e| e.to_string())
 }
@@ -57,19 +70,28 @@ fn retain_audio(cache: &Path, saved: &Path, value: &mut Value) -> Result<(), Str
                 continue;
             }
             if !cache.as_ref().is_some_and(|root| path.starts_with(root)) {
-                return Err("Ungültiger Analysepfad beim Speichern".into());
+                return Err(crate::tr!(
+                    "Invalid analysis path when saving",
+                    "Ungültiger Analysepfad beim Speichern"
+                )
+                .into());
             }
             let parent = path
                 .parent()
                 .and_then(|p| p.file_name())
                 .and_then(|s| s.to_str())
-                .ok_or("Analyseordner fehlt")?;
+                .ok_or(crate::tr!("Analysis folder missing", "Analyseordner fehlt"))?;
             if parent.len() > 64 || !parent.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err("Ungültiger Analyseordner".into());
+                return Err(
+                    crate::tr!("Invalid analysis folder", "Ungültiger Analyseordner").into(),
+                );
             }
             let target = saved.join(parent);
             fs::create_dir_all(&target).map_err(|e| e.to_string())?;
-            let destination = target.join(path.file_name().ok_or("Spurname fehlt")?);
+            let destination = target.join(
+                path.file_name()
+                    .ok_or(crate::tr!("Track name missing", "Spurname fehlt"))?,
+            );
             if !destination.is_file() {
                 let mut temporary =
                     tempfile::NamedTempFile::new_in(&target).map_err(|e| e.to_string())?;
@@ -111,9 +133,11 @@ pub fn authorize_analysis(app: &tauri::AppHandle, result: &Value) -> Result<(), 
                 if !root.as_ref().is_some_and(|r| path.starts_with(r))
                     && !saved.as_ref().is_some_and(|r| path.starts_with(r))
                 {
-                    return Err(
-                        "Die gespeicherte Audiospur liegt außerhalb des Analyseordners.".into(),
-                    );
+                    return Err(crate::tr!(
+                        "The saved audio track is outside the analysis folder.",
+                        "Die gespeicherte Audiospur liegt außerhalb des Analyseordners."
+                    )
+                    .into());
                 }
                 app.asset_protocol_scope()
                     .allow_file(path)
@@ -134,7 +158,11 @@ pub async fn save_loop_material(app: tauri::AppHandle, data: String) -> Result<S
         .join("analysis");
     tauri::async_runtime::spawn_blocking(move || {
         if data.len() > 64 * 1024 * 1024 {
-            return Err("Maximal 64 MB Notendaten pro Loop".into());
+            return Err(crate::tr!(
+                "At most 64 MB of note data per loop",
+                "Maximal 64 MB Notendaten pro Loop"
+            )
+            .into());
         }
         let mut value: Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
         retain_audio(&cache, &dir.join("loop-audio"), &mut value)?;

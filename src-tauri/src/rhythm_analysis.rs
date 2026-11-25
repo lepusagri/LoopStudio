@@ -24,7 +24,11 @@ pub fn estimate(samples: &[f32]) -> Result<RhythmResult, String> {
         })
         .collect();
     if energy.len() < 400 {
-        return Err("Für die Rhythmusschätzung bitte mindestens vier Sekunden auswählen.".into());
+        return Err(crate::tr!(
+            "Please choose at least four seconds for the rhythm estimate.",
+            "Für die Rhythmusschätzung bitte mindestens vier Sekunden auswählen."
+        )
+        .into());
     }
     let mut envelope = Vec::with_capacity(energy.len());
     for (i, e) in energy.iter().enumerate() {
@@ -33,9 +37,11 @@ pub fn estimate(samples: &[f32]) -> Result<RhythmResult, String> {
     }
     let norm = envelope.iter().map(|v| v * v).sum::<f64>();
     if norm < 1e-10 {
-        return Err(
-            "Zu wenig rhythmische Anschläge erkannt. BPM bitte von Hand einstellen.".into(),
-        );
+        return Err(crate::tr!(
+            "Too few rhythmic onsets detected. Please set the BPM by hand.",
+            "Zu wenig rhythmische Anschläge erkannt. BPM bitte von Hand einstellen."
+        )
+        .into());
     }
     let scores: Vec<(usize, f64)> = (25..=150)
         .map(|lag| {
@@ -55,11 +61,13 @@ pub fn estimate(samples: &[f32]) -> Result<RhythmResult, String> {
         .iter()
         .filter(|(_, s)| *s >= best * 0.95)
         .next()
-        .ok_or("Kein Tempo gefunden")?;
+        .ok_or(crate::tr!("No tempo found", "Kein Tempo gefunden"))?;
     if confidence < 0.08 {
-        return Err(
-            "Kein ausreichend regelmäßiger Puls gefunden. BPM bitte von Hand einstellen.".into(),
-        );
+        return Err(crate::tr!(
+            "No sufficiently regular pulse found. Please set the BPM by hand.",
+            "Kein ausreichend regelmäßiger Puls gefunden. BPM bitte von Hand einstellen."
+        )
+        .into());
     }
     let step = 220.0 / 22050.0;
     let mut period = lag as f64;
@@ -110,7 +118,11 @@ pub async fn analyze_loop_rhythm(
         || start < 0.0
         || !(4.0..=180.0).contains(&(end - start))
     {
-        return Err("Bitte einen Loop zwischen 4 Sekunden und 3 Minuten wählen.".into());
+        return Err(crate::tr!(
+            "Please choose a loop between 4 seconds and 3 minutes.",
+            "Bitte einen Loop zwischen 4 Sekunden und 3 Minuten wählen."
+        )
+        .into());
     }
     tauri::async_runtime::spawn_blocking(move || {
         let source = fs::canonicalize(source).map_err(|e| e.to_string())?;
@@ -132,9 +144,11 @@ pub async fn analyze_loop_rhythm(
             .output()
             .map_err(|e| e.to_string())?;
         if !out.status.success() {
-            return Err(
-                "Die Audiospur konnte für die Rhythmusschätzung nicht gelesen werden.".into(),
-            );
+            return Err(crate::tr!(
+                "The audio track could not be read for the rhythm estimate.",
+                "Die Audiospur konnte für die Rhythmusschätzung nicht gelesen werden."
+            )
+            .into());
         }
         let samples: Vec<f32> = out
             .stdout
@@ -142,7 +156,7 @@ pub async fn analyze_loop_rhythm(
             .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
             .collect();
         if samples.iter().any(|v| !v.is_finite()) {
-            return Err("Ungültige Audiodaten".into());
+            return Err(crate::tr!("Invalid audio data", "Ungültige Audiodaten").into());
         }
         estimate(&samples)
     })

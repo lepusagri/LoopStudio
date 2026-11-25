@@ -23,7 +23,7 @@ fn runtime() -> Result<PathBuf, String> {
     let adjacent = std::env::current_exe()
         .map_err(|e| e.to_string())?
         .parent()
-        .ok_or("Programmordner fehlt")?
+        .ok_or(crate::tr!("Program folder missing", "Programmordner fehlt"))?
         .join("LoopStudio-tools-runtime");
     let configured = std::env::var_os("LOOPSTUDIO_TOOLS_RUNTIME").map(PathBuf::from);
     configured
@@ -45,8 +45,11 @@ fn runtime() -> Result<PathBuf, String> {
                     .is_file()
         })
         .ok_or(
-            "Native Tab-Werkzeuge fehlen. build-local.ps1 und setup-tab-tools.ps1 ausführen."
-                .into(),
+            crate::tr!(
+                "Native tab tools missing. Run build-local.ps1 and setup-tab-tools.ps1.",
+                "Native Tab-Werkzeuge fehlen. build-local.ps1 und setup-tab-tools.ps1 ausführen."
+            )
+            .into(),
         )
 }
 fn valid_id(id: &str) -> bool {
@@ -87,7 +90,7 @@ fn valid_crop(c: Crop) -> bool {
 pub fn prepare_tab_video(app: tauri::AppHandle, source: String) -> Result<String, String> {
     let path = fs::canonicalize(source).map_err(|e| e.to_string())?;
     if !path.is_file() {
-        return Err("Video fehlt".into());
+        return Err(crate::tr!("Video missing", "Video fehlt").into());
     }
     app.asset_protocol_scope()
         .allow_file(&path)
@@ -102,7 +105,11 @@ pub async fn compose_tab_pdf(
     destination: Option<String>,
 ) -> Result<String, String> {
     if sources.is_empty() || sources.len() > 8 {
-        return Err("Bitte 1 bis 8 Bildausschnitte wählen.".into());
+        return Err(crate::tr!(
+            "Please choose 1 to 8 image clips.",
+            "Bitte 1 bis 8 Bildausschnitte wählen."
+        )
+        .into());
     }
     tauri::async_runtime::spawn_blocking(move || {
         let frames = app
@@ -127,7 +134,7 @@ pub async fn compose_tab_pdf(
                 .any(|root| path.parent() == Some(root.as_path()))
                 || path.extension().and_then(|v| v.to_str()) != Some("png")
             {
-                return Err("Ungültiger Bildausschnitt".into());
+                return Err(crate::tr!("Invalid image clip", "Ungültiger Bildausschnitt").into());
             }
             paths.push(path);
         }
@@ -138,7 +145,11 @@ pub async fn compose_tab_pdf(
                 .and_then(|v| v.to_str())
                 .is_none_or(|ext| !ext.eq_ignore_ascii_case("pdf"))
             {
-                return Err("Bitte eine PDF-Datei wählen.".into());
+                return Err(crate::tr!(
+                    "Please choose a PDF file.",
+                    "Bitte eine PDF-Datei wählen."
+                )
+                .into());
             }
             path
         } else {
@@ -158,6 +169,7 @@ pub async fn compose_tab_pdf(
         let runtime = runtime()?;
         let mut cmd =
             Command::new(runtime.join(crate::platform_paths::binary("loopstudio-tab-tools")));
+        cmd.env("LOOPSTUDIO_LANGUAGE", crate::i18n::code());
         #[cfg(windows)]
         cmd.creation_flags(0x08000000);
         let result = cmd
@@ -175,7 +187,10 @@ pub async fn compose_tab_pdf(
             return Err(stderr
                 .lines()
                 .last()
-                .unwrap_or("PDF konnte nicht erstellt werden.")
+                .unwrap_or(crate::tr!(
+                    "The PDF could not be created.",
+                    "PDF konnte nicht erstellt werden."
+                ))
                 .to_owned());
         }
         app.asset_protocol_scope()
@@ -192,10 +207,10 @@ pub fn stage_tab_input(
     request: tauri::ipc::Request<'_>,
 ) -> Result<Value, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Datei erwartet".into());
+        return Err(crate::tr!("File expected", "Datei erwartet").into());
     };
     if bytes.len() > 40 * 1024 * 1024 {
-        return Err("Maximal 40 MB pro Datei".into());
+        return Err(crate::tr!("At most 40 MB per file", "Maximal 40 MB pro Datei").into());
     }
     let ext = if bytes.starts_with(b"%PDF-") {
         "pdf"
@@ -206,7 +221,11 @@ pub fn stage_tab_input(
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         "webp"
     } else {
-        return Err("Bitte PDF, PNG, JPEG oder WebP auswählen.".into());
+        return Err(crate::tr!(
+            "Please choose PDF, PNG, JPEG or WebP.",
+            "Bitte PDF, PNG, JPEG oder WebP auswählen."
+        )
+        .into());
     };
     let dir = app
         .path()
@@ -230,12 +249,16 @@ pub async fn extract_tab_frame(
 ) -> Result<String, String> {
     if !time.is_finite() || !(0.0..=86400.).contains(&time) || crop.is_some_and(|c| !valid_crop(c))
     {
-        return Err("Ungültige Zeit oder Bildauswahl".into());
+        return Err(crate::tr!(
+            "Invalid time or image selection",
+            "Ungültige Zeit oder Bildauswahl"
+        )
+        .into());
     }
     tauri::async_runtime::spawn_blocking(move || {
         let source = fs::canonicalize(source).map_err(|e| e.to_string())?;
         if !source.is_file() {
-            return Err("Video fehlt".into());
+            return Err(crate::tr!("Video missing", "Video fehlt").into());
         }
         let dir = app
             .path()
@@ -280,7 +303,8 @@ pub async fn extract_tab_frame(
                 .output()
                 .map_err(|e| e.to_string())?;
             if !result.status.success() || !path.exists() {
-                return Err(format!(
+                return Err(crate::trf!(
+                    "The video frame could not be read: {}",
                     "Videobild konnte nicht gelesen werden: {}",
                     String::from_utf8_lossy(&result.stderr)
                 ));
@@ -325,20 +349,24 @@ pub async fn run_tab_tool(
         || !valid_id(&job_id)
         || !(20..=400).contains(&bpm)
     {
-        return Err("Ungültiger Werkzeugauftrag".into());
+        return Err(crate::tr!("Invalid tool job", "Ungültiger Werkzeugauftrag").into());
     }
     if numerator.is_some() != denominator.is_some()
         || numerator.is_some_and(|n| !(1..=32).contains(&n))
         || denominator.is_some_and(|d| ![1, 2, 4, 8, 16, 32].contains(&d))
     {
-        return Err("Ungültige Taktart".into());
+        return Err(crate::tr!("Invalid time signature", "Ungültige Taktart").into());
     }
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let state = app.state::<ToolsState>();
         let mut active = state.active.lock().map_err(|e| e.to_string())?;
         if active.is_some() {
-            return Err("Ein Tab-Werkzeug läuft bereits.".into());
+            return Err(crate::tr!(
+                "A tab tool is already running.",
+                "Ein Tab-Werkzeug läuft bereits."
+            )
+            .into());
         }
         *active = Some((job_id.clone(), cancel.clone()));
     }
@@ -375,7 +403,11 @@ fn run(
     let input = Path::new(source);
     let meta = input.metadata().map_err(|e| e.to_string())?;
     if !meta.is_file() || meta.len() > 40 * 1024 * 1024 {
-        return Err("Eingabe fehlt oder überschreitet 40 MB.".into());
+        return Err(crate::tr!(
+            "Input missing or larger than 40 MB.",
+            "Eingabe fehlt oder überschreitet 40 MB."
+        )
+        .into());
     }
     let dir = app
         .path()
@@ -385,6 +417,7 @@ fn run(
         .join(job_id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut cmd = Command::new(runtime.join(crate::platform_paths::binary("loopstudio-tab-tools")));
+    cmd.env("LOOPSTUDIO_LANGUAGE", crate::i18n::code());
     cmd.arg("--engine")
         .arg(engine)
         .arg("--source")
@@ -408,7 +441,10 @@ fn run(
             .arg(d.to_string());
     }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    let out = child.stdout.take().ok_or("Werkzeugausgabe fehlt")?;
+    let out = child
+        .stdout
+        .take()
+        .ok_or(crate::tr!("Tool output missing", "Werkzeugausgabe fehlt"))?;
     let notify = app.clone();
     let id = job_id.to_owned();
     let reader = std::thread::spawn(move || {
@@ -427,7 +463,11 @@ fn run(
             let _ = child.kill();
             let _ = child.wait();
             let _ = reader.join();
-            return Err("Tab-Werkzeug abgebrochen oder Zeitlimit erreicht.".into());
+            return Err(crate::tr!(
+                "Tab tool cancelled or time limit reached.",
+                "Tab-Werkzeug abgebrochen oder Zeitlimit erreicht."
+            )
+            .into());
         }
         match child.try_wait() {
             Ok(Some(s)) => break s,
@@ -446,11 +486,14 @@ fn run(
             .lines()
             .rev()
             .find(|line| !line.trim().is_empty())
-            .unwrap_or("Tab-Werkzeug fehlgeschlagen. Bitte den Bildausschnitt prüfen.")
+            .unwrap_or(crate::tr!(
+                "Tab tool failed. Please check the image clip.",
+                "Tab-Werkzeug fehlgeschlagen. Bitte den Bildausschnitt prüfen."
+            ))
             .to_owned());
     }
     if cancel.load(Ordering::Relaxed) {
-        return Err("Tab-Werkzeug abgebrochen".into());
+        return Err(crate::tr!("Tab tool cancelled", "Tab-Werkzeug abgebrochen").into());
     }
     let mut result: Value =
         serde_json::from_slice(&fs::read(dir.join("result.json")).map_err(|e| e.to_string())?)
@@ -466,13 +509,13 @@ pub fn save_tab_artifact(
     destination: String,
 ) -> Result<(), String> {
     if !valid_id(&job_id) {
-        return Err("Ungültiges Ergebnis".into());
+        return Err(crate::tr!("Invalid result", "Ungültiges Ergebnis").into());
     }
     let name = match kind.as_str() {
         "gp5" => "result.gp5",
         "json" => "result.json",
         "tokens" => "tokens.txt",
-        _ => return Err("Unbekanntes Dateiformat".into()),
+        _ => return Err(crate::tr!("Unknown file format", "Unbekanntes Dateiformat").into()),
     };
     let source = app
         .path()

@@ -13,7 +13,7 @@ export function scoreTrackForStem(doc: ScoreDocument, result: AnalysisResult, id
   }
   const named = doc.tracks.find((t) => t.name.toLocaleLowerCase().includes(stem.name.toLocaleLowerCase()));
   if (named) return named.id;
-  if (stem.source === 'guitar' && doc.tracks.length === 1 && doc.name.includes('erkannte Tabs'))
+  if (stem.source === 'guitar' && doc.tracks.length === 1 && /erkannte Tabs|detected tabs/i.test(doc.name))
     return doc.tracks[0].id;
   return null;
 }

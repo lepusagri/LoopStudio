@@ -48,7 +48,7 @@ pub async fn install_sound_bank(app: tauri::AppHandle) -> Result<String, String>
         if installed(&path) {
             return allow(&app, &path);
         }
-        let folder = path.parent().ok_or("Ordner fehlt")?;
+        let folder = path.parent().ok_or(crate::tr!("Folder missing", "Ordner fehlt"))?;
         fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         let url = format!(
             "https://raw.githubusercontent.com/musescore/MuseScore/{COMMIT}/share/sound/MS%20Basic.sf3"
@@ -61,7 +61,7 @@ pub async fn install_sound_bank(app: tauri::AppHandle) -> Result<String, String>
             .get(url)
             .send()
             .and_then(|r| r.error_for_status())
-            .map_err(|e| format!("Klangbibliothek konnte nicht geladen werden: {e}"))?;
+            .map_err(|e| crate::trf!("The sound library could not be downloaded: {e}", "Klangbibliothek konnte nicht geladen werden: {e}"))?;
         let mut temporary = tempfile::NamedTempFile::new_in(folder).map_err(|e| e.to_string())?;
         let mut hasher = Sha256::new();
         let mut reader = response.take(SIZE + 1);
@@ -77,7 +77,7 @@ pub async fn install_sound_bank(app: tauri::AppHandle) -> Result<String, String>
             written += read as u64;
         }
         if written != SIZE || format!("{:x}", hasher.finalize()) != HASH {
-            return Err("Die heruntergeladene Klangbibliothek ist unvollständig oder verändert.".into());
+            return Err(crate::tr!("The downloaded sound library is incomplete or altered.", "Die heruntergeladene Klangbibliothek ist unvollständig oder verändert.").into());
         }
         temporary.persist(&path).map_err(|e| e.error.to_string())?;
         allow(&app, &path)

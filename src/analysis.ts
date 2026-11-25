@@ -1,9 +1,10 @@
 import type { Note } from './music';
 export type InstrumentSelection = 'all' | 'guitar' | 'piano';
+/** Display names; shown through t(). */
 export const instrumentSelections: Record<InstrumentSelection, string> = {
-  all: 'Alle Instrumente',
-  guitar: 'Nur Gitarre',
-  piano: 'Nur Piano',
+  all: 'All instruments',
+  guitar: 'Guitar only',
+  piano: 'Piano only',
 };
 export type Stem = {
   id: number;

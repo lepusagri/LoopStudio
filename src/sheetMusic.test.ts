@@ -23,7 +23,7 @@ it('keeps recognised piano notation including both staves and sets the chosen te
   expect(warnings).toEqual([]);
   expect(document.name).toBe('Music21 Fragment.gp');
   expect(document.gpFormat).toBe('gp7');
-  expect(document.tracks.map((t) => t.name)).toEqual(['Klavier']);
+  expect(document.tracks.map((t) => t.name)).toEqual(['Piano']);
   expect(document.notes).toHaveLength(71);
   expect(document.bpm).toBe(90);
   expect(document.barCount).toBe(12);
@@ -57,12 +57,12 @@ it('plays guitar notation an octave lower and adds tablature positions', async (
     fileName: 'foto.jpg',
   });
   expect(document.name).toBe('foto.gp');
-  expect(document.tracks[0].name).toBe('Gitarre');
+  expect(document.tracks[0].name).toBe('Guitar');
   expect(document.notes.map((n) => n.midi)).toEqual(written.notes.map((n) => n.midi - 12));
   for (const [i, n] of document.notes.entries()) expect(n.time).toBeCloseTo(written.notes[i].time, 6);
   expect(document.notes.every((n) => n.position)).toBe(true);
 });
 
 it('rejects empty results', async () => {
-  await expect(sheetMusicDocument('', { instrument: 'piano', bpm: 120 })).rejects.toThrow(/leer/);
+  await expect(sheetMusicDocument('', { instrument: 'piano', bpm: 120 })).rejects.toThrow(/empty/);
 });

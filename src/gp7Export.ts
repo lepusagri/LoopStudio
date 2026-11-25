@@ -1,5 +1,6 @@
 import { exporter, type model, type Settings } from '@coderline/alphatab';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
+import { t } from './i18n';
 
 /** AlphaTab 1.9 assigns guitar fingerings even to piano staves on export.
  * Keep explicitly unstringed staves unstringed. Patch only XML just produced by
@@ -40,7 +41,7 @@ export function exportGp7(score: model.Score, settings: Settings): Uint8Array {
   if (!pitched.size) return bytes;
   const files = unzipSync(bytes),
     key = 'Content/score.gpif';
-  if (!files[key]) throw new Error('Der GP7-Export enthält keine Partitur.');
+  if (!files[key]) throw new Error(t('The GP7 export contains no score.'));
   let xml = strFromU8(files[key]);
   xml = xml.replace(/<Track id="(\d+)"[^>]*>[\s\S]*?<\/Track>/g, (block, id: string) => {
     const staves = pitched.get(+id);

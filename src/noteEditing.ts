@@ -1,4 +1,5 @@
 import { tuning, type Note, type FretPosition } from './music';
+import { t } from './i18n';
 export type NoteDraft = {
   midi: number;
   time: number;
@@ -26,7 +27,9 @@ export function editedNote(
     draft.velocity > 1
   )
     throw new Error(
-      'Tonhöhe 0–127, gültigen Anfang, Dauer ab 0,01 s und Lautstärke 0–100 % innerhalb der Notenpassage eingeben.',
+      t(
+        'Enter a pitch of 0–127, a valid start, a duration of at least 0.01 s and a velocity of 0–100 % within the passage.',
+      ),
     );
   let position: FretPosition | undefined;
   if (draft.string !== undefined) {
@@ -39,7 +42,7 @@ export function editedNote(
       draft.fret! > 36 ||
       strings[draft.string] + capo + draft.fret! !== draft.midi
     )
-      throw new Error('Saite, Bund und Tonhöhe passen nicht zusammen.');
+      throw new Error(t('String, fret and pitch do not match.'));
     position = {
       string: draft.string,
       fret: draft.fret!,
@@ -66,7 +69,7 @@ export function replaceNote(
   strings?: number[],
   capo?: number,
 ) {
-  if (!notes[index]) throw new Error('Die gewählte Note fehlt.');
+  if (!notes[index]) throw new Error(t('The selected note is missing.'));
   const result = [...notes];
   result[index] = editedNote(notes[index], draft, duration, strings, capo);
   return result.sort((a, b) => a.time - b.time || a.midi - b.midi);

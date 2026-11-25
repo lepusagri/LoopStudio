@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ScoreDocument } from './ScoreStudio';
 import { ensureGp7, updatedGp7 } from './gp7Document';
 import { registerEditorFlush } from './editorSession';
+import { t } from './i18n';
 
 export function FretworkEditor({
   document: doc,
@@ -18,7 +19,7 @@ export function FretworkEditor({
     frame = useRef<HTMLIFrameElement>(null),
     token = useRef(crypto.randomUUID());
   const [error, setError] = useState(''),
-    [status, setStatus] = useState('Partitur wird vorbereitet …'),
+    [status, setStatus] = useState(() => t('Preparing the score …')),
     [ready, setReady] = useState(false),
     [saving, setSaving] = useState(false),
     [dirty, setDirty] = useState(false);
@@ -27,7 +28,7 @@ export function FretworkEditor({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const commitRef = useRef<() => Promise<void>>(async () => {
-    throw new Error('Die Partitur wird noch vorbereitet.');
+    throw new Error(t('The score is still being prepared.'));
   });
   useEffect(() => {
     dialog.current?.showModal();
@@ -73,11 +74,11 @@ export function FretworkEditor({
       if (m.type === 'loaded') {
         loaded = true;
         setReady(true);
-        setStatus('Partitur bereit');
+        setStatus(t('Score ready'));
       }
       if (m.type === 'changed') {
         setDirty(true);
-        setStatus('Ungespeicherte Änderungen');
+        setStatus(t('Unsaved changes'));
       }
       if (m.type === 'error') {
         setError(String(m.message));
@@ -103,26 +104,24 @@ export function FretworkEditor({
       .catch((e) => {
         if (!disposed) {
           setError(String(e));
-          setStatus('Partitur konnte nicht geöffnet werden');
+          setStatus(t('The score could not be opened'));
         }
       });
     const commit = (): Promise<void> => {
       if (flight) return flight;
       if (!loaded || !canonical)
         return Promise.reject(
-          new Error(
-            'Die Partitur ist noch nicht bereit. Bitte den Editor fertig laden lassen oder verwerfen.',
-          ),
+          new Error(t('The score is not ready yet. Please let the editor finish loading or discard.')),
         );
       setSaving(true);
       setError('');
-      setStatus('Partitur wird im Loop gespeichert …');
+      setStatus(t('Saving the score in the loop …'));
       flight = (async () => {
         const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
           const id = crypto.randomUUID(),
             timer = setTimeout(() => {
               pending = null;
-              reject(new Error('Der Editor antwortet nicht. Die Änderungen wurden nicht verworfen.'));
+              reject(new Error(t('The editor is not responding. The changes were not discarded.')));
             }, 15000);
           pending = { id, resolve, reject, timer };
           send('snapshot', { request: id });
@@ -132,13 +131,13 @@ export function FretworkEditor({
         canonical = next;
         if (!disposed) {
           setDirty(false);
-          setStatus('Gespeichert');
+          setStatus(t('Saved'));
         }
       })()
         .catch((e) => {
           if (!disposed) {
             setError(String(e));
-            setStatus('Speichern fehlgeschlagen – Editor bleibt geöffnet');
+            setStatus(t('Saving failed – the editor stays open'));
           }
           throw e;
         })
@@ -159,7 +158,7 @@ export function FretworkEditor({
       window.removeEventListener('message', receive);
       if (pending) {
         clearTimeout(pending.timer);
-        pending.reject(new Error('Editor geschlossen.'));
+        pending.reject(new Error(t('Editor closed.')));
       }
       dialog.current?.close();
     };
@@ -168,13 +167,13 @@ export function FretworkEditor({
     <dialog
       className="fretwork-dialog"
       ref={dialog}
-      aria-label="Loop-Partitur bearbeiten"
+      aria-label={t('Edit loop score')}
       onCancel={(e) => e.preventDefault()}
       onKeyDown={(e) => e.stopPropagation()}
     >
       <div className="fretwork-heading">
         <div>
-          <strong>Loop-Partitur bearbeiten</strong>
+          <strong>{t('Edit loop score')}</strong>
           <small>
             {doc.name} · {status}
           </small>
@@ -183,10 +182,10 @@ export function FretworkEditor({
           className="button subtle"
           disabled={saving}
           onClick={() => {
-            if (!dirty || window.confirm('Änderungen an dieser Partitur verwerfen?')) onClose();
+            if (!dirty || window.confirm(t('Discard changes to this score?'))) onClose();
           }}
         >
-          {dirty ? 'Verwerfen' : 'Schließen'}
+          {dirty ? t('Discard') : t('Close')}
         </button>
         <button
           className="button light"
@@ -198,7 +197,7 @@ export function FretworkEditor({
               .catch(() => {})
           }
         >
-          {saving ? 'Wird gespeichert …' : 'Übernehmen & schließen'}
+          {saving ? t('Saving …') : t('Apply & close')}
         </button>
       </div>
       {doc.conversionNote && <p className="score-description">{doc.conversionNote}</p>}
@@ -209,7 +208,7 @@ export function FretworkEditor({
       )}
       <iframe
         ref={frame}
-        title="Fretwork Noteneditor"
+        title={t('Fretwork score editor')}
         src={`/fretwork/index.html?session=${token.current}`}
         allow="autoplay"
       />

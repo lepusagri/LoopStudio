@@ -14,7 +14,11 @@ static ENVIRONMENT: Mutex<Option<ort::environment::Environment>> = Mutex::new(No
 fn calculate(notes: &[NoteEvent], runtime: &Path, cache: &Path) -> anyhow::Result<Arrangement> {
     anyhow::ensure!(
         notes.len() <= 20000,
-        "Maximal 20.000 Noten pro Griffberechnung. Bitte eine kleinere MIDI-Datei laden."
+        "{}",
+        crate::trf!(
+            "At most 20,000 notes per fingering calculation. Please load a smaller MIDI file.",
+            "Maximal 20.000 Noten pro Griffberechnung. Bitte eine kleinere MIDI-Datei laden."
+        )
     );
     for n in notes {
         anyhow::ensure!(
@@ -25,18 +29,26 @@ fn calculate(notes: &[NoteEvent], runtime: &Path, cache: &Path) -> anyhow::Resul
                 && n.start_s >= 0.
                 && n.end_s > n.start_s
                 && n.end_s <= 86400.,
-            "Ungültige Notendaten"
+            "{}",
+            crate::trf!("Invalid note data", "Ungültige Notendaten")
         );
     }
-    let _guard = JOB
-        .lock()
-        .map_err(|_| anyhow::anyhow!("Griffberechnung nicht verfügbar"))?;
+    let _guard = JOB.lock().map_err(|_| {
+        anyhow::anyhow!(crate::tr!(
+            "Fingering not available",
+            "Griffberechnung nicht verfügbar"
+        ))
+    })?;
     let library = runtime
         .join("runtime")
         .join(crate::platform_paths::library("onnxruntime"));
     anyhow::ensure!(
         library.is_file(),
-        "ONNX Runtime fehlt. Bitte setup-analysis.ps1 ausführen."
+        "{}",
+        crate::trf!(
+            "ONNX Runtime missing. Please run setup-analysis.ps1.",
+            "ONNX Runtime fehlt. Bitte setup-analysis.ps1 ausführen."
+        )
     );
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
@@ -51,9 +63,12 @@ fn calculate(notes: &[NoteEvent], runtime: &Path, cache: &Path) -> anyhow::Resul
             return Ok(result);
         }
     }
-    let mut shared = ENVIRONMENT
-        .lock()
-        .map_err(|_| anyhow::anyhow!("ONNX-Umgebung nicht verfügbar"))?;
+    let mut shared = ENVIRONMENT.lock().map_err(|_| {
+        anyhow::anyhow!(crate::tr!(
+            "ONNX environment not available",
+            "ONNX-Umgebung nicht verfügbar"
+        ))
+    })?;
     if shared.is_none() {
         *shared = Some(
             ort::init_from(library)?
