@@ -11,7 +11,6 @@ export const de: Record<string, string> = {
   'A project folder is created in the target folder and the recording is copied into it. Existing loops of this recording are taken over.':
     'Im Zielordner wird ein eigener Projektordner angelegt. Die Aufnahme wird hineinkopiert. Vorhandene Loops dieser Aufnahme werden übernommen.',
   'A score editor is already open.': 'Ein Noteneditor ist bereits geöffnet.',
-  'A small chord progression. Lots of room to practise.': 'Eine kleine Akkordfolge. Viel Platz zum Üben.',
   'A: {a} s · B: {b} s · length: {length} s': 'A: {a} s · B: {b} s · Länge: {length} s',
   'Acoustic sketch': 'Akustische Skizze',
   'Add clip': 'Ausschnitt hinzufügen',
@@ -44,7 +43,6 @@ export const de: Record<string, string> = {
   'At most {pages} pages; extra pages were not taken over.':
     'Maximal {pages} Seiten; überzählige Seiten wurden nicht übernommen.',
   'Audio / video file': 'Audio-/Videodatei',
-  'Audio and notes in view together.': 'Audio und Noten gemeinsam im Blick.',
   'Audio could not be enabled.': 'Audio konnte nicht aktiviert werden.',
   'Audio engine (beta)': 'Audio-Engine (Beta)',
   'Automatic analysis is available in the desktop app.':
@@ -116,7 +114,6 @@ export const de: Record<string, string> = {
   'Create a project from a local recording or open an existing project file.':
     'Lege ein Projekt mit einer lokalen Aufnahme an oder öffne eine vorhandene Projektdatei.',
   'Create project': 'Projekt anlegen',
-  'CURRENT SESSION': 'AKTUELLE SESSION',
   'Cut out the current frame': 'Aktuelles Standbild ausschneiden',
   'Cut tablature from a local video': 'Tabulatur aus einem lokalen Video ausschneiden',
   'Delete loop {name}': 'Loop {name} löschen',
@@ -220,9 +217,6 @@ export const de: Record<string, string> = {
   Language: 'Sprache',
   'Left-handed': 'Linkshändig',
   'Link score passage with recording A/B': 'Notenpassage mit Aufnahme A/B verknüpfen',
-  'Link the score passage with the current loop first.':
-    'Zuerst die Notenpassage mit dem aktuellen Loop verknüpfen.',
-  'Link the score passage with the loop first': 'Notenpassage zuerst mit dem Loop verknüpfen',
   'Load better sounds (51 MB)': 'Bessere Klänge laden (51 MB)',
   'Load demo': 'Demo laden',
   'Load MIDI / Guitar Pro': 'MIDI / Guitar Pro laden',
@@ -233,15 +227,11 @@ export const de: Record<string, string> = {
   'Loading settings …': 'Einstellungen werden geladen …',
   'Loading sound …': 'Klang wird geladen …',
   'Loading the score file …': 'Notendatei wird geladen …',
-  'Local audio file': 'Lokale Audiodatei',
   'LOCAL FILES · SEPARATE WORKSPACE': 'LOKALE DATEIEN · EIGENER ARBEITSBEREICH',
   'Local model file for {model}': 'Lokale Modelldatei für {model}',
   'Local music recognition (homr) · always check the result':
     'Lokale Notenerkennung (homr) · Ergebnis immer prüfen',
-  'Local music video': 'Lokales Musikvideo',
   'Local OCR · always check the result': 'Lokale OCR · Ergebnis immer prüfen',
-  'Local on your device': 'Lokal auf deinem Gerät',
-  'Local playback': 'Lokale Wiedergabe',
   'Local rhythm estimate. Check the time signature and first downbeat by listening; half or double tempo may also fit.':
     'Lokale Rhythmusschätzung. Taktart und ersten Taktbeginn beim Anhören prüfen; halbes oder doppeltes Tempo kann ebenfalls passen.',
   'Local video': 'Lokales Video',
@@ -293,7 +283,6 @@ export const de: Record<string, string> = {
   Next: 'Weiter',
   'No application selected.': 'Keine Anwendung ausgewählt.',
   'No bars were recognised in the image.': 'Im Bild wurden keine Takte erkannt.',
-  'No file': 'Keine Datei',
   'No file chosen yet': 'Noch keine Datei ausgewählt',
   'No fixed position': 'Keine feste Position',
   'No notes in this track · run an analysis or load MIDI / GP5':
@@ -318,7 +307,6 @@ export const de: Record<string, string> = {
   'Nothing is uploaded. Analyses and files imported by drag and drop stay in the local app cache. Existing analyses are reused for the same file and passage. Open a project at startup to restore recording, loops and notes together. For older sessions the recording can still be reopened or turned into a project.':
     'Es wird nichts hochgeladen. Analysen und importierte Dateien aus Drag & Drop liegen im lokalen App-Cache. Für dieselbe Datei und Passage werden vorhandene Analysen wiederverwendet. Beim Start ein Projekt öffnen: Aufnahme, Loops und Noten werden gemeinsam wiederhergestellt. Für ältere Sessions kann die Aufnahme weiterhin erneut geöffnet oder als Projekt übernommen werden.',
   NOW: 'JETZT',
-  'NOW IN THE STUDIO': 'JETZT IM STUDIO',
   'Nylon-string guitar': 'Konzertgitarre',
   'Off: loop through the player, fixed pitch.': 'Aus: Loop über den Player, Tonhöhe fest.',
   'On: gapless loop, adjustable pitch.': 'Aktiv: Loop ohne Lücke, Tonhöhe verschiebbar.',
@@ -357,7 +345,6 @@ export const de: Record<string, string> = {
   'Piano only': 'Nur Piano',
   'Piano waterfall': 'Piano Waterfall',
   'Pick out instruments': 'Instrumente heraushören',
-  'Pick out instruments.': 'Instrumente heraushören.',
   'PICK UP WHERE YOU LEFT OFF': 'DA WEITERMACHEN, WO DU AUFGEHÖRT HAST',
   Pitch: 'Tonhöhe',
   'Pitch (MIDI)': 'Tonhöhe (MIDI)',
@@ -480,7 +467,6 @@ export const de: Record<string, string> = {
   'Saving the project before closing …': 'Projekt wird vor dem Schließen gespeichert …',
   'Saving the score in the loop …': 'Partitur wird im Loop gespeichert …',
   'Saving …': 'Wird gespeichert …',
-  'Score file · synthesised playback': 'Notendatei · synthetische Wiedergabe',
   'Score files may be at most 20 MB.': 'Notendateien dürfen maximal 20 MB groß sein.',
   'Score opened from the tools. To keep it with a loop, save the passage or use a saved loop.':
     'Notenfassung aus den Werkzeugen geöffnet. Zum Hinterlegen beim Loop die Passage speichern oder einen gespeicherten Loop verwenden.',
@@ -488,7 +474,6 @@ export const de: Record<string, string> = {
   'Score passage from': 'Notenpassage von',
   'Score passage start': 'Notenpassage Anfang',
   'Score playback could not be started.': 'Notenwiedergabe konnte nicht gestartet werden.',
-  'SCORE PLAYER': 'NOTENPLAYER',
   'Score ready': 'Partitur bereit',
   'Score sound not available: {reason}': 'Notenklang nicht verfügbar: {reason}',
   'Score taken over for this loop.': 'Partitur für diesen Loop übernommen.',
@@ -520,7 +505,6 @@ export const de: Record<string, string> = {
     'Die Notenerkennung braucht die lokale Desktop-App.',
   Shortcuts: 'Tastenkürzel',
   'Shorten the loop and take over the whole score': 'Loop kürzen und gesamte Partitur übernehmen',
-  'Show only the synchronised notation': 'Nur die synchronisierte Notenansicht zeigen',
   'Show recognised OMR symbols': 'Erkannte OMR-Symbole ansehen',
   'simplified 1/16 notation at {bpm} BPM, at most 256 bars. Sound and timing follow the stored note values.':
     'vereinfachte 1/16-Notation bei {bpm} BPM, maximal 256 Takte. Klang und Zeitpositionen folgen den gespeicherten Notenwerten.',
@@ -729,7 +713,6 @@ export const de: Record<string, string> = {
   Workspace: 'Arbeitsplatz',
   'Your earlier loops are kept. Choose a recording to create a complete project from it.':
     'Deine bisherigen Loops bleiben erhalten. Wähle eine Aufnahme, um daraus ein vollständiges Projekt anzulegen.',
-  'YOUR FIRST RUN': 'DEIN ERSTER DURCHLAUF',
   'YOUR MUSIC · YOUR PRACTICE SESSIONS': 'DEINE MUSIK · DEINE ÜBUNGSSESSIONS',
   'Your music. Your tempo.': 'Deine Musik. Dein Tempo.',
   'YOUR PASSAGE IN VIEW': 'DEINE PASSAGE IM BLICK',
@@ -780,4 +763,19 @@ export const de: Record<string, string> = {
   Audio: 'Audio',
   'Open a recording or load the demo.': 'Öffne eine Aufnahme oder lade die Demo.',
   'Practice settings': 'Übungseinstellungen',
+  'Change the model and device in the global settings':
+    'Modell und Gerät in den globalen Einstellungen ändern',
+  'Practice view on / off': 'Übungsansicht an / aus',
+  Score: 'Noten',
+  'The recording sets the tempo while the notes follow it.':
+    'Die Aufnahme bestimmt das Tempo, solange die Noten ihr folgen.',
+  'Sync with the recording': 'Mit der Aufnahme synchronisieren',
+  'Follows the recording': 'Folgt der Aufnahme',
+  'Not linked': 'Nicht verknüpft',
+  'Linked notes start with the big play button above.':
+    'Verknüpfte Noten starten mit dem großen Play-Button oben.',
+  'Saved loops': 'Gespeicherte Loops',
+  'Playback position': 'Wiedergabeposition',
+  'Back to preparing (Esc)': 'Zurück zum Vorbereiten (Esc)',
+  'Video, notes and the essential controls only (F)': 'Nur Video, Noten und das Nötigste (F)',
 };

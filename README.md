@@ -256,7 +256,7 @@ Mitgeliefert ist die kleine Sonivox-Bibliothek des Fretwork-Editors. „Bessere 
 
 ## Player und Noten
 
-Der Übungsraum ist von oben nach unten aufgebaut: das Video bzw. die Wellenform mit Transport und A/B, darunter die Übungseinstellungen (Tempo, Tonhöhe, Speed-Trainer, Einzähler, Audio-Engine), das Heraushören der Instrumente mit dem Spurmixer, die Noten in voller Breite und zuletzt Loop-Rhythmus und Tab-Ausschnitte. Jeder Bereich lässt sich einklappen; der Zustand wird lokal gemerkt. Hinweise erscheinen als einblendbare Meldung oben rechts.
+Der Übungsraum ist von oben nach unten aufgebaut: das Video bzw. die Wellenform mit Transport und A/B, darunter die Übungseinstellungen (Tempo, Tonhöhe, Speed-Trainer, Einzähler, Audio-Engine), das Heraushören der Instrumente mit dem Spurmixer, die Noten in voller Breite und zuletzt Loop-Rhythmus und Tab-Ausschnitte. Jeder Bereich lässt sich einklappen; der Zustand wird lokal gemerkt. Hinweise erscheinen als einblendbare Meldung oben rechts. Gespeicherte Loops erscheinen farbig über der Wellenform und lassen sich dort mit einem Klick wählen. Ist die Notenpassage mit A/B verknüpft, startet der große Play-Button Aufnahme und Noten gemeinsam. Die Übungsansicht (F, zurück mit Esc) blendet Seitenleiste und Vorbereitung aus und zeigt nur Video, Noten und die wichtigsten Bedienelemente in großer Form.
 
 Audio/Video lokal öffnen oder ablegen. Anfang mit A, Ende mit B setzen; L schaltet den Loop, Leertaste die Aufnahme. Tempo 25–200 % bei erhaltener Tonhöhe. Die Analyse erzeugt einen Mixer mit Lautstärke, Stumm/Solo und Notenspurauswahl. Außerhalb der analysierten Passage läuft das Original.
 

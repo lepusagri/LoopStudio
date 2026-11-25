@@ -1,29 +1,20 @@
-import {
-  Activity,
-  FolderOpen,
-  HelpCircle,
-  Music2,
-  Plus,
-  Repeat2,
-  SlidersHorizontal,
-  Trash2,
-} from 'lucide-react';
+import type React from 'react';
+import { Activity, FolderOpen, HelpCircle, Music2, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { formatTime, type Loop } from './music';
 import { practiceSummary } from './loopPractice';
+import { loopColor } from './loopColors';
 import { LANGUAGES, setLanguage, t, useLanguage, type Language } from './i18n';
 import { androidPreview } from './platform';
 
 export type Area = 'projects' | 'studio' | 'tools' | 'settings';
 type Props = {
   area: Area;
-  hasProject: boolean;
-  media: { name: string; kind: 'audio' | 'video'; demo?: boolean; midiOnly?: boolean } | null;
   loops: Loop[];
+  selectedLoopId: string | null;
   onProjects: () => void;
   onStudio: () => void;
   onTools: () => void;
   onSettings: () => void;
-  onChooseMedia: () => void;
   onChooseLoop: (loop: Loop) => void;
   onDeleteLoop: (id: string) => void;
   onHelp: () => void;
@@ -32,14 +23,12 @@ type Props = {
 /** Navigation, current recording and saved loops. */
 export function Sidebar({
   area,
-  hasProject,
-  media,
   loops,
+  selectedLoopId,
   onProjects,
   onStudio,
   onTools,
   onSettings,
-  onChooseMedia,
   onChooseLoop,
   onDeleteLoop,
   onHelp,
@@ -87,27 +76,6 @@ export function Sidebar({
         {area === 'settings' && <span className="nav-dot" />}
       </button>
       <div style={{ display: area === 'studio' ? undefined : 'none' }}>
-        <button className="nav-button" onClick={onChooseMedia}>
-          <FolderOpen size={17} /> {hasProject ? t('Switch project') : t('Open file')} <Plus size={15} />
-        </button>
-        <div className="sidebar-caption section-gap">{t('CURRENT SESSION')}</div>
-        <div className="current-file">
-          <span className="file-icon">
-            <Music2 size={18} />
-          </span>
-          <div>
-            <strong>{media?.name || t('No file')}</strong>
-            <small>
-              {media?.demo
-                ? 'Demo · C / Am / F / G'
-                : media?.kind === 'video'
-                  ? t('Local music video')
-                  : media?.midiOnly
-                    ? t('Score file · synthesised playback')
-                    : t('Local audio file')}
-            </small>
-          </div>
-        </div>
         <div className="sidebar-caption section-gap">
           {t('SAVED LOOPS')} <span>{loops.length.toString().padStart(2, '0')}</span>
         </div>
@@ -122,10 +90,14 @@ export function Sidebar({
               </p>
             </div>
           ) : (
-            loops.map((loop) => (
-              <div className="saved-loop" key={loop.id}>
-                <button onClick={() => onChooseLoop(loop)}>
-                  <Repeat2 size={15} />
+            loops.map((loop, index) => (
+              <div
+                className={`saved-loop ${loop.id === selectedLoopId ? 'selected' : ''}`}
+                key={loop.id}
+                style={{ '--loop-color': loopColor(index) } as React.CSSProperties}
+              >
+                <button aria-current={loop.id === selectedLoopId} onClick={() => onChooseLoop(loop)}>
+                  <span className="loop-dot" aria-hidden="true" />
                   <span>
                     <strong>{loop.name}</strong>
                     <small>
@@ -151,9 +123,6 @@ export function Sidebar({
         </div>
       </div>
       <div className="sidebar-bottom">
-        <div className="local-badge">
-          <span /> {t('Local on your device')}
-        </div>
         <button className="nav-button" onClick={onHelp}>
           <HelpCircle size={16} /> {t('Help & shortcuts')}
         </button>

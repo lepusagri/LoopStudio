@@ -10,11 +10,11 @@ import { flushSync } from 'react-dom';
 import { ensureGp7, reconcileScoreState } from './gp7Document';
 import { flushOpenEditor, hasOpenEditor } from './editorSession';
 import {
-  Activity,
   ArrowLeft,
   ArrowRight,
   Check,
-  FileAudio,
+  Maximize2,
+  Minimize2,
   Headphones,
   Pause,
   Play,
@@ -89,7 +89,7 @@ import {
   saveGlobalSettings,
   type GlobalSettings,
 } from './globalSettings';
-import { Timeline } from './Timeline';
+import { PlaybackTime, Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
 import { androidPreview } from './platform';
@@ -196,7 +196,7 @@ function App() {
   const [notes, setNotes] = useState<Note[]>([]),
     [tracks, setTracks] = useState<NoteTrack[]>([]),
     [track, setTrack] = useState(-1);
-  const [midiName, setMidiName] = useState(''),
+  const [, setMidiName] = useState(''),
     [offset, setOffset] = useState(0);
   const [peaks, setPeaks] = useState<number[]>([]),
     [waveState, setWaveState] = useState('');
@@ -352,10 +352,11 @@ function App() {
         ),
       );
   }
+  // The focus view only follows the score when it is linked with the current loop.
+  const scoreFollowsLoop = !!scoreDocument && !!alignmentForPractice(scoreState?.alignment ?? null, a, b);
   useEffect(() => {
-    if (practiceMode && (!scoreDocument || !alignmentForPractice(scoreState?.alignment ?? null, a, b)))
-      setPracticeMode(false);
-  }, [practiceMode, scoreDocument, scoreState?.alignment, a, b]);
+    if (practiceMode && (!media || area !== 'studio')) setPracticeMode(false);
+  }, [practiceMode, media, area]);
 
   function setSource(source: Media, projectSession?: Session) {
     projectSaver.heads.clear();
@@ -468,7 +469,8 @@ function App() {
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       if (event.code === 'Escape') {
-        setHelp(false);
+        if (help) setHelp(false);
+        else setPracticeMode(false);
         return;
       }
       if (
@@ -484,6 +486,7 @@ function App() {
       if (event.code === 'KeyA') markA();
       if (event.code === 'KeyB') markB();
       if (event.code === 'KeyL' && loopValid) setLooping((value) => !value);
+      if (event.code === 'KeyF' && media) setPracticeMode((value) => !value);
       if (event.code === 'ArrowLeft') {
         event.preventDefault();
         seek(clock.get() - 5);
@@ -1302,7 +1305,7 @@ function App() {
 
   return (
     <div
-      className={androidPreview ? 'app android-preview' : 'app'}
+      className={`app ${androidPreview ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''}`}
       onDragOver={(event) => {
         event.preventDefault();
         if (area !== 'studio') return;
@@ -1368,9 +1371,8 @@ function App() {
       </nav>
       <Sidebar
         area={area}
-        hasProject={!!project}
-        media={media}
         loops={loops}
+        selectedLoopId={selectedLoopId}
         onProjects={showProjects}
         onStudio={() => setArea('studio')}
         onTools={() => {
@@ -1379,7 +1381,6 @@ function App() {
           setArea('tools');
         }}
         onSettings={showSettings}
-        onChooseMedia={() => void chooseMedia()}
         onChooseLoop={(loop) => void chooseLoop(loop)}
         onDeleteLoop={deleteLoop}
         onHelp={() => setHelp(true)}
@@ -1477,14 +1478,16 @@ function App() {
               </button>
             )}
             <button
-              className="button subtle"
-              disabled={
-                !practiceMode &&
-                (!scoreDocument || !alignmentForPractice(scoreState?.alignment ?? null, a, b))
+              className={`focus-toggle button ${practiceMode ? 'light' : 'subtle'}`}
+              disabled={!media}
+              title={
+                practiceMode
+                  ? t('Back to preparing (Esc)')
+                  : t('Video, notes and the essential controls only (F)')
               }
-              title={t('Link the score passage with the loop first')}
               onClick={() => setPracticeMode(!practiceMode)}
             >
+              {practiceMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}{' '}
               {practiceMode ? t('Prepare') : t('Practice view')}
             </button>
             {!media && (
@@ -1507,7 +1510,9 @@ function App() {
             </div>
           )}
           <section className="player-card">
-            <div className={`media-stage ${media?.kind === 'video' ? 'video-mode' : ''}`}>
+            <div
+              className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
+            >
               <video
                 key={sourceVersion}
                 {...player.mediaProps}
@@ -1523,45 +1528,19 @@ function App() {
                     );
                 }}
               />
-              {media?.kind !== 'video' && (
-                <>
-                  <div className={`record-art ${playing ? 'spinning' : ''}`}>
-                    <div className="record-label">
-                      <Activity size={28} />
-                    </div>
+              {!media && (
+                <div className="empty-stage">
+                  <h2>{t('Open your music')}</h2>
+                  <p>{t('Analyse a passage or load MIDI / Guitar Pro alongside.')}</p>
+                  <div>
+                    <button className="button light" onClick={() => void chooseMedia()}>
+                      <Plus size={16} /> {t('Open file')}
+                    </button>
+                    <button className="button subtle" onClick={loadDemo}>
+                      <Headphones size={16} /> {t('Load demo')}
+                    </button>
                   </div>
-                  <div className="track-info">
-                    <div className="eyebrow">
-                      {media?.demo ? t('YOUR FIRST RUN') : t('NOW IN THE STUDIO')}
-                    </div>
-                    <h2>{media?.name || t('Open your music')}</h2>
-                    <p>
-                      {media?.demo
-                        ? t('A small chord progression. Lots of room to practise.')
-                        : midiName
-                          ? t('Audio and notes in view together.')
-                          : t('Analyse a passage or load MIDI / Guitar Pro alongside.')}
-                    </p>
-                    <div className="track-tags">
-                      <span>
-                        <FileAudio size={12} /> {media?.midiOnly ? t('Note synthesis') : t('Local playback')}
-                      </span>
-                      <span>{duration ? formatTime(duration) : '—'}</span>
-                    </div>
-                  </div>
-                  <div className="sound-lines" aria-hidden="true">
-                    {[24, 42, 30, 62, 48, 76, 38, 56, 29].map((h, i) => (
-                      <i
-                        key={i}
-                        style={{
-                          height: h,
-                          animationDelay: `${i * 0.1}s`,
-                          animationPlayState: playing ? 'running' : 'paused',
-                        }}
-                      />
-                    ))}
-                  </div>
-                </>
+                </div>
               )}
             </div>
             <Timeline
@@ -1574,6 +1553,9 @@ function App() {
               looping={looping}
               waveState={waveState}
               disabled={restoring || !!projectBusy}
+              loops={loops}
+              selectedLoopId={selectedLoopId}
+              onChooseLoop={(loop) => void chooseLoop(loop)}
               onSeek={seek}
               onRange={(range) => {
                 restoreGeneration.current++;
@@ -1609,6 +1591,7 @@ function App() {
                   <small>5</small>
                   <ArrowRight size={18} />
                 </button>
+                <PlaybackTime clock={clock} duration={duration} />
                 <span className="transport-divider" />
                 <button
                   className={`icon-button ${looping ? 'selected' : ''}`}
@@ -1745,7 +1728,7 @@ function App() {
             <ScoreStudio
               projectPath={project?.path}
               externalContext={selectedLoopId ? `loop:${selectedLoopId}` : 'workspace'}
-              compact={practiceMode}
+              compact={practiceMode && scoreFollowsLoop}
               onCompactChange={setPracticeMode}
               key={`${scoreDocument.id}:${scoreVersion}`}
               active={area === 'studio' && !projectTransition.current}

@@ -2826,3 +2826,389 @@ main {
     right: 12px;
   }
 }
+
+/* Waveform with saved loops, playback time, stages */
+.loop-lane {
+  position: relative;
+  height: 26px;
+  margin-top: 10px;
+}
+.lane-loop {
+  position: absolute;
+  top: 0;
+  height: 24px;
+  min-width: 6px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--loop-color);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--loop-color) 14%, transparent);
+  color: var(--loop-color);
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+}
+.lane-loop span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lane-loop:hover:not(:disabled),
+.lane-loop.selected {
+  background: color-mix(in srgb, var(--loop-color) 30%, transparent);
+  color: #f3f7ef;
+}
+.lane-loop.selected {
+  box-shadow: 0 0 0 1px var(--loop-color);
+}
+.playback-time {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.playback-time strong {
+  font-size: 22px;
+  font-weight: 600;
+}
+.playback-time small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.media-stage.audio-mode {
+  display: none;
+}
+.player-card:has(.audio-mode) .waveform {
+  height: 110px;
+}
+.media-stage.empty-mode {
+  min-height: 0;
+  padding: 28px;
+  justify-content: center;
+}
+.empty-stage {
+  text-align: center;
+}
+.empty-stage h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.empty-stage p {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.empty-stage > div {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.time-labels {
+  font-size: 12px;
+}
+.time-labels > span:nth-child(2) {
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+
+/* Score */
+.score-studio {
+  margin: 0;
+}
+.score-header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 0 20px;
+  border-bottom: 1px solid #303d30;
+}
+.score-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 0;
+}
+.score-title h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.score-title span {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.score-tabs {
+  flex: 1;
+  gap: 18px;
+}
+.score-tabs button {
+  font-size: 13px;
+  padding: 16px 2px;
+}
+.score-header > .button {
+  font-size: 12px;
+}
+.score-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 20px 4px;
+  font-size: 13px;
+}
+.score-toolbar .button {
+  font-size: 12px;
+  min-height: 38px;
+}
+.score-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b0c4b4;
+}
+.score-toolbar select {
+  background: #18251d;
+  border: 1px solid #485b4d;
+  color: #e5eddf;
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.score-time {
+  font-variant-numeric: tabular-nums;
+  color: #d6e4cb;
+}
+.score-volume input {
+  width: 110px;
+}
+.score-seek {
+  width: calc(100% - 40px);
+  margin: 10px 20px;
+}
+.fold.score-sync {
+  margin: 4px 16px 8px;
+  border-color: #2c382e;
+  background: #161d19;
+}
+.fold.score-sync > summary {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 12px;
+}
+.score-sync .score-controls {
+  padding: 10px 14px;
+}
+.notation-viewport,
+.notation-sheet {
+  background: #f4f1ea;
+}
+
+/* Analysis */
+.analysis-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.analysis-passage {
+  font-size: 13px;
+  color: #d6e4cb;
+  font-variant-numeric: tabular-nums;
+}
+.analysis-instruments {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #b0c4b4;
+}
+.analysis-instruments select {
+  background: #18251d;
+  border: 1px solid #485b4d;
+  color: #e5eddf;
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.analysis-model {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  padding: 6px 2px;
+}
+.analysis-model:hover {
+  color: var(--lime);
+}
+.analysis-row > .button {
+  margin-left: auto;
+  font-size: 12px;
+  min-height: 40px;
+}
+.fold.analysis-fold .analysis-hint,
+.fold.analysis-fold .analysis-error,
+.fold.analysis-fold .analysis-progress {
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+.link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--lime);
+  text-decoration: underline;
+  font-size: inherit;
+}
+
+/* Sidebar loops */
+.saved-loop {
+  border-radius: 8px;
+  border-bottom-color: transparent;
+  padding: 2px 0;
+  margin-bottom: 2px;
+}
+.saved-loop.selected {
+  background: #1b2619;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--loop-color) 55%, transparent);
+}
+.loop-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--loop-color);
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.saved-loop small.loop-practice {
+  color: var(--loop-color);
+}
+
+/* Readability */
+.sidebar-caption {
+  font-size: 11px;
+  letter-spacing: 1.2px;
+}
+.nav-active,
+.nav-button {
+  font-size: 13px;
+}
+.saved-loop strong {
+  font-size: 13px;
+  max-width: 140px;
+}
+.saved-loop small,
+.saved-loop small.loop-practice {
+  font-size: 11px;
+  max-width: 140px;
+}
+.empty-loops p {
+  font-size: 12px;
+}
+.sidebar-bottom > small {
+  font-size: 11px;
+}
+.button {
+  font-size: 12px;
+}
+.button.small {
+  font-size: 11px;
+}
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 1.2px;
+}
+.workspace-footer {
+  font-size: 12px;
+}
+.tabs button {
+  font-size: 13px;
+}
+.score-controls label,
+.score-controls span,
+.score-description,
+.analysis-hint {
+  font-size: 12px;
+}
+.note-status > span:first-child {
+  font-size: 11px;
+}
+.instrument-toolbar strong {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+/* Disabled controls stay readable; the reason is in the tooltip. */
+button:disabled,
+select:disabled,
+input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.button.light:disabled {
+  background: #3a4a32;
+  color: #c9d8bf;
+  opacity: 1;
+}
+
+/* Focus view: everything except video, notes and the essential controls is hidden. */
+.app.focus-mode .sidebar,
+.app.focus-mode .area-mobile {
+  display: none;
+}
+.app.focus-mode main {
+  margin-left: 0;
+}
+.app.focus-mode .workspace {
+  max-width: none;
+  padding: 14px 24px;
+}
+.focus-mode .fold.analysis-fold,
+.focus-mode .practice-setup,
+.focus-mode .workspace-footer,
+.focus-mode .loop-bar,
+.focus-mode .practice-detail,
+.focus-mode .fold.score-sync,
+.focus-mode .practice-status {
+  display: none;
+}
+.focus-mode .studio-header .header-actions > :not(.focus-toggle) {
+  display: none;
+}
+.focus-mode .media-stage.video-mode {
+  height: clamp(220px, 48vh, 720px);
+}
+.focus-mode .play-button {
+  width: 68px;
+  height: 68px;
+}
+.focus-mode .icon-button {
+  min-width: 52px;
+  min-height: 52px;
+}
+.focus-mode .playback-time strong {
+  font-size: 28px;
+}
+.focus-mode .lane-loop {
+  height: 32px;
+  font-size: 13px;
+}
+.focus-mode .loop-lane {
+  height: 34px;
+}
+.focus-mode .stepper button {
+  width: 48px;
+  height: 48px;
+}
+.focus-mode .practice-chip {
+  min-height: 52px;
+}
+.focus-mode .fold > summary {
+  min-height: 44px;
+}

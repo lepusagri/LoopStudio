@@ -179,6 +179,7 @@ export function AnalysisPanel(props: Props) {
       );
       setMixing(false);
       await props.onResult(data);
+      if (!disposed.current) setExpanded(false);
       if (!disposed.current)
         setCompleted(
           `${result ? t('Recalculated') : t('Analysis complete')} · ${data.stems.map((stem) => `${stem.name}: ${t('{count} notes', { count: stem.notes.length })}`).join(' · ')}`,
@@ -247,19 +248,48 @@ export function AnalysisPanel(props: Props) {
           <ChevronRight size={16} className="fold-chevron" aria-hidden="true" />
           <span className="fold-title">{t('Pick out instruments')}</span>
           <span className="fold-meta">
-            {busy ? `${Math.round(progress.percent)} %` : result ? t('analysis available') : ''}
+            {busy
+              ? `${Math.round(progress.percent)} %`
+              : result
+                ? `${formatTime(result.start)}–${formatTime(result.end)} · ${t('analysis available')}`
+                : ''}
           </span>
         </summary>
         <div className="fold-body">
-          <div className="analysis-heading">
-            <div>
-              <h3>{t('Pick out instruments.')}</h3>
-              <p>
-                {props.valid
-                  ? `${formatTime(props.start!)} – ${formatTime(props.end!)} · ${t('{length} selected', { length: formatTime(props.end! - props.start!) })}`
-                  : t('Set A and B in the player to analyse a passage.')}
-              </p>
-            </div>
+          <div className="analysis-row">
+            <span className="analysis-passage">
+              {props.valid
+                ? `${formatTime(props.start!)} – ${formatTime(props.end!)} · ${t('{length} selected', { length: formatTime(props.end! - props.start!) })}`
+                : t('Set A and B in the player to analyse a passage.')}
+            </span>
+            <label
+              className="analysis-instruments"
+              title={t(
+                'Detect notes for the chosen instruments. All six audio tracks stay available in the mixer.',
+              )}
+            >
+              <span>{t('Instruments')}</span>
+              <select
+                disabled={busy}
+                value={instruments}
+                onChange={(e) => setInstruments(e.target.value as InstrumentSelection)}
+              >
+                {Object.entries(instrumentSelections).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="analysis-model"
+              title={t('Change the model and device in the global settings')}
+              onClick={props.onSettings}
+            >
+              {props.settingsReady
+                ? `${t(models[transcriber])} · ${t(devices[device])}`
+                : t('Loading global settings …')}
+            </button>
             <button
               className="button light"
               title={disabledReason || t('The chosen passage is analysed with the global model settings.')}
@@ -270,67 +300,7 @@ export function AnalysisPanel(props: Props) {
               {result ? t('Analyse passage again') : t('Analyse passage')}
             </button>
           </div>
-          {disabledReason && !busy && (
-            <p className="analysis-hint" role="status">
-              {disabledReason}
-            </p>
-          )}
-          {!ready && isTauri() && (
-            <button
-              className="button subtle small"
-              onClick={async () => {
-                try {
-                  setReady(await invoke<boolean>('analysis_ready'));
-                } catch (e) {
-                  setError(String(e));
-                }
-              }}
-            >
-              {t('Check analysis readiness again')}
-            </button>
-          )}
-          <div className="analysis-settings-summary">
-            <span>
-              {props.settingsReady
-                ? `${t(models[transcriber])} · ${t(devices[device])}`
-                : t('Loading global settings …')}
-            </span>
-            <button className="button subtle small" onClick={props.onSettings}>
-              {t('Settings')}
-            </button>
-          </div>
-          <label className="score-controls">
-            {t('Instruments')}{' '}
-            <select
-              disabled={busy}
-              value={instruments}
-              onChange={(e) => setInstruments(e.target.value as InstrumentSelection)}
-            >
-              {Object.entries(instrumentSelections).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {t(label)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="analysis-hint">
-            {t('Detect notes for the chosen instruments. All six audio tracks stay available in the mixer.')}
-          </p>
-          {!ready && (
-            <p className="analysis-hint">
-              {isTauri()
-                ? t(
-                    'Native analysis not ready yet. Run build-local.ps1 and setup-analysis.ps1 in the project folder.',
-                  )
-                : t('Automatic analysis is available in the desktop app.')}
-            </p>
-          )}
-          {tooLong && (
-            <p className="analysis-hint">
-              {t('Please choose a passage of up to 3 minutes. 10–30 seconds is a good start.')}
-            </p>
-          )}
-          {busy && (
+          {busy ? (
             <div className="analysis-progress" role="status">
               <div>
                 <LoaderCircle size={16} className="spinner" />
@@ -342,17 +312,41 @@ export function AnalysisPanel(props: Props) {
               <progress max="100" value={Math.max(0, progress.percent)} />
               <small>{t('Processed on this PC. Longer passages can take a few minutes.')}</small>
             </div>
-          )}
-          {completed && (
-            <p className="analysis-hint" role="status">
-              {completed}
-            </p>
-          )}
-          {error && (
+          ) : error ? (
             <p className="analysis-error" role="alert">
               {error}
             </p>
-          )}
+          ) : completed ? (
+            <p className="analysis-hint" role="status">
+              {completed}
+            </p>
+          ) : !ready ? (
+            <p className="analysis-hint" role="status">
+              {isTauri()
+                ? t(
+                    'Native analysis not ready yet. Run build-local.ps1 and setup-analysis.ps1 in the project folder.',
+                  )
+                : t('Automatic analysis is available in the desktop app.')}{' '}
+              {isTauri() && (
+                <button
+                  className="link-button"
+                  onClick={async () => {
+                    try {
+                      setReady(await invoke<boolean>('analysis_ready'));
+                    } catch (e) {
+                      setError(String(e));
+                    }
+                  }}
+                >
+                  {t('Check analysis readiness again')}
+                </button>
+              )}
+            </p>
+          ) : tooLong ? (
+            <p className="analysis-hint">
+              {t('Please choose a passage of up to 3 minutes. 10–30 seconds is a good start.')}
+            </p>
+          ) : null}
         </div>
       </details>
       {mixer && result && (
