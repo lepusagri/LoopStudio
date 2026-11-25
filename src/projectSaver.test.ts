@@ -1,0 +1,109 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { LoopMaterial } from './loopMaterials';
+import type { Loop, Session } from './music';
+import { ProjectSaver, type ProjectSaveRequest } from './projectSaver';
+import type { ProjectWorkspace } from './projects';
+
+type Written = { session: Session; workspace: ProjectWorkspace };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void, reject!: (error: unknown) => void;
+  const promise = new Promise<T>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+function setup() {
+  const written: Written[] = [];
+  const saveMaterial = vi.fn(
+    async (value: LoopMaterial) => `material-${value.offset}-${value.analysisTrack}`,
+  );
+  const saveProject = vi.fn(async (_path: string, session: Session, workspace: ProjectWorkspace) => {
+    written.push({ session, workspace });
+  });
+  const onSaving = vi.fn(),
+    onSaved = vi.fn(),
+    onFailed = vi.fn();
+  const saver = new ProjectSaver({ saveMaterial, saveProject, onSaving, onSaved, onFailed });
+  return { saver, written, saveMaterial, saveProject, onSaving, onSaved, onFailed };
+}
+
+const loop: Loop = { id: 'riff', name: 'Riff', start: 2, end: 6 };
+function request(change: Partial<ProjectSaveRequest> = {}): ProjectSaveRequest {
+  return {
+    path: '/projects/song/project.loopstudio',
+    isCurrent: () => true,
+    analysis: null,
+    scoreDocument: null,
+    scoreState: null,
+    tabDraft: undefined,
+    track: 0,
+    offset: 0,
+    speed: 1,
+    loops: [loop],
+    workspace: { selectedLoopId: null, a: null, b: null, looping: false, view: 'notation', volume: 0.7 },
+    ...change,
+  };
+}
+
+describe('ProjectSaver', () => {
+  it('writes saves in order and reports only the newest one as saved', async () => {
+    const { saver, written, saveMaterial, onSaved } = setup();
+    const slow = deferred<string>();
+    saveMaterial.mockImplementationOnce(() => slow.promise);
+    const first = saver.save(request({ offset: 1 }));
+    const second = saver.save(request({ offset: 2 }));
+    slow.resolve('material-first');
+    await Promise.all([first, second]);
+    expect(written.map((w) => w.workspace.materialId)).toEqual(['material-first', 'material-2-0']);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses the material snapshot for view-only changes', async () => {
+    const { saver, written, saveMaterial } = setup();
+    const base = request();
+    await saver.save(base);
+    await saver.save({ ...base, workspace: { ...base.workspace, volume: 0.3, view: 'guitar' } });
+    expect(saveMaterial).toHaveBeenCalledTimes(1);
+    expect(written).toHaveLength(2);
+    expect(written[1].workspace).toMatchObject({ volume: 0.3, view: 'guitar' });
+  });
+
+  it('attaches the material to the selected saved loop and clears the pending entry', async () => {
+    const { saver, written } = setup();
+    const workspace = {
+      selectedLoopId: 'riff',
+      a: 2,
+      b: 6,
+      looping: true,
+      view: 'notation' as const,
+      volume: 1,
+    };
+    const saving = saver.save(request({ offset: 2, workspace }));
+    expect(saver.pendingMaterials.has('riff')).toBe(true);
+    await saving;
+    expect(written[0].session.loops[0].materialId).toBe('material-2-0');
+    expect(written[0].workspace.selectedLoopId).toBe('riff');
+    await vi.waitFor(() => expect(saver.pendingMaterials.has('riff')).toBe(false));
+  });
+
+  it('reports failures, keeps going afterwards and ignores results of a closed project', async () => {
+    const { saver, written, saveProject, onSaved, onFailed } = setup();
+    saveProject.mockRejectedValueOnce(new Error('disk full'));
+    await expect(saver.save(request())).rejects.toThrow('disk full');
+    await expect(saver.latest()).rejects.toThrow('disk full');
+    expect(onFailed).toHaveBeenCalledTimes(1);
+
+    await saver.save(request({ offset: 3 }));
+    expect(written).toHaveLength(1);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+
+    saveProject.mockRejectedValueOnce(new Error('gone'));
+    await expect(saver.save(request({ offset: 4, isCurrent: () => false }))).rejects.toThrow('gone');
+    await saver.save(request({ offset: 5, isCurrent: () => false }));
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+});

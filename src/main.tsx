@@ -36,12 +36,11 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { closeAfterSaving } from './windowClose';
 import { ProjectHome } from './ProjectHome';
-import { ProjectHeads } from './projectHeads';
+import { createProjectSaver } from './projectSaver';
 import {
   listProjects,
   openProject,
   createProject,
-  saveProject,
   emptyWorkspace,
   type OpenProject,
   type RecentProject,
@@ -66,7 +65,6 @@ import { AnalysisPanel } from './AnalysisPanel';
 import type { AnalysisResult } from './analysis';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import {
-  createMaterialSaver,
   findCachedAnalysis,
   loadMaterial,
   saveMaterial,
@@ -137,13 +135,8 @@ function App() {
     [projectSaveState, setProjectSaveState] = useState('Gespeichert');
   const [createCurrent, setCreateCurrent] = useState(0),
     [saveAttempt, setSaveAttempt] = useState(0);
-  const projectQueue = useRef<Promise<void>>(Promise.resolve()),
-    projectTransition = useRef(false),
-    projectLoading = useRef(false),
-    projectRevision = useRef(0),
-    workspaceId = useRef<string | null>(null);
-  const projectHeads = useRef(new ProjectHeads());
-  const projectMaterials = useRef(createMaterialSaver());
+  const projectTransition = useRef(false),
+    projectLoading = useRef(false);
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -157,8 +150,7 @@ function App() {
     [restoring, setRestoring] = useState(false);
   const materialEditable = useRef(true),
     materialRevision = useRef(0);
-  const materialRevisions = useRef(new Map<string, number>()),
-    pendingMaterials = useRef(new Map<string, Promise<string>>());
+  const materialRevisions = useRef(new Map<string, number>());
   const restoreGeneration = useRef(0),
     loopsRef = useRef<Loop[]>([]);
   const mediaInput = useRef<HTMLInputElement>(null),
@@ -200,6 +192,24 @@ function App() {
       setMessage('Die Datei kann nicht wiedergegeben werden. Versuche MP3, WAV oder MP4 mit H.264/AAC.'),
   });
   const { clock, duration, playing, loopValid, seek } = player;
+  const [projectSaver] = useState(() =>
+    createProjectSaver({
+      onSaving: () => setProjectSaveState('Wird gespeichert …'),
+      onSaved: (saved) => {
+        setProjectSaveState('Gespeichert');
+        const ids = new Map(saved.map((l) => [l.id, l.materialId]));
+        setLoops((old) =>
+          old.some((l) => ids.has(l.id) && ids.get(l.id) !== l.materialId)
+            ? old.map((l) => (ids.has(l.id) ? { ...l, materialId: ids.get(l.id) } : l))
+            : old,
+        );
+      },
+      onFailed: (error) => {
+        setProjectSaveState('Speichern fehlgeschlagen');
+        setMessage(`Projekt konnte nicht gespeichert werden: ${error}`);
+      },
+    }),
+  );
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null),
     [noteSource, setNoteSource] = useState<'score' | 'analysis'>('score');
   const [sourceVersion, setSourceVersion] = useState(0);
@@ -242,7 +252,7 @@ function App() {
   }, [practiceMode, scoreDocument, scoreState?.alignment, a, b]);
 
   function setSource(source: Media, projectSession?: Session) {
-    projectHeads.current.clear();
+    projectSaver.heads.clear();
     restoreGeneration.current++;
     materialEditable.current = true;
     setSelectedLoopId(null);
@@ -281,7 +291,6 @@ function App() {
     try {
       await flushSession();
       setProject(null);
-      workspaceId.current = null;
       setArea('studio');
       fileGeneration.current++;
       const demo = demoNotes();
@@ -484,7 +493,7 @@ function App() {
     };
     materialRevisions.current.set(saved.id, revision);
     const pending = saveMaterial(material);
-    pendingMaterials.current.set(saved.id, pending);
+    projectSaver.pendingMaterials.set(saved.id, pending);
     void pending
       .then((materialId) => {
         if (generation !== fileGeneration.current || materialRevisions.current.get(saved.id) !== revision)
@@ -502,7 +511,8 @@ function App() {
           setMessage(`Notendaten konnten nicht gespeichert werden: ${e}`);
       })
       .finally(() => {
-        if (pendingMaterials.current.get(saved.id) === pending) pendingMaterials.current.delete(saved.id);
+        if (projectSaver.pendingMaterials.get(saved.id) === pending)
+          projectSaver.pendingMaterials.delete(saved.id);
       });
   }, [selectedLoopId, restoring, a, b, analysis, scoreDocument, scoreState, tabDraft, track, offset]);
 
@@ -529,9 +539,8 @@ function App() {
     setMessage('Gespeicherte Spuren und Noten werden geladen …');
     try {
       const materialId =
-        (await (pendingMaterials.current.get(loop.id) ?? projectHeads.current.get(loop.id))) ||
+        (await (projectSaver.pendingMaterials.get(loop.id) ?? projectSaver.heads.get(loop.id))) ||
         loop.materialId;
-      workspaceId.current = materialId ?? null;
       if (request !== restoreGeneration.current) return;
       let material = materialId ? await loadMaterial(materialId, project?.path) : null;
       if (request !== restoreGeneration.current) return;
@@ -910,9 +919,9 @@ function App() {
   async function flushStorage() {
     cancelAutosave();
     const forced = persistProject(true);
-    if (!project) await Promise.all([...pendingMaterials.current.values()]);
+    if (!project) await Promise.all([...projectSaver.pendingMaterials.values()]);
     await saveQueue.current;
-    await (forced ?? projectQueue.current);
+    await (forced ?? projectSaver.latest());
   }
   storageFlushRef.current = flushStorage;
   flushRef.current = flushSession;
@@ -933,11 +942,10 @@ function App() {
   async function applyProject(loaded: OpenProject) {
     projectLoading.current = true;
     fileGeneration.current++;
-    projectHeads.current.clear();
-    pendingMaterials.current.clear();
+    projectSaver.heads.clear();
+    projectSaver.pendingMaterials.clear();
     materialRevisions.current.clear();
     setProject(loaded);
-    workspaceId.current = loaded.snapshot.workspace.materialId;
     setSource(
       {
         key: 'project:' + loaded.path,
@@ -1023,7 +1031,7 @@ function App() {
     setProjectBusy('Projekt wird vorbereitet …');
     let unlisten: (() => void) | undefined;
     try {
-      const pending = [...pendingMaterials.current.entries()];
+      const pending = [...projectSaver.pendingMaterials.entries()];
       await flushSession();
       const completed = new Map(
         await Promise.all(pending.map(async ([id, promise]) => [id, await promise] as const)),
@@ -1130,82 +1138,20 @@ function App() {
     )
       return;
     const path = project.path,
-      generation = fileGeneration.current,
-      revision = ++projectRevision.current;
-    const loopTabDraft = selectedLoop ? tabDraft : undefined;
-    // Only material inputs form the key; view-only changes (volume, A/B, view) reuse the last save.
-    const material = (materialAnalysis: AnalysisResult | null) =>
-      projectMaterials.current(
-        [materialAnalysis, scoreDocument, scoreState, loopTabDraft, track, offset],
-        () => ({
-          version: 1,
-          analysis: materialAnalysis,
-          score: scoreDocument ? serializeScore(scoreDocument) : null,
-          scoreState,
-          tabDraft: loopTabDraft,
-          analysisTrack: track,
-          offset,
-        }),
-        path,
-      );
-    const saved = loops.find((l) => l.id === selectedLoopId && samePassage(a, b, l.start, l.end));
-    const draft = material(analysis).id;
-    const matchingAnalysis = analysis && samePassage(a, b, analysis.start, analysis.end) ? analysis : null;
-    const attached = saved ? material(matchingAnalysis) : null;
-    const attachment = attached?.id ?? null;
-    if (saved && attached && attachment) {
-      pendingMaterials.current.set(saved.id, attachment);
-      projectHeads.current.stage(saved.id, attached.value, attachment);
-    }
-    // Attach rejection handlers immediately, even while an earlier disk write is queued.
-    const prepared = Promise.all([
-      draft,
-      projectHeads.current.resolve(loops, (data) => saveMaterial(data, path)),
-    ]);
-    void prepared.catch(() => {});
-    setProjectSaveState('Wird gespeichert …');
-    const task = projectQueue.current
-      .catch(() => {})
-      .then(async () => {
-        const [materialId, snapshotLoops] = await prepared;
-        await saveProject(
-          path,
-          { key: 'project', loops: snapshotLoops, speed, offset },
-          {
-            materialId,
-            selectedLoopId: snapshotLoops.some((l) => l.id === selectedLoopId) ? selectedLoopId : null,
-            a,
-            b,
-            looping,
-            view,
-            volume,
-          },
-        );
-        if (generation !== fileGeneration.current || projectRef.current?.path !== path) return;
-        workspaceId.current = materialId;
-        if (revision === projectRevision.current) {
-          setProjectSaveState('Gespeichert');
-          const ids = new Map(snapshotLoops.map((l) => [l.id, l.materialId]));
-          setLoops((old) =>
-            old.some((l) => ids.has(l.id) && ids.get(l.id) !== l.materialId)
-              ? old.map((l) => (ids.has(l.id) ? { ...l, materialId: ids.get(l.id) } : l))
-              : old,
-          );
-        }
-      });
-    projectQueue.current = task;
-    void task
-      .catch((e) => {
-        if (generation === fileGeneration.current && projectRef.current?.path === path) {
-          setProjectSaveState('Speichern fehlgeschlagen');
-          setMessage(`Projekt konnte nicht gespeichert werden: ${e}`);
-        }
-      })
-      .finally(() => {
-        if (saved && pendingMaterials.current.get(saved.id) === attachment)
-          pendingMaterials.current.delete(saved.id);
-      });
-    return task;
+      generation = fileGeneration.current;
+    return projectSaver.save({
+      path,
+      isCurrent: () => generation === fileGeneration.current && projectRef.current?.path === path,
+      analysis,
+      scoreDocument,
+      scoreState,
+      tabDraft: selectedLoop ? tabDraft : undefined,
+      track,
+      offset,
+      speed,
+      loops,
+      workspace: { selectedLoopId, a, b, looping, view, volume },
+    });
   }
   // Autosave after a short pause instead of on every change (e.g. while dragging a slider).
   // Switching projects and closing the window flush immediately via flushStorage().
