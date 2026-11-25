@@ -34,8 +34,20 @@ fn runtime() -> Result<PathBuf, String> {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../LoopStudio-tools-runtime"),
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../LoopStudio-tools-runtime"),
         ])
-        .find(|p| p.join(crate::platform_paths::binary("loopstudio-tab-tools")).is_file() && p.join("runtime").join(crate::platform_paths::library("pdfium")).is_file() && p.join("runtime").join(crate::platform_paths::library("onnxruntime")).is_file())
-        .ok_or("Native Tab-Werkzeuge fehlen. build-local.ps1 und setup-tab-tools.ps1 ausführen.".into())
+        .find(|p| {
+            p.join(crate::platform_paths::binary("loopstudio-tab-tools"))
+                .is_file()
+                && p.join("runtime")
+                    .join(crate::platform_paths::library("pdfium"))
+                    .is_file()
+                && p.join("runtime")
+                    .join(crate::platform_paths::library("onnxruntime"))
+                    .is_file()
+        })
+        .ok_or(
+            "Native Tab-Werkzeuge fehlen. build-local.ps1 und setup-tab-tools.ps1 ausführen."
+                .into(),
+        )
 }
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() < 80 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -45,10 +57,14 @@ pub fn tab_tools_status() -> Value {
     match runtime() {
         Ok(r) => {
             let pdf = r.join("models/ocr/recognizer.onnx").is_file();
-            let omr = ["manifest.json", "encoder.onnx", "decoder.onnx"].iter().all(|name| r.join("models/omr").join(name).is_file());
+            let omr = ["manifest.json", "encoder.onnx", "decoder.onnx"]
+                .iter()
+                .all(|name| r.join("models/omr").join(name).is_file());
             json!({"pdf":pdf,"omr":omr,"backend":"Rust","setupScript":"setup-tab-tools.ps1"})
         }
-        Err(_) => json!({"pdf":false,"omr":false,"backend":"Rust","setupScript":"setup-tab-tools.ps1"}),
+        Err(_) => {
+            json!({"pdf":false,"omr":false,"backend":"Rust","setupScript":"setup-tab-tools.ps1"})
+        }
     }
 }
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -73,7 +89,9 @@ pub fn prepare_tab_video(app: tauri::AppHandle, source: String) -> Result<String
     if !path.is_file() {
         return Err("Video fehlt".into());
     }
-    app.asset_protocol_scope().allow_file(&path).map_err(|e| e.to_string())?;
+    app.asset_protocol_scope()
+        .allow_file(&path)
+        .map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -87,41 +105,86 @@ pub async fn compose_tab_pdf(
         return Err("Bitte 1 bis 8 Bildausschnitte wählen.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let frames = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("tab-tools/frames");
-        let inputs=app.path().app_cache_dir().map_err(|e|e.to_string())?.join("tab-tools/inputs");
-        let roots:Vec<_>=[frames,inputs].into_iter().filter_map(|p|fs::canonicalize(p).ok()).collect();
+        let frames = app
+            .path()
+            .app_cache_dir()
+            .map_err(|e| e.to_string())?
+            .join("tab-tools/frames");
+        let inputs = app
+            .path()
+            .app_cache_dir()
+            .map_err(|e| e.to_string())?
+            .join("tab-tools/inputs");
+        let roots: Vec<_> = [frames, inputs]
+            .into_iter()
+            .filter_map(|p| fs::canonicalize(p).ok())
+            .collect();
         let mut paths = Vec::with_capacity(sources.len());
         for source in sources {
             let path = fs::canonicalize(source).map_err(|e| e.to_string())?;
-            if !roots.iter().any(|root|path.parent()==Some(root.as_path())) || path.extension().and_then(|v| v.to_str()) != Some("png") {
+            if !roots
+                .iter()
+                .any(|root| path.parent() == Some(root.as_path()))
+                || path.extension().and_then(|v| v.to_str()) != Some("png")
+            {
                 return Err("Ungültiger Bildausschnitt".into());
             }
             paths.push(path);
         }
         let output = if let Some(destination) = destination {
             let path = PathBuf::from(destination);
-            if path.extension().and_then(|v| v.to_str()).is_none_or(|ext| !ext.eq_ignore_ascii_case("pdf")) {
+            if path
+                .extension()
+                .and_then(|v| v.to_str())
+                .is_none_or(|ext| !ext.eq_ignore_ascii_case("pdf"))
+            {
                 return Err("Bitte eine PDF-Datei wählen.".into());
             }
             path
         } else {
-            let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("tab-tools/documents");
+            let dir = app
+                .path()
+                .app_cache_dir()
+                .map_err(|e| e.to_string())?
+                .join("tab-tools/documents");
             fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            let key = paths.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("|");
+            let key = paths
+                .iter()
+                .map(|p| p.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("|");
             dir.join(format!("{:x}.pdf", Sha256::digest(key.as_bytes())))
         };
         let runtime = runtime()?;
-        let mut cmd = Command::new(runtime.join(crate::platform_paths::binary("loopstudio-tab-tools")));
+        let mut cmd =
+            Command::new(runtime.join(crate::platform_paths::binary("loopstudio-tab-tools")));
         #[cfg(windows)]
         cmd.creation_flags(0x08000000);
-        let result = cmd.arg("--runtime").arg(&runtime).arg("--output").arg(&output).arg("compose").args(&paths).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+        let result = cmd
+            .arg("--runtime")
+            .arg(&runtime)
+            .arg("--output")
+            .arg(&output)
+            .arg("compose")
+            .args(&paths)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
         if !result.status.success() {
             let stderr = String::from_utf8_lossy(&result.stderr);
-            return Err(stderr.lines().last().unwrap_or("PDF konnte nicht erstellt werden.").to_owned());
+            return Err(stderr
+                .lines()
+                .last()
+                .unwrap_or("PDF konnte nicht erstellt werden.")
+                .to_owned());
         }
-        app.asset_protocol_scope().allow_file(&output).map_err(|e| e.to_string())?;
+        app.asset_protocol_scope()
+            .allow_file(&output)
+            .map_err(|e| e.to_string())?;
         Ok(output.to_string_lossy().into_owned())
-    }).await.map_err(|e| e.to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 pub fn stage_tab_input(
@@ -194,7 +257,9 @@ pub async fn extract_tab_frame(
         );
         let path = dir.join(format!("{name}.png"));
         if !path.exists() {
-            let ffmpeg = crate::analysis::runtime_dir()?.join("runtime").join(crate::platform_paths::binary("ffmpeg"));
+            let ffmpeg = crate::analysis::runtime_dir()?
+                .join("runtime")
+                .join(crate::platform_paths::binary("ffmpeg"));
             let mut cmd = Command::new(ffmpeg);
             #[cfg(windows)]
             cmd.creation_flags(0x08000000);
@@ -262,7 +327,12 @@ pub async fn run_tab_tool(
     {
         return Err("Ungültiger Werkzeugauftrag".into());
     }
-    if numerator.is_some()!=denominator.is_some() || numerator.is_some_and(|n|!(1..=32).contains(&n)) || denominator.is_some_and(|d|![1,2,4,8,16,32].contains(&d)){return Err("Ungültige Taktart".into());}
+    if numerator.is_some() != denominator.is_some()
+        || numerator.is_some_and(|n| !(1..=32).contains(&n))
+        || denominator.is_some_and(|d| ![1, 2, 4, 8, 16, 32].contains(&d))
+    {
+        return Err("Ungültige Taktart".into());
+    }
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let state = app.state::<ToolsState>();
@@ -274,7 +344,15 @@ pub async fn run_tab_tool(
     }
     let task_app = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        run(&task_app, &source, &engine, bpm, &job_id, cancel, numerator.zip(denominator))
+        run(
+            &task_app,
+            &source,
+            &engine,
+            bpm,
+            &job_id,
+            cancel,
+            numerator.zip(denominator),
+        )
     })
     .await
     .map_err(|e| e.to_string())
@@ -291,7 +369,7 @@ fn run(
     bpm: u16,
     job_id: &str,
     cancel: Arc<AtomicBool>,
-    meter: Option<(u8,u8)>,
+    meter: Option<(u8, u8)>,
 ) -> Result<Value, String> {
     let runtime = runtime()?;
     let input = Path::new(source);
@@ -323,7 +401,12 @@ fn run(
         .stderr(fs::File::create(dir.join("tool.log")).map_err(|e| e.to_string())?);
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
-    if let Some((n,d))=meter{cmd.arg("--numerator").arg(n.to_string()).arg("--denominator").arg(d.to_string());}
+    if let Some((n, d)) = meter {
+        cmd.arg("--numerator")
+            .arg(n.to_string())
+            .arg("--denominator")
+            .arg(d.to_string());
+    }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let out = child.stdout.take().ok_or("Werkzeugausgabe fehlt")?;
     let notify = app.clone();
@@ -359,7 +442,10 @@ fn run(
     let _ = reader.join();
     if !status.success() {
         let log = fs::read_to_string(dir.join("tool.log")).unwrap_or_default();
-        return Err(log.lines().rev().find(|line| !line.trim().is_empty())
+        return Err(log
+            .lines()
+            .rev()
+            .find(|line| !line.trim().is_empty())
             .unwrap_or("Tab-Werkzeug fehlgeschlagen. Bitte den Bildausschnitt prüfen.")
             .to_owned());
     }

@@ -1,10 +1,15 @@
 // Adapted from the user-owned AutoTab-Rust fingering implementation.
 //! Pretrained scoring and bounded fingering search. Extra voices preserve excess notes.
 use crate::tab::Tuning;
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct NoteEvent { pub pitch: u8, pub start_s: f64, pub end_s: f64, pub amplitude: f64 }
+pub struct NoteEvent {
+    pub pitch: u8,
+    pub start_s: f64,
+    pub end_s: f64,
+    pub amplitude: f64,
+}
 
 use ort::{environment::Environment, value::TensorRef};
 use serde::Serialize;
@@ -20,7 +25,6 @@ const BEAM: usize = 64;
 pub enum Engine {
     #[default]
     V3,
-
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -132,7 +136,10 @@ pub fn run(
     let groups = groups(notes);
     let scores = if matches!(engine, Engine::V3) {
         let path = model_path(home)?;
-        let mut session = ort::session::Session::builder(environment)?.with_intra_threads(2).map_err(|e| anyhow::anyhow!(e.to_string()))?.commit_from_file(path)?;
+        let mut session = ort::session::Session::builder(environment)?
+            .with_intra_threads(2)
+            .map_err(|e| anyhow::anyhow!(e.to_string()))?
+            .commit_from_file(path)?;
         // Bound temporary model input memory even for long recordings.
         let mut scores = Vec::with_capacity(groups.len() * 126);
         for start in (0..groups.len()).step_by(512) {
@@ -521,13 +528,19 @@ mod tests {
     }
     #[test]
     fn dense_sustains_never_create_a_third_guitar_or_drop_events() {
-        let notes:Vec<_>=(0..40).map(|i|note(64,i as f64*0.1,10.)).collect();
-        let result=search(&notes,&groups(&notes),None,Tuning::Standard).unwrap();
-        assert!(result.notes.iter().all(|n|n.guitar<=2));
-        assert_eq!(result.extra_guitars,1);
+        let notes: Vec<_> = (0..40).map(|i| note(64, i as f64 * 0.1, 10.)).collect();
+        let result = search(&notes, &groups(&notes), None, Tuning::Standard).unwrap();
+        assert!(result.notes.iter().all(|n| n.guitar <= 2));
+        assert_eq!(result.extra_guitars, 1);
         assert!(!result.unassigned.is_empty());
-        let mut indices:Vec<_>=result.notes.iter().map(|n|n.index).chain(result.unassigned.iter().copied()).collect();
-        indices.sort();assert_eq!(indices,(0..notes.len()).collect::<Vec<_>>());
+        let mut indices: Vec<_> = result
+            .notes
+            .iter()
+            .map(|n| n.index)
+            .chain(result.unassigned.iter().copied())
+            .collect();
+        indices.sort();
+        assert_eq!(indices, (0..notes.len()).collect::<Vec<_>>());
     }
     #[test]
     fn context_and_score_classes_match_model_contract() {
@@ -575,5 +588,4 @@ mod tests {
             }
         }
     }
-
 }

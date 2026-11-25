@@ -10,7 +10,11 @@ pub fn project_home() -> Result<PathBuf> {
     }
     let executable = env::current_exe()?;
     for directory in executable.ancestors().skip(1) {
-        if directory.join("runtime").join(crate::platform_paths::library("onnxruntime")).is_file() {
+        if directory
+            .join("runtime")
+            .join(crate::platform_paths::library("onnxruntime"))
+            .is_file()
+        {
             return Ok(directory.to_path_buf());
         }
     }
@@ -22,7 +26,9 @@ pub fn project_home() -> Result<PathBuf> {
 }
 
 pub fn find_ffmpeg(home: &Path) -> Result<PathBuf> {
-    let bundled = home.join("runtime").join(crate::platform_paths::binary("ffmpeg"));
+    let bundled = home
+        .join("runtime")
+        .join(crate::platform_paths::binary("ffmpeg"));
     if bundled.is_file() {
         return Ok(bundled);
     }

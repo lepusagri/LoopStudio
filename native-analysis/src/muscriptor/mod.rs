@@ -14,7 +14,6 @@ use clap::ValueEnum;
 pub use midi::Transcription;
 use std::path::Path;
 
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
 pub enum Transcriber {
     #[default]
@@ -258,7 +257,10 @@ mod tests {
     #[test]
     #[ignore = "Requires cached MuScriptor small and native Intel OpenVINO runtime"]
     fn native_small_transcribes_without_python() {
-        let home = std::path::PathBuf::from(std::env::var("LOOPSTUDIO_TEST_RUNTIME").expect("Set LOOPSTUDIO_TEST_RUNTIME to the native runtime directory"));
+        let home = std::path::PathBuf::from(
+            std::env::var("LOOPSTUDIO_TEST_RUNTIME")
+                .expect("Set LOOPSTUDIO_TEST_RUNTIME to the native runtime directory"),
+        );
         let config = Config {
             device: crate::inference::Device::Openvino,
             gpu_id: 0,
@@ -266,7 +268,9 @@ mod tests {
             threads: 4,
             cache: home.join(".cache/openvino"),
             profiles: None,
-            openvino_library: home.join("runtime/openvino-2026.4.1").join(crate::platform_paths::library("openvino_c")),
+            openvino_library: home
+                .join("runtime/openvino-2026.4.1")
+                .join(crate::platform_paths::library("openvino_c")),
         };
         let audio: Vec<_> = (0..128_000)
             .map(|n| {
