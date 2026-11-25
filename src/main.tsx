@@ -89,6 +89,7 @@ import { Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
 import { androidPreview } from './platform';
+import { createPlaybackClock } from './playbackClock';
 
 const AUTOSAVE_DELAY_MS = 600;
 
@@ -174,8 +175,9 @@ function App() {
   const [ready, setReady] = useState(false);
   const [media, setMedia] = useState<Media | null>(null);
   const [duration, setDuration] = useState(0),
-    [time, setTime] = useState(0),
     [playing, setPlaying] = useState(false);
+  // Playback position lives outside React state so playback does not re-render the whole app.
+  const [clock] = useState(() => createPlaybackClock());
   const [speed, setSpeed] = useState(1),
     [volume, setVolume] = useState(0.7);
   const [a, setA] = useState<number | null>(null),
@@ -247,7 +249,7 @@ function App() {
     const session = projectSession ?? store.current.find((s) => s.key === source.key);
     setMedia(source);
     setDuration(0);
-    setTime(0);
+    clock.set(0);
     setPlaying(false);
     setA(null);
     setB(null);
@@ -371,7 +373,7 @@ function App() {
           if (target !== null) video.currentTime = target;
         }
         if (stamp - last > 30) {
-          setTime(video.currentTime);
+          clock.set(video.currentTime);
           last = stamp;
         }
       }
@@ -379,7 +381,7 @@ function App() {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [looping, loopValid, a, b]);
+  }, [clock, looping, loopValid, a, b]);
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       if (event.code === 'Escape') {
@@ -401,11 +403,11 @@ function App() {
       if (event.code === 'KeyL' && loopValid) setLooping((value) => !value);
       if (event.code === 'ArrowLeft') {
         event.preventDefault();
-        seek(time - 5);
+        seek(clock.get() - 5);
       }
       if (event.code === 'ArrowRight') {
         event.preventDefault();
-        seek(time + 5);
+        seek(clock.get() + 5);
       }
     }
     window.addEventListener('keydown', keyboard);
@@ -415,7 +417,7 @@ function App() {
     if (player.current && duration) {
       const next = Math.max(0, Math.min(duration, value));
       player.current.currentTime = next;
-      setTime(next);
+      clock.set(next);
     }
   }
   function syncMediaMetadata() {
@@ -429,7 +431,7 @@ function App() {
     video.preservesPitch = true;
     if (pendingSeek.current !== null && video.readyState >= 1) {
       video.currentTime = Math.min(pendingSeek.current, d);
-      setTime(video.currentTime);
+      clock.set(video.currentTime);
       pendingSeek.current = null;
     }
   }
@@ -459,6 +461,7 @@ function App() {
     } else video.pause();
   }
   function markA() {
+    const time = clock.get();
     setA(time);
     if (b !== null && b <= time + 0.1) {
       setB(null);
@@ -466,6 +469,7 @@ function App() {
     }
   }
   function markB() {
+    const time = clock.get();
     const start = a ?? 0;
     if (time - start < 0.1) {
       setMessage('Punkt B muss mindestens 0,1 Sekunden hinter A liegen.');
@@ -1651,7 +1655,7 @@ function App() {
                   onPlay={() => setPlaying(true)}
                   onPause={() => setPlaying(false)}
                   onTimeUpdate={() => {
-                    if (player.current?.paused) setTime(player.current.currentTime);
+                    if (player.current?.paused) clock.set(player.current.currentTime);
                   }}
                   onEnded={() => {
                     if (looping && loopValid) {
@@ -1711,7 +1715,7 @@ function App() {
                 key={sourceVersion}
                 peaks={peaks}
                 duration={duration}
-                time={time}
+                clock={clock}
                 a={a}
                 b={b}
                 looping={looping}
@@ -1731,7 +1735,7 @@ function App() {
                   <button
                     className="icon-button"
                     title="5 Sekunden zurück (←)"
-                    onClick={() => seek(time - 5)}
+                    onClick={() => seek(clock.get() - 5)}
                   >
                     <ArrowLeft size={18} />
                     <small>5</small>
@@ -1748,7 +1752,11 @@ function App() {
                       <Play size={21} fill="currentColor" />
                     )}
                   </button>
-                  <button className="icon-button" title="5 Sekunden vor (→)" onClick={() => seek(time + 5)}>
+                  <button
+                    className="icon-button"
+                    title="5 Sekunden vor (→)"
+                    onClick={() => seek(clock.get() + 5)}
+                  >
                     <small>5</small>
                     <ArrowRight size={18} />
                   </button>
