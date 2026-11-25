@@ -69,6 +69,8 @@ import {
 } from './loopMaterials';
 import { TabTools } from './TabTools';
 import { Sidebar } from './Sidebar';
+import { SpeedTrainerControls } from './SpeedTrainerControls';
+import { defaultSpeedTrainer, speedAfterPass, speedOptions, type SpeedTrainer } from './speedTrainer';
 import { HelpDialog } from './HelpDialog';
 import { DropOverlay, ProjectBusyOverlay } from './Overlays';
 import { LoopRhythmPanel } from './LoopRhythmPanel';
@@ -178,6 +180,16 @@ function App() {
     [busy, setBusy] = useState(false),
     [help, setHelp] = useState(false),
     [dragging, setDragging] = useState(false);
+  const [trainer, setTrainer] = useState<SpeedTrainer>(defaultSpeedTrainer),
+    [trainerPasses, setTrainerPasses] = useState(0);
+  // A different passage restarts the trainer at its start tempo.
+  const trainerRange = `${a}:${b}`;
+  const [trainedRange, setTrainedRange] = useState(trainerRange);
+  if (trainedRange !== trainerRange) {
+    setTrainedRange(trainerRange);
+    setTrainerPasses(0);
+    if (trainer.enabled) setSpeed(trainer.start);
+  }
   const player = useMediaPlayer({
     source: media,
     speed,
@@ -187,7 +199,20 @@ function App() {
     looping,
     onPlaybackError: () =>
       setMessage('Die Datei kann nicht wiedergegeben werden. Versuche MP3, WAV oder MP4 mit H.264/AAC.'),
+    onLoopWrap: () => {
+      if (!trainer.enabled) return;
+      const passes = trainerPasses + 1;
+      setTrainerPasses(passes);
+      setSpeed((current) => speedAfterPass(trainer, current, passes));
+    },
   });
+  function changeTrainer(next: SpeedTrainer) {
+    if (next.enabled && (!trainer.enabled || next.start !== trainer.start)) {
+      setSpeed(next.start);
+      setTrainerPasses(0);
+    }
+    setTrainer(next);
+  }
   const { clock, duration, playing, loopValid, seek } = player;
   const [projectSaver] = useState(() =>
     createProjectSaver({
@@ -1514,7 +1539,7 @@ function App() {
                     value={speed}
                     onChange={(event) => setSpeed(+event.target.value)}
                   >
-                    {[0.25, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2].map((rate) => (
+                    {speedOptions(speed).map((rate) => (
                       <option key={rate} value={rate}>
                         {Math.round(rate * 100)} %
                       </option>
@@ -1586,6 +1611,13 @@ function App() {
                   </button>
                 </div>
               </div>
+              <SpeedTrainerControls
+                trainer={trainer}
+                speed={speed}
+                passes={trainerPasses}
+                disabled={!loopValid}
+                onChange={changeTrainer}
+              />
             </section>
           </PlayerMixerLayout>
           <div className="practice-setup">

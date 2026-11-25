@@ -11,6 +11,8 @@ type Options = {
   b: number | null;
   looping: boolean;
   onPlaybackError: () => void;
+  /** Called each time the loop returns from B to A during playback (one completed pass). */
+  onLoopWrap?: () => void;
 };
 
 /**
@@ -18,13 +20,26 @@ type Options = {
  * A/B loop return, tempo and volume. A/B and loop state stay with the caller because
  * they are part of the saved project.
  */
-export function useMediaPlayer({ source, speed, volume, a, b, looping, onPlaybackError }: Options) {
+export function useMediaPlayer({
+  source,
+  speed,
+  volume,
+  a,
+  b,
+  looping,
+  onPlaybackError,
+  onLoopWrap,
+}: Options) {
   const ref = useRef<HTMLVideoElement>(null);
   const [clock] = useState(() => createPlaybackClock());
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const pendingSeek = useRef<number | null>(null);
   const loopValid = validLoop(a, b, duration);
+  const loopWrap = useRef(onLoopWrap);
+  useEffect(() => {
+    loopWrap.current = onLoopWrap;
+  });
 
   useEffect(() => {
     if (ref.current) {
@@ -42,8 +57,12 @@ export function useMediaPlayer({ source, speed, volume, a, b, looping, onPlaybac
       const video = ref.current;
       if (video && !video.paused) {
         if (looping && loopValid) {
+          const passed = video.currentTime >= b!;
           const target = loopTarget(video.currentTime, a!, b!, true);
-          if (target !== null) video.currentTime = target;
+          if (target !== null) {
+            video.currentTime = target;
+            if (passed) loopWrap.current?.();
+          }
         }
         if (stamp - last > 30) {
           clock.set(video.currentTime);
@@ -118,6 +137,7 @@ export function useMediaPlayer({ source, speed, volume, a, b, looping, onPlaybac
     onEnded: () => {
       if (looping && loopValid) {
         seek(a!);
+        loopWrap.current?.();
         void ref.current?.play();
       } else setPlaying(false);
     },
