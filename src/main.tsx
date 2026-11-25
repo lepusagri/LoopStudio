@@ -50,7 +50,6 @@ import {
 import {
   demoNotes,
   formatTime,
-  loopTarget,
   parseMidi,
   peaksFrom,
   synthWav,
@@ -89,7 +88,7 @@ import { Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
 import { androidPreview } from './platform';
-import { createPlaybackClock } from './playbackClock';
+import { useMediaPlayer } from './useMediaPlayer';
 
 const AUTOSAVE_DELAY_MS = 600;
 
@@ -127,8 +126,7 @@ function App() {
     };
   }, []);
   function showSettings() {
-    player.current?.pause();
-    setPlaying(false);
+    player.pause();
     setDragging(false);
     setArea('settings');
   }
@@ -143,8 +141,7 @@ function App() {
     projectTransition = useRef(false),
     projectLoading = useRef(false),
     projectRevision = useRef(0),
-    workspaceId = useRef<string | null>(null),
-    pendingSeek = useRef<number | null>(null);
+    workspaceId = useRef<string | null>(null);
   const projectHeads = useRef(new ProjectHeads());
   const projectMaterials = useRef(createMaterialSaver());
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -152,7 +149,6 @@ function App() {
   projectRef.current = project;
   const flushRef = useRef<() => Promise<void>>(async () => {});
   const [savingLoop, setSavingLoop] = useState(false);
-  const player = useRef<HTMLVideoElement>(null);
   const [tabDraft, setTabDraft] = useState<TabDraft>({ clips: [] });
   const [scoreDocument, setScoreDocument] = useState<ScoreDocument | null>(null);
   const [scoreState, setScoreState] = useState<ScorePlaybackState | null>(null),
@@ -174,10 +170,6 @@ function App() {
     saveQueue = useRef(Promise.resolve());
   const [ready, setReady] = useState(false);
   const [media, setMedia] = useState<Media | null>(null);
-  const [duration, setDuration] = useState(0),
-    [playing, setPlaying] = useState(false);
-  // Playback position lives outside React state so playback does not re-render the whole app.
-  const [clock] = useState(() => createPlaybackClock());
   const [speed, setSpeed] = useState(1),
     [volume, setVolume] = useState(0.7);
   const [a, setA] = useState<number | null>(null),
@@ -197,6 +189,17 @@ function App() {
     [busy, setBusy] = useState(false),
     [help, setHelp] = useState(false),
     [dragging, setDragging] = useState(false);
+  const player = useMediaPlayer({
+    source: media,
+    speed,
+    volume,
+    a,
+    b,
+    looping,
+    onPlaybackError: () =>
+      setMessage('Die Datei kann nicht wiedergegeben werden. Versuche MP3, WAV oder MP4 mit H.264/AAC.'),
+  });
+  const { clock, duration, playing, loopValid, seek } = player;
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null),
     [noteSource, setNoteSource] = useState<'score' | 'analysis'>('score');
   const [sourceVersion, setSourceVersion] = useState(0);
@@ -237,7 +240,6 @@ function App() {
     if (practiceMode && (!scoreDocument || !alignmentForPractice(scoreState?.alignment ?? null, a, b)))
       setPracticeMode(false);
   }, [practiceMode, scoreDocument, scoreState?.alignment, a, b]);
-  const loopValid = validLoop(a, b, duration);
 
   function setSource(source: Media, projectSession?: Session) {
     projectHeads.current.clear();
@@ -245,12 +247,9 @@ function App() {
     materialEditable.current = true;
     setSelectedLoopId(null);
     setRestoring(false);
-    player.current?.pause();
+    player.reset();
     const session = projectSession ?? store.current.find((s) => s.key === source.key);
     setMedia(source);
-    setDuration(0);
-    clock.set(0);
-    setPlaying(false);
     setA(null);
     setB(null);
     setLooping(false);
@@ -354,35 +353,6 @@ function App() {
       );
   }, [ready, media?.key, loops, speed, offset, project?.path]);
   useEffect(() => {
-    if (player.current) {
-      player.current.playbackRate = speed;
-      player.current.preservesPitch = true;
-    }
-  }, [speed, media]);
-  useEffect(() => {
-    if (player.current) player.current.volume = volume;
-  }, [volume, media]);
-  useEffect(() => {
-    let frame = 0,
-      last = 0;
-    const tick = (stamp: number) => {
-      const video = player.current;
-      if (video && !video.paused) {
-        if (looping && loopValid) {
-          const target = loopTarget(video.currentTime, a!, b!, true);
-          if (target !== null) video.currentTime = target;
-        }
-        if (stamp - last > 30) {
-          clock.set(video.currentTime);
-          last = stamp;
-        }
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [clock, looping, loopValid, a, b]);
-  useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       if (event.code === 'Escape') {
         setHelp(false);
@@ -396,7 +366,7 @@ function App() {
       if (event.ctrlKey || event.metaKey || event.altKey || help || area !== 'studio') return;
       if (event.code === 'Space') {
         event.preventDefault();
-        void togglePlay();
+        void player.togglePlay();
       }
       if (event.code === 'KeyA') markA();
       if (event.code === 'KeyB') markB();
@@ -413,28 +383,6 @@ function App() {
     window.addEventListener('keydown', keyboard);
     return () => window.removeEventListener('keydown', keyboard);
   });
-  function seek(value: number) {
-    if (player.current && duration) {
-      const next = Math.max(0, Math.min(duration, value));
-      player.current.currentTime = next;
-      clock.set(next);
-    }
-  }
-  function syncMediaMetadata() {
-    const video = player.current;
-    if (!video) return;
-    const d = video.duration;
-    if (!Number.isFinite(d) || d <= 0) return;
-    setDuration(d);
-    video.playbackRate = speed;
-    video.volume = volume;
-    video.preservesPitch = true;
-    if (pendingSeek.current !== null && video.readyState >= 1) {
-      video.currentTime = Math.min(pendingSeek.current, d);
-      clock.set(video.currentTime);
-      pendingSeek.current = null;
-    }
-  }
   function deleteLoop(id: string) {
     if (selectedLoopId === id || loops.length === 1) {
       restoreGeneration.current++;
@@ -446,19 +394,7 @@ function App() {
       materialEditable.current = true;
     }
     setLoops((old) => old.filter((loop) => loop.id !== id));
-    syncMediaMetadata();
-  }
-  async function togglePlay() {
-    const video = player.current;
-    if (!video || !media) return;
-    if (video.paused) {
-      if (video.ended) seek(looping && a !== null ? a : 0);
-      try {
-        await video.play();
-      } catch {
-        setMessage('Die Datei kann nicht wiedergegeben werden. Versuche MP3, WAV oder MP4 mit H.264/AAC.');
-      }
-    } else video.pause();
+    player.syncMetadata();
   }
   function markA() {
     const time = clock.get();
@@ -849,7 +785,7 @@ function App() {
     )
       throw new Error('Der gewählte Loop hat sich geändert.');
     const resized = loopForScore(loop, next, duration, useFirstBeat);
-    player.current?.pause();
+    player.pause();
     restoreGeneration.current++;
     midiGeneration.current++;
     materialRevisions.current.set(loop.id, ++materialRevision.current);
@@ -859,7 +795,6 @@ function App() {
       setA(resized.start);
       setB(resized.end);
       setLooping(true);
-      setPlaying(false);
       setTabDraft((old) => ({
         ...old,
         previousScore: scoreDocument ? serializeScore(scoreDocument) : old.previousScore,
@@ -990,8 +925,7 @@ function App() {
   }
   function showProjects() {
     setCreateCurrent(0);
-    player.current?.pause();
-    setPlaying(false);
+    player.pause();
     setDragging(false);
     setArea('projects');
     void refreshProjects();
@@ -1021,7 +955,7 @@ function App() {
     setView(w.view);
     setVolume(w.volume);
     setSelectedLoopId(w.selectedLoopId);
-    pendingSeek.current = w.a ?? 0;
+    player.seekWhenReady(w.a ?? 0);
     setRestoring(true);
     let restored = true;
     try {
@@ -1065,8 +999,7 @@ function App() {
   async function selectProject(path: string) {
     if (!ready || projectTransition.current || savingLoop || busy || restoring) return;
     projectTransition.current = true;
-    player.current?.pause();
-    setPlaying(false);
+    player.pause();
     setProjectBusy('Aktuelle Session wird gespeichert …');
     setProjectError('');
     try {
@@ -1085,8 +1018,7 @@ function App() {
   async function newProject(input: NewProject) {
     if (!ready || projectTransition.current || savingLoop || busy || restoring) return;
     projectTransition.current = true;
-    player.current?.pause();
-    setPlaying(false);
+    player.pause();
     setProjectError('');
     setProjectBusy('Projekt wird vorbereitet …');
     let unlisten: (() => void) | undefined;
@@ -1388,7 +1320,7 @@ function App() {
         <button
           disabled={androidPreview}
           onClick={() => {
-            player.current?.pause();
+            player.pause();
             setArea('tools');
           }}
         >
@@ -1425,8 +1357,7 @@ function App() {
           title="Tab-Werkzeuge"
           disabled={androidPreview}
           onClick={() => {
-            player.current?.pause();
-            setPlaying(false);
+            player.pause();
             setDragging(false);
             setArea('tools');
           }}
@@ -1646,23 +1577,10 @@ function App() {
               <div className={`media-stage ${media?.kind === 'video' ? 'video-mode' : ''}`}>
                 <video
                   key={sourceVersion}
-                  ref={player}
+                  {...player.mediaProps}
                   src={media?.url}
                   playsInline
                   preload="metadata"
-                  onLoadedMetadata={syncMediaMetadata}
-                  onDurationChange={syncMediaMetadata}
-                  onPlay={() => setPlaying(true)}
-                  onPause={() => setPlaying(false)}
-                  onTimeUpdate={() => {
-                    if (player.current?.paused) clock.set(player.current.currentTime);
-                  }}
-                  onEnded={() => {
-                    if (looping && loopValid) {
-                      seek(a!);
-                      void player.current?.play();
-                    } else setPlaying(false);
-                  }}
                   onError={() => {
                     if (media)
                       setMessage(
@@ -1744,7 +1662,7 @@ function App() {
                     className="play-button"
                     title={playing ? 'Pause (Leertaste)' : 'Abspielen (Leertaste)'}
                     disabled={!duration}
-                    onClick={() => void togglePlay()}
+                    onClick={() => void player.togglePlay()}
                   >
                     {playing ? (
                       <Pause size={21} fill="currentColor" />
@@ -1862,7 +1780,7 @@ function App() {
                 loop={selectedLoop}
                 source={media.nativePath}
                 blob={media.blob}
-                player={player}
+                player={player.ref}
                 draft={tabDraft}
                 onDraft={setTabDraft}
                 onApply={applyTabScore}
@@ -1877,7 +1795,7 @@ function App() {
               settingsReady={globalSettingsReady}
               onSettings={showSettings}
               key={sourceVersion}
-              player={player}
+              player={player.ref}
               nativePath={media.nativePath}
               blob={media.blob}
               start={a}
@@ -1927,7 +1845,7 @@ function App() {
               onChange={commitScore}
               editRequest={editRequest}
               document={scoreDocument}
-              media={player}
+              media={player.ref}
               mediaKey={media?.key || ''}
               a={a}
               b={b}
@@ -1969,8 +1887,7 @@ function App() {
             setRestoring(false);
             setBusy(false);
             materialEditable.current = true;
-            player.current?.pause();
-            setPlaying(false);
+            player.pause();
             setScoreDocument(document);
             setScoreState(null);
             setScoreVersion((v) => v + 1);
