@@ -70,6 +70,8 @@ import {
 import { TabTools } from './TabTools';
 import { Sidebar } from './Sidebar';
 import { SpeedTrainerControls } from './SpeedTrainerControls';
+import { CountInControls } from './CountInControls';
+import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
 import { defaultSpeedTrainer, speedAfterPass, speedOptions, type SpeedTrainer } from './speedTrainer';
 import { HelpDialog } from './HelpDialog';
 import { DropOverlay, ProjectBusyOverlay } from './Overlays';
@@ -206,6 +208,40 @@ function App() {
       setSpeed((current) => speedAfterPass(trainer, current, passes));
     },
   });
+  const [countIn, setCountIn] = useState<CountInSettings>(defaultCountIn),
+    [counting, setCounting] = useState(false);
+  const countInAbort = useRef<AbortController | null>(null);
+  // Leaving the recording cancels a running count-in.
+  useEffect(() => () => countInAbort.current?.abort(), [media]);
+  /** Play/pause; with the count-in enabled, a looped start first clicks in at the loop tempo. */
+  async function playPause() {
+    if (countInAbort.current) {
+      countInAbort.current.abort();
+      countInAbort.current = null;
+      setCounting(false);
+      return;
+    }
+    const plan =
+      countIn.enabled && looping && loopValid && !playing
+        ? countInPlan(selectedLoop?.rhythm, countIn.bars, speed)
+        : null;
+    if (!plan || !media) return player.togglePlay();
+    player.pause();
+    seek(a!);
+    const controller = new AbortController();
+    countInAbort.current = controller;
+    setCounting(true);
+    try {
+      if (await playCountIn(plan, controller.signal)) await player.togglePlay();
+    } catch {
+      setMessage('Der Einzähler konnte nicht gestartet werden.');
+    } finally {
+      if (countInAbort.current === controller) {
+        countInAbort.current = null;
+        setCounting(false);
+      }
+    }
+  }
   function changeTrainer(next: SpeedTrainer) {
     if (next.enabled && (!trainer.enabled || next.start !== trainer.start)) {
       setSpeed(next.start);
@@ -397,7 +433,7 @@ function App() {
       if (event.ctrlKey || event.metaKey || event.altKey || help || area !== 'studio') return;
       if (event.code === 'Space') {
         event.preventDefault();
-        void player.togglePlay();
+        void playPause();
       }
       if (event.code === 'KeyA') markA();
       if (event.code === 'KeyB') markB();
@@ -1506,7 +1542,7 @@ function App() {
                     className="play-button"
                     title={playing ? 'Pause (Leertaste)' : 'Abspielen (Leertaste)'}
                     disabled={!duration}
-                    onClick={() => void player.togglePlay()}
+                    onClick={() => void playPause()}
                   >
                     {playing ? (
                       <Pause size={21} fill="currentColor" />
@@ -1617,6 +1653,13 @@ function App() {
                 passes={trainerPasses}
                 disabled={!loopValid}
                 onChange={changeTrainer}
+              />
+              <CountInControls
+                settings={countIn}
+                bpm={selectedLoop?.rhythm?.bpm ?? null}
+                beatsPerBar={selectedLoop?.rhythm?.beatsPerBar ?? 4}
+                counting={counting}
+                onChange={setCountIn}
               />
             </section>
           </PlayerMixerLayout>

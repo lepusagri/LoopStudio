@@ -2605,7 +2605,8 @@ main {
   align-items: center;
   gap: 6px;
 }
-.trainer-field input {
+.trainer-field input,
+.trainer-field select {
   width: 58px;
   background: #1d291c;
   border: 1px solid #34452f;
