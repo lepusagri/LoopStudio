@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { formatTime, validLoop } from './music';
+import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import { moveMarker, pointerTime, type Range } from './timelineRange';
 
 type Props = Range & {
   peaks: number[];
   duration: number;
-  time: number;
+  clock: PlaybackClock;
   looping: boolean;
   waveState: string;
   disabled: boolean;
@@ -16,7 +17,7 @@ type Drag = { pointer: number; marker: 'a' | 'b'; range: Range };
 export function Timeline({
   peaks,
   duration,
-  time,
+  clock,
   a,
   b,
   looping,
@@ -25,6 +26,7 @@ export function Timeline({
   onSeek,
   onRange,
 }: Props) {
+  const time = usePlaybackTime(clock);
   const waveform = useRef<HTMLDivElement>(null),
     dragging = useRef<Drag | null>(null);
   const [preview, setPreview] = useState<Range | null>(null);
