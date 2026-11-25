@@ -37,6 +37,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { closeAfterSaving } from './windowClose';
 import { ProjectHome } from './ProjectHome';
 import { createProjectSaver } from './projectSaver';
+import { analysisScoreDocument, restoreMaterial, type RestoredMaterial } from './materialRestore';
 import {
   listProjects,
   openProject,
@@ -70,7 +71,6 @@ import {
   saveMaterial,
   samePassage,
   serializeScore,
-  restoreScore,
   type LoopMaterial,
 } from './loopMaterials';
 import { TabTools } from './TabTools';
@@ -562,31 +562,9 @@ function App() {
       }
       if (request !== restoreGeneration.current) return;
       if (material) {
-        setOffset(material.offset);
-        setScoreState(material.scoreState);
-        setTabDraft(material.tabDraft ?? { clips: [] });
-        if (material.score) {
-          const restored = await ensureGp7(restoreScore(material.score));
-          if (request !== restoreGeneration.current) return;
-          setScoreDocument(restored);
-          setScoreVersion((v) => v + 1);
-        }
-        if (material.analysis) {
-          setAnalysis(material.analysis);
-          if (!material.score) showStem(material.analysis, material.analysisTrack, false);
-          else setTrack(material.analysisTrack);
-          if (!material.score && material.analysis.stems.some((s) => s.notes.length)) {
-            const restored = await analysisScore(material.analysis, loop.rhythm);
-            if (request !== restoreGeneration.current) return;
-            setScoreDocument(restored);
-            setTrack(
-              scoreTrackForStem(restored, material.analysis, material.analysisTrack) ??
-                restored.tracks[0]?.id ??
-                -1,
-            );
-          }
-          setOffset(material.offset);
-        }
+        const restored = await restoreMaterial(material, loop.rhythm);
+        if (request !== restoreGeneration.current) return;
+        applyRestored(restored);
         setMessage(
           material.analysis || material.score
             ? 'Gespeicherte Spuren und Noten wiederhergestellt.'
@@ -653,17 +631,8 @@ function App() {
       if (generation === midiGeneration.current) setBusy(false);
     }
   }
-  async function analysisScore(result: AnalysisResult, rhythm = selectedLoop?.rhythm) {
-    return ensureGp7({
-      id: crypto.randomUUID(),
-      name: `Loop ${formatTime(result.start)}–${formatTime(result.end)}`,
-      notes: result.stems.flatMap((s) => s.notes),
-      tracks: result.stems.map((s) => ({ id: s.id, name: s.name, count: s.notes.length })),
-      duration: result.end - result.start,
-      bpm: rhythm?.bpm ?? 120,
-      meter: rhythm ? { numerator: rhythm.beatsPerBar, denominator: rhythm.beatUnit } : undefined,
-      origin: { kind: 'analysis', start: result.start, end: result.end },
-    });
+  function analysisScore(result: AnalysisResult, rhythm = selectedLoop?.rhythm) {
+    return analysisScoreDocument(result, rhythm);
   }
   useEffect(() => {
     if (!media || media.demo) return;
@@ -907,6 +876,22 @@ function App() {
     setNoteSource('analysis');
     setMidiName(`Analyse · ${formatTime(result.start)} – ${formatTime(result.end)}`);
   }
+  /** Puts a restored loop or workspace material into the studio in one synchronous step. */
+  function applyRestored({ material, savedScore, analysisScore, track: restoredTrack }: RestoredMaterial) {
+    setScoreState(material.scoreState);
+    setTabDraft(material.tabDraft ?? { clips: [] });
+    if (material.analysis) {
+      setAnalysis(material.analysis);
+      if (!material.score) showStem(material.analysis, material.analysisTrack, false);
+    }
+    if (savedScore) {
+      setScoreDocument(savedScore);
+      setScoreVersion((v) => v + 1);
+    }
+    if (analysisScore) setScoreDocument(analysisScore);
+    if (restoredTrack !== null) setTrack(restoredTrack);
+    setOffset(material.offset);
+  }
 
   async function flushSession() {
     await flushOpenEditor();
@@ -970,21 +955,8 @@ function App() {
       if (w.materialId) {
         materialEditable.current = false;
         const material = await loadMaterial(w.materialId, loaded.path);
-        if (material.score) {
-          const restored = await ensureGp7(restoreScore(material.score));
-          setScoreDocument(restored);
-          setScoreVersion((v) => v + 1);
-        }
-        setScoreState(material.scoreState);
-        setTabDraft(material.tabDraft ?? { clips: [] });
-        if (material.analysis) {
-          setAnalysis(material.analysis);
-          if (!material.score) showStem(material.analysis, material.analysisTrack, false);
-          else setTrack(material.analysisTrack);
-          if (!material.score && material.analysis.stems.some((s) => s.notes.length))
-            setScoreDocument(await analysisScore(material.analysis));
-        }
-        setOffset(material.offset);
+        const rhythm = loaded.snapshot.session.loops.find((l) => l.id === w.selectedLoopId)?.rhythm;
+        applyRestored(await restoreMaterial(material, rhythm));
         materialEditable.current = true;
       }
       setMessage(
