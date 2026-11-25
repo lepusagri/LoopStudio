@@ -1,0 +1,7 @@
+# Reine Formatierungs-Commits; von git blame ignorieren:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format TypeScript, CSS and scripts with Prettier
+38813e6f23ea68c89124efb334c4fa7e568363c0
+# Format Rust crates with cargo fmt
+210cfa7e7466bd45e93808cfb887479f3dc1c53b
