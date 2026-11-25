@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import { loopForScore } from './loopResize';
 import { TabStringSelection } from './TabStringSelection';
 import { useEffect, useRef, useState, type RefObject, type PointerEvent } from 'react';
@@ -258,12 +259,16 @@ export function LoopTabTool({
   }
   return (
     <details
-      className="instrument-card tool-panel loop-tab-tool"
+      className="fold instrument-card tool-panel loop-tab-tool"
       onToggle={(e) => setOpened(e.currentTarget.open)}
     >
       <summary>
-        {t('Take tabs from the video · {count} clips', { count: draft.clips.length })}
-        {candidate ? ` · ${t('result available')}` : ''}
+        <ChevronRight size={16} className="fold-chevron" aria-hidden="true" />
+        <span className="fold-title">{t('Take tabs from the video')}</span>
+        <span className="fold-meta">
+          {t('{count} clips', { count: draft.clips.length })}
+          {candidate ? ` · ${t('result available')}` : ''}
+        </span>
       </summary>
       {opened && (
         <>

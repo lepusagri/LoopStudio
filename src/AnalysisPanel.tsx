@@ -1,9 +1,9 @@
-import { createPortal } from 'react-dom';
+import { Fold } from './Fold';
 import { StemMixer } from './StemMixer';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { LoaderCircle, Sparkles, X } from 'lucide-react';
+import { ChevronRight, LoaderCircle, Sparkles, X } from 'lucide-react';
 import { models, devices, type GlobalSettings } from './globalSettings';
 import { formatTime } from './music';
 import {
@@ -26,7 +26,6 @@ type Props = {
   end: number | null;
   valid: boolean;
   volume: number;
-  mixerHost?: HTMLElement | null;
   practiceMode?: boolean;
   settings: GlobalSettings;
   settingsReady: boolean;
@@ -238,125 +237,134 @@ export function AnalysisPanel(props: Props) {
   return (
     <>
       <details
-        className="analysis-card analysis-compact analysis-fold"
+        className="fold analysis-card analysis-compact analysis-fold"
         hidden={props.practiceMode}
         open={expanded}
         onToggle={(e) => setExpanded(e.currentTarget.open)}
         aria-label={t('Pick out instruments')}
       >
         <summary>
-          {t('Pick out instruments')}
-          {busy ? ` · ${Math.round(progress.percent)} %` : result ? ` · ${t('analysis available')}` : ''}
-        </summary>
-        <div className="analysis-heading">
-          <div>
-            <h3>{t('Pick out instruments.')}</h3>
-            <p>
-              {props.valid
-                ? `${formatTime(props.start!)} – ${formatTime(props.end!)} · ${t('{length} selected', { length: formatTime(props.end! - props.start!) })}`
-                : t('Set A and B in the player to analyse a passage.')}
-            </p>
-          </div>
-          <button
-            className="button light"
-            title={disabledReason || t('The chosen passage is analysed with the global model settings.')}
-            disabled={!!disabledReason}
-            onClick={() => void analyze()}
-          >
-            {busy ? <LoaderCircle size={16} className="spinner" /> : <Sparkles size={16} />}{' '}
-            {result ? t('Analyse passage again') : t('Analyse passage')}
-          </button>
-        </div>
-        {disabledReason && !busy && (
-          <p className="analysis-hint" role="status">
-            {disabledReason}
-          </p>
-        )}
-        {!ready && isTauri() && (
-          <button
-            className="button subtle small"
-            onClick={async () => {
-              try {
-                setReady(await invoke<boolean>('analysis_ready'));
-              } catch (e) {
-                setError(String(e));
-              }
-            }}
-          >
-            {t('Check analysis readiness again')}
-          </button>
-        )}
-        <div className="analysis-settings-summary">
-          <span>
-            {props.settingsReady
-              ? `${t(models[transcriber])} · ${t(devices[device])}`
-              : t('Loading global settings …')}
+          <ChevronRight size={16} className="fold-chevron" aria-hidden="true" />
+          <span className="fold-title">{t('Pick out instruments')}</span>
+          <span className="fold-meta">
+            {busy ? `${Math.round(progress.percent)} %` : result ? t('analysis available') : ''}
           </span>
-          <button className="button subtle small" onClick={props.onSettings}>
-            {t('Settings')}
-          </button>
-        </div>
-        <label className="score-controls">
-          {t('Instruments')}{' '}
-          <select
-            disabled={busy}
-            value={instruments}
-            onChange={(e) => setInstruments(e.target.value as InstrumentSelection)}
-          >
-            {Object.entries(instrumentSelections).map(([value, label]) => (
-              <option key={value} value={value}>
-                {t(label)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="analysis-hint">
-          {t('Detect notes for the chosen instruments. All six audio tracks stay available in the mixer.')}
-        </p>
-        {!ready && (
-          <p className="analysis-hint">
-            {isTauri()
-              ? t(
-                  'Native analysis not ready yet. Run build-local.ps1 and setup-analysis.ps1 in the project folder.',
-                )
-              : t('Automatic analysis is available in the desktop app.')}
-          </p>
-        )}
-        {tooLong && (
-          <p className="analysis-hint">
-            {t('Please choose a passage of up to 3 minutes. 10–30 seconds is a good start.')}
-          </p>
-        )}
-        {busy && (
-          <div className="analysis-progress" role="status">
+        </summary>
+        <div className="fold-body">
+          <div className="analysis-heading">
             <div>
-              <LoaderCircle size={16} className="spinner" />
-              <span>{progress.message}</span>
-              <button className="button subtle small" onClick={() => void cancel()}>
-                <X size={13} /> {t('Cancel')}
-              </button>
+              <h3>{t('Pick out instruments.')}</h3>
+              <p>
+                {props.valid
+                  ? `${formatTime(props.start!)} – ${formatTime(props.end!)} · ${t('{length} selected', { length: formatTime(props.end! - props.start!) })}`
+                  : t('Set A and B in the player to analyse a passage.')}
+              </p>
             </div>
-            <progress max="100" value={Math.max(0, progress.percent)} />
-            <small>{t('Processed on this PC. Longer passages can take a few minutes.')}</small>
+            <button
+              className="button light"
+              title={disabledReason || t('The chosen passage is analysed with the global model settings.')}
+              disabled={!!disabledReason}
+              onClick={() => void analyze()}
+            >
+              {busy ? <LoaderCircle size={16} className="spinner" /> : <Sparkles size={16} />}{' '}
+              {result ? t('Analyse passage again') : t('Analyse passage')}
+            </button>
           </div>
-        )}
-        {completed && (
-          <p className="analysis-hint" role="status">
-            {completed}
+          {disabledReason && !busy && (
+            <p className="analysis-hint" role="status">
+              {disabledReason}
+            </p>
+          )}
+          {!ready && isTauri() && (
+            <button
+              className="button subtle small"
+              onClick={async () => {
+                try {
+                  setReady(await invoke<boolean>('analysis_ready'));
+                } catch (e) {
+                  setError(String(e));
+                }
+              }}
+            >
+              {t('Check analysis readiness again')}
+            </button>
+          )}
+          <div className="analysis-settings-summary">
+            <span>
+              {props.settingsReady
+                ? `${t(models[transcriber])} · ${t(devices[device])}`
+                : t('Loading global settings …')}
+            </span>
+            <button className="button subtle small" onClick={props.onSettings}>
+              {t('Settings')}
+            </button>
+          </div>
+          <label className="score-controls">
+            {t('Instruments')}{' '}
+            <select
+              disabled={busy}
+              value={instruments}
+              onChange={(e) => setInstruments(e.target.value as InstrumentSelection)}
+            >
+              {Object.entries(instrumentSelections).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {t(label)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="analysis-hint">
+            {t('Detect notes for the chosen instruments. All six audio tracks stay available in the mixer.')}
           </p>
-        )}
-        {error && (
-          <p className="analysis-error" role="alert">
-            {error}
-          </p>
-        )}
+          {!ready && (
+            <p className="analysis-hint">
+              {isTauri()
+                ? t(
+                    'Native analysis not ready yet. Run build-local.ps1 and setup-analysis.ps1 in the project folder.',
+                  )
+                : t('Automatic analysis is available in the desktop app.')}
+            </p>
+          )}
+          {tooLong && (
+            <p className="analysis-hint">
+              {t('Please choose a passage of up to 3 minutes. 10–30 seconds is a good start.')}
+            </p>
+          )}
+          {busy && (
+            <div className="analysis-progress" role="status">
+              <div>
+                <LoaderCircle size={16} className="spinner" />
+                <span>{progress.message}</span>
+                <button className="button subtle small" onClick={() => void cancel()}>
+                  <X size={13} /> {t('Cancel')}
+                </button>
+              </div>
+              <progress max="100" value={Math.max(0, progress.percent)} />
+              <small>{t('Processed on this PC. Longer passages can take a few minutes.')}</small>
+            </div>
+          )}
+          {completed && (
+            <p className="analysis-hint" role="status">
+              {completed}
+            </p>
+          )}
+          {error && (
+            <p className="analysis-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
       </details>
-      {mixer &&
-        (props.mixerHost === undefined
-          ? mixer
-          : props.mixerHost
-            ? createPortal(mixer, props.mixerHost)
-            : null)}
+      {mixer && result && (
+        <Fold
+          id="mixer"
+          className="mixer-fold"
+          title={t('Track mixer')}
+          meta={`${formatTime(result.start)}–${formatTime(result.end)} · ${mixing ? t('Hear tracks') : t('Original')}`}
+        >
+          {mixer}
+        </Fold>
+      )}
     </>
   );
 }

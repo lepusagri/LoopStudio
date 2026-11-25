@@ -1,4 +1,4 @@
-import { PlayerMixerLayout } from './PlayerMixerLayout';
+import { Fold } from './Fold';
 import { scoreTrackForStem, stemForScoreTrack } from './analysisTrack';
 import { alignmentForPractice } from './scoreTransport';
 import { loopForScore, analysisForRange } from './loopResize';
@@ -69,12 +69,16 @@ import {
 } from './loopMaterials';
 import { TabTools } from './TabTools';
 import { Sidebar } from './Sidebar';
-import { SpeedTrainerControls } from './SpeedTrainerControls';
-import { CountInControls } from './CountInControls';
-import { PlaybackEngineControls } from './PlaybackEngineControls';
+import { PracticeControls, semitoneLabel } from './PracticeControls';
 import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
-import { defaultSpeedTrainer, speedAfterPass, speedOptions, type SpeedTrainer } from './speedTrainer';
-import { normalizeLoopPractice, practiceFromState, samePractice, stateFromPractice } from './loopPractice';
+import { defaultSpeedTrainer, speedAfterPass, type SpeedTrainer } from './speedTrainer';
+import {
+  normalizeLoopPractice,
+  practiceFromState,
+  practiceSummary,
+  samePractice,
+  stateFromPractice,
+} from './loopPractice';
 import { HelpDialog } from './HelpDialog';
 import { DropOverlay, ProjectBusyOverlay } from './Overlays';
 import { LoopRhythmPanel } from './LoopRhythmPanel';
@@ -122,7 +126,6 @@ type Media = {
 function App() {
   // Re-render everything when the interface language changes.
   useLanguage();
-  const [mixerHost, setMixerHost] = useState<HTMLDivElement | null>(null);
   const [practiceMode, setPracticeMode] = useState(false);
   const [area, setArea] = useState<'projects' | 'studio' | 'tools' | 'settings'>('projects');
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(defaultSettings),
@@ -1430,11 +1433,49 @@ function App() {
           </main>
         ))}
       <main style={{ display: area === 'studio' ? undefined : 'none' }}>
-        <header className="topbar">
-          <div className="breadcrumb">
-            {t('Workspace')} <span>/</span> <strong>{t('Studio')}</strong>
+        <header className="studio-header">
+          <div className="studio-title">
+            <h1>{project?.snapshot.name || media?.name || t('Practice room')}</h1>
+            <span className="studio-meta">
+              {[
+                project && media?.name !== project.snapshot.name ? media?.name : '',
+                media?.demo
+                  ? t('Original demo · 100 BPM')
+                  : media
+                    ? media.kind === 'video'
+                      ? t('Video')
+                      : media.midiOnly
+                        ? t('Note synthesis')
+                        : t('Audio')
+                    : t('Open a recording or load the demo.'),
+                duration ? formatTime(duration) : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
           </div>
           <div className="header-actions">
+            {project && (
+              <span className="save-state" role="status" title={project.path}>
+                {projectSaveState}
+              </span>
+            )}
+            {project && (
+              <button className="button subtle" onClick={() => setSaveAttempt((v) => v + 1)}>
+                {t('Save now')}
+              </button>
+            )}
+            {!project && media && !androidPreview && (
+              <button
+                className="button subtle"
+                onClick={() => {
+                  showProjects();
+                  setCreateCurrent(Date.now());
+                }}
+              >
+                {t('Save as project')}
+              </button>
+            )}
             <button
               className="button subtle"
               disabled={
@@ -1446,315 +1487,233 @@ function App() {
             >
               {practiceMode ? t('Prepare') : t('Practice view')}
             </button>
-            <span className="privacy">
-              <span /> {t('LOCAL ON YOUR PC')}
-            </span>
+            {!media && (
+              <button className="button subtle" onClick={loadDemo}>
+                <Headphones size={16} /> {t('Load demo')}
+              </button>
+            )}
             <button className="button light" onClick={() => void chooseMedia()}>
               <Plus size={16} /> {project ? t('Switch project') : t('Open file')}
             </button>
           </div>
         </header>
         <div className={`workspace ${practiceMode ? 'practice-session' : ''}`}>
-          <section className="heading">
-            <div>
-              <div className="eyebrow">{t('LESS SEARCHING. MORE PLAYING.')}</div>
-              <h1>{project?.snapshot.name || t('Your next good repetition.')}</h1>
-              <p>
-                {project
-                  ? t('Your project with recording, loops and notes.')
-                  : t('Listen closely. Find your passage. Make it yours.')}
-              </p>
-            </div>
-            <button className="button subtle" onClick={loadDemo}>
-              <Headphones size={16} /> {t('Load demo')}
-            </button>
-          </section>
-          {project && (
-            <div className="project-save-bar">
-              <span role="status">{projectSaveState}</span>
-              <span title={project.path}>{project.path}</span>
-              <button className="button subtle small" onClick={() => setSaveAttempt((v) => v + 1)}>
-                {t('Save now')}
-              </button>
-            </div>
-          )}
-          {!project && media && !androidPreview && (
-            <div className="project-save-bar">
-              <span>{t('Keep this session as a complete project')}</span>
-              <button
-                className="button subtle"
-                onClick={() => {
-                  showProjects();
-                  setCreateCurrent(Date.now());
-                }}
-              >
-                {t('Save as project')}
-              </button>
-            </div>
-          )}
           {message && (
-            <div className="notice" role="alert">
-              {message}
+            <div className="notice toast" role="alert">
+              <span>{message}</span>
               <button title={t('Close notice')} onClick={() => setMessage('')}>
                 <X size={16} />
               </button>
             </div>
           )}
-          <PlayerMixerLayout hasMixer={!!analysis} onMixerHost={setMixerHost}>
-            <section className="player-card">
-              <div className="card-heading">
-                <div>
-                  <span className="tiny-dot" /> PLAYER{' '}
-                  <span className="tag">{media?.kind === 'video' ? 'VIDEO' : 'AUDIO'}</span>
-                </div>
-                <span className="muted">
-                  {media?.demo ? t('Original demo · 100 BPM') : t('The file stays on your device')}
-                </span>
-              </div>
-              <div className={`media-stage ${media?.kind === 'video' ? 'video-mode' : ''}`}>
-                <video
-                  key={sourceVersion}
-                  {...player.mediaProps}
-                  src={media?.url}
-                  playsInline
-                  preload="metadata"
-                  onError={() => {
-                    if (media)
-                      setMessage(
-                        t(
-                          'This media format could not be opened. MP3/WAV and MP4 with H.264/AAC are good starting formats.',
-                        ),
-                      );
-                  }}
-                />
-                {media?.kind !== 'video' && (
-                  <>
-                    <div className={`record-art ${playing ? 'spinning' : ''}`}>
-                      <div className="record-label">
-                        <Activity size={28} />
-                      </div>
-                    </div>
-                    <div className="track-info">
-                      <div className="eyebrow">
-                        {media?.demo ? t('YOUR FIRST RUN') : t('NOW IN THE STUDIO')}
-                      </div>
-                      <h2>{media?.name || t('Open your music')}</h2>
-                      <p>
-                        {media?.demo
-                          ? t('A small chord progression. Lots of room to practise.')
-                          : midiName
-                            ? t('Audio and notes in view together.')
-                            : t('Analyse a passage or load MIDI / Guitar Pro alongside.')}
-                      </p>
-                      <div className="track-tags">
-                        <span>
-                          <FileAudio size={12} />{' '}
-                          {media?.midiOnly ? t('Note synthesis') : t('Local playback')}
-                        </span>
-                        <span>{duration ? formatTime(duration) : '—'}</span>
-                      </div>
-                    </div>
-                    <div className="sound-lines" aria-hidden="true">
-                      {[24, 42, 30, 62, 48, 76, 38, 56, 29].map((h, i) => (
-                        <i
-                          key={i}
-                          style={{
-                            height: h,
-                            animationDelay: `${i * 0.1}s`,
-                            animationPlayState: playing ? 'running' : 'paused',
-                          }}
-                        />
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-              <Timeline
+          <section className="player-card">
+            <div className={`media-stage ${media?.kind === 'video' ? 'video-mode' : ''}`}>
+              <video
                 key={sourceVersion}
-                peaks={peaks}
-                duration={duration}
-                clock={clock}
-                a={a}
-                b={b}
-                looping={looping}
-                waveState={waveState}
-                disabled={restoring || !!projectBusy}
-                onSeek={seek}
-                onRange={(range) => {
-                  restoreGeneration.current++;
-                  setSelectedLoopId(null);
-                  setA(range.a);
-                  setB(range.b);
-                  if (!validLoop(range.a, range.b, duration)) setLooping(false);
+                {...player.mediaProps}
+                src={media?.url}
+                playsInline
+                preload="metadata"
+                onError={() => {
+                  if (media)
+                    setMessage(
+                      t(
+                        'This media format could not be opened. MP3/WAV and MP4 with H.264/AAC are good starting formats.',
+                      ),
+                    );
                 }}
               />
-              <div className="transport">
-                <div className="playback">
-                  <button
-                    className="icon-button"
-                    title={t('Back 5 seconds (←)')}
-                    onClick={() => seek(clock.get() - 5)}
-                  >
-                    <ArrowLeft size={18} />
-                    <small>5</small>
-                  </button>
-                  <button
-                    className="play-button"
-                    title={playing ? t('Pause (space)') : t('Play (space)')}
-                    disabled={!duration}
-                    onClick={() => void playPause()}
-                  >
-                    {playing ? (
-                      <Pause size={21} fill="currentColor" />
-                    ) : (
-                      <Play size={21} fill="currentColor" />
-                    )}
-                  </button>
-                  <button
-                    className="icon-button"
-                    title={t('Forward 5 seconds (→)')}
-                    onClick={() => seek(clock.get() + 5)}
-                  >
-                    <small>5</small>
-                    <ArrowRight size={18} />
-                  </button>
-                  <span className="transport-divider" />
-                  <button
-                    className={`icon-button ${looping ? 'selected' : ''}`}
-                    title={t('Toggle loop (L)')}
-                    disabled={!loopValid}
-                    onClick={() => setLooping(!looping)}
-                  >
-                    <Repeat2 size={20} />
-                  </button>
-                </div>
-                <div className="tempo">
-                  <span>Tempo</span>
-                  <select
-                    aria-label={t('Playback speed')}
-                    value={speed}
-                    onChange={(event) => setSpeed(+event.target.value)}
-                  >
-                    {speedOptions(speed).map((rate) => (
-                      <option key={rate} value={rate}>
-                        {Math.round(rate * 100)} %
-                      </option>
+              {media?.kind !== 'video' && (
+                <>
+                  <div className={`record-art ${playing ? 'spinning' : ''}`}>
+                    <div className="record-label">
+                      <Activity size={28} />
+                    </div>
+                  </div>
+                  <div className="track-info">
+                    <div className="eyebrow">
+                      {media?.demo ? t('YOUR FIRST RUN') : t('NOW IN THE STUDIO')}
+                    </div>
+                    <h2>{media?.name || t('Open your music')}</h2>
+                    <p>
+                      {media?.demo
+                        ? t('A small chord progression. Lots of room to practise.')
+                        : midiName
+                          ? t('Audio and notes in view together.')
+                          : t('Analyse a passage or load MIDI / Guitar Pro alongside.')}
+                    </p>
+                    <div className="track-tags">
+                      <span>
+                        <FileAudio size={12} /> {media?.midiOnly ? t('Note synthesis') : t('Local playback')}
+                      </span>
+                      <span>{duration ? formatTime(duration) : '—'}</span>
+                    </div>
+                  </div>
+                  <div className="sound-lines" aria-hidden="true">
+                    {[24, 42, 30, 62, 48, 76, 38, 56, 29].map((h, i) => (
+                      <i
+                        key={i}
+                        style={{
+                          height: h,
+                          animationDelay: `${i * 0.1}s`,
+                          animationPlayState: playing ? 'running' : 'paused',
+                        }}
+                      />
                     ))}
-                  </select>
-                  <span className="pitch-preserved">
-                    {player.engineStatus.state === 'ready' && semitones !== 0
-                      ? `${t('Pitch')} ${semitones > 0 ? '+' : '−'}${Math.abs(semitones)} ${t('st')}`
-                      : t('Pitch preserved')}
-                  </span>
-                </div>
-                <div className="volume">
-                  <Volume2 size={18} />
-                  <input
-                    type="range"
-                    aria-label={t('Volume')}
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    value={volume}
-                    onChange={(event) => setVolume(+event.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="loop-bar">
-                <span className="loop-label">
-                  <Repeat2 size={15} /> {t('Loop passage')}
-                </span>
+                  </div>
+                </>
+              )}
+            </div>
+            <Timeline
+              key={sourceVersion}
+              peaks={peaks}
+              duration={duration}
+              clock={clock}
+              a={a}
+              b={b}
+              looping={looping}
+              waveState={waveState}
+              disabled={restoring || !!projectBusy}
+              onSeek={seek}
+              onRange={(range) => {
+                restoreGeneration.current++;
+                setSelectedLoopId(null);
+                setA(range.a);
+                setB(range.b);
+                if (!validLoop(range.a, range.b, duration)) setLooping(false);
+              }}
+            />
+            <div className="transport">
+              <div className="playback">
                 <button
-                  className={`marker-button ${a !== null ? 'set' : ''}`}
-                  onClick={markA}
-                  disabled={!duration}
+                  className="icon-button"
+                  title={t('Back 5 seconds (←)')}
+                  onClick={() => seek(clock.get() - 5)}
                 >
-                  <kbd>A</kbd> {a !== null ? formatTime(a) : t('Set start')}
+                  <ArrowLeft size={18} />
+                  <small>5</small>
                 </button>
-                <span className="muted">→</span>
                 <button
-                  className={`marker-button ${b !== null ? 'set' : ''}`}
-                  onClick={markB}
+                  className="play-button"
+                  title={playing ? t('Pause (space)') : t('Play (space)')}
                   disabled={!duration}
+                  onClick={() => void playPause()}
                 >
-                  <kbd>B</kbd> {b !== null ? formatTime(b) : t('Set end')}
+                  {playing ? <Pause size={21} fill="currentColor" /> : <Play size={21} fill="currentColor" />}
                 </button>
                 <button
                   className="icon-button"
-                  title={t('Reset loop')}
-                  disabled={a === null && b === null}
-                  onClick={() => {
-                    setA(null);
-                    setB(null);
-                    setLooping(false);
-                  }}
+                  title={t('Forward 5 seconds (→)')}
+                  onClick={() => seek(clock.get() + 5)}
                 >
-                  <X size={15} />
+                  <small>5</small>
+                  <ArrowRight size={18} />
                 </button>
-                <div className="save-loop">
-                  <input
-                    aria-label={t('Loop name')}
-                    placeholder={t('Name the passage …')}
-                    maxLength={100}
-                    value={loopName}
-                    onChange={(event) => setLoopName(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') saveLoop();
-                    }}
-                  />
-                  <button
-                    className="button subtle small"
-                    disabled={!loopValid || savingLoop}
-                    onClick={saveLoop}
-                  >
-                    <Save size={14} /> {t('Save')}
-                  </button>
-                </div>
+                <span className="transport-divider" />
+                <button
+                  className={`icon-button ${looping ? 'selected' : ''}`}
+                  title={t('Toggle loop (L)')}
+                  disabled={!loopValid}
+                  onClick={() => setLooping(!looping)}
+                >
+                  <Repeat2 size={20} />
+                </button>
               </div>
-              <SpeedTrainerControls
-                trainer={trainer}
-                speed={speed}
-                passes={trainerPasses}
-                disabled={!loopValid}
-                onChange={changeTrainer}
-              />
-              <PlaybackEngineControls
-                enabled={engineEnabled}
-                status={player.engineStatus}
-                semitones={semitones}
-                onEnabled={changeEngineEnabled}
-                onSemitones={setSemitones}
-              />
-              <CountInControls
-                settings={countIn}
-                bpm={selectedLoop?.rhythm?.bpm ?? null}
-                beatsPerBar={selectedLoop?.rhythm?.beatsPerBar ?? 4}
-                counting={counting}
-                onChange={setCountIn}
-              />
-            </section>
-          </PlayerMixerLayout>
-          <div className="practice-setup">
-            {!androidPreview && selectedLoop && media?.kind === 'video' && !restoring && (
-              <LoopTabTool
-                onResize={resizeLoopToScore}
-                mediaDuration={duration}
-                activeDocument={scoreDocument}
-                key={`${sourceVersion}:${selectedLoop.id}`}
-                active={area === 'studio'}
-                loop={selectedLoop}
-                source={media.nativePath}
-                blob={media.blob}
-                player={player.ref}
-                draft={tabDraft}
-                onDraft={setTabDraft}
-                onApply={applyTabScore}
-              />
-            )}
-          </div>
+              <div className="volume">
+                <Volume2 size={18} />
+                <input
+                  type="range"
+                  aria-label={t('Volume')}
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={volume}
+                  onChange={(event) => setVolume(+event.target.value)}
+                />
+              </div>
+            </div>
+            <div className="loop-bar">
+              <span className="loop-label">
+                <Repeat2 size={15} /> {t('Loop passage')}
+              </span>
+              <button
+                className={`marker-button ${a !== null ? 'set' : ''}`}
+                onClick={markA}
+                disabled={!duration}
+              >
+                <kbd>A</kbd> {a !== null ? formatTime(a) : t('Set start')}
+              </button>
+              <span className="muted">→</span>
+              <button
+                className={`marker-button ${b !== null ? 'set' : ''}`}
+                onClick={markB}
+                disabled={!duration}
+              >
+                <kbd>B</kbd> {b !== null ? formatTime(b) : t('Set end')}
+              </button>
+              <button
+                className="icon-button"
+                title={t('Reset loop')}
+                disabled={a === null && b === null}
+                onClick={() => {
+                  setA(null);
+                  setB(null);
+                  setLooping(false);
+                }}
+              >
+                <X size={15} />
+              </button>
+              <div className="save-loop">
+                <input
+                  aria-label={t('Loop name')}
+                  placeholder={t('Name the passage …')}
+                  maxLength={100}
+                  value={loopName}
+                  onChange={(event) => setLoopName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') saveLoop();
+                  }}
+                />
+                <button
+                  className="button subtle small"
+                  disabled={!loopValid || savingLoop}
+                  onClick={saveLoop}
+                >
+                  <Save size={14} /> {t('Save')}
+                </button>
+              </div>
+            </div>
+          </section>
+          <Fold
+            id="practice"
+            className="practice-fold"
+            title={t('Practice settings')}
+            meta={
+              practiceSummary(practiceFromState({ speed, semitones, trainer, countIn })) ||
+              `100 % · ${semitoneLabel(0)}`
+            }
+          >
+            <PracticeControls
+              speed={speed}
+              onSpeed={setSpeed}
+              trainer={trainer}
+              passes={trainerPasses}
+              loopValid={loopValid}
+              onTrainer={changeTrainer}
+              engineEnabled={engineEnabled}
+              engine={player.engineStatus}
+              semitones={semitones}
+              onEngineEnabled={changeEngineEnabled}
+              onSemitones={setSemitones}
+              countIn={countIn}
+              bpm={selectedLoop?.rhythm?.bpm ?? null}
+              beatsPerBar={selectedLoop?.rhythm?.beatsPerBar ?? 4}
+              counting={counting}
+              onCountIn={setCountIn}
+            />
+          </Fold>
           {media && !androidPreview && (
             <AnalysisPanel
-              mixerHost={mixerHost}
               practiceMode={practiceMode}
               settings={globalSettings}
               settingsReady={globalSettingsReady}
@@ -1782,18 +1741,6 @@ function App() {
               }}
             />
           )}
-          <div className="practice-setup">
-            {!androidPreview && selectedLoop && (
-              <LoopRhythmPanel
-                key={selectedLoop.id}
-                loop={selectedLoop}
-                source={media?.nativePath}
-                blob={media?.blob}
-                document={scoreDocument}
-                onChange={(rhythm) => updateLoopRhythm(rhythm)}
-              />
-            )}
-          </div>
           {scoreDocument ? (
             <ScoreStudio
               projectPath={project?.path}
@@ -1832,6 +1779,36 @@ function App() {
               </p>
             </section>
           )}
+          <div className="practice-setup">
+            {!androidPreview && selectedLoop && (
+              <LoopRhythmPanel
+                key={selectedLoop.id}
+                loop={selectedLoop}
+                source={media?.nativePath}
+                blob={media?.blob}
+                document={scoreDocument}
+                onChange={(rhythm) => updateLoopRhythm(rhythm)}
+              />
+            )}
+          </div>
+          <div className="practice-setup">
+            {!androidPreview && selectedLoop && media?.kind === 'video' && !restoring && (
+              <LoopTabTool
+                onResize={resizeLoopToScore}
+                mediaDuration={duration}
+                activeDocument={scoreDocument}
+                key={`${sourceVersion}:${selectedLoop.id}`}
+                active={area === 'studio'}
+                loop={selectedLoop}
+                source={media.nativePath}
+                blob={media.blob}
+                player={player.ref}
+                draft={tabDraft}
+                onDraft={setTabDraft}
+                onApply={applyTabScore}
+              />
+            )}
+          </div>
           <footer className="workspace-footer">
             <span>
               <Check size={14} />{' '}

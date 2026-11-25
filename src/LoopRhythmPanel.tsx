@@ -1,3 +1,4 @@
+import { Fold } from './Fold';
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { Loop, LoopRhythm } from './music';
@@ -102,10 +103,14 @@ export function LoopRhythmPanel({
       ? (((rhythm.bars * rhythm.beatsPerBar * 4) / rhythm.beatUnit) * 60) / rhythm.bpm
       : null;
   return (
-    <section className="instrument-card">
+    <Fold
+      id="rhythm"
+      defaultOpen={false}
+      className="instrument-card"
+      title={t('Loop rhythm')}
+      meta={`${loop.name} · ${rhythm.bpm ? `${Math.round(rhythm.bpm)} BPM · ` : ''}${rhythm.beatsPerBar}/${rhythm.beatUnit} · ${duration.toFixed(2)} s`}
+    >
       <div className="instrument-toolbar">
-        <strong>Loop · {loop.name}</strong>
-        <span>{duration.toFixed(2)} s</span>
         <button
           className="button subtle"
           disabled={busy || duration < 4 || duration > 180}
@@ -258,6 +263,6 @@ export function LoopRhythmPanel({
           {error}
         </p>
       )}
-    </section>
+    </Fold>
   );
 }

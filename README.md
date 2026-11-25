@@ -256,6 +256,8 @@ Mitgeliefert ist die kleine Sonivox-Bibliothek des Fretwork-Editors. „Bessere 
 
 ## Player und Noten
 
+Der Übungsraum ist von oben nach unten aufgebaut: das Video bzw. die Wellenform mit Transport und A/B, darunter die Übungseinstellungen (Tempo, Tonhöhe, Speed-Trainer, Einzähler, Audio-Engine), das Heraushören der Instrumente mit dem Spurmixer, die Noten in voller Breite und zuletzt Loop-Rhythmus und Tab-Ausschnitte. Jeder Bereich lässt sich einklappen; der Zustand wird lokal gemerkt. Hinweise erscheinen als einblendbare Meldung oben rechts.
+
 Audio/Video lokal öffnen oder ablegen. Anfang mit A, Ende mit B setzen; L schaltet den Loop, Leertaste die Aufnahme. Tempo 25–200 % bei erhaltener Tonhöhe. Die Analyse erzeugt einen Mixer mit Lautstärke, Stumm/Solo und Notenspurauswahl. Außerhalb der analysierten Passage läuft das Original.
 
 MIDI und Guitar Pro (einschließlich GP5) haben einen eigenen Notenplayer. Seine Wiedergabe funktioniert unabhängig von der Aufnahme. Zum Synchronisieren in beiden Playern eine Passage wählen, verknüpfen und „Aufnahme folgen“ aktivieren. Notendatei, gewählte Notenspur, Notenpassage und Synchronisationszuordnung werden mit dem gespeicherten Aufnahme-Loop abgelegt. Nach dem Laden „Aufnahme folgen“ zum Aktivieren wählen.
