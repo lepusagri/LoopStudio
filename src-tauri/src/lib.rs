@@ -4,6 +4,7 @@ use tauri::Manager;
 #[macro_use]
 mod i18n;
 mod analysis;
+mod dev_paths;
 mod external_editor;
 mod fingering;
 mod fingering_command;

@@ -35,6 +35,7 @@ fn runtime() -> Result<PathBuf, String> {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../LoopStudio-tools-runtime"),
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../LoopStudio-tools-runtime"),
         ])
+        .chain(crate::dev_paths::build_outputs("LoopStudio-tools-runtime"))
         .find(|p| crate::platform_paths::python(p).is_file())
         .ok_or(
             crate::tr!(

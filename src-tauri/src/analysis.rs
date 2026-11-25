@@ -85,6 +85,7 @@ pub(crate) fn runtime_dir() -> Result<PathBuf, String> {
         .into_iter()
         .chain(crate::platform_paths::installed("LoopStudio-runtime"))
         .chain([adjacent, development])
+        .chain(crate::dev_paths::build_outputs("LoopStudio-runtime"))
         .find(|p| {
             p.join("runtime")
                 .join(crate::platform_paths::library("onnxruntime"))
