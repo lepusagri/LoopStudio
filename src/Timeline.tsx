@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
-import { formatTime, validLoop } from './music';
+import { formatTime, validLoop, type Loop } from './music';
+import { loopColor } from './loopColors';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import { moveMarker, pointerTime, type Range } from './timelineRange';
 import { t } from './i18n';
@@ -11,6 +12,9 @@ type Props = Range & {
   looping: boolean;
   waveState: string;
   disabled: boolean;
+  loops?: Loop[];
+  selectedLoopId?: string | null;
+  onChooseLoop?: (loop: Loop) => void;
   onSeek: (time: number) => void;
   onRange: (range: Range) => void;
 };
@@ -24,6 +28,9 @@ export function Timeline({
   looping,
   waveState,
   disabled,
+  loops = [],
+  selectedLoopId = null,
+  onChooseLoop,
   onSeek,
   onRange,
 }: Props) {
@@ -76,6 +83,28 @@ export function Timeline({
         </span>
         <span>{formatTime(duration)}</span>
       </div>
+      {loops.length > 0 && duration > 0 && (
+        <div className="loop-lane" aria-label={t('Saved loops')}>
+          {loops.map((loop, index) => (
+            <button
+              key={loop.id}
+              type="button"
+              className={`lane-loop ${loop.id === selectedLoopId ? 'selected' : ''}`}
+              aria-pressed={loop.id === selectedLoopId}
+              disabled={disabled}
+              title={`${loop.name} · ${formatTime(loop.start)} – ${formatTime(loop.end)}`}
+              style={{
+                left: `${(Math.max(0, loop.start) / duration) * 100}%`,
+                width: `${(Math.max(0, Math.min(duration, loop.end) - Math.max(0, loop.start)) / duration) * 100}%`,
+                ['--loop-color' as string]: loopColor(index),
+              }}
+              onClick={() => onChooseLoop?.(loop)}
+            >
+              <span>{loop.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="waveform" ref={waveform}>
         <svg viewBox="0 0 1000 62" preserveAspectRatio="none" aria-hidden="true">
           {peaks.length ? (
@@ -115,7 +144,7 @@ export function Timeline({
         <div className="playhead" style={{ left: `${(time / (duration || 1)) * 100}%` }} />
         <input
           className="seek"
-          aria-label="Wiedergabeposition"
+          aria-label={t('Playback position')}
           type="range"
           min="0"
           max={duration || 1}
@@ -188,5 +217,16 @@ export function Timeline({
         )}
       </div>
     </div>
+  );
+}
+
+/** Large current position and length next to the play button. */
+export function PlaybackTime({ clock, duration }: { clock: PlaybackClock; duration: number }) {
+  const time = usePlaybackTime(clock);
+  return (
+    <span className="playback-time" aria-label={t('Playback position')}>
+      <strong>{formatTime(time)}</strong>
+      <small> / {formatTime(duration)}</small>
+    </span>
   );
 }
