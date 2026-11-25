@@ -149,7 +149,7 @@ export function Sidebar({
           <HelpCircle size={16} /> Hilfe & Tastenkürzel
         </button>
         <small>
-          LoopStudio <span>0.8.0 · Local Studio</span>
+          LoopStudio <span>{__APP_VERSION__} · Local Studio</span>
         </small>
       </div>
     </aside>
