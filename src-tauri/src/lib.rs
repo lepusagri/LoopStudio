@@ -12,6 +12,7 @@ mod loop_material;
 mod platform_paths;
 mod projects;
 mod rhythm_analysis;
+mod sound_bank;
 mod tab;
 #[cfg(not(feature = "python-tab-tools"))]
 mod tab_tools;
@@ -160,6 +161,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            sound_bank::sound_bank_path,
+            sound_bank::install_sound_bank,
             installer::install_standard_models,
             external_editor::guitar_pro_path,
             external_editor::set_guitar_pro_path,

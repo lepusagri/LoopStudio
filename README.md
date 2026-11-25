@@ -222,6 +222,12 @@ Unter der Loop-Leiste im Player:
 - **Einzähler:** ein oder zwei Takte Klicks (betonte Eins) im Tempo und in der Taktart des gespeicherten Loops, passend zum Wiedergabetempo. Die Aufnahme setzt so ein, dass der erste Schlag im Loop genau einen Schlag nach dem letzten Klick folgt. Voraussetzung: bekanntes Loop-Tempo (Rhythmus erkennen oder eintragen).
 - **Audio-Engine (Beta):** Der Ton läuft über [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (WASM/AudioWorklet). Der Loop zwischen A und B läuft ohne Lücke oder Knacken, das Tempo ändert sich ohne Tonhöhenänderung, und die Tonhöhe lässt sich in Halbtönen verschieben (z. B. −1 für Songs in Es-Stimmung). Das Video läuft stumm mit und wird mit dem Ton synchron gehalten. Die Aufnahme wird dafür vollständig dekodiert: maximal 200 MB Datei und 15 Minuten. Die Wahl wird lokal gemerkt. Die getrennten Instrumentenspuren des Mixers laufen weiterhin über den Player und werden nicht transponiert. Für WebAssembly enthält die Content-Security-Policy `'wasm-unsafe-eval'`; beliebiges `eval` bleibt gesperrt.
 
+## Klänge im Notenplayer
+
+Der Notenplayer spielt mit Instrumentenklängen aus einer SoundFont-Bibliothek über [spessasynth_lib](https://github.com/spessasus/spessasynth_lib) (AudioWorklet). Pro Notenspur lässt sich der Klang wählen: Konzertflügel, E-Gitarre clean, Overdrive, Distortion, Western-, Konzertgitarre oder E-Bass. Die Wahl wird je Spurname gemerkt; ohne Wahl entscheidet der Spurname (Gitarre → clean, Bass → E-Bass, sonst Flügel).
+
+Mitgeliefert ist die kleine Sonivox-Bibliothek des Fretwork-Editors. „Bessere Klänge laden (51 MB)“ lädt einmalig die MuseScore-Bibliothek „MS Basic“ (MIT) in den App-Datenordner, auch unter Android. Quelle und SHA-256 sind fest hinterlegt; eine veränderte oder unvollständige Datei wird verworfen.
+
 ## Player und Noten
 
 Audio/Video lokal öffnen oder ablegen. Anfang mit A, Ende mit B setzen; L schaltet den Loop, Leertaste die Aufnahme. Tempo 25–200 % bei erhaltener Tonhöhe. Die Analyse erzeugt einen Mixer mit Lautstärke, Stumm/Solo und Notenspurauswahl. Außerhalb der analysierten Passage läuft das Original.
@@ -262,6 +268,8 @@ Der Griffmodell-Test lässt sich separat aktivieren: `cargo test --manifest-path
 - [tab-labeler v3](https://huggingface.co/cstr/tab-labeler-onnx): cstr, CC BY 4.0, GuitarSet + EGSet12. Datei `tab-labeler-v3-egset.onnx`, Revision `434976baacaf194d99f09c3c784682766bedcf97`, SHA-256 `93114786c6f4781e7a0b69abd7e93a0d4966873f8e54908f97a1de8e8cf788af`.
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime), MIT; [OpenVINO](https://github.com/openvinotoolkit/openvino), Apache-2.0; [FFmpeg-Build](https://www.gyan.dev/ffmpeg/builds/), enthält GPL-Komponenten.
 - [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/), MIT, npm-Paket `signalsmith-stretch` 1.3.2 (Time-Stretch und Pitch-Shift der Audio-Engine).
+- [spessasynth_lib](https://github.com/spessasus/spessasynth_lib), Apache-2.0, npm-Paket 4.4.10 (SoundFont-Wiedergabe im Notenplayer).
+- MuseScore „MS Basic.sf3“ (MIT; FluidR3 von Frank Wen, FluidR3Mono von Michael Cowgill, Anpassung von S. Christian Collins), Commit `37128c5ac8f9af804b63650610952414421828b8`, SHA-256 `5ea2375e8bd7d8e71def1036978c1621e85b66934169b6a2744b27b9b3c2d99c`; wird bei Bedarf heruntergeladen, nicht im Repository.
 - [alphaTab](https://github.com/CoderLine/alphaTab), MPL-2.0. Bravura-Schriften samt OFL-Hinweisen unter `public/fonts/`.
 - [RapidOCR / PP-OCRv4](https://github.com/RapidAI/RapidOCR), Apache-2.0, Modell aus `rapidocr-onnxruntime==1.4.4`. Es werden nur ONNX-Gewichte übernommen.
 - [PDFium-Builds](https://github.com/bblanchon/pdfium-binaries), Chromium-Build 8138; Lizenzhinweise werden zusammen mit der DLL eingerichtet.
