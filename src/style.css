@@ -2619,3 +2619,10 @@ main {
   margin-left: auto;
   color: #b9e07c;
 }
+.engine-error {
+  color: #e8a07a;
+}
+.trainer-field select {
+  width: auto;
+  min-width: 58px;
+}

@@ -71,6 +71,7 @@ import { TabTools } from './TabTools';
 import { Sidebar } from './Sidebar';
 import { SpeedTrainerControls } from './SpeedTrainerControls';
 import { CountInControls } from './CountInControls';
+import { PlaybackEngineControls } from './PlaybackEngineControls';
 import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
 import { defaultSpeedTrainer, speedAfterPass, speedOptions, type SpeedTrainer } from './speedTrainer';
 import { HelpDialog } from './HelpDialog';
@@ -90,6 +91,21 @@ import { androidPreview } from './platform';
 import { useMediaPlayer } from './useMediaPlayer';
 
 const AUTOSAVE_DELAY_MS = 600;
+const ENGINE_SETTING = 'loopstudio.audioEngine';
+function readEngineSetting() {
+  try {
+    return localStorage.getItem(ENGINE_SETTING) === 'on';
+  } catch {
+    return false;
+  }
+}
+function writeEngineSetting(enabled: boolean) {
+  try {
+    localStorage.setItem(ENGINE_SETTING, enabled ? 'on' : 'off');
+  } catch {
+    // Remembering the choice is a convenience only.
+  }
+}
 
 type Media = {
   key: string;
@@ -192,8 +208,17 @@ function App() {
     setTrainerPasses(0);
     if (trainer.enabled) setSpeed(trainer.start);
   }
+  const [engineEnabled, setEngineEnabled] = useState(() => readEngineSetting()),
+    [semitones, setSemitones] = useState(0);
+  function changeEngineEnabled(enabled: boolean) {
+    setEngineEnabled(enabled);
+    writeEngineSetting(enabled);
+  }
   const player = useMediaPlayer({
     source: media,
+    audio: media?.blob ?? media?.url ?? null,
+    engineEnabled,
+    semitones,
     speed,
     volume,
     a,
@@ -1581,7 +1606,11 @@ function App() {
                       </option>
                     ))}
                   </select>
-                  <span className="pitch-preserved">Tonhöhe bleibt</span>
+                  <span className="pitch-preserved">
+                    {player.engineStatus.state === 'ready' && semitones !== 0
+                      ? `Tonhöhe ${semitones > 0 ? '+' : '−'}${Math.abs(semitones)} HT`
+                      : 'Tonhöhe bleibt'}
+                  </span>
                 </div>
                 <div className="volume">
                   <Volume2 size={18} />
@@ -1654,6 +1683,13 @@ function App() {
                 disabled={!loopValid}
                 onChange={changeTrainer}
               />
+              <PlaybackEngineControls
+                enabled={engineEnabled}
+                status={player.engineStatus}
+                semitones={semitones}
+                onEnabled={changeEngineEnabled}
+                onSemitones={setSemitones}
+              />
               <CountInControls
                 settings={countIn}
                 bpm={selectedLoop?.rhythm?.bpm ?? null}
@@ -1690,6 +1726,7 @@ function App() {
               onSettings={showSettings}
               key={sourceVersion}
               player={player.ref}
+              onOriginalMuted={player.setOriginalMuted}
               nativePath={media.nativePath}
               blob={media.blob}
               start={a}

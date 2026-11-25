@@ -17,6 +17,8 @@ import {
 
 type Props = {
   player: RefObject<HTMLVideoElement | null>;
+  /** Mutes the original recording while the separated tracks play; falls back to muting the element. */
+  onOriginalMuted?: (muted: boolean) => void;
   nativePath?: string;
   blob?: Blob;
   start: number | null;
@@ -48,8 +50,8 @@ export function AnalysisPanel(props: Props) {
   const modelPath = modelPaths[transcriber] ?? '';
   const job = useRef<string | null>(null),
     disposed = useRef(false);
-  const mixerState = useRef({ mixing, levels, volume: props.volume });
-  mixerState.current = { mixing, levels, volume: props.volume };
+  const mixerState = useRef({ mixing, levels, volume: props.volume, onOriginalMuted: props.onOriginalMuted });
+  mixerState.current = { mixing, levels, volume: props.volume, onOriginalMuted: props.onOriginalMuted };
   useEffect(() => {
     disposed.current = false;
     if (isTauri())
@@ -89,7 +91,9 @@ export function AnalysisPanel(props: Props) {
       const { mixing: enabled, levels: gains, volume } = mixerState.current;
       const position = passagePosition(video.currentTime, result.start, result.end);
       const inMix = enabled && position !== null;
-      video.muted = inMix;
+      const mute = mixerState.current.onOriginalMuted;
+      if (mute) mute(inMix);
+      else video.muted = inMix;
       const anySolo = Object.values(gains).some((g) => g.solo);
       audio.forEach((item) => {
         const { element, stem } = item;
@@ -129,7 +133,9 @@ export function AnalysisPanel(props: Props) {
         element.removeAttribute('src');
         element.load();
       });
-      if (video) video.muted = false;
+      const mute = mixerState.current.onOriginalMuted;
+      if (mute) mute(false);
+      else if (video) video.muted = false;
     };
   }, [audioIdentity, player]);
 
