@@ -2,7 +2,7 @@
 
 Stand: 7. November 2026. Eine Android-Version lässt sich mit dem vorhandenen Tauri-/Rust-Kern bauen. Es wurden APKs für ARM64 (`aarch64`, typische aktuelle Telefone) und x86_64 (Emulator) erzeugt. Diese Dateien sind ausdrücklich eine **Android-Vorschau**, kein Ersatz für die vollständige Desktop-Anwendung.
 
-Die Vorschau hat die separate Anwendungs-ID `local.loopstudio.preview` und Versionsbezeichnung `0.8.1-preview.1`. Sie verwendet einen Debug-Schlüssel. Für eine reguläre Veröffentlichung wären ein verwalteter Release-Schlüssel, weitere Geräteprüfungen und die folgenden Portierungsarbeiten nötig.
+Die Vorschau hat die separate Anwendungs-ID `local.loopstudio.preview` und Versionsbezeichnung `0.8.1-preview.2`. Sie verwendet einen Debug-Schlüssel. Für eine reguläre Veröffentlichung wären ein verwalteter Release-Schlüssel, weitere Geräteprüfungen und die folgenden Portierungsarbeiten nötig.
 
 ## Tatsächlich auf diesem Rechner geprüft
 
@@ -19,13 +19,19 @@ Der Test `scripts/smoke-android.mjs` prüft in der installierten App:
 
 Die Dateitests verwenden DevTools zum Setzen des Dateiinputs und ausschließlich erzeugte Dateien im privaten Testverzeichnis der Vorschau. Der vollständige Ablauf durch verschiedene Android-Dokumentanbieter und Cloud-Dateiauswahlen ist damit noch nicht nachgewiesen. Hintergrundwiedergabe, Energiesparverhalten, Telefonunterbrechungen, ältere Android-Versionen und reale ARM64-Geräte sind ebenfalls nicht geprüft.
 
+## Seit Vorschau 2 auf Android
+
+- **Automatische Griffzuordnung**: Das Build-Skript nimmt die offizielle ONNX Runtime für Android (`com.microsoft.onnxruntime:onnxruntime-android:1.23.2`, MIT) ins APK auf und prüft, dass `libonnxruntime.so` für jede Architektur enthalten ist. Das Griffmodell (1,3 MB) wird beim ersten Gebrauch wie am Desktop mit fester Revision geladen.
+- **Downloads**: Android stellt rustls keine System-Zertifikate bereit; dort werden die Mozilla-Wurzelzertifikate (`webpki-roots`) verwendet. Betrifft das Griffmodell und die optionale Klangbibliothek „MS Basic“ (51 MB).
+- **Übungsfunktionen und Klänge**: Speed-Trainer, Einzähler, Audio-Engine (WebAssembly-AudioWorklet) und der SoundFont-Notenplayer laufen im WebView und brauchen keine eigene Portierung. Auf Geräten noch zu prüfen: Latenz und Last der Audio-Engine.
+- **Noten aus Foto**: noch nicht. homr läuft als Python-Prozess; für Android müsste die Erkennung (zwei ONNX-Modelle plus Bildverarbeitung) in die App portiert werden.
+
 ## Noch nicht portierte Funktionen
 
 | Bereich | Aktueller Stand und nötige Arbeit |
 | --- | --- |
 | Demucs, Basic Pitch, MuScriptor, Rhythmusanalyse | Die Desktop-App startet externe Programme und benutzt Desktop-Laufzeitbibliotheken. Für Android sind passende NDK-Bibliotheken und eine mobile Ausführung innerhalb der App sowie Speicher-/Leistungstests nötig. |
 | PDF/OCR und Guitar Tab OMR | Die Desktop-Python-Laufzeit wird nicht in das APK gepackt. Der bisherige Python-Konverter und seine Bibliotheken können nicht unverändert übernommen werden. Eine Android-Laufzeit oder eine nachgewiesen gleichwertige native/ONNX-Pipeline müsste eigens integriert werden. |
-| Automatische Griffzuordnung | Die passende Android-ONNX-Laufzeit ist noch nicht eingebunden. MIDI-Tonhöhen bleiben als Noten erhalten; fehlende Griffzuordnungen werden angezeigt. |
 | Projektordner und externe Dateien | Android liefert über seine Dateiauswahl Content-URIs. Projektimport/-export benötigt eine Behandlung über den Storage Access Framework statt normaler Desktop-Dateipfade. Die Vorschau sperrt Projektaktionen. |
 | Externer Guitar-Pro-Editor | Die Desktop-Integration startet Guitar Pro beziehungsweise Wine. Android benötigt eine eigene Intent-/Dokumentübergabe und ein abgestimmtes Verfahren für den Rückimport. |
 | Benutzeroberfläche | Grundansicht und Wiedergabe funktionieren. Eine vollständige Prüfung von Touch-Bedienung, Tablets, Tastatur, Drehung und allen Notenbearbeitungsfunktionen steht aus. |

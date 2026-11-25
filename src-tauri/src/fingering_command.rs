@@ -1,9 +1,13 @@
+#[cfg(not(target_os = "android"))]
+use crate::analysis;
 use crate::{
-    analysis,
     fingering::{self, Arrangement, Engine, NoteEvent},
     tab::Tuning,
 };
-use std::{path::Path, sync::Mutex};
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 use tauri::Manager;
 
 // Model downloads and inference are bounded and serialized across both players.
@@ -11,7 +15,61 @@ static JOB: Mutex<()> = Mutex::new(());
 // ort permits exactly one Environment during the process lifetime, even after Drop.
 static ENVIRONMENT: Mutex<Option<ort::environment::Environment>> = Mutex::new(None);
 
-fn calculate(notes: &[NoteEvent], runtime: &Path, cache: &Path) -> anyhow::Result<Arrangement> {
+/// Where ONNX Runtime and optionally bundled models come from on this platform.
+struct OnnxRuntime {
+    library: PathBuf,
+    models: Option<PathBuf>,
+}
+
+impl OnnxRuntime {
+    /// Desktop: the analysis runtime folder with `runtime/onnxruntime.*` and `models/`.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    fn desktop(runtime: &Path) -> Self {
+        Self {
+            library: runtime
+                .join("runtime")
+                .join(crate::platform_paths::library("onnxruntime")),
+            models: Some(runtime.join("models")),
+        }
+    }
+
+    /// Android: `libonnxruntime.so` comes from the onnxruntime-android package in the APK
+    /// and is found by name in the app's library directory. The model is downloaded on demand.
+    #[cfg(target_os = "android")]
+    fn locate() -> Result<Self, String> {
+        Ok(Self {
+            library: PathBuf::from("libonnxruntime.so"),
+            models: None,
+        })
+    }
+
+    #[cfg(not(target_os = "android"))]
+    fn locate() -> Result<Self, String> {
+        analysis::runtime_dir().map(|runtime| Self::desktop(&runtime))
+    }
+
+    fn check(&self) -> anyhow::Result<()> {
+        // A bare library name is resolved by the system loader (Android); paths must exist.
+        anyhow::ensure!(
+            self.library
+                .parent()
+                .is_none_or(|p| p.as_os_str().is_empty())
+                || self.library.is_file(),
+            "{}",
+            crate::trf!(
+                "ONNX Runtime missing. Please run setup-analysis.ps1.",
+                "ONNX Runtime fehlt. Bitte setup-analysis.ps1 ausführen."
+            )
+        );
+        Ok(())
+    }
+}
+
+fn calculate(
+    notes: &[NoteEvent],
+    runtime: &OnnxRuntime,
+    cache: &Path,
+) -> anyhow::Result<Arrangement> {
     anyhow::ensure!(
         notes.len() <= 20000,
         "{}",
@@ -39,17 +97,7 @@ fn calculate(notes: &[NoteEvent], runtime: &Path, cache: &Path) -> anyhow::Resul
             "Griffberechnung nicht verfügbar"
         ))
     })?;
-    let library = runtime
-        .join("runtime")
-        .join(crate::platform_paths::library("onnxruntime"));
-    anyhow::ensure!(
-        library.is_file(),
-        "{}",
-        crate::trf!(
-            "ONNX Runtime missing. Please run setup-analysis.ps1.",
-            "ONNX Runtime fehlt. Bitte setup-analysis.ps1 ausführen."
-        )
-    );
+    runtime.check()?;
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     hash.update(fingering::REVISION);
@@ -71,17 +119,18 @@ fn calculate(notes: &[NoteEvent], runtime: &Path, cache: &Path) -> anyhow::Resul
     })?;
     if shared.is_none() {
         *shared = Some(
-            ort::init_from(library)?
+            ort::init_from(&runtime.library)?
                 .with_name("loopstudio-fingering")
                 .with_telemetry(false)
                 .build()?,
         );
     }
     let cached_model = cache.join("models").join(fingering::MODEL);
-    let bundled_model = runtime.join("models").join(fingering::MODEL);
-    if !cached_model.exists() && bundled_model.is_file() {
-        std::fs::create_dir_all(cached_model.parent().unwrap())?;
-        std::fs::copy(bundled_model, &cached_model)?;
+    if let Some(bundled_model) = runtime.models.as_ref().map(|m| m.join(fingering::MODEL)) {
+        if !cached_model.exists() && bundled_model.is_file() {
+            std::fs::create_dir_all(cached_model.parent().unwrap())?;
+            std::fs::copy(bundled_model, &cached_model)?;
+        }
     }
     let result = fingering::run(
         notes,
@@ -101,7 +150,7 @@ pub async fn assign_fingerings(
     app: tauri::AppHandle,
     notes: Vec<NoteEvent>,
 ) -> Result<Arrangement, String> {
-    let runtime = analysis::runtime_dir()?;
+    let runtime = OnnxRuntime::locate()?;
     let cache = app
         .path()
         .app_cache_dir()
@@ -117,6 +166,17 @@ pub async fn assign_fingerings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_paths_must_exist_but_bare_names_are_left_to_the_loader() {
+        let bare = OnnxRuntime {
+            library: PathBuf::from("libonnxruntime.so"),
+            models: None,
+        };
+        assert!(bare.check().is_ok());
+        let missing = OnnxRuntime::desktop(Path::new("/does/not/exist"));
+        assert!(missing.check().is_err());
+    }
     #[test]
     #[ignore = "Requires LOOPSTUDIO_TEST_RUNTIME; downloads the verified 1.3 MB model once"]
     fn native_model_assigns_exactly_one_position_per_note() {
@@ -137,7 +197,12 @@ mod tests {
             std::fs::create_dir_all(cache.path().join("models")).unwrap();
             std::fs::copy(weights, cache.path().join("models").join(fingering::MODEL)).unwrap();
         }
-        let result = calculate(&notes, Path::new(&runtime), cache.path()).unwrap();
+        let result = calculate(
+            &notes,
+            &OnnxRuntime::desktop(Path::new(&runtime)),
+            cache.path(),
+        )
+        .unwrap();
         assert_eq!(result.notes.len(), notes.len());
         assert!(result.unassigned.is_empty());
         // Different inputs force a second actual model run in this same process.
@@ -147,7 +212,12 @@ mod tests {
             end_s: 0.525,
             amplitude: 0.73,
         }];
-        let next = calculate(&second, Path::new(&runtime), cache.path()).unwrap();
+        let next = calculate(
+            &second,
+            &OnnxRuntime::desktop(Path::new(&runtime)),
+            cache.path(),
+        )
+        .unwrap();
         assert_eq!(next.notes.len(), 1);
         for n in result.notes {
             assert_eq!(

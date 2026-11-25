@@ -1477,7 +1477,7 @@ function App() {
           <strong>{t('Android preview')}</strong>
           <br />
           {t(
-            'Demo, playback and score import. Projects, analysis and the external editor are not available here yet.',
+            'Demo, playback, practice tools, score import with fingering and instrument sounds. Projects, analysis, tools and the external editor are not available here yet.',
           )}
         </aside>
       )}

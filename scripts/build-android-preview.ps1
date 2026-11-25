@@ -27,6 +27,15 @@ try {
         $text=[IO.File]::ReadAllText($theme).Replace('<!-- Customize your theme here. -->','<item name="android:windowLightStatusBar">false</item><item name="android:windowLightNavigationBar">false</item><item name="android:windowBackground">#111615</item><item name="android:statusBarColor">#111615</item>')
         [IO.File]::WriteAllText($theme,$text)
     }
+    # ONNX Runtime for Android (MIT) supplies libonnxruntime.so for the fingering model.
+    # Keep the version in step with setup-analysis.ps1 (desktop runtime).
+    $gradle=Join-Path $root 'src-tauri/gen/android/app/build.gradle.kts'
+    $gradleText=[IO.File]::ReadAllText($gradle)
+    if($gradleText -notmatch 'onnxruntime-android'){
+        $gradleText=([regex]'dependencies \{(\r?\n)').Replace($gradleText,'dependencies {$1    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")$1',1)
+        if($gradleText -notmatch 'onnxruntime-android'){throw 'ONNX Runtime could not be added to the Android Gradle project'}
+        [IO.File]::WriteAllText($gradle,$gradleText)
+    }
     $mapping=@{aarch64=@{abi='arm64-v8a';flavor='Arm64';arch='arm64'};x86_64=@{abi='x86_64';flavor='X86_64';arch='x86_64'}}
     $output=Join-Path $root 'installers/android-preview'
     New-Item -ItemType Directory -Force $output | Out-Null
@@ -54,6 +63,12 @@ try {
         $gradleLog=Join-Path $root ".installer/android-gradle-$target.log"
         & ./src-tauri/gen/android/gradlew.bat -p src-tauri/gen/android --no-daemon ":app:assemble$($info.flavor)Debug" -x "rustBuild$($info.flavor)Debug" "-PtargetList=$target" "-ParchList=$($info.arch)" "-PabiList=$($info.abi)" > $gradleLog 2>&1
         if($LASTEXITCODE -ne 0){Get-Content $gradleLog -Tail 35;throw 'Android APK packaging failed'}
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip=[IO.Compression.ZipFile]::OpenRead($apk)
+        try{$entries=$zip.Entries.FullName}finally{$zip.Dispose()}
+        foreach($lib in @('libloopstudio_lib.so','libonnxruntime.so')){
+            if($entries -notcontains "lib/$($info.abi)/$lib"){throw "APK is missing lib/$($info.abi)/$lib"}
+        }
         Copy-Item -LiteralPath $apk -Destination "$output/LoopStudio-0.8.1-Android-$target-Preview.apk"
         Write-Output "Built Android preview: $target"
     }

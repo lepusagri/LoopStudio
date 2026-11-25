@@ -108,8 +108,8 @@ export const de: Record<string, string> = {
   'Delete loop {name}': 'Loop {name} löschen',
   'Delete note': 'Note löschen',
   'Demo notes': 'Demo-Noten',
-  'Demo, playback and score import. Projects, analysis and the external editor are not available here yet.':
-    'Demo, Wiedergabe und Notenimport. Projekte, Analyse und externer Editor sind hier noch nicht verfügbar.',
+  'Demo, playback, practice tools, score import with fingering and instrument sounds. Projects, analysis, tools and the external editor are not available here yet.':
+    'Demo, Wiedergabe, Übungsfunktionen, Notenimport mit Griffberechnung und Instrumentenklänge. Projekte, Analyse, Werkzeuge und externer Editor sind hier noch nicht verfügbar.',
   'Demucs separates guitar, piano, bass, drums, vocals and other instruments. Basic Pitch estimates the pitches. Results are not error-free transcriptions; piano and quiet instruments in particular can be incomplete. Drums get no piano notes. Supported media formats depend on Windows/WebView2.':
     'Demucs trennt Gitarre, Piano, Bass, Schlagzeug, Gesang und weitere Instrumente. Basic Pitch schätzt die Tonhöhen. Ergebnisse sind keine fehlerfreien Transkriptionen; besonders Piano und leise Instrumente können unvollständig sein. Schlagzeug erhält keine Klaviernoten. Unterstützte Medienformate hängen von Windows/WebView2 ab.',
   'Detect number of strings': 'Saitenzahl automatisch',
