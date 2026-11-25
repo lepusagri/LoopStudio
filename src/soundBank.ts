@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
+import { t } from './i18n';
 
 /** Small General MIDI bank shipped with the app (Sonivox, from the embedded Fretwork editor). */
 const BASIC_BANK_URL = `${import.meta.env.BASE_URL}fretwork/soundfont/sonivox.sf3`;
@@ -8,7 +9,7 @@ let cached: Promise<LoadedBank> | null = null;
 
 async function fetchBytes(url: string): Promise<ArrayBuffer> {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`Klangbibliothek nicht lesbar (${response.status})`);
+  if (!response.ok) throw new Error(t('Sound library not readable ({status})', { status: response.status }));
   return response.arrayBuffer();
 }
 

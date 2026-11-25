@@ -1,6 +1,7 @@
 import type { Loop } from './music';
 import type { ScoreDocument } from './ScoreStudio';
 import type { AnalysisResult } from './analysis';
+import { t } from './i18n';
 
 /** Explicitly make the score authoritative for the loop's duration and musical structure. */
 export function loopForScore(
@@ -18,7 +19,7 @@ export function loopForScore(
     !score.barCount ||
     !score.meter
   )
-    throw new Error('Die Partiturlänge oder die Taktangaben sind unvollständig.');
+    throw new Error(t('The score length or the bar information is incomplete.'));
   const start = loop.start + (useFirstBeat ? (loop.rhythm?.firstBeat ?? 0) : 0),
     end = start + score.duration;
   if (
@@ -28,7 +29,7 @@ export function loopForScore(
     mediaDuration <= 0 ||
     end > mediaDuration + 0.001
   )
-    throw new Error('Die angepasste Passage würde über das Ende der Aufnahme hinausreichen.');
+    throw new Error(t('The adjusted passage would extend beyond the end of the recording.'));
   return {
     ...loop,
     start,

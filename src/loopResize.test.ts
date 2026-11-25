@@ -33,7 +33,7 @@ it('can instead start at the previously identified beat and checks the recording
   const resized = loopForScore(loop, score, 100, true);
   expect(resized.start).toBeCloseTo(2.0137641882, 7);
   expect(resized.end).toBeCloseTo(5.9481904177, 7);
-  expect(() => loopForScore(loop, score, 5)).toThrow('Ende');
+  expect(() => loopForScore(loop, score, 5)).toThrow('end of the recording');
 });
 it('retains stem audio and trims notes when the range is shortened or its start moved', () => {
   const result = {

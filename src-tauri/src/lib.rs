@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, sync::Mutex};
 use tauri::Manager;
+#[macro_use]
+mod i18n;
 mod analysis;
+mod dev_paths;
 mod external_editor;
 mod fingering;
 mod fingering_command;
@@ -32,6 +35,49 @@ struct PracticeLoop {
     material_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rhythm: Option<LoopRhythm>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    practice: Option<LoopPractice>,
+}
+
+/// Tempo, pitch, speed trainer and count-in last used with a loop.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LoopPractice {
+    speed: f64,
+    semitones: i8,
+    trainer: SpeedTrainer,
+    count_in: CountIn,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SpeedTrainer {
+    enabled: bool,
+    start: f64,
+    target: f64,
+    step: f64,
+    every: u8,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CountIn {
+    enabled: bool,
+    bars: u8,
+}
+
+impl LoopPractice {
+    fn valid(&self) -> bool {
+        let rate = |v: f64| v.is_finite() && (0.25..=2.0).contains(&v);
+        rate(self.speed)
+            && (-12..=12).contains(&self.semitones)
+            && rate(self.trainer.start)
+            && rate(self.trainer.target)
+            && self.trainer.step.is_finite()
+            && (0.01..=0.5).contains(&self.trainer.step)
+            && (1..=20).contains(&self.trainer.every)
+            && (1..=4).contains(&self.count_in.bars)
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -66,7 +112,9 @@ fn validate_session(session: &PracticeSession) -> Result<(), String> {
         || !session.offset.is_finite()
         || session.offset.abs() > 86400.0
     {
-        return Err("Ungültige Übungseinstellungen".into());
+        return Err(
+            crate::tr!("Invalid practice settings", "Ungültige Übungseinstellungen").into(),
+        );
     }
     for item in &session.loops {
         if !item.start.is_finite()
@@ -90,8 +138,9 @@ fn validate_session(session: &PracticeSession) -> Result<(), String> {
                         .is_some_and(|v| !v.is_finite() || !(0.0..=1.0).contains(&v))
                     || r.bars.is_some_and(|bars| bars == 0 || bars > 512)
             })
+            || item.practice.as_ref().is_some_and(|p| !p.valid())
         {
-            return Err("Ungültiger Loop".into());
+            return Err(crate::tr!("Invalid loop", "Ungültiger Loop").into());
         }
     }
     Ok(())
@@ -122,7 +171,7 @@ fn save_sessions(
     sessions: Vec<PracticeSession>,
 ) -> Result<(), String> {
     if sessions.len() > 100 {
-        return Err("Maximal 100 Übungsdateien".into());
+        return Err(crate::tr!("At most 100 practice files", "Maximal 100 Übungsdateien").into());
     }
     for session in &sessions {
         validate_session(session)?;
@@ -192,6 +241,7 @@ pub fn run() {
             tab_tools::run_tab_tool,
             tab_tools::cancel_tab_tool,
             tab_tools::save_tab_artifact,
+            i18n::set_language,
             notes_ocr::notes_ocr_status,
             notes_ocr::run_notes_ocr,
             notes_ocr::cancel_notes_ocr,
@@ -206,7 +256,10 @@ pub fn run() {
             analysis::cancel_analysis
         ])
         .run(tauri::generate_context!())
-        .expect("LoopStudio konnte nicht gestartet werden");
+        .expect(crate::tr!(
+            "LoopStudio could not be started",
+            "LoopStudio konnte nicht gestartet werden"
+        ));
 }
 
 #[cfg(test)]
@@ -240,6 +293,7 @@ mod tests {
                 end: 2.0,
                 material_id: None,
                 rhythm: None,
+                practice: None,
             }],
         };
         assert!(validate_session(&session).is_err());
@@ -265,5 +319,25 @@ mod tests {
             serde_json::from_slice(&serde_json::to_vec(&session).unwrap()).unwrap();
         assert_eq!(restored.loops[0].rhythm.as_ref().unwrap().bars, Some(4));
         assert!(validate_session(&restored).is_ok());
+    }
+    #[test]
+    fn loop_practice_survives_session_roundtrip_and_is_validated() {
+        let json = r#"{"key":"song.mp4","speed":1,"offset":0,"loops":[{"id":"one","name":"Solo","start":1,"end":9,
+            "practice":{"speed":0.8,"semitones":-2,"countIn":{"enabled":true,"bars":2},
+            "trainer":{"enabled":true,"start":0.7,"target":1,"step":0.05,"every":2}}}]}"#;
+        let session: PracticeSession = serde_json::from_str(json).unwrap();
+        assert!(validate_session(&session).is_ok());
+        let restored: PracticeSession =
+            serde_json::from_slice(&serde_json::to_vec(&session).unwrap()).unwrap();
+        let practice = restored.loops[0].practice.as_ref().unwrap();
+        assert_eq!(practice.semitones, -2);
+        assert_eq!(practice.count_in.bars, 2);
+        assert!(practice.trainer.enabled);
+        let mut broken = restored.clone();
+        broken.loops[0].practice.as_mut().unwrap().speed = 5.0;
+        assert!(validate_session(&broken).is_err());
+        let mut broken = restored;
+        broken.loops[0].practice.as_mut().unwrap().semitones = 13;
+        assert!(validate_session(&broken).is_err());
     }
 }

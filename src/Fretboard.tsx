@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isActive, noteName, tuning, type Note } from './music';
 import { assignFingerings, type FingeringResult } from './fingering';
+import { t } from './i18n';
 
 export function Fretboard({
   notes,
@@ -55,16 +56,16 @@ export function Fretboard({
       <div className="score-controls score-description">
         <span>
           {originalPositions
-            ? `Gespeicherte Saitenpositionen${capo ? ` · Kapodaster ${capo}` : ''}`
-            : 'KI-Griffzuordnung · Standardstimmung · Bünde 0–19'}
+            ? `${t('Stored string positions')}${capo ? ` · ${t('Capo {fret}', { fret: capo })}` : ''}`
+            : t('AI fingering · standard tuning · frets 0–19')}
         </span>
         {voices.length > 1 && (
           <label>
-            Gitarrenstimme{' '}
+            {t('Guitar voice')}{' '}
             <select value={selectedVoice} onChange={(e) => setVoice(+e.target.value)}>
               {voices.map((v) => (
                 <option key={v} value={v}>
-                  {v === 1 ? 'Hauptstimme' : `Zusätzliche Stimme ${v}`}
+                  {v === 1 ? t('Main voice') : t('Additional voice {n}', { n: v })}
                 </option>
               ))}
             </select>
@@ -73,44 +74,52 @@ export function Fretboard({
       </div>
       {multipleTracks ? (
         <p className="analysis-hint score-description">
-          Bitte eine einzelne Notenspur für das Griffbrett auswählen.
+          {t('Please choose a single track for the fretboard.')}
         </p>
       ) : (
         <>
           {!originalPositions && !current && !error && !!notes.length && (
             <p role="status" className="score-description">
-              Griffpositionen werden berechnet … Beim ersten Mal wird das kleine KI-Modell geladen.
+              {t('Calculating fingering … The first time, the small AI model is downloaded.')}
             </p>
           )}
           {error && (
             <p role="alert" className="score-description">
               {error}{' '}
               <button className="button subtle small" onClick={() => setRetry((v) => v + 1)}>
-                Erneut versuchen
+                {t('Try again')}
               </button>
             </p>
           )}
           {!!missing && (
             <p className="analysis-hint score-description">
-              {missing} Noten ohne darstellbare Saitenposition. Sie bleiben im Piano-Waterfall und bei der
-              Wiedergabe erhalten.
+              {t(
+                '{count} notes without a string position that can be shown. They remain in the piano waterfall and in playback.',
+                { count: missing },
+              )}
             </p>
           )}
           {!!current?.extraVoices && (
             <p className="analysis-hint score-description">
-              Zwei Gitarrenstimmen innerhalb dieser Spur. Wähle die Hauptstimme oder die Zusatzstimme.
+              {t('Two guitar voices in this track. Choose the main or the additional voice.')}
             </p>
           )}
           {!!current?.wideGrips && (
             <p className="analysis-hint score-description">
-              {current.wideGrips} weite Griffe – Spielbarkeit bitte prüfen.
+              {t('{count} wide stretches – please check playability.', { count: current.wideGrips })}
             </p>
           )}
           <svg
             className="fretboard"
             viewBox="0 0 1100 245"
             role="img"
-            aria-label={`Gitarrengriffbrett, ${strings.length} Saiten, Bünde 0 bis ${frets}. Eine zugeordnete Position pro Note.`}
+            aria-label={t(
+              'Guitar fretboard, {strings} strings, frets 0 to {frets}. One assigned position per note.',
+              {
+                strings: strings.length,
+                frets,
+              },
+            )}
           >
             <rect x="63" y="32" width="1006" height="170" rx="8" fill="#252b28" />
             {[3, 5, 7, 9, 12, 15, 17, 19, 21, 24, 27, 29, 31, 33, 36]
@@ -171,8 +180,9 @@ export function Fretboard({
           </svg>
           {!originalPositions && current && (
             <p className="analysis-hint score-description">
-              Griffvorschlag aus Notenfolge und Spielbarkeit · Modell: cstr / tab-labeler v3 · CC BY 4.0. Die
-              Originalspielweise kann abweichen.
+              {t(
+                'Fingering suggested from the note sequence and playability · model: cstr / tab-labeler v3 · CC BY 4.0. The original playing may differ.',
+              )}
             </p>
           )}
         </>

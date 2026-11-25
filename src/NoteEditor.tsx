@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { editedNote, replaceNote, type NoteDraft } from './noteEditing';
 import { formatTime, isActive, noteName, tuning, type Note } from './music';
+import { t } from './i18n';
 
 type Props = {
   notes: Note[];
@@ -73,11 +74,9 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
     }
   }
   if (track < 0)
-    return (
-      <p className="analysis-hint score-description">Zum Bearbeiten eine einzelne Notenspur auswählen.</p>
-    );
+    return <p className="analysis-hint score-description">{t('Choose a single track to edit.')}</p>;
   return (
-    <section className="note-editor" aria-label="Noten bearbeiten">
+    <section className="note-editor" aria-label={t('Edit notes')}>
       <div className="score-controls">
         <button
           className="button subtle small"
@@ -90,7 +89,7 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
             setSelected(null);
           }}
         >
-          Rückgängig
+          {t('Undo')}
         </button>
         <button
           className="button subtle small"
@@ -102,7 +101,7 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
             setSelected(null);
           }}
         >
-          Wiederholen
+          {t('Redo')}
         </button>
         <button
           className="button subtle small"
@@ -117,9 +116,9 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
             setError('');
           }}
         >
-          Neue Note
+          {t('New note')}
         </button>
-        <span>{rows.length} Noten · Änderungen werden mit dem gespeicherten Loop gesichert.</span>
+        <span>{t('{count} notes · changes are saved with the stored loop.', { count: rows.length })}</span>
       </div>
       <form
         className="score-controls note-edit-form"
@@ -128,11 +127,11 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
           apply();
         }}
       >
-        <strong>{selected === null ? 'Neue Note' : `Note ${selected + 1}`}</strong>
+        <strong>{selected === null ? t('New note') : t('Note {n}', { n: selected + 1 })}</strong>
         <label>
-          Tonhöhe (MIDI){' '}
+          {t('Pitch (MIDI)')}{' '}
           <input
-            aria-label="Tonhöhe MIDI"
+            aria-label={t('Pitch MIDI')}
             type="number"
             min="0"
             max="127"
@@ -152,9 +151,9 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
         </label>
         <span>{noteName(draft.midi, true)}</span>
         <label>
-          Anfang (s){' '}
+          {t('Start (s)')}{' '}
           <input
-            aria-label="Notenanfang"
+            aria-label={t('Note start')}
             type="number"
             min="0"
             max={duration}
@@ -164,9 +163,9 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
           />
         </label>
         <label>
-          Dauer (s){' '}
+          {t('Duration (s)')}{' '}
           <input
-            aria-label="Notendauer"
+            aria-label={t('Note duration')}
             type="number"
             min=".01"
             max={duration}
@@ -176,9 +175,9 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
           />
         </label>
         <label>
-          Lautstärke (%){' '}
+          {t('Velocity (%)')}{' '}
           <input
-            aria-label="Notenanschlag"
+            aria-label={t('Note velocity')}
             type="number"
             min="0"
             max="100"
@@ -188,9 +187,9 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
           />
         </label>
         <label>
-          Saite{' '}
+          {t('String')}{' '}
           <select
-            aria-label="Saite"
+            aria-label={t('String')}
             value={draft.string ?? ''}
             onChange={(e) => {
               if (e.target.value === '') {
@@ -202,7 +201,7 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
               setDraft({ ...draft, string, fret, midi: strings[string] + capo + fret });
             }}
           >
-            <option value="">Keine feste Position</option>
+            <option value="">{t('No fixed position')}</option>
             {strings.map((pitch, i) => (
               <option key={i} value={i}>
                 {i + 1} · {noteName(pitch + capo, true)}
@@ -211,9 +210,9 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
           </select>
         </label>
         <label>
-          Bund{' '}
+          {t('Fret')}{' '}
           <input
-            aria-label="Bund"
+            aria-label={t('Fret')}
             type="number"
             disabled={draft.string === undefined}
             min="0"
@@ -227,7 +226,7 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
           />
         </label>
         <button className="button light small" type="submit">
-          {selected === null ? 'Note hinzufügen' : 'Änderung übernehmen'}
+          {selected === null ? t('Add note') : t('Apply change')}
         </button>
         {selected !== null && (
           <button
@@ -235,7 +234,7 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
             className="button subtle small"
             onClick={() => commit(notes.filter((_, i) => i !== selected))}
           >
-            Note löschen
+            {t('Delete note')}
           </button>
         )}
       </form>
@@ -248,11 +247,11 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
         <table>
           <thead>
             <tr>
-              <th>Note</th>
-              <th>Anfang</th>
-              <th>Dauer</th>
-              <th>Ton</th>
-              <th>Saite / Bund</th>
+              <th>{t('Note')}</th>
+              <th>{t('Start')}</th>
+              <th>{t('Duration')}</th>
+              <th>{t('Pitch')}</th>
+              <th>{t('String / fret')}</th>
               <th />
             </tr>
           </thead>
@@ -266,7 +265,7 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
                   <button
                     className="button subtle small"
                     onClick={() => pick(index)}
-                    aria-label={`Note ${currentPage * 40 + i + 1} auswählen`}
+                    aria-label={t('Select note {n}', { n: currentPage * 40 + i + 1 })}
                   >
                     {currentPage * 40 + i + 1}
                   </button>
@@ -280,7 +279,7 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
                 <td>
                   {onSeek && (
                     <button className="button subtle small" onClick={() => onSeek(note.time)}>
-                      Hierhin
+                      {t('Go here')}
                     </button>
                   )}
                 </td>
@@ -295,17 +294,15 @@ export function NoteEditor({ notes, track, duration, time, onChange, onSeek }: P
           disabled={currentPage === 0}
           onClick={() => setPage(currentPage - 1)}
         >
-          Zurück
+          {t('Previous')}
         </button>
-        <span>
-          Seite {currentPage + 1} / {pages}
-        </span>
+        <span>{t('Page {page} / {pages}', { page: currentPage + 1, pages })}</span>
         <button
           className="button subtle small"
           disabled={currentPage >= pages - 1}
           onClick={() => setPage(currentPage + 1)}
         >
-          Weiter
+          {t('Next')}
         </button>
       </div>
     </section>

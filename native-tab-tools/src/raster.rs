@@ -238,17 +238,18 @@ pub fn recognize(
                 });
                 ensure!(
                     score.bars.len() <= 500 && score.note_count() <= 10000,
-                    "Zu viele Takte oder Noten."
+                    "{}",
+                    crate::trf!("Too many bars or notes.", "Zu viele Takte oder Noten.")
                 );
             }
         }
         progress(15 + ((page + 1) * 70 / images.len()) as u32);
     }
-    score.warnings.push("Native OCR: Notenwerte wurden gleichmäßig innerhalb der erkannten Takte geschätzt. Pausen, gezeichnete Rhythmuszeichen, Spieltechniken und Wiederholungen müssen gegen die Vorlage geprüft und bei Bedarf im Editor ergänzt werden.".into());
+    score.warnings.push(crate::tr!("Native OCR: note values were estimated evenly within the recognised bars. Rests, drawn rhythm symbols, playing techniques and repeats must be checked against the original and added in the editor if needed.", "Native OCR: Notenwerte wurden gleichmäßig innerhalb der erkannten Takte geschätzt. Pausen, gezeichnete Rhythmuszeichen, Spieltechniken und Wiederholungen müssen gegen die Vorlage geprüft und bei Bedarf im Editor ergänzt werden.").into());
     if rejected > 0 {
-        score.warnings.push(format!("{rejected} Bildzeichen konnten nicht sicher als Bundzahl gelesen werden und wurden ausgelassen."));
+        score.warnings.push(crate::trf!("{rejected} image symbols could not be read reliably as fret numbers and were left out.", "{rejected} Bildzeichen konnten nicht sicher als Bundzahl gelesen werden und wurden ausgelassen."));
     }
-    score.validate().map_err(|_|anyhow::anyhow!("Keine ausreichend sichere Tabulatur erkannt. Bitte die vollständigen sechs Linien einschließlich Zahlen und etwas freien Randes ausschneiden."))?;
+    score.validate().map_err(|_|anyhow::anyhow!(crate::tr!("No sufficiently reliable tablature recognised. Please crop all six lines including the numbers and a little free margin.", "Keine ausreichend sichere Tabulatur erkannt. Bitte die vollständigen sechs Linien einschließlich Zahlen und etwas freien Randes ausschneiden.")))?;
     Ok(score)
 }
 

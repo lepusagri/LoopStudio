@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { Loop, LoopRhythm } from './music';
 import type { ScoreDocument } from './ScoreStudio';
+import { t } from './i18n';
 type Proposal = { bpm: number; firstBeat: number; confidence: number; beats: number[] };
 export function LoopRhythmPanel({
   loop,
@@ -51,7 +52,7 @@ export function LoopRhythmPanel({
     stop();
     try {
       const path = source ?? (blob ? await invoke<string>('stage_media', await blob.arrayBuffer()) : null);
-      if (!path) throw new Error('Die lokale Aufnahme fehlt.');
+      if (!path) throw new Error(t('The local recording is missing.'));
       const result = await invoke<Proposal>('analyze_loop_rhythm', {
         source: path,
         start: loop.start,
@@ -91,7 +92,7 @@ export function LoopRhythmPanel({
       setPreview(true);
       timer.current = setTimeout(stop, Math.min(duration, 20) * 1000 + 100);
     } catch {
-      setError('Metronom konnte nicht gestartet werden.');
+      setError(t('The metronome could not be started.'));
       stop();
     }
   }
@@ -110,7 +111,7 @@ export function LoopRhythmPanel({
           disabled={busy || duration < 4 || duration > 180}
           onClick={() => void analyze()}
         >
-          {busy ? 'Rhythmus wird geschätzt …' : 'Rhythmus schätzen'}
+          {busy ? t('Estimating rhythm …') : t('Estimate rhythm')}
         </button>
       </div>
       <div className="score-controls">
@@ -130,7 +131,7 @@ export function LoopRhythmPanel({
           />
         </label>
         <label>
-          Taktart{' '}
+          {t('Time signature')}{' '}
           <select value={rhythm.beatsPerBar} onChange={(e) => change({ beatsPerBar: +e.target.value })}>
             {[2, 3, 4, 5, 6, 7, 8, 9, 12].map((n) => (
               <option key={n}>{n}</option>
@@ -144,9 +145,9 @@ export function LoopRhythmPanel({
           </select>
         </label>
         <label>
-          Takte{' '}
+          {t('Bars')}{' '}
           <input
-            aria-label="Takte im Loop"
+            aria-label={t('Bars in the loop')}
             type="number"
             min="1"
             max="512"
@@ -159,7 +160,7 @@ export function LoopRhythmPanel({
           />
         </label>
         <label>
-          Erster Taktbeginn nach A{' '}
+          {t('First downbeat after A')}{' '}
           <input
             type="number"
             min="0"
@@ -177,22 +178,22 @@ export function LoopRhythmPanel({
       {proposal && (
         <div className="score-controls">
           <span>
-            Vorschlag: {proposal.bpm.toFixed(1)} BPM ·{' '}
-            {proposal.confidence > 0.45 ? 'regelmäßiger Puls' : 'unsicher, bitte prüfen'}
+            {t('Suggestion: {bpm} BPM', { bpm: proposal.bpm.toFixed(1) })} ·{' '}
+            {proposal.confidence > 0.45 ? t('steady pulse') : t('uncertain, please check')}
           </span>
           <button
             className="button subtle"
             disabled={proposal.bpm < 40}
             onClick={() => setProposal({ ...proposal, bpm: proposal.bpm / 2 })}
           >
-            ½ Tempo
+            {t('½ tempo')}
           </button>
           <button
             className="button subtle"
             disabled={proposal.bpm > 200}
             onClick={() => setProposal({ ...proposal, bpm: proposal.bpm * 2 })}
           >
-            Doppeltes Tempo
+            {t('Double tempo')}
           </button>
           <button
             className="button light"
@@ -205,18 +206,18 @@ export function LoopRhythmPanel({
               setProposal(null);
             }}
           >
-            Tempo und Start übernehmen
+            {t('Apply tempo and start')}
           </button>
         </div>
       )}
       {(proposal || rhythm.bpm) && (
         <div className="score-controls">
           <button className="button subtle" onClick={() => void clickTrack()}>
-            {preview ? 'Metronom stoppen' : 'Metronom prüfen (max. 20 s)'}
+            {preview ? t('Stop metronome') : t('Check with metronome (max. 20 s)')}
           </button>
           <span>
             {count !== null
-              ? `Loopdauer entspricht etwa ${count.toFixed(2)} Takten bei konstantem Tempo.`
+              ? t('The loop lasts about {bars} bars at a constant tempo.', { bars: count.toFixed(2) })
               : ''}
           </span>
           {count !== null &&
@@ -224,28 +225,33 @@ export function LoopRhythmPanel({
             Math.round(count) <= 512 &&
             Math.abs(count - Math.round(count)) < 0.15 && (
               <button className="button subtle" onClick={() => change({ bars: Math.round(count) })}>
-                {Math.round(count)} ganze Takte übernehmen
+                {t('Use {bars} whole bars', { bars: Math.round(count) })}
               </button>
             )}
         </div>
       )}
       {expected !== null && Math.abs(expected - duration) > 0.15 && (
         <p className="analysis-hint score-description">
-          Taktumfang und Loopdauer weichen um {(expected - duration).toFixed(2)} s voneinander ab. Taktbeginn,
-          Auftakt und A/B prüfen.
+          {t('Bar length and loop duration differ by {seconds} s. Check the downbeat, pickup and A/B.', {
+            seconds: (expected - duration).toFixed(2),
+          })}
         </p>
       )}
       {doc && (
         <p className="analysis-hint score-description">
-          Partitur: {doc.bpm.toFixed(1)} BPM · {doc.duration.toFixed(2)} s.{' '}
+          {t('Score: {bpm} BPM · {seconds} s.', {
+            bpm: doc.bpm.toFixed(1),
+            seconds: doc.duration.toFixed(2),
+          })}{' '}
           {Math.abs(doc.duration - duration) > 0.15
-            ? 'Die Dauer weicht vom Loop ab; Zuordnung im Notenplayer prüfen.'
-            : 'Die Dauer passt zum Loop.'}
+            ? t('The duration differs from the loop; check the alignment in the score player.')
+            : t('The duration matches the loop.')}
         </p>
       )}
       <p className="analysis-hint score-description">
-        Lokale Rhythmusschätzung. Taktart und ersten Taktbeginn beim Anhören prüfen; halbes oder doppeltes
-        Tempo kann ebenfalls passen.
+        {t(
+          'Local rhythm estimate. Check the time signature and first downbeat by listening; half or double tempo may also fit.',
+        )}
       </p>
       {error && (
         <p className="analysis-error" role="alert">

@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { save } from '@tauri-apps/plugin-dialog';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { SHEET_INSTRUMENTS, sheetMusicDocument, type SheetInstrument } from './sheetMusic';
+import { t } from './i18n';
 
 type Page = { id: string; path: string; kind: string; name: string };
 type Recognition = {
@@ -26,7 +27,7 @@ function storedInstrument(): SheetInstrument {
   }
 }
 
-/** Noten aus Fotos oder Scans erkennen (homr), anhören, prüfen und in den Übungsraum übernehmen. */
+/** Recognise notes from photos or scans (homr), listen, check and take them into the practice room. */
 export function SheetMusicTool({
   active,
   onImport,
@@ -87,7 +88,10 @@ export function SheetMusicTool({
         setPlayback(undefined);
         setWarnings(converted.warnings);
         setMessage(
-          `${converted.document.notes.length} Noten in ${converted.document.barCount ?? '—'} Takten erkannt. Bitte mit der Vorlage vergleichen.`,
+          t('{notes} notes in {bars} bars recognised. Please compare with the original.', {
+            notes: converted.document.notes.length,
+            bars: converted.document.barCount ?? '—',
+          }),
         );
       } catch (e) {
         if (alive.current && token === generation.current) setError(String(e));
@@ -100,19 +104,19 @@ export function SheetMusicTool({
 
   async function add(files: FileList | File[]) {
     if (!isTauri()) {
-      setError('Die Notenerkennung ist in der Desktop-App verfügbar.');
+      setError(t('Sheet music recognition is available in the desktop app.'));
       return;
     }
     setError('');
     try {
       const staged: Page[] = [];
       for (const file of Array.from(files)) {
-        if (file.size > 40 * 1024 * 1024) throw new Error(`${file.name}: maximal 40 MB pro Datei.`);
+        if (file.size > 40 * 1024 * 1024) throw new Error(`${file.name}: ${t('at most 40 MB per file.')}`);
         const data = await invoke<{ path: string; kind: string }>(
           'stage_tab_input',
           await file.arrayBuffer(),
         );
-        if (data.kind === 'webp') throw new Error(`${file.name}: Bitte PNG, JPEG oder PDF verwenden.`);
+        if (data.kind === 'webp') throw new Error(`${file.name}: ${t('Please use PNG, JPEG or PDF.')}`);
         staged.push({ ...data, id: crypto.randomUUID(), name: file.name });
       }
       setPages((old) => {
@@ -120,13 +124,13 @@ export function SheetMusicTool({
           ? staged.filter((p) => p.kind === 'pdf').slice(0, 1)
           : [...old.filter((p) => p.kind !== 'pdf'), ...staged];
         if (next.length > MAX_PAGES) {
-          setError(`Maximal ${MAX_PAGES} Seiten; überzählige Seiten wurden nicht übernommen.`);
+          setError(t('At most {pages} pages; extra pages were not taken over.', { pages: MAX_PAGES }));
           return next.slice(0, MAX_PAGES);
         }
         return next;
       });
       if (staged.some((p) => p.kind === 'pdf') && staged.length > 1)
-        setError('Ein PDF wird einzeln erkannt; weitere Dateien wurden nicht übernommen.');
+        setError(t('A PDF is recognised on its own; further files were not taken over.'));
       setRecognition(null);
       setDocument(null);
       setWarnings([]);
@@ -156,7 +160,7 @@ export function SheetMusicTool({
     setError('');
     setWarnings([]);
     setProgress(0);
-    setMessage('Erkennung wird vorbereitet …');
+    setMessage(t('Preparing recognition …'));
     let unlisten: (() => void) | undefined;
     try {
       unlisten = await listen<{ jobId: string; message: string; percent: number }>(
@@ -194,7 +198,7 @@ export function SheetMusicTool({
     if (job.current) {
       generation.current++;
       await invoke('cancel_notes_ocr', { jobId: job.current });
-      setMessage('Erkennung abgebrochen.');
+      setMessage(t('Recognition cancelled.'));
       setRunning(false);
       setBusy(false);
     }
@@ -203,14 +207,14 @@ export function SheetMusicTool({
   async function saveMusicXml() {
     if (!recognition) return;
     try {
-      const name = (document?.name ?? 'Erkannte Noten.gp').replace(/\.gp$/, '');
+      const name = (document?.name ?? `${t('Recognised notes')}.gp`).replace(/\.gp$/, '');
       const path = await save({
         defaultPath: `${name}.musicxml`,
         filters: [{ name: 'MusicXML', extensions: ['musicxml'] }],
       });
       if (path) {
         await invoke('save_notes_ocr_result', { jobId: recognition.jobId, destination: path });
-        setMessage('MusicXML gespeichert.');
+        setMessage(t('MusicXML saved.'));
       }
     } catch (e) {
       setError(String(e));
@@ -222,7 +226,7 @@ export function SheetMusicTool({
     try {
       localStorage.setItem(INSTRUMENT_KEY, next);
     } catch {
-      // Nur eine Bequemlichkeit; ohne Speicher gilt die Auswahl für diese Sitzung.
+      // Only a convenience; without storage the choice lasts for this session.
     }
     if (recognition) void convert(recognition, next, bpm);
   }
@@ -233,20 +237,23 @@ export function SheetMusicTool({
     if (!busy && e.dataTransfer.files.length) void add(e.dataTransfer.files);
   };
   const unavailable = !status.supported
-    ? 'Die Notenerkennung braucht die Desktop-App; auf Android ist sie noch nicht verfügbar.'
+    ? t('Sheet music recognition needs the desktop app; it is not available on Android yet.')
     : !isTauri()
-      ? 'Die Notenerkennung braucht die lokale Desktop-App.'
+      ? t('Sheet music recognition needs the local desktop app.')
       : !status.ready
-        ? `Die Notenerkennung ist noch nicht eingerichtet. Einmal ${status.setupScript} im LoopStudio-Ordner ausführen (lädt etwa 180 MB Modelle) und die App neu starten.`
+        ? t(
+            'Sheet music recognition is not set up yet. Run {script} once in the LoopStudio folder (downloads about 180 MB of models) and restart the app.',
+            { script: status.setupScript },
+          )
         : '';
 
   return (
     <div onDragOver={(e) => e.preventDefault()} onDrop={drop}>
       <section className="instrument-card tool-panel">
         <div className="instrument-toolbar">
-          <strong>Noten aus Foto / Scan</strong>
+          <strong>{t('Notes from photo / scan')}</strong>
           <button className="button subtle" disabled={busy} onClick={() => input.current?.click()}>
-            {pages.length ? 'Weitere Seiten hinzufügen' : 'Foto / Scan auswählen'}
+            {pages.length ? t('Add more pages') : t('Choose photo / scan')}
           </button>
         </div>
         <input
@@ -264,14 +271,14 @@ export function SheetMusicTool({
           <label>
             Instrument{' '}
             <select
-              aria-label="Instrument der Noten"
+              aria-label={t('Instrument of the notes')}
               value={instrument}
               disabled={busy}
               onChange={(e) => chooseInstrument(e.target.value as SheetInstrument)}
             >
               {Object.entries(SHEET_INSTRUMENTS).map(([id, item]) => (
                 <option key={id} value={id}>
-                  {item.label}
+                  {t(item.label)}
                 </option>
               ))}
             </select>
@@ -279,7 +286,7 @@ export function SheetMusicTool({
           <label>
             Tempo (BPM){' '}
             <input
-              aria-label="Tempo der erkannten Noten"
+              aria-label={t('Tempo of the recognised notes')}
               type="number"
               min="20"
               max="400"
@@ -298,30 +305,29 @@ export function SheetMusicTool({
             {pages.length
               ? pages.length === 1
                 ? pages[0].name
-                : `${pages.length} Seiten`
-              : 'Noch kein Notenbild ausgewählt'}
+                : t('{count} pages', { count: pages.length })
+              : t('No sheet music image chosen yet')}
           </span>
           <button
             className="button light"
             disabled={busy || !pages.length || !!unavailable}
             onClick={() => void run()}
           >
-            Noten erkennen
+            {t('Recognise notes')}
           </button>
           {running && (
             <button className="button subtle" onClick={() => void cancel()}>
-              Abbrechen
+              {t('Cancel')}
             </button>
           )}
         </div>
         {unavailable && <p className="analysis-hint score-description">{unavailable}</p>}
         <p className="analysis-hint score-description">
-          Fotografiert oder gescannt: gedruckte Noten im Violin- und Bassschlüssel, auch Klaviersatz mit zwei
-          Systemen. Am besten gerade von oben, gut ausgeleuchtet und ohne Schatten. Mehrere Fotos werden in
-          der gewählten Reihenfolge zu einem Stück zusammengesetzt. Handschrift und Tabulaturen werden nicht
-          erkannt – für Tabs die beiden anderen Werkzeuge verwenden.
+          {t(
+            'Photographed or scanned: printed notes in treble and bass clef, including piano music with two staves. Best taken straight from above, well lit and without shadows. Several photos are joined into one piece in the chosen order. Handwriting and tablature are not recognised – use the other two tools for tabs.',
+          )}
           {instrument === 'guitar' &&
-            ' Gitarre: Die Noten erklingen wie üblich eine Oktave tiefer als notiert und bekommen automatisch Griffe; Rhythmen werden dabei auf Sechzehntel gerundet.'}
+            ` ${t('Guitar: as usual, the notes sound an octave lower than written and get fingerings automatically; rhythms are rounded to sixteenths.')}`}
         </p>
         {pages.length > 0 && (
           <section className="tool-pages">
@@ -331,10 +337,10 @@ export function SheetMusicTool({
                   {page.kind === 'pdf' ? (
                     <span className="tool-page-pdf">PDF</span>
                   ) : (
-                    <img src={convertFileSrc(page.path)} alt={`Notenseite ${index + 1}`} />
+                    <img src={convertFileSrc(page.path)} alt={t('Sheet music page {n}', { n: index + 1 })} />
                   )}
                   <span>
-                    {pages.length > 1 ? `Seite ${index + 1} · ` : ''}
+                    {pages.length > 1 ? `${t('Page {n}', { n: index + 1 })} · ` : ''}
                     {page.name}
                   </span>
                   {pages.length > 1 && (
@@ -342,7 +348,7 @@ export function SheetMusicTool({
                       <button
                         className="button subtle"
                         disabled={busy || index === 0}
-                        aria-label={`Seite ${index + 1} nach oben`}
+                        aria-label={t('Move page {n} up', { n: index + 1 })}
                         onClick={() => move(index, -1)}
                       >
                         ↑
@@ -350,7 +356,7 @@ export function SheetMusicTool({
                       <button
                         className="button subtle"
                         disabled={busy || index === pages.length - 1}
-                        aria-label={`Seite ${index + 1} nach unten`}
+                        aria-label={t('Move page {n} down', { n: index + 1 })}
                         onClick={() => move(index, 1)}
                       >
                         ↓
@@ -366,7 +372,7 @@ export function SheetMusicTool({
                       setDocument(null);
                     }}
                   >
-                    Entfernen
+                    {t('Remove')}
                   </button>
                 </div>
               ))}
@@ -388,19 +394,19 @@ export function SheetMusicTool({
       {recognition && document && (
         <section className="instrument-card tool-panel">
           <div className="score-controls">
-            <strong>Prüfen und weiterverwenden</strong>
+            <strong>{t('Check and use')}</strong>
             <span>
-              {recognition.staves} Notensysteme · {Math.round(recognition.seconds)} s
+              {t('{count} staves', { count: recognition.staves })} · {Math.round(recognition.seconds)} s
             </span>
             <button className="button subtle" disabled={busy} onClick={() => void saveMusicXml()}>
-              MusicXML speichern
+              {t('Save MusicXML')}
             </button>
             <button
               className="button light"
               disabled={busy}
               onClick={() => onImport({ ...document, id: crypto.randomUUID() })}
             >
-              Im Übungsraum öffnen
+              {t('Open in the practice room')}
             </button>
           </div>
           {warnings.map((warning, i) => (
@@ -409,14 +415,15 @@ export function SheetMusicTool({
             </p>
           ))}
           <p className="analysis-hint score-description">
-            Abspielen, Klang wählen und einzelne Noten im Editor korrigieren. Das MusicXML lässt sich auch in
-            MuseScore oder Guitar Pro öffnen.
+            {t(
+              'Play, choose a sound and correct single notes in the editor. The MusicXML can also be opened in MuseScore or Guitar Pro.',
+            )}
           </p>
         </section>
       )}
       {document && (
         <ScoreStudio
-          loadLabel="Anderes Notenbild wählen"
+          loadLabel={t('Choose another sheet music image')}
           active={active}
           key={document.id}
           document={document}

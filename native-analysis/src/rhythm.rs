@@ -106,11 +106,19 @@ impl Rhythm {
     pub fn validate(self) -> Result<()> {
         ensure!(
             self.bpm.is_finite() && (4.0..=1000.0).contains(&self.bpm),
-            "Das Tempo muss zwischen 4 und 1000 BPM liegen."
+            "{}",
+            crate::trf!(
+                "The tempo must be between 4 and 1000 BPM.",
+                "Das Tempo muss zwischen 4 und 1000 BPM liegen."
+            )
         );
         ensure!(
             self.meter.valid(),
-            "Ungültige Taktart: Zähler 1–32, Nenner 1, 2, 4, 8, 16, 32 oder 64."
+            "{}",
+            crate::trf!(
+                "Invalid time signature: numerator 1–32, denominator 1, 2, 4, 8, 16, 32 or 64.",
+                "Ungültige Taktart: Zähler 1–32, Nenner 1, 2, 4, 8, 16, 32 oder 64."
+            )
         );
         Ok(())
     }

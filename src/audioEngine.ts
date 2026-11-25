@@ -1,6 +1,7 @@
 import SignalsmithStretch from 'signalsmith-stretch';
 // Served as a file of the app: the strict CSP does not allow the library's default blob: worklet.
 import stretchWorkletUrl from 'signalsmith-stretch?url';
+import { t } from './i18n';
 
 /** Longest recording the engine decodes into memory (about 330 MB of samples at 48 kHz stereo). */
 export const ENGINE_MAX_SECONDS = 15 * 60;
@@ -41,13 +42,13 @@ export class AudioEngine {
         ? await (await fetch(source, { signal })).arrayBuffer()
         : await source.arrayBuffer();
     if (data.byteLength > ENGINE_MAX_BYTES)
-      throw new Error('Datei ist für die Audio-Engine zu groß (max. 200 MB).');
+      throw new Error(t('The file is too large for the audio engine (max. 200 MB).'));
     signal.throwIfAborted();
     const ctx = new AudioContext();
     try {
       const buffer = await ctx.decodeAudioData(data);
       if (buffer.duration > ENGINE_MAX_SECONDS)
-        throw new Error('Aufnahme ist für die Audio-Engine zu lang (max. 15 Minuten).');
+        throw new Error(t('The recording is too long for the audio engine (max. 15 minutes).'));
       signal.throwIfAborted();
       const create = SignalsmithStretch as unknown as CreateStretch;
       create.moduleUrl = stretchWorkletUrl;
@@ -55,7 +56,7 @@ export class AudioEngine {
       const node = await Promise.race([
         create(ctx),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Audio-Engine konnte nicht gestartet werden.')), 15000),
+          setTimeout(() => reject(new Error(t('The audio engine could not be started.'))), 15000),
         ),
       ]);
       const left = buffer.getChannelData(0);

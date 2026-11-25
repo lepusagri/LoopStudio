@@ -46,7 +46,11 @@ fn validate(settings: &GlobalSettings) -> Result<(), String> {
                 || path.len() > 32768
         })
     {
-        return Err("Ungültige Analyse-Einstellungen".into());
+        return Err(crate::tr!(
+            "Invalid analysis settings",
+            "Ungültige Analyse-Einstellungen"
+        )
+        .into());
     }
     Ok(())
 }
@@ -115,7 +119,11 @@ fn protect(data: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
             )
         };
         if success == 0 {
-            return Err("Windows konnte den gespeicherten Zugangstoken nicht verarbeiten.".into());
+            return Err(crate::tr!(
+                "Windows could not process the stored access token.",
+                "Windows konnte den gespeicherten Zugangstoken nicht verarbeiten."
+            )
+            .into());
         }
         let value = if output.size == 0 {
             Vec::new()
@@ -128,7 +136,11 @@ fn protect(data: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
 }
 #[cfg(not(windows))]
 fn protect(_data: &[u8], _encrypt: bool) -> Result<Vec<u8>, String> {
-    Err("Token-Speicherung benötigt die Windows-App.".into())
+    Err(crate::tr!(
+        "Storing the token needs the Windows app.",
+        "Token-Speicherung benötigt die Windows-App."
+    )
+    .into())
 }
 
 fn store(path: &Path, settings: GlobalSettings) -> Result<(), String> {
@@ -145,7 +157,10 @@ fn store(path: &Path, settings: GlobalSettings) -> Result<(), String> {
         model_paths: settings.model_paths,
         protected_token,
     };
-    let parent = path.parent().ok_or("Einstellungsordner fehlt")?;
+    let parent = path.parent().ok_or(crate::tr!(
+        "Settings folder missing",
+        "Einstellungsordner fehlt"
+    ))?;
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
     file.write_all(&serde_json::to_vec_pretty(&stored).map_err(|e| e.to_string())?)
@@ -159,10 +174,14 @@ fn load(path: &Path) -> Result<GlobalSettings, String> {
         return Ok(GlobalSettings::default());
     }
     let stored: StoredSettings =
-        serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
-            .map_err(|_| "Gespeicherte Einstellungen sind beschädigt.")?;
+        serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?).map_err(|_| {
+            crate::tr!(
+                "The saved settings are damaged.",
+                "Gespeicherte Einstellungen sind beschädigt."
+            )
+        })?;
     if stored.version != 1 {
-        return Err("Unbekanntes Einstellungsformat".into());
+        return Err(crate::tr!("Unknown settings format", "Unbekanntes Einstellungsformat").into());
     }
     let hf_token = if stored.protected_token.is_empty() {
         String::new()
@@ -170,10 +189,10 @@ fn load(path: &Path) -> Result<GlobalSettings, String> {
         String::from_utf8(protect(
             &STANDARD
                 .decode(stored.protected_token)
-                .map_err(|_| "Ungültiger Tokenspeicher")?,
+                .map_err(|_| crate::tr!("Invalid token storage", "Ungültiger Tokenspeicher"))?,
             false,
         )?)
-        .map_err(|_| "Ungültiger Tokenspeicher")?
+        .map_err(|_| crate::tr!("Invalid token storage", "Ungültiger Tokenspeicher"))?
     };
     let settings = GlobalSettings {
         transcriber: stored.transcriber,

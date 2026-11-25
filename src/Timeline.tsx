@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { formatTime, validLoop } from './music';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import { moveMarker, pointerTime, type Range } from './timelineRange';
+import { t } from './i18n';
 
 type Props = Range & {
   peaks: number[];
@@ -71,7 +72,7 @@ export function Timeline({
           {preview
             ? `${formatTime(range.a ?? 0)} – ${formatTime(range.b ?? duration)}`
             : waveState ||
-              (looping && valid ? `Loop · ${formatTime(range.b! - range.a!)}` : 'DEINE PASSAGE IM BLICK')}
+              (looping && valid ? `Loop · ${formatTime(range.b! - range.a!)}` : t('YOUR PASSAGE IN VIEW'))}
         </span>
         <span>{formatTime(duration)}</span>
       </div>
@@ -130,12 +131,12 @@ export function Timeline({
                 type="button"
                 role="slider"
                 className={`loop-marker ${marker === 'b' ? 'b-marker' : ''}`}
-                aria-label={marker === 'a' ? 'Loop-Anfang A verschieben' : 'Loop-Ende B verschieben'}
+                aria-label={marker === 'a' ? t('Move loop start A') : t('Move loop end B')}
                 aria-valuemin={marker === 'a' ? 0 : (a ?? 0) + 0.1}
                 aria-valuemax={marker === 'b' ? duration : (b ?? duration) - 0.1}
                 aria-valuenow={range[marker]!}
                 aria-valuetext={formatTime(range[marker]!)}
-                title={`${marker.toUpperCase()} · ${formatTime(range[marker]!)} · mit der Maus ziehen`}
+                title={`${marker.toUpperCase()} · ${formatTime(range[marker]!)} · ${t('drag with the mouse')}`}
                 disabled={disabled || duration < 0.1}
                 style={{ left: `${(range[marker]! / (duration || 1)) * 100}%` }}
                 onPointerDown={(event) => {

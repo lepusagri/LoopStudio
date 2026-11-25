@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { tuning, type Note } from './music';
+import { t } from './i18n';
 
 export type FingeringResult = { notes: Note[]; unassigned: number; extraVoices: number; wideGrips: number };
 type Arrangement = {
@@ -29,7 +30,7 @@ export function applyFingerings(notes: Note[], result: Arrangement): FingeringRe
       tuning[a.string - 1] + a.fret !== notes[a.index].midi ||
       a.pitch !== notes[a.index].midi
     )
-      throw new Error('Ungültige Griffzuordnung vom Modell.');
+      throw new Error(t('Invalid fingering from the model.'));
     seen.add(a.index);
     if (a.guitar > 2) continue; // Preserve pitches from older workers without creating more voices.
     mapped[a.index].position = {
@@ -55,8 +56,7 @@ export function applyFingerings(notes: Note[], result: Arrangement): FingeringRe
 export function assignFingerings(notes: Note[]): Promise<FingeringResult> {
   const previous = cache.get(notes);
   if (previous) return previous;
-  if (!isTauri())
-    return Promise.reject(new Error('Die KI-Griffberechnung ist in der Desktop-App verfügbar.'));
+  if (!isTauri()) return Promise.reject(new Error(t('AI fingering is available in the desktop app.')));
   const pending = invoke<Arrangement>('assign_fingerings', {
     notes: notes.map((n) => ({
       pitch: n.midi,

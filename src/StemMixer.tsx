@@ -1,5 +1,6 @@
 import { formatTime } from './music';
 import type { AnalysisResult, StemLevel } from './analysis';
+import { t } from './i18n';
 export function StemMixer({
   result,
   selected,
@@ -20,21 +21,21 @@ export function StemMixer({
   selectionChanged: boolean;
 }) {
   return (
-    <section className="instrument-card stem-mixer" aria-label="Spurmixer">
+    <section className="instrument-card stem-mixer" aria-label={t('Track mixer')}>
       <div className="mix-heading">
         <div>
-          <strong>Spurmixer</strong>
+          <strong>{t('Track mixer')}</strong>
           <small className="mixer-description">
             {formatTime(result.start)}–{formatTime(result.end)}
-            {selectionChanged ? ' · andere Passage als A/B' : ''}
+            {selectionChanged ? ` · ${t('different passage than A/B')}` : ''}
           </small>
         </div>
         <div className="tabs">
           <button className={!mixing ? 'active' : ''} onClick={() => onMix(false)}>
-            Original
+            {t('Original')}
           </button>
           <button className={mixing ? 'active' : ''} onClick={() => onMix(true)}>
-            Spuren hören
+            {t('Hear tracks')}
           </button>
         </div>
       </div>
@@ -45,19 +46,21 @@ export function StemMixer({
             <div key={stem.id} className={`stem-row ${selected === stem.id ? 'chosen' : ''}`}>
               <button
                 className="stem-name"
-                title={stem.warning ?? `${stem.name} · Noten auswählen`}
+                title={stem.warning ?? t('{name} · show notes', { name: stem.name })}
                 aria-pressed={selected === stem.id}
                 onClick={() => onSelect(stem.id)}
               >
                 <span className={`stem-dot ${stem.source}`} />
                 <span>
                   <strong>{stem.name}</strong>
-                  <small className="stem-note-count">{stem.notes.length} Noten · Analyse</small>
+                  <small className="stem-note-count">
+                    {t('{count} notes · analysis', { count: stem.notes.length })}
+                  </small>
                 </span>
               </button>
               <button
                 className={`mix-button ${level.muted ? 'on' : ''}`}
-                aria-label={`${stem.name} stummschalten`}
+                aria-label={t('Mute {name}', { name: stem.name })}
                 aria-pressed={level.muted}
                 onClick={() => {
                   onChange(stem.id, { muted: !level.muted });
@@ -68,7 +71,7 @@ export function StemMixer({
               </button>
               <button
                 className={`mix-button ${level.solo ? 'on' : ''}`}
-                aria-label={`${stem.name} solo hören`}
+                aria-label={t('Solo {name}', { name: stem.name })}
                 aria-pressed={level.solo}
                 onClick={() => {
                   onChange(stem.id, { solo: !level.solo });
@@ -80,7 +83,7 @@ export function StemMixer({
               <input
                 className="stem-fader"
                 type="range"
-                aria-label={`Lautstärke ${stem.name}`}
+                aria-label={t('Volume {name}', { name: stem.name })}
                 aria-orientation="horizontal"
                 min="0"
                 max="1"

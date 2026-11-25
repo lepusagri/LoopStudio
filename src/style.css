@@ -225,6 +225,14 @@ button:active:not(:disabled) {
   margin-top: 4px;
   color: #778c7d;
 }
+.saved-loop small.loop-practice {
+  margin-top: 2px;
+  color: #a7c46b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 123px;
+}
 .saved-loop .delete {
   color: #819485;
 }
@@ -233,6 +241,23 @@ button:active:not(:disabled) {
 }
 .sidebar-bottom {
   padding-top: 22px;
+}
+.language-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 10px;
+  font-size: 12px;
+  color: #a3b0a6;
+}
+.language-select select {
+  background: #171e1a;
+  color: #e9eee8;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 6px;
+  font-size: 12px;
 }
 .local-badge {
   font-size: 10px;

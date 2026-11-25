@@ -74,6 +74,7 @@ import { CountInControls } from './CountInControls';
 import { PlaybackEngineControls } from './PlaybackEngineControls';
 import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
 import { defaultSpeedTrainer, speedAfterPass, speedOptions, type SpeedTrainer } from './speedTrainer';
+import { normalizeLoopPractice, practiceFromState, samePractice, stateFromPractice } from './loopPractice';
 import { HelpDialog } from './HelpDialog';
 import { DropOverlay, ProjectBusyOverlay } from './Overlays';
 import { LoopRhythmPanel } from './LoopRhythmPanel';
@@ -89,6 +90,7 @@ import { readWaveform } from './waveform';
 import './style.css';
 import { androidPreview } from './platform';
 import { useMediaPlayer } from './useMediaPlayer';
+import { t, useLanguage } from './i18n';
 
 const AUTOSAVE_DELAY_MS = 600;
 const ENGINE_SETTING = 'loopstudio.audioEngine';
@@ -118,6 +120,8 @@ type Media = {
   blob?: Blob;
 };
 function App() {
+  // Re-render everything when the interface language changes.
+  useLanguage();
   const [mixerHost, setMixerHost] = useState<HTMLDivElement | null>(null);
   const [practiceMode, setPracticeMode] = useState(false);
   const [area, setArea] = useState<'projects' | 'studio' | 'tools' | 'settings'>('projects');
@@ -149,7 +153,7 @@ function App() {
     [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
   const [projectBusy, setProjectBusy] = useState(''),
     [projectError, setProjectError] = useState(''),
-    [projectSaveState, setProjectSaveState] = useState('Gespeichert');
+    [projectSaveState, setProjectSaveState] = useState(() => t('Saved'));
   const [createCurrent, setCreateCurrent] = useState(0),
     [saveAttempt, setSaveAttempt] = useState(0);
   const projectTransition = useRef(false),
@@ -224,8 +228,7 @@ function App() {
     a,
     b,
     looping,
-    onPlaybackError: () =>
-      setMessage('Die Datei kann nicht wiedergegeben werden. Versuche MP3, WAV oder MP4 mit H.264/AAC.'),
+    onPlaybackError: () => setMessage(t('The file cannot be played. Try MP3, WAV or MP4 with H.264/AAC.')),
     onLoopWrap: () => {
       if (!trainer.enabled) return;
       const passes = trainerPasses + 1;
@@ -259,7 +262,7 @@ function App() {
     try {
       if (await playCountIn(plan, controller.signal)) await player.togglePlay();
     } catch {
-      setMessage('Der Einzähler konnte nicht gestartet werden.');
+      setMessage(t('The count-in could not be started.'));
     } finally {
       if (countInAbort.current === controller) {
         countInAbort.current = null;
@@ -277,9 +280,9 @@ function App() {
   const { clock, duration, playing, loopValid, seek } = player;
   const [projectSaver] = useState(() =>
     createProjectSaver({
-      onSaving: () => setProjectSaveState('Wird gespeichert …'),
+      onSaving: () => setProjectSaveState(t('Saving …')),
       onSaved: (saved) => {
-        setProjectSaveState('Gespeichert');
+        setProjectSaveState(t('Saved'));
         const ids = new Map(saved.map((l) => [l.id, l.materialId]));
         setLoops((old) =>
           old.some((l) => ids.has(l.id) && ids.get(l.id) !== l.materialId)
@@ -288,8 +291,8 @@ function App() {
         );
       },
       onFailed: (error) => {
-        setProjectSaveState('Speichern fehlgeschlagen');
-        setMessage(`Projekt konnte nicht gespeichert werden: ${error}`);
+        setProjectSaveState(t('Saving failed'));
+        setMessage(t('The project could not be saved: {reason}', { reason: String(error) }));
       },
     }),
   );
@@ -313,6 +316,23 @@ function App() {
   }, [scoreDocument]);
   const selectedLoop =
     loops.find((loop) => loop.id === selectedLoopId && samePassage(a, b, loop.start, loop.end)) ?? null;
+  // The selected loop remembers tempo, pitch, speed trainer and count-in.
+  useEffect(() => {
+    if (!selectedLoop) return;
+    const practice = practiceFromState({ speed, semitones, trainer, countIn }, selectedLoop.practice);
+    if (samePractice(practice, selectedLoop.practice)) return;
+    setLoops((old) => old.map((loop) => (loop.id === selectedLoop.id ? { ...loop, practice } : loop)));
+  }, [selectedLoop, speed, semitones, trainer, countIn]);
+  function applyPractice(loop: Loop) {
+    const practice = normalizeLoopPractice(loop.practice);
+    if (!practice) return;
+    const state = stateFromPractice(practice);
+    setTrainer(state.trainer);
+    setTrainerPasses(0);
+    setSpeed(state.speed);
+    setSemitones(state.semitones);
+    setCountIn(state.countIn);
+  }
   function updateLoopRhythm(change: Partial<LoopRhythm>) {
     if (selectedLoopId)
       setLoops((old) =>
@@ -370,7 +390,7 @@ function App() {
   async function loadDemo() {
     if (!ready || projectTransition.current || savingLoop || busy || restoring) return;
     projectTransition.current = true;
-    setProjectBusy('Aktuelle Session wird gespeichert …');
+    setProjectBusy(t('Saving the current session …'));
     try {
       await flushSession();
       setProject(null);
@@ -387,22 +407,22 @@ function App() {
         demo: true,
       });
       setNotes(demo);
-      setTracks([{ id: 0, name: 'Akustische Skizze', count: demo.length }]);
-      setMidiName('Mitgelieferte Demo-Noten');
+      setTracks([{ id: 0, name: t('Acoustic sketch'), count: demo.length }]);
+      setMidiName(t('Included demo notes'));
       setPeaks(peaksFrom(audio.samples));
       setBusy(false);
       setScoreDocument(
         await ensureGp7({
           id: crypto.randomUUID(),
-          name: 'Demo-Noten',
+          name: t('Demo notes'),
           notes: demo,
-          tracks: [{ id: 0, name: 'Gitarre', count: demo.length }],
+          tracks: [{ id: 0, name: t('Guitar'), count: demo.length }],
           duration: 19.2,
           bpm: 100,
         }),
       );
     } catch (e) {
-      setProjectError(`Session konnte nicht gewechselt werden: ${e}`);
+      setProjectError(t('Could not switch the session: {reason}', { reason: String(e) }));
     } finally {
       projectTransition.current = false;
       setProjectBusy('');
@@ -415,7 +435,7 @@ function App() {
       if (sessions.status === 'fulfilled') {
         store.current = sessions.value;
         legacyLoaded.current = true;
-      } else setProjectError('Bisherige Übungen konnten nicht geladen werden.');
+      } else setProjectError(t('Earlier practice sessions could not be loaded.'));
       if (projects.status === 'fulfilled') setRecentProjects(projects.value);
       else setProjectError(String(projects.reason));
       setReady(true);
@@ -439,9 +459,7 @@ function App() {
       .catch(() => {})
       .then(() => saveSessions(snapshot))
       .catch(() =>
-        setMessage(
-          'Übungen konnten nicht gespeichert werden. Bitte Speicherplatz und Berechtigungen prüfen.',
-        ),
+        setMessage(t('Practice sessions could not be saved. Please check disk space and permissions.')),
       );
   }, [ready, media?.key, loops, speed, offset, project?.path]);
   useEffect(() => {
@@ -500,7 +518,7 @@ function App() {
     const time = clock.get();
     const start = a ?? 0;
     if (time - start < 0.1) {
-      setMessage('Punkt B muss mindestens 0,1 Sekunden hinter A liegen.');
+      setMessage(t('Point B must be at least 0.1 seconds after A.'));
       return;
     }
     setA(start);
@@ -513,7 +531,7 @@ function App() {
     setSavingLoop(true);
     if (loops.length >= 500) {
       setSavingLoop(false);
-      setMessage('Für diese Datei sind bereits 500 Loops gespeichert.');
+      setMessage(t('500 loops are already saved for this file.'));
       return;
     }
     const id = crypto.randomUUID(),
@@ -541,13 +559,14 @@ function App() {
           end: b!,
           materialId,
           rhythm: { bpm: null, beatsPerBar: 4, beatUnit: 4, bars: null },
+          practice: practiceFromState({ speed, semitones, trainer, countIn }),
         },
       ]);
       materialEditable.current = true;
       setSelectedLoopId(id);
       setLoopName('');
     } catch (e) {
-      setMessage(`Loop konnte nicht gespeichert werden: ${e}`);
+      setMessage(t('The loop could not be saved: {reason}', { reason: String(e) }));
     } finally {
       setSavingLoop(false);
     }
@@ -591,7 +610,7 @@ function App() {
       })
       .catch((e) => {
         if (generation === fileGeneration.current)
-          setMessage(`Notendaten konnten nicht gespeichert werden: ${e}`);
+          setMessage(t('The note data could not be saved: {reason}', { reason: String(e) }));
       })
       .finally(() => {
         if (projectSaver.pendingMaterials.get(saved.id) === pending)
@@ -605,6 +624,7 @@ function App() {
     midiGeneration.current++;
     setBusy(false);
     setSelectedLoopId(loop.id);
+    applyPractice(loop);
     setRestoring(true);
     setA(loop.start);
     setB(loop.end);
@@ -619,7 +639,7 @@ function App() {
     setMidiName('');
     setScoreDocument(null);
     setScoreState(null);
-    setMessage('Gespeicherte Spuren und Noten werden geladen …');
+    setMessage(t('Loading saved tracks and notes …'));
     try {
       const materialId =
         (await (projectSaver.pendingMaterials.get(loop.id) ?? projectSaver.heads.get(loop.id))) ||
@@ -650,14 +670,14 @@ function App() {
         applyRestored(restored);
         setMessage(
           material.analysis || material.score
-            ? 'Gespeicherte Spuren und Noten wiederhergestellt.'
-            : 'Loop geladen. Für diese Passage sind noch keine Notendaten gespeichert.',
+            ? t('Saved tracks and notes restored.')
+            : t('Loop loaded. No note data is saved for this passage yet.'),
         );
-      } else setMessage('Für diese Passage sind noch keine Spuren oder Notendateien gespeichert.');
+      } else setMessage(t('No tracks or note files are saved for this passage yet.'));
       materialEditable.current = true;
     } catch (e) {
       if (request === restoreGeneration.current)
-        setMessage(`Gespeicherte Notendaten konnten nicht geladen werden: ${e}`);
+        setMessage(t('The saved note data could not be loaded: {reason}', { reason: String(e) }));
     } finally {
       if (request === restoreGeneration.current) setRestoring(false);
     }
@@ -709,7 +729,9 @@ function App() {
         },
       });
     } catch (e) {
-      setMessage(`Die Analyse bleibt gespeichert; die Partitur konnte nicht erstellt werden: ${e}`);
+      setMessage(
+        t('The analysis stays saved; the score could not be created: {reason}', { reason: String(e) }),
+      );
     } finally {
       if (generation === midiGeneration.current) setBusy(false);
     }
@@ -721,7 +743,7 @@ function App() {
     if (!media || media.demo) return;
     const controller = new AbortController();
     let active = true;
-    setWaveState('Wellenform wird gelesen …');
+    setWaveState(t('Reading the waveform …'));
     void readWaveform(media.blob ?? media.url, controller.signal)
       .then((value) => {
         if (active) {
@@ -730,7 +752,8 @@ function App() {
         }
       })
       .catch((error) => {
-        if (active) setWaveState(`Wellenform nicht verfügbar: ${String(error?.message ?? error)}`);
+        if (active)
+          setWaveState(t('Waveform not available: {reason}', { reason: String(error?.message ?? error) }));
       });
     return () => {
       active = false;
@@ -745,7 +768,9 @@ function App() {
     }
     if (project) {
       setMessage(
-        'Für eine andere Aufnahme bitte ein neues Projekt anlegen. MIDI / Guitar Pro kannst du weiterhin zu diesem Projekt laden.',
+        t(
+          'For a different recording please create a new project. You can still load MIDI / Guitar Pro into this project.',
+        ),
       );
       return;
     }
@@ -756,7 +781,7 @@ function App() {
       !file.type.startsWith('video') &&
       !/\.(mp3|wav|flac|ogg|m4a|aac|mp4|webm|mov|mkv|m4v)$/i.test(file.name)
     ) {
-      setMessage('Bitte eine Audio-, Video-, MIDI- oder Guitar-Pro-Datei auswählen.');
+      setMessage(t('Please choose an audio, video, MIDI or Guitar Pro file.'));
       return;
     }
     fileGeneration.current++;
@@ -794,9 +819,7 @@ function App() {
       const kind = /\.(mp4|webm|mov|mkv)$/i.test(name) ? 'video' : 'audio';
       setSource({ key: path, name, url: convertFileSrc(path), kind, nativePath: path });
     } catch {
-      setMessage(
-        'Die Dateiauswahl konnte nicht geöffnet werden. Du kannst die Datei auch ins Fenster ziehen.',
-      );
+      setMessage(t('The file dialog could not be opened. You can also drag the file into the window.'));
     }
   }
   async function loadMidi(file: File) {
@@ -807,7 +830,7 @@ function App() {
     setBusy(true);
     setMessage('');
     try {
-      if (file.size > 20 * 1024 * 1024) throw new Error('Notendateien dürfen maximal 20 MB groß sein.');
+      if (file.size > 20 * 1024 * 1024) throw new Error(t('Score files may be at most 20 MB.'));
       const buffer = await file.arrayBuffer();
       const parsed = /\.(gp3|gp4|gp5|gpx|gp)$/i.test(file.name)
         ? await parseGuitarPro(buffer)
@@ -828,7 +851,7 @@ function App() {
       }
     } catch (error) {
       if (generation === midiGeneration.current)
-        setMessage(error instanceof Error ? error.message : 'Die Notendatei konnte nicht gelesen werden.');
+        setMessage(error instanceof Error ? error.message : t('The score file could not be read.'));
     } finally {
       if (generation === midiGeneration.current) setBusy(false);
     }
@@ -836,7 +859,7 @@ function App() {
 
   async function resizeLoopToScore(document: ScoreDocument, useFirstBeat: boolean) {
     if (!selectedLoop || restoring || projectTransition.current)
-      throw new Error('Bitte den gespeicherten Loop erneut auswählen.');
+      throw new Error(t('Please choose the saved loop again.'));
     const loop = selectedLoop,
       request = restoreGeneration.current;
     const next = await ensureGp7({ ...document, id: crypto.randomUUID() });
@@ -844,7 +867,7 @@ function App() {
       request !== restoreGeneration.current ||
       !samePassage(currentRange.current.a, currentRange.current.b, loop.start, loop.end)
     )
-      throw new Error('Der gewählte Loop hat sich geändert.');
+      throw new Error(t('The chosen loop has changed.'));
     const resized = loopForScore(loop, next, duration, useFirstBeat);
     player.pause();
     restoreGeneration.current++;
@@ -882,12 +905,15 @@ function App() {
     seek(resized.start);
     await storageFlushRef.current();
     setMessage(
-      `Loop und Partitur sind auf ${next.duration.toFixed(3)} s abgestimmt. A: ${resized.start.toFixed(3)} s · B: ${resized.end.toFixed(3)} s. Im Notenplayer „Aufnahme folgen“ aktivieren.`,
+      t(
+        'Loop and score are matched to {seconds} s. A: {a} s · B: {b} s. Turn on “Follow recording” in the score player.',
+        { seconds: next.duration.toFixed(3), a: resized.start.toFixed(3), b: resized.end.toFixed(3) },
+      ),
     );
   }
   async function applyTabScore(document: ScoreDocument, align: boolean) {
     if (!selectedLoop || restoring || projectTransition.current)
-      throw new Error('Bitte den gespeicherten Loop erneut auswählen.');
+      throw new Error(t('Please choose the saved loop again.'));
     const request = restoreGeneration.current,
       loop = selectedLoop;
     const next = await ensureGp7({ ...document, id: crypto.randomUUID() });
@@ -895,9 +921,9 @@ function App() {
       request !== restoreGeneration.current ||
       !samePassage(currentRange.current.a, currentRange.current.b, loop.start, loop.end)
     )
-      throw new Error('Der gewählte Loop hat sich geändert.');
+      throw new Error(t('The chosen loop has changed.'));
     if (align && !loopScoreFit(next, loop).canAlign)
-      throw new Error('Taktumfang und Loop-Daten zuerst prüfen.');
+      throw new Error(t('Check the bar count and loop data first.'));
     materialEditable.current = true;
     flushSync(() => {
       setTabDraft((old) => ({
@@ -928,12 +954,12 @@ function App() {
       setScoreState(state);
       if (scoreState?.alignment && !state?.alignment)
         setMessage(
-          'Die Notenlänge oder der Rhythmus hat sich geändert. Bitte die Notenpassage erneut mit der Aufnahme verknüpfen.',
+          t('The note length or rhythm has changed. Please link the score passage with the recording again.'),
         );
     });
     await storageFlushRef.current();
     if (!project && !selectedLoopId)
-      setMessage('Partitur übernommen. Speichere eine A/B-Passage, um sie dauerhaft einem Loop zuzuordnen.');
+      setMessage(t('Score taken over. Save an A/B passage to attach it to a loop permanently.'));
   }
   function showStem(result: AnalysisResult, id: number, useScore = true) {
     if (useScore && scoreDocument) {
@@ -942,8 +968,13 @@ function App() {
       if (mapped === null) {
         setMessage(
           stem?.notes.length === 0
-            ? `${stem.name}: Das Analysemodell hat für diese Passage keine sicheren Tonnoten erkannt. Die Audiospur kann trotzdem gehört werden. ${stem.warning ?? ''}`
-            : `Die aktive Partitur enthält keine passende Spur für ${stem?.name ?? 'dieses Instrument'} oder gehört zu einer anderen Passage.`,
+            ? `${t(
+                '{name}: the analysis model found no reliable notes in this passage. You can still listen to the audio track.',
+                { name: stem.name },
+              )} ${stem.warning ?? ''}`
+            : t('The active score has no matching track for {name} or belongs to a different passage.', {
+                name: stem?.name ?? t('this instrument'),
+              }),
         );
         return;
       }
@@ -1045,17 +1076,17 @@ function App() {
       setMessage(
         loaded.warnings.length
           ? loaded.warnings.join('\n')
-          : 'Projekt geöffnet. Aufnahme, Loops und Noten sind wiederhergestellt.',
+          : t('Project opened. Recording, loops and notes are restored.'),
       );
     } catch (e) {
       restored = false;
-      setMessage(`Projekt geöffnet, aber der letzte Notenstand konnte nicht geladen werden: ${e}`);
+      setMessage(
+        t('Project opened, but the latest notes could not be loaded: {reason}', { reason: String(e) }),
+      );
     } finally {
       setRestoring(false);
       projectLoading.current = false;
-      setProjectSaveState(
-        restored ? 'Gespeichert' : 'Notendaten prüfen – automatisches Speichern angehalten',
-      );
+      setProjectSaveState(restored ? t('Saved') : t('Check note data – automatic saving paused'));
       setArea('studio');
     }
   }
@@ -1063,11 +1094,11 @@ function App() {
     if (!ready || projectTransition.current || savingLoop || busy || restoring) return;
     projectTransition.current = true;
     player.pause();
-    setProjectBusy('Aktuelle Session wird gespeichert …');
+    setProjectBusy(t('Saving the current session …'));
     setProjectError('');
     try {
       await flushSession();
-      setProjectBusy('Projekt wird geöffnet …');
+      setProjectBusy(t('Opening the project …'));
       const loaded = await openProject(path);
       await applyProject(loaded);
       await refreshProjects();
@@ -1083,7 +1114,7 @@ function App() {
     projectTransition.current = true;
     player.pause();
     setProjectError('');
-    setProjectBusy('Projekt wird vorbereitet …');
+    setProjectBusy(t('Preparing the project …'));
     let unlisten: (() => void) | undefined;
     try {
       const pending = [...projectSaver.pendingMaterials.entries()];
@@ -1094,13 +1125,13 @@ function App() {
       let initial: Session = { key: input.source, loops: [], speed: 1, offset: 0 },
         workspace = emptyWorkspace();
       if (input.inheritCurrent) {
-        if (project || !media) throw new Error('Bitte zuerst eine Aufnahme ohne Projekt öffnen.');
+        if (project || !media) throw new Error(t('Please open a recording without a project first.'));
         let source = media.nativePath;
         if (!source && media.blob) {
           if (media.blob.size > 512 * 1024 * 1024) {
-            setProjectBusy('Bitte die ursprüngliche Aufnahme für dieses Projekt auswählen …');
+            setProjectBusy(t('Please choose the original recording for this project …'));
             const original = await open({
-              title: 'Originaldatei der aktuellen Aufnahme auswählen',
+              title: t('Choose the original file of the current recording'),
               multiple: false,
               filters: [
                 {
@@ -1126,7 +1157,7 @@ function App() {
             source = original;
           } else source = await invoke<string>('stage_media', await media.blob.arrayBuffer());
         }
-        if (!source) throw new Error('Die Aufnahme fehlt.');
+        if (!source) throw new Error(t('The recording is missing.'));
         input = { ...input, source, mediaName: media.demo ? media.name + '.wav' : media.name };
         initial = {
           key: media.key,
@@ -1137,7 +1168,7 @@ function App() {
         const projectScore =
           scoreDocument ??
           (media.demo
-            ? { id: crypto.randomUUID(), name: 'Demo-Noten', notes, tracks, duration, bpm: 100 }
+            ? { id: crypto.randomUUID(), name: t('Demo notes'), notes, tracks, duration, bpm: 100 }
             : null);
         const materialId = await saveMaterial({
           version: 1,
@@ -1251,7 +1282,7 @@ function App() {
           onBusy: setProjectBusy,
           onError: (e) => {
             setProjectError(String(e));
-            setMessage(`Das Projekt konnte vor dem Schließen nicht gespeichert werden: ${e}`);
+            setMessage(t('The project could not be saved before closing: {reason}', { reason: String(e) }));
           },
         }),
       )
@@ -1287,10 +1318,11 @@ function App() {
     >
       {androidPreview && (
         <aside className="android-preview-note" role="status">
-          <strong>Android-Testversion</strong>
+          <strong>{t('Android preview')}</strong>
           <br />
-          Demo, Wiedergabe und Notenimport. Projekte, Analyse und externer Editor sind hier noch nicht
-          verfügbar.
+          {t(
+            'Demo, playback and score import. Projects, analysis and the external editor are not available here yet.',
+          )}
         </aside>
       )}
       <input
@@ -1315,9 +1347,9 @@ function App() {
           event.target.value = '';
         }}
       />
-      <nav className="area-mobile" aria-label="Arbeitsbereich">
-        <button onClick={showProjects}>Projekte</button>
-        <button onClick={() => setArea('studio')}>Übungsraum</button>
+      <nav className="area-mobile" aria-label={t('Work area')}>
+        <button onClick={showProjects}>{t('Projects')}</button>
+        <button onClick={() => setArea('studio')}>{t('Practice room')}</button>
         <button
           disabled={androidPreview}
           onClick={() => {
@@ -1325,10 +1357,10 @@ function App() {
             setArea('tools');
           }}
         >
-          Werkzeuge
+          {t('Tools')}
         </button>
         <button disabled={androidPreview} onClick={showSettings}>
-          Einstellungen
+          {t('Settings')}
         </button>
       </nav>
       <Sidebar
@@ -1355,20 +1387,20 @@ function App() {
           legacy={store.current}
           busy={
             !ready
-              ? 'Projekte werden geladen …'
+              ? t('Loading projects …')
               : projectBusy ||
                 (savingLoop
-                  ? 'Loop wird gespeichert …'
+                  ? t('Saving the loop …')
                   : busy
-                    ? 'Notendatei wird geladen …'
+                    ? t('Loading the score file …')
                     : restoring
-                      ? 'Noten werden wiederhergestellt …'
+                      ? t('Restoring notes …')
                       : '')
           }
           error={projectError}
           current={
             !project && media
-              ? { path: media.nativePath || '(aktuelle Aufnahme im Studio)', name: media.name }
+              ? { path: media.nativePath || t('(current recording in the studio)'), name: media.name }
               : undefined
           }
           createCurrent={createCurrent}
@@ -1393,14 +1425,14 @@ function App() {
         ) : (
           <main>
             <div className="workspace">
-              <p role="status">Einstellungen werden geladen …</p>
+              <p role="status">{t('Loading settings …')}</p>
             </div>
           </main>
         ))}
       <main style={{ display: area === 'studio' ? undefined : 'none' }}>
         <header className="topbar">
           <div className="breadcrumb">
-            Arbeitsplatz <span>/</span> <strong>Studio</strong>
+            {t('Workspace')} <span>/</span> <strong>{t('Studio')}</strong>
           </div>
           <div className="header-actions">
             <button
@@ -1409,32 +1441,32 @@ function App() {
                 !practiceMode &&
                 (!scoreDocument || !alignmentForPractice(scoreState?.alignment ?? null, a, b))
               }
-              title="Notenpassage zuerst mit dem Loop verknüpfen"
+              title={t('Link the score passage with the loop first')}
               onClick={() => setPracticeMode(!practiceMode)}
             >
-              {practiceMode ? 'Vorbereiten' : 'Übungsansicht'}
+              {practiceMode ? t('Prepare') : t('Practice view')}
             </button>
             <span className="privacy">
-              <span /> LOKAL AUF DEINEM PC
+              <span /> {t('LOCAL ON YOUR PC')}
             </span>
             <button className="button light" onClick={() => void chooseMedia()}>
-              <Plus size={16} /> {project ? 'Projekt wechseln' : 'Datei öffnen'}
+              <Plus size={16} /> {project ? t('Switch project') : t('Open file')}
             </button>
           </div>
         </header>
         <div className={`workspace ${practiceMode ? 'practice-session' : ''}`}>
           <section className="heading">
             <div>
-              <div className="eyebrow">WENIGER SUCHEN. MEHR SPIELEN.</div>
-              <h1>{project?.snapshot.name || 'Deine nächste gute Wiederholung.'}</h1>
+              <div className="eyebrow">{t('LESS SEARCHING. MORE PLAYING.')}</div>
+              <h1>{project?.snapshot.name || t('Your next good repetition.')}</h1>
               <p>
                 {project
-                  ? 'Dein Projekt mit Aufnahme, Loops und Noten.'
-                  : 'Hör genau hin. Finde deine Passage. Mach sie zu deiner.'}
+                  ? t('Your project with recording, loops and notes.')
+                  : t('Listen closely. Find your passage. Make it yours.')}
               </p>
             </div>
             <button className="button subtle" onClick={loadDemo}>
-              <Headphones size={16} /> Demo laden
+              <Headphones size={16} /> {t('Load demo')}
             </button>
           </section>
           {project && (
@@ -1442,13 +1474,13 @@ function App() {
               <span role="status">{projectSaveState}</span>
               <span title={project.path}>{project.path}</span>
               <button className="button subtle small" onClick={() => setSaveAttempt((v) => v + 1)}>
-                Jetzt speichern
+                {t('Save now')}
               </button>
             </div>
           )}
           {!project && media && !androidPreview && (
             <div className="project-save-bar">
-              <span>Diese Session als vollständiges Projekt aufbewahren</span>
+              <span>{t('Keep this session as a complete project')}</span>
               <button
                 className="button subtle"
                 onClick={() => {
@@ -1456,14 +1488,14 @@ function App() {
                   setCreateCurrent(Date.now());
                 }}
               >
-                Als Projekt speichern
+                {t('Save as project')}
               </button>
             </div>
           )}
           {message && (
             <div className="notice" role="alert">
               {message}
-              <button title="Hinweis schließen" onClick={() => setMessage('')}>
+              <button title={t('Close notice')} onClick={() => setMessage('')}>
                 <X size={16} />
               </button>
             </div>
@@ -1476,7 +1508,7 @@ function App() {
                   <span className="tag">{media?.kind === 'video' ? 'VIDEO' : 'AUDIO'}</span>
                 </div>
                 <span className="muted">
-                  {media?.demo ? 'Original-Demo · 100 BPM' : 'Datei bleibt auf deinem Gerät'}
+                  {media?.demo ? t('Original demo · 100 BPM') : t('The file stays on your device')}
                 </span>
               </div>
               <div className={`media-stage ${media?.kind === 'video' ? 'video-mode' : ''}`}>
@@ -1489,7 +1521,9 @@ function App() {
                   onError={() => {
                     if (media)
                       setMessage(
-                        'Dieses Medienformat konnte nicht geöffnet werden. MP3/WAV und MP4 mit H.264/AAC sind gute Ausgangsformate.',
+                        t(
+                          'This media format could not be opened. MP3/WAV and MP4 with H.264/AAC are good starting formats.',
+                        ),
                       );
                   }}
                 />
@@ -1502,19 +1536,20 @@ function App() {
                     </div>
                     <div className="track-info">
                       <div className="eyebrow">
-                        {media?.demo ? 'DEIN ERSTER DURCHLAUF' : 'JETZT IM STUDIO'}
+                        {media?.demo ? t('YOUR FIRST RUN') : t('NOW IN THE STUDIO')}
                       </div>
-                      <h2>{media?.name || 'Öffne deine Musik'}</h2>
+                      <h2>{media?.name || t('Open your music')}</h2>
                       <p>
                         {media?.demo
-                          ? 'Eine kleine Akkordfolge. Viel Platz zum Üben.'
+                          ? t('A small chord progression. Lots of room to practise.')
                           : midiName
-                            ? 'Audio und Noten gemeinsam im Blick.'
-                            : 'Analysiere eine Passage oder lade MIDI / Guitar Pro dazu.'}
+                            ? t('Audio and notes in view together.')
+                            : t('Analyse a passage or load MIDI / Guitar Pro alongside.')}
                       </p>
                       <div className="track-tags">
                         <span>
-                          <FileAudio size={12} /> {media?.midiOnly ? 'Noten-Synthese' : 'Lokale Wiedergabe'}
+                          <FileAudio size={12} />{' '}
+                          {media?.midiOnly ? t('Note synthesis') : t('Local playback')}
                         </span>
                         <span>{duration ? formatTime(duration) : '—'}</span>
                       </div>
@@ -1557,7 +1592,7 @@ function App() {
                 <div className="playback">
                   <button
                     className="icon-button"
-                    title="5 Sekunden zurück (←)"
+                    title={t('Back 5 seconds (←)')}
                     onClick={() => seek(clock.get() - 5)}
                   >
                     <ArrowLeft size={18} />
@@ -1565,7 +1600,7 @@ function App() {
                   </button>
                   <button
                     className="play-button"
-                    title={playing ? 'Pause (Leertaste)' : 'Abspielen (Leertaste)'}
+                    title={playing ? t('Pause (space)') : t('Play (space)')}
                     disabled={!duration}
                     onClick={() => void playPause()}
                   >
@@ -1577,7 +1612,7 @@ function App() {
                   </button>
                   <button
                     className="icon-button"
-                    title="5 Sekunden vor (→)"
+                    title={t('Forward 5 seconds (→)')}
                     onClick={() => seek(clock.get() + 5)}
                   >
                     <small>5</small>
@@ -1586,7 +1621,7 @@ function App() {
                   <span className="transport-divider" />
                   <button
                     className={`icon-button ${looping ? 'selected' : ''}`}
-                    title="Loop umschalten (L)"
+                    title={t('Toggle loop (L)')}
                     disabled={!loopValid}
                     onClick={() => setLooping(!looping)}
                   >
@@ -1596,7 +1631,7 @@ function App() {
                 <div className="tempo">
                   <span>Tempo</span>
                   <select
-                    aria-label="Wiedergabegeschwindigkeit"
+                    aria-label={t('Playback speed')}
                     value={speed}
                     onChange={(event) => setSpeed(+event.target.value)}
                   >
@@ -1608,15 +1643,15 @@ function App() {
                   </select>
                   <span className="pitch-preserved">
                     {player.engineStatus.state === 'ready' && semitones !== 0
-                      ? `Tonhöhe ${semitones > 0 ? '+' : '−'}${Math.abs(semitones)} HT`
-                      : 'Tonhöhe bleibt'}
+                      ? `${t('Pitch')} ${semitones > 0 ? '+' : '−'}${Math.abs(semitones)} ${t('st')}`
+                      : t('Pitch preserved')}
                   </span>
                 </div>
                 <div className="volume">
                   <Volume2 size={18} />
                   <input
                     type="range"
-                    aria-label="Lautstärke"
+                    aria-label={t('Volume')}
                     min="0"
                     max="1"
                     step="0.01"
@@ -1627,14 +1662,14 @@ function App() {
               </div>
               <div className="loop-bar">
                 <span className="loop-label">
-                  <Repeat2 size={15} /> Passage loopen
+                  <Repeat2 size={15} /> {t('Loop passage')}
                 </span>
                 <button
                   className={`marker-button ${a !== null ? 'set' : ''}`}
                   onClick={markA}
                   disabled={!duration}
                 >
-                  <kbd>A</kbd> {a !== null ? formatTime(a) : 'Start setzen'}
+                  <kbd>A</kbd> {a !== null ? formatTime(a) : t('Set start')}
                 </button>
                 <span className="muted">→</span>
                 <button
@@ -1642,11 +1677,11 @@ function App() {
                   onClick={markB}
                   disabled={!duration}
                 >
-                  <kbd>B</kbd> {b !== null ? formatTime(b) : 'Ende setzen'}
+                  <kbd>B</kbd> {b !== null ? formatTime(b) : t('Set end')}
                 </button>
                 <button
                   className="icon-button"
-                  title="Loop zurücksetzen"
+                  title={t('Reset loop')}
                   disabled={a === null && b === null}
                   onClick={() => {
                     setA(null);
@@ -1658,8 +1693,8 @@ function App() {
                 </button>
                 <div className="save-loop">
                   <input
-                    aria-label="Name des Loops"
-                    placeholder="Passage benennen …"
+                    aria-label={t('Loop name')}
+                    placeholder={t('Name the passage …')}
                     maxLength={100}
                     value={loopName}
                     onChange={(event) => setLoopName(event.target.value)}
@@ -1672,7 +1707,7 @@ function App() {
                     disabled={!loopValid || savingLoop}
                     onClick={saveLoop}
                   >
-                    <Save size={14} /> Speichern
+                    <Save size={14} /> {t('Save')}
                   </button>
                 </div>
               </div>
@@ -1785,14 +1820,15 @@ function App() {
           ) : (
             <section className="instrument-card">
               <div className="instrument-toolbar">
-                <strong>LOOP-PARTITUR</strong>
+                <strong>{t('LOOP SCORE')}</strong>
                 <button className="button subtle" onClick={() => midiInput.current?.click()}>
-                  MIDI / Guitar Pro laden
+                  {t('Load MIDI / Guitar Pro')}
                 </button>
               </div>
               <p className="analysis-hint score-description">
-                Wähle einen Loop und analysiere die Passage oder lade eine Notendatei. Die Partitur erscheint
-                hier mit Noten, Griffbrett und Piano Waterfall.
+                {t(
+                  'Choose a loop and analyse the passage or load a score file. The score appears here with notation, fretboard and piano waterfall.',
+                )}
               </p>
             </section>
           )}
@@ -1800,11 +1836,11 @@ function App() {
             <span>
               <Check size={14} />{' '}
               {project
-                ? 'Projekt wird automatisch gespeichert. Alle Dateien bleiben lokal.'
-                : 'Dateien bleiben lokal. Loops werden automatisch gespeichert.'}
+                ? t('The project is saved automatically. All files stay local.')
+                : t('Files stay local. Loops are saved automatically.')}
             </span>
             <button onClick={() => setHelp(true)}>
-              Tastenkürzel <kbd>?</kbd>
+              {t('Shortcuts')} <kbd>?</kbd>
             </button>
           </footer>
         </div>
@@ -1824,7 +1860,7 @@ function App() {
             setScoreVersion((v) => v + 1);
             setArea('studio');
             setMessage(
-              'Notenfassung aus den Werkzeugen geöffnet. Zum Hinterlegen beim Loop die Passage speichern oder einen gespeicherten Loop verwenden.',
+              t('Score opened from the tools. To keep it with a loop, save the passage or use a saved loop.'),
             );
           }}
         />

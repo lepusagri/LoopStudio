@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { isActive, noteName, type Note } from './music';
+import { t } from './i18n';
 export { Fretboard } from './Fretboard';
 
 export function Waterfall({ notes, time, playing }: { notes: Note[]; time: number; playing: boolean }) {
@@ -87,7 +88,7 @@ export function Waterfall({ notes, time, playing }: { notes: Note[]; time: numbe
         ctx.fillStyle = '#a0afa4';
         ctx.font = '14px system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText('Keine Noten in dieser Spur · Analyse oder MIDI / GP5 laden', width / 2, strike / 2);
+        ctx.fillText(t('No notes in this track · run an analysis or load MIDI / GP5'), width / 2, strike / 2);
       }
     };
     draw();
@@ -98,13 +99,13 @@ export function Waterfall({ notes, time, playing }: { notes: Note[]; time: numbe
   return (
     <>
       <p className="analysis-hint score-description">
-        Originaltonhöhen der gewählten Notenspur · fünf Sekunden Vorschau · keine zusätzlichen Oktavlagen
+        {t('Original pitches of the selected track · five-second preview · no added octaves')}
       </p>
       <canvas
         ref={ref}
         className="waterfall"
         role="img"
-        aria-label="Fallende Klaviernoten der gewählten Spur, fünf Sekunden Vorschau"
+        aria-label={t('Falling piano notes of the selected track, five-second preview')}
       />
     </>
   );

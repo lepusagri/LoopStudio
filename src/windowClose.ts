@@ -1,4 +1,5 @@
 import type { CloseRequestedEvent } from '@tauri-apps/api/window';
+import { t } from './i18n';
 
 type Options = {
   transition: { current: boolean };
@@ -16,7 +17,7 @@ export function closeAfterSaving(options: Options) {
     }
     if (!options.hasProject()) return;
     options.transition.current = true;
-    options.onBusy('Projekt wird vor dem Schließen gespeichert …');
+    options.onBusy(t('Saving the project before closing …'));
     try {
       await options.flush();
     } catch (error) {

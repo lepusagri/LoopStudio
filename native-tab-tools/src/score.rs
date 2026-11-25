@@ -52,7 +52,11 @@ impl Score {
     pub fn new(title: &str, tempo: u16) -> Result<Self> {
         ensure!(
             (20..=400).contains(&tempo),
-            "Tempo muss zwischen 20 und 400 BPM liegen."
+            "{}",
+            crate::trf!(
+                "The tempo must be between 20 and 400 BPM.",
+                "Tempo muss zwischen 20 und 400 BPM liegen."
+            )
         );
         Ok(Self {
             title: title.into(),
@@ -72,25 +76,45 @@ impl Score {
     pub fn validate(&self) -> Result<()> {
         ensure!(
             !self.bars.is_empty() && self.bars.len() <= 500,
-            "Maximal 500 Takte pro Auftrag."
+            "{}",
+            crate::trf!(
+                "At most 500 bars per job.",
+                "Maximal 500 Takte pro Auftrag."
+            )
         );
         ensure!(
             (20..=400).contains(&self.tempo) && self.capo <= 24,
-            "Ungültiges Tempo oder Kapodaster."
+            "{}",
+            crate::trf!(
+                "Invalid tempo or capo.",
+                "Ungültiges Tempo oder Kapodaster."
+            )
         );
         ensure!(
             (1..=10000).contains(&self.note_count()),
-            "Keine spielbaren Noten oder mehr als 10.000 Noten erkannt."
+            "{}",
+            crate::trf!(
+                "No playable notes or more than 10,000 notes recognised.",
+                "Keine spielbaren Noten oder mehr als 10.000 Noten erkannt."
+            )
         );
         let mut events = 0;
         for bar in &self.bars {
             validate_meter(bar.numerator, bar.denominator)?;
             events += bar.beats.len();
-            ensure!(events <= 10000, "Maximal 10.000 Ereignisse pro Auftrag.");
+            ensure!(
+                events <= 10000,
+                "{}",
+                crate::trf!(
+                    "At most 10,000 events per job.",
+                    "Maximal 10.000 Ereignisse pro Auftrag."
+                )
+            );
             for beat in &bar.beats {
                 ensure!(
                     [1, 2, 4, 8, 16, 32, 64].contains(&beat.value),
-                    "Nicht unterstützter Notenwert."
+                    "{}",
+                    crate::trf!("Unsupported note value.", "Nicht unterstützter Notenwert.")
                 );
                 if let Some((n, d)) = beat.tuplet {
                     ensure!(
@@ -106,7 +130,11 @@ impl Score {
                                 | (12, 8)
                                 | (13, 8)
                         ),
-                        "Nicht unterstützte Tuplet-Aufteilung."
+                        "{}",
+                        crate::trf!(
+                            "Unsupported tuplet division.",
+                            "Nicht unterstützte Tuplet-Aufteilung."
+                        )
                     );
                 }
                 let mut used = BTreeSet::new();
@@ -115,7 +143,11 @@ impl Score {
                         (1..=6).contains(&note.string)
                             && note.fret <= 36
                             && used.insert(note.string),
-                        "Ungültige oder doppelte Saitenposition im Ergebnis."
+                        "{}",
+                        crate::trf!(
+                            "Invalid or duplicate string position in the result.",
+                            "Ungültige oder doppelte Saitenposition im Ergebnis."
+                        )
                     );
                 }
             }
@@ -137,7 +169,8 @@ impl Score {
             .map(|(i, _)| (i + 1).to_string())
             .collect();
         if !incomplete.is_empty() {
-            warnings.push(format!(
+            warnings.push(crate::trf!(
+                "Bars {} are not filled correctly: check the result against the image.",
                 "Abweichende Taktfüllung in Takten {}: Ergebnis gegen das Bild prüfen.",
                 incomplete.join(", ")
             ));
@@ -148,14 +181,19 @@ impl Score {
 pub fn validate_meter(n: u8, d: u8) -> Result<()> {
     ensure!(
         (1..=32).contains(&n) && [1, 2, 4, 8, 16, 32].contains(&d),
-        "Ungültige Taktart."
+        "{}",
+        crate::trf!("Invalid time signature.", "Ungültige Taktart.")
     );
     Ok(())
 }
 
 // Tabbox numbers strings from low to high; GP5 numbers them from high to low.
 pub fn tokens_to_score(tokens: &[String], bpm: u16, title: &str) -> Result<Score> {
-    ensure!(tokens.len() <= 10000, "Zu viele OMR-Symbole.");
+    ensure!(
+        tokens.len() <= 10000,
+        "{}",
+        crate::trf!("Too many OMR symbols.", "Zu viele OMR-Symbole.")
+    );
     let mut score = Score::new(title, bpm)?;
     let (mut numerator, mut denominator) = (4, 4);
     let mut bar: Option<Bar> = None;
@@ -174,7 +212,10 @@ pub fn tokens_to_score(tokens: &[String], bpm: u16, title: &str) -> Result<Score
     }
     for token in tokens {
         if token == "<UNK>" {
-            bail!("Das OMR-Modell hat ein unbekanntes Symbol erkannt. Rohdaten prüfen.");
+            bail!(crate::tr!(
+                "The OMR model recognised an unknown symbol. Check the raw data.",
+                "Das OMR-Modell hat ein unbekanntes Symbol erkannt. Rohdaten prüfen."
+            ));
         }
         if token.starts_with('<') {
             continue;
@@ -192,7 +233,11 @@ pub fn tokens_to_score(tokens: &[String], bpm: u16, title: &str) -> Result<Score
                         beats: vec![],
                     });
                 }
-                ensure!(score.bars.len() <= 500, "Maximal 500 Takte.");
+                ensure!(
+                    score.bars.len() <= 500,
+                    "{}",
+                    crate::trf!("At most 500 bars.", "Maximal 500 Takte.")
+                );
             }
             "BEAT" => {
                 flush_beat(&mut beat, &mut bar, numerator, denominator);
@@ -201,16 +246,20 @@ pub fn tokens_to_score(tokens: &[String], bpm: u16, title: &str) -> Result<Score
             "REST" => {
                 ensure!(
                     beat.as_ref().is_none_or(|b| b.notes.is_empty()),
-                    "Pause und Noten im selben Beat."
+                    "{}",
+                    crate::trf!(
+                        "Rest and notes in the same beat.",
+                        "Pause und Noten im selben Beat."
+                    )
                 );
                 beat.get_or_insert_default();
             }
             _ => {
                 if let Some(v) = token.strip_prefix("TS_") {
                     flush_beat(&mut beat, &mut bar, numerator, denominator);
-                    let (n, d) = v
-                        .split_once('_')
-                        .ok_or_else(|| anyhow::anyhow!("Ungültige Taktart."))?;
+                    let (n, d) = v.split_once('_').ok_or_else(|| {
+                        anyhow::anyhow!(crate::tr!("Invalid time signature.", "Ungültige Taktart."))
+                    })?;
                     numerator = n.parse()?;
                     denominator = d.parse()?;
                     validate_meter(numerator, denominator)?;
@@ -233,20 +282,28 @@ pub fn tokens_to_score(tokens: &[String], bpm: u16, title: &str) -> Result<Score
                     let dots: u8 = v.parse()?;
                     ensure!(
                         dots <= 1,
-                        "Nicht unterstützter Notenwert: mehrere Punktierungen."
+                        "{}",
+                        crate::trf!(
+                            "Unsupported note value: multiple dots.",
+                            "Nicht unterstützter Notenwert: mehrere Punktierungen."
+                        )
                     );
                     beat.get_or_insert_default().dotted = dots == 1;
                 } else if let Some(v) = token.strip_prefix("TUPLET_") {
-                    let (n, d) = v
-                        .split_once('_')
-                        .ok_or_else(|| anyhow::anyhow!("Ungültiges Tuplet."))?;
+                    let (n, d) = v.split_once('_').ok_or_else(|| {
+                        anyhow::anyhow!(crate::tr!("Invalid tuplet.", "Ungültiges Tuplet."))
+                    })?;
                     beat.get_or_insert_default().tuplet = Some((n.parse()?, d.parse()?));
                 } else if let Some(v) = token.strip_prefix("N_S") {
-                    let (string, fret) = v
-                        .split_once("_F")
-                        .ok_or_else(|| anyhow::anyhow!("Ungültige Note."))?;
+                    let (string, fret) = v.split_once("_F").ok_or_else(|| {
+                        anyhow::anyhow!(crate::tr!("Invalid note.", "Ungültige Note."))
+                    })?;
                     let string: u8 = string.parse()?;
-                    ensure!((1..=6).contains(&string), "Ungültige Saite.");
+                    ensure!(
+                        (1..=6).contains(&string),
+                        "{}",
+                        crate::trf!("Invalid string.", "Ungültige Saite.")
+                    );
                     beat.get_or_insert_default().notes.push(Note {
                         string: 7 - string,
                         fret: if fret == "X" { 0 } else { fret.parse()? },
@@ -262,9 +319,10 @@ pub fn tokens_to_score(tokens: &[String], bpm: u16, title: &str) -> Result<Score
     if let Some(bar) = bar {
         score.bars.push(bar);
     }
-    score.warnings.push("Experimentelle Bilderkennung: Ergebnis vor Verwendung prüfen. Stimmung ist Standardstimmung, sofern kein Kapodaster erkannt wurde.".into());
+    score.warnings.push(crate::tr!("Experimental image recognition: check the result before using it. The tuning is standard tuning unless a capo was recognised.", "Experimentelle Bilderkennung: Ergebnis vor Verwendung prüfen. Stimmung ist Standardstimmung, sofern kein Kapodaster erkannt wurde.").into());
     if !unknown.is_empty() {
-        score.warnings.push(format!(
+        score.warnings.push(crate::trf!(
+            "Playing techniques/repeats not fully taken over: {}",
             "Nicht vollständig übernommene Spieltechniken/Wiederholungen: {}",
             unknown.into_iter().collect::<Vec<_>>().join(", ")
         ));
@@ -327,7 +385,7 @@ mod tests {
     fn reports_incomplete_bars_and_techniques() {
         let s = parse("BAR BEAT DUR_4 DOTS_1 N_S1_F3 NTECH_SLIDE END_BAR").unwrap();
         let warnings = s.report()["warnings"].to_string();
-        assert!(warnings.contains("Taktfüllung"));
+        assert!(warnings.contains("not filled correctly"));
         assert!(warnings.contains("NTECH_SLIDE"));
     }
     #[test]

@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { t } from './i18n';
 
 /** Quick start, keyboard shortcuts and notes on analysis and privacy. */
 export function HelpDialog({ onClose }: { onClose: () => void }) {
@@ -8,55 +9,49 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
         className="help-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Hilfe"
+        aria-label={t('Help')}
         onClick={(event) => event.stopPropagation()}
       >
-        <button autoFocus className="close-modal icon-button" onClick={onClose} title="Hilfe schließen">
+        <button autoFocus className="close-modal icon-button" onClick={onClose} title={t('Close help')}>
           <X size={20} />
         </button>
-        <div className="eyebrow">DEIN SCHNELLSTART</div>
-        <h2>Ein Loop. Ein bisschen besser.</h2>
+        <div className="eyebrow">{t('YOUR QUICK START')}</div>
+        <h2>{t('One loop. A little better each time.')}</h2>
         <p>
-          Öffne eine lokale Audio- oder Videodatei. Setze beim Hören den Anfang mit A und das Ende mit B. Die
-          Passage wiederholt sich, bis du den Loop ausschaltest.
+          {t(
+            'Open a local audio or video file. While listening, set the start with A and the end with B. The passage repeats until you switch the loop off.',
+          )}
         </p>
         <dl>
-          <dt>Abspielen / Pause</dt>
-          <dd>Leertaste</dd>
-          <dt>Loop-Anfang / Ende</dt>
+          <dt>{t('Play / pause')}</dt>
+          <dd>{t('Space')}</dd>
+          <dt>{t('Loop start / end')}</dt>
           <dd>A / B</dd>
-          <dt>Loop an / aus</dt>
+          <dt>{t('Loop on / off')}</dt>
           <dd>L</dd>
-          <dt>5 Sekunden springen</dt>
+          <dt>{t('Jump 5 seconds')}</dt>
           <dd>← / →</dd>
         </dl>
-        <h3>Noten sichtbar machen</h3>
+        <h3>{t('Make the notes visible')}</h3>
         <p>
-          Analysiere eine A/B-Passage bis 3 Minuten, um sechs Instrumentenspuren und erkannte Noten zu
-          erhalten. Klicke im Mixer auf ein Instrument; seine Noten folgen dem Player. Mit M/S und den Reglern
-          hörst du einzelne Spuren. Außerhalb der analysierten Passage läuft das Original. Alternativ: MIDI
-          oder Guitar Pro (auch GP5) laden und die angezeigte Spur auswählen. „Notenstart in Aufnahme“ richtet
-          die Noten zur Aufnahme aus. Der eigene Notenplayer spielt MIDI und Guitar Pro unabhängig von der
-          Aufnahme. Wähle in beiden Playern eine Passage, verknüpfe sie und aktiviere „Aufnahme folgen“. Die
-          Zuordnung passt Position und Tempo an. Im Notenplayer steuert die Spurauswahl auch den
-          Syntheseklang.
+          {t(
+            'Analyse an A/B passage of up to 3 minutes to get six instrument tracks and detected notes. Click an instrument in the mixer; its notes follow the player. Use M/S and the faders to hear single tracks. Outside the analysed passage the original plays. Alternatively, load MIDI or Guitar Pro (including GP5) and choose the track to show. “Score start in recording” aligns the notes with the recording. The score player plays MIDI and Guitar Pro independently of the recording. Choose a passage in both players, link them and turn on “Follow recording”. The link adjusts position and tempo. In the score player the track selection also controls the synthesised sound.',
+          )}
         </p>
         <p>
-          Das Griffbrett zeigt gespeicherte Guitar-Pro-Positionen oder eine KI-gestützte Griffzuordnung pro
-          Note. Wähle dafür eine einzelne Spur. Zusätzliche Gitarrenstimmen sind separat auswählbar. H
-          entspricht dem internationalen B. Die Demo enthält bereits passende Noten.
+          {t(
+            'The fretboard shows stored Guitar Pro positions or an AI-assisted fingering for each note. Choose a single track for this. Additional guitar voices can be selected separately. The demo already contains matching notes.',
+          )}
         </p>
         <div className="help-note">
-          Demucs trennt Gitarre, Piano, Bass, Schlagzeug, Gesang und weitere Instrumente. Basic Pitch schätzt
-          die Tonhöhen. Ergebnisse sind keine fehlerfreien Transkriptionen; besonders Piano und leise
-          Instrumente können unvollständig sein. Schlagzeug erhält keine Klaviernoten. Unterstützte
-          Medienformate hängen von Windows/WebView2 ab.
+          {t(
+            'Demucs separates guitar, piano, bass, drums, vocals and other instruments. Basic Pitch estimates the pitches. Results are not error-free transcriptions; piano and quiet instruments in particular can be incomplete. Drums get no piano notes. Supported media formats depend on Windows/WebView2.',
+          )}
         </div>
         <p className="muted">
-          Es wird nichts hochgeladen. Analysen und importierte Dateien aus Drag & Drop liegen im lokalen
-          App-Cache. Für dieselbe Datei und Passage werden vorhandene Analysen wiederverwendet. Beim Start ein
-          Projekt öffnen: Aufnahme, Loops und Noten werden gemeinsam wiederhergestellt. Für ältere Sessions
-          kann die Aufnahme weiterhin erneut geöffnet oder als Projekt übernommen werden.
+          {t(
+            'Nothing is uploaded. Analyses and files imported by drag and drop stay in the local app cache. Existing analyses are reused for the same file and passage. Open a project at startup to restore recording, loops and notes together. For older sessions the recording can still be reopened or turned into a project.',
+          )}
         </p>
       </section>
     </div>

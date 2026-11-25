@@ -8,6 +8,12 @@ Die Griffberechnung verwendet seit 0.5.1 eine gemeinsame ONNX-Umgebung pro App-P
 
 Version 0.7.2 behebt das Schließen des Fensters nach dem Speichern und lädt die Medienmetadaten beim erneuten Öffnen desselben Projekts neu. Das Löschen des ausgewählten oder letzten Loops deaktiviert die A/B-Wiederholung, ohne Aufnahme oder Noten zu löschen.
 
+## Sprache / Language
+
+Die Oberfläche ist standardmäßig Englisch. Unten in der Seitenleiste oder unter **Globale Einstellungen → Sprache** lässt sich auf Deutsch umschalten; die Wahl wird lokal gemerkt und gilt sofort, auch für Meldungen der Analyse, der Tab-Werkzeuge und der Notenerkennung. Neue Texte werden im Code englisch mit `t('…')` geschrieben; die deutsche Fassung steht in `src/i18n.de.ts`. Ein Test meldet fehlende oder überzählige Übersetzungen. Im Rust-Teil gibt es dafür `tr!`/`trf!`; Hilfsprogramme bekommen die Sprache über `LOOPSTUDIO_LANGUAGE`.
+
+The interface is English by default. Switch to German at the bottom of the sidebar or under **Global settings → Language**.
+
 ## GP7-Partituren und Fretwork
 
 Jeder bearbeitete Loop verwendet jetzt ein GP7-Dokument (`.gp`) als verbindliche Notenfassung.
@@ -237,8 +243,9 @@ GP-Dateien werden als Vorlage im Loop aufbewahrt; der Editor bearbeitet die dara
 
 Unter der Loop-Leiste im Player:
 
-- **Speed-Trainer:** Starttempo, Zieltempo, Schrittweite und „alle … Durchläufe“. Bei jedem Rücksprung von B nach A steigt das Tempo schrittweise bis zum Ziel. Eine andere Passage beginnt wieder beim Starttempo. Die Einstellungen gelten für die laufende Sitzung.
+- **Speed-Trainer:** Starttempo, Zieltempo, Schrittweite und „alle … Durchläufe“. Bei jedem Rücksprung von B nach A steigt das Tempo schrittweise bis zum Ziel. Eine andere Passage beginnt wieder beim Starttempo.
 - **Einzähler:** ein oder zwei Takte Klicks (betonte Eins) im Tempo und in der Taktart des gespeicherten Loops, passend zum Wiedergabetempo. Die Aufnahme setzt so ein, dass der erste Schlag im Loop genau einen Schlag nach dem letzten Klick folgt. Voraussetzung: bekanntes Loop-Tempo (Rhythmus erkennen oder eintragen).
+- **Pro Loop gespeichert:** Tempo, Tonhöhe, Speed-Trainer und Einzähler gehören zum gewählten Loop. Beim erneuten Auswählen stellt LoopStudio sie wieder her; bei laufendem Speed-Trainer beginnt er wieder beim Starttempo. Die Loop-Liste zeigt die Einstellungen kurz an (z. B. „75 % · −2 HT“). Ein neuer Loop übernimmt die aktuellen Einstellungen.
 - **Audio-Engine (Beta):** Der Ton läuft über [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (WASM/AudioWorklet). Der Loop zwischen A und B läuft ohne Lücke oder Knacken, das Tempo ändert sich ohne Tonhöhenänderung, und die Tonhöhe lässt sich in Halbtönen verschieben (z. B. −1 für Songs in Es-Stimmung). Das Video läuft stumm mit und wird mit dem Ton synchron gehalten. Die Aufnahme wird dafür vollständig dekodiert: maximal 200 MB Datei und 15 Minuten. Die Wahl wird lokal gemerkt. Die getrennten Instrumentenspuren des Mixers laufen weiterhin über den Player und werden nicht transponiert. Für WebAssembly enthält die Content-Security-Policy `'wasm-unsafe-eval'`; beliebiges `eval` bleibt gesperrt.
 
 ## Klänge im Notenplayer

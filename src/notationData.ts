@@ -1,4 +1,5 @@
 import type { Note } from './music';
+import { t } from './i18n';
 const names = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
 const pitch = (m: number) => names[m % 12] + (Math.floor(m / 12) - 1);
 export function notationTex(
@@ -10,7 +11,9 @@ export function notationTex(
 ): string {
   if (tab && notes.some((n) => !n.position))
     throw new Error(
-      'Für manche Noten fehlt eine Saitenposition. Bitte die Notenansicht verwenden oder die Position im Editor ergänzen.',
+      t(
+        'Some notes have no string position. Please use the notation view or add the position in the editor.',
+      ),
     );
   const first = notes.find((n) => n.position)?.position;
   const metadata = tab && first ? `\\tuning ${first.tuning.map(pitch).join(' ')} \\capo ${first.capo} ` : '';

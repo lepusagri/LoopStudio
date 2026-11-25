@@ -2,15 +2,15 @@ import { WorkletSynthesizer } from 'spessasynth_lib';
 // Served as an app file: the strict CSP does not allow loading worklets from elsewhere.
 import processorUrl from 'spessasynth_lib/dist/spessasynth_processor.min.js?url';
 
-/** Sounds the score player offers per track (General MIDI programs). */
+/** Sounds the score player offers per track (General MIDI programs); labels shown through t(). */
 export const SOUNDS = [
-  { id: 'piano', label: 'Konzertflügel', program: 0 },
-  { id: 'clean', label: 'E-Gitarre clean', program: 27 },
-  { id: 'overdrive', label: 'E-Gitarre Overdrive', program: 29 },
-  { id: 'distortion', label: 'E-Gitarre Distortion', program: 30 },
-  { id: 'steel', label: 'Westerngitarre', program: 25 },
-  { id: 'nylon', label: 'Konzertgitarre', program: 24 },
-  { id: 'bass', label: 'E-Bass', program: 33 },
+  { id: 'piano', label: 'Grand piano', program: 0 },
+  { id: 'clean', label: 'Electric guitar clean', program: 27 },
+  { id: 'overdrive', label: 'Electric guitar overdrive', program: 29 },
+  { id: 'distortion', label: 'Electric guitar distortion', program: 30 },
+  { id: 'steel', label: 'Steel-string guitar', program: 25 },
+  { id: 'nylon', label: 'Nylon-string guitar', program: 24 },
+  { id: 'bass', label: 'Electric bass', program: 33 },
 ] as const;
 export type SoundId = (typeof SOUNDS)[number]['id'];
 

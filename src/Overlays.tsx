@@ -1,4 +1,5 @@
 import { FolderOpen, LoaderCircle } from 'lucide-react';
+import { t } from './i18n';
 
 /** Blocks the studio while a project is being saved, opened or created. */
 export function ProjectBusyOverlay({ message }: { message: string }) {
@@ -6,7 +7,7 @@ export function ProjectBusyOverlay({ message }: { message: string }) {
     <div className="project-operation">
       <section role="status" aria-live="polite">
         <LoaderCircle size={28} className="spinner" />
-        <h2>Dein Projekt wird vorbereitet.</h2>
+        <h2>{t('Preparing your project.')}</h2>
         <p>{message}</p>
       </section>
     </div>
@@ -18,8 +19,8 @@ export function DropOverlay() {
   return (
     <div className="drop-overlay">
       <FolderOpen size={42} />
-      <h2>Deine Musik. Dein Tempo.</h2>
-      <p>Audio, Video, MIDI oder Guitar Pro hier ablegen</p>
+      <h2>{t('Your music. Your tempo.')}</h2>
+      <p>{t('Drop audio, video, MIDI or Guitar Pro here')}</p>
     </div>
   );
 }

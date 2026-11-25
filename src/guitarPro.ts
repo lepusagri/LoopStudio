@@ -1,3 +1,4 @@
+import { t as translate } from './i18n';
 import type { Note, NoteTrack } from './music';
 
 // alphaTab unfolds repeats and applies tempo changes and sounding-pitch transposition.
@@ -13,7 +14,7 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
   let endTick = 0;
   handler.addNote = (track, start, length, key, velocity, channel) => {
     if (channel === 9 || length <= 0) return;
-    if (events.length >= 200000) throw new Error('Maximal 200.000 Noten pro Datei.');
+    if (events.length >= 200000) throw new Error(translate('At most 200,000 notes per file.'));
     events.push({ track, start, end: start + length, midi: key, velocity: velocity / 127 });
     endTick = Math.max(endTick, start + length);
   };
@@ -116,11 +117,11 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
     .sort((a, b) => a.time - b.time);
   const tracks: NoteTrack[] = score.tracks.map((t) => ({
     id: t.index,
-    name: t.name || `Spur ${t.index + 1}`,
+    name: t.name || translate('Track {n}', { n: t.index + 1 }),
     count: notes.filter((n) => n.track === t.index).length,
   }));
   if (!notes.length && !options.allowEmpty)
-    throw new Error('Diese Guitar-Pro-Datei enthält keine spielbaren Tonspuren.');
+    throw new Error(translate('This Guitar Pro file contains no playable tracks.'));
   return {
     notes,
     tracks,

@@ -1,5 +1,6 @@
 import { Timer } from 'lucide-react';
 import type { CountInSettings } from './countIn';
+import { t } from './i18n';
 
 type Props = {
   settings: CountInSettings;
@@ -14,17 +15,17 @@ type Props = {
 export function CountInControls({ settings, bpm, beatsPerBar, counting, onChange }: Props) {
   return (
     <div className="speed-trainer">
-      <label className="trainer-toggle" title="Vor dem Start im Tempo des Loops einzählen">
+      <label className="trainer-toggle" title={t('Count in at the loop tempo before playback starts')}>
         <input
           type="checkbox"
           checked={settings.enabled}
           disabled={!bpm}
           onChange={(event) => onChange({ ...settings, enabled: event.target.checked })}
         />
-        <Timer size={15} /> Einzähler
+        <Timer size={15} /> {t('Count-in')}
       </label>
       <label className="trainer-field">
-        <span>Takte</span>
+        <span>{t('Bars')}</span>
         <select
           value={settings.bars}
           disabled={!bpm}
@@ -36,16 +37,16 @@ export function CountInControls({ settings, bpm, beatsPerBar, counting, onChange
       </label>
       {bpm ? (
         <span className="muted">
-          {Math.round(bpm)} BPM · {beatsPerBar} Schläge pro Takt
+          {t('{bpm} BPM · {beats} beats per bar', { bpm: Math.round(bpm), beats: beatsPerBar })}
         </span>
       ) : (
         <span className="muted">
-          Tempo des Loops unbekannt: Loop speichern und im Rhythmus-Bereich eintragen oder erkennen lassen.
+          {t('Loop tempo unknown: save the loop and enter or detect it in the rhythm section.')}
         </span>
       )}
       {counting && (
         <span className="trainer-status" role="status">
-          Einzählen …
+          {t('Counting in …')}
         </span>
       )}
     </div>

@@ -2,6 +2,7 @@ import type { TabDraft } from './loopTabs';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { AnalysisResult } from './analysis';
 import type { ScoreDocument, ScorePlaybackState } from './ScoreStudio';
+import { t } from './i18n';
 type SavedScore = Omit<ScoreDocument, 'gp' | 'midi'> & { gp?: string; midi?: string };
 export type LoopMaterial = {
   version: 1;
@@ -50,9 +51,9 @@ export async function loadMaterial(id: string, project?: string | null): Promise
       ? await invoke<string>('load_project_material', { path: project, id })
       : await invoke<string>('load_loop_material', { id })
     : localStorage.getItem('loopstudio.material.' + id);
-  if (!data) throw new Error('Gespeicherte Notendaten fehlen.');
+  if (!data) throw new Error(t('Saved note data is missing.'));
   const value = JSON.parse(data) as LoopMaterial;
-  if (value.version !== 1) throw new Error('Unbekanntes Notendatenformat.');
+  if (value.version !== 1) throw new Error(t('Unknown note data format.'));
   return value;
 }
 export async function findCachedAnalysis(

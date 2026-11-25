@@ -3,6 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { ScoreDocument } from './ScoreStudio';
 import { exportExternalScore, gpHash, prepareExternalImport } from './externalScore';
+import { t } from './i18n';
 
 export function ExternalScoreEditor({
   document: doc,
@@ -51,7 +52,7 @@ export function ExternalScoreEditor({
   }
   async function chooseProgram() {
     const selected = await open({
-      title: 'GuitarPro.exe auswählen',
+      title: t('Choose GuitarPro.exe'),
       multiple: false,
       filters: [{ name: 'Guitar Pro', extensions: ['exe'] }],
     });
@@ -64,7 +65,7 @@ export function ExternalScoreEditor({
     setWorking(true);
     setError('');
     try {
-      if (await chooseProgram()) setMessage('Guitar Pro ist eingerichtet.');
+      if (await chooseProgram()) setMessage(t('Guitar Pro is set up.'));
     } catch (e) {
       if (alive.current) setError(String(e));
     } finally {
@@ -82,14 +83,14 @@ export function ExternalScoreEditor({
       current.current.project === owner.project;
     setWorking(true);
     setError('');
-    setMessage('Partitur wird für Guitar Pro vorbereitet …');
+    setMessage(t('Preparing the score for Guitar Pro …'));
     owner.onPause();
     try {
       if (!(await invoke<string | null>('guitar_pro_path')) && !(await chooseProgram())) {
-        if (alive.current) setMessage('Keine Anwendung ausgewählt.');
+        if (alive.current) setMessage(t('No application selected.'));
         return;
       }
-      if (!isCurrent()) throw new Error('Der Loop oder die Partitur wurde gewechselt.');
+      if (!isCurrent()) throw new Error(t('The loop or the score has changed.'));
       let bound = owner.doc;
       const existing = bound.externalEdit?.context === owner.context ? bound.externalEdit : undefined;
       const reuse =
@@ -98,7 +99,7 @@ export function ExternalScoreEditor({
         bound.gp &&
         !bound.edited &&
         (await gpHash(bound.gp)) === existing.baselineHash;
-      if (!isCurrent()) throw new Error('Der Loop oder die Partitur wurde gewechselt.');
+      if (!isCurrent()) throw new Error(t('The loop or the score has changed.'));
       if (!reuse) {
         const exported = await exportExternalScore(bound, owner.context, owner.project, isCurrent);
         bound = exported.document;
@@ -111,7 +112,7 @@ export function ExternalScoreEditor({
         current.current.project !== owner.project ||
         !current.current.active
       )
-        throw new Error('Der Loop oder die Partitur wurde gewechselt.');
+        throw new Error(t('The loop or the score has changed.'));
       const working = await invoke<string>('launch_external_score', {
         project: owner.project ?? null,
         sessionId: bound.externalEdit!.sessionId,
@@ -120,9 +121,7 @@ export function ExternalScoreEditor({
       });
       if (alive.current) {
         setPath(working);
-        setMessage(
-          'In Guitar Pro bearbeiten und mit Strg+S speichern. Danach hier „Änderungen übernehmen“ wählen.',
-        );
+        setMessage(t('Edit in Guitar Pro and save with Ctrl+S. Then choose “Take over changes” here.'));
       }
     } catch (e) {
       if (alive.current) {
@@ -144,16 +143,14 @@ export function ExternalScoreEditor({
       current.current.project === owner.project;
     setWorking(true);
     setError('');
-    setMessage('Externe Partitur wird geprüft …');
+    setMessage(t('Checking the external score …'));
     owner.onPause();
     try {
       if (!pending.current) {
         const imported = await prepareExternalImport(owner.doc, owner.context, owner.project, isCurrent);
         setPath(imported.path);
         if (!imported.document) {
-          setMessage(
-            'Die Datei ist unverändert. Änderungen bitte zuerst in Guitar Pro mit Strg+S speichern.',
-          );
+          setMessage(t('The file is unchanged. Please save your changes in Guitar Pro with Ctrl+S first.'));
           return;
         }
         pendingBase.current = owner.doc.gp;
@@ -163,24 +160,24 @@ export function ExternalScoreEditor({
         pending.current.id !== owner.doc.id ||
         (owner.doc.gp !== pending.current.gp && owner.doc.gp !== pendingBase.current)
       ) {
-        throw new Error('Die Partitur hat sich geändert. Bitte den aktuellen Notenstand zuerst speichern.');
+        throw new Error(t('The score has changed. Please save the current notes first.'));
       }
-      if (!isCurrent()) throw new Error('Der Loop oder die Partitur wurde gewechselt.');
+      if (!isCurrent()) throw new Error(t('The loop or the score has changed.'));
       await owner.onChange(pending.current);
       pending.current = null;
       pendingBase.current = undefined;
       setRetry(false);
       if (alive.current)
         setMessage(
-          'Änderungen übernommen. Die vorherige Notenfassung ist im history-Ordner neben der Arbeitskopie gesichert. Bei geändertem Rhythmus die Synchronisierung erneut prüfen.',
+          t(
+            'Changes taken over. The previous version is backed up in the history folder next to the working copy. If the rhythm changed, check the synchronisation again.',
+          ),
         );
     } catch (e) {
       if (alive.current) {
         setError(String(e));
         setMessage(
-          pending.current
-            ? 'Die Übernahme wurde noch nicht dauerhaft gespeichert. Bitte erneut speichern.'
-            : '',
+          pending.current ? t('The changes have not been saved permanently yet. Please save again.') : '',
         );
       }
     } finally {
@@ -196,7 +193,7 @@ export function ExternalScoreEditor({
           disabled={disabled || busy || retry || !active}
           onClick={() => void launch()}
         >
-          In Guitar Pro bearbeiten
+          {t('Edit in Guitar Pro')}
         </button>
         {edit && (
           <button
@@ -204,7 +201,7 @@ export function ExternalScoreEditor({
             disabled={disabled || busy || retry || !active}
             onClick={() => void launch(true)}
           >
-            Neue Arbeitskopie
+            {t('New working copy')}
           </button>
         )}
         {edit && (
@@ -213,7 +210,7 @@ export function ExternalScoreEditor({
             disabled={disabled || busy || !active}
             onClick={() => void accept()}
           >
-            {retry ? 'Übernahme erneut speichern' : 'Änderungen aus Guitar Pro übernehmen'}
+            {retry ? t('Save the changes again') : t('Take over changes from Guitar Pro')}
           </button>
         )}
         <button
@@ -221,12 +218,12 @@ export function ExternalScoreEditor({
           disabled={disabled || busy || !active}
           onClick={() => void configure()}
         >
-          Guitar Pro auswählen …
+          {t('Choose Guitar Pro …')}
         </button>
       </div>
       {path && (
         <p className="analysis-hint score-description" style={{ overflowWrap: 'anywhere' }}>
-          Arbeitskopie: {path}
+          {t('Working copy: {path}', { path })}
         </p>
       )}
       {message && (

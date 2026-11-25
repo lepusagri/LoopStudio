@@ -4,6 +4,7 @@ mod audio;
 mod inference;
 mod instruments;
 mod intel_gpu;
+mod lang;
 mod muscriptor;
 #[path = "../../shared/platform_paths.rs"]
 mod platform_paths;
@@ -113,7 +114,10 @@ fn crop(args: &Args, ffmpeg: &Path) -> Result<Vec<f32>> {
         .arg(args.output.join("passage.wav"))
         .stdin(Stdio::null())
         .output()
-        .context("FFmpeg konnte nicht gestartet werden")?;
+        .context(crate::tr!(
+            "FFmpeg could not be started",
+            "FFmpeg konnte nicht gestartet werden"
+        ))?;
     ensure!(
         status.status.success(),
         "FFmpeg: {}",
@@ -136,13 +140,25 @@ fn run(args: Args) -> Result<()> {
             && args.end.is_finite()
             && args.start >= 0.
             && (0.1..=180.).contains(&(args.end - args.start)),
-        "Passage muss zwischen 0,1 und 180 Sekunden liegen"
+        "{}",
+        crate::trf!(
+            "The passage must be between 0.1 and 180 seconds",
+            "Passage muss zwischen 0,1 und 180 Sekunden liegen"
+        )
     );
-    ensure!(args.source.is_file(), "Mediendatei fehlt");
+    ensure!(
+        args.source.is_file(),
+        "{}",
+        crate::trf!("Media file missing", "Mediendatei fehlt")
+    );
     let model = args.home.join("models/htdemucs_6s.onnx");
     ensure!(
         model.is_file(),
-        "Demucs-ONNX-Modell fehlt. setup-analysis.ps1 ausführen."
+        "{}",
+        crate::trf!(
+            "Demucs ONNX model missing. Run setup-analysis.ps1.",
+            "Demucs-ONNX-Modell fehlt. setup-analysis.ps1 ausführen."
+        )
     );
     fs::create_dir_all(&args.output)?;
     let ffmpeg = tools::find_ffmpeg(&args.home)?;
@@ -162,28 +178,48 @@ fn run(args: Args) -> Result<()> {
     if args.transcriber.variant().is_some() {
         ensure!(
             config.openvino_library.is_file(),
-            "MuScriptor benötigt OpenVINO. setup-analysis.ps1 ohne -CpuOnly ausführen."
+            "{}",
+            crate::trf!(
+                "MuScriptor needs OpenVINO. Run setup-analysis.ps1 without -CpuOnly.",
+                "MuScriptor benötigt OpenVINO. setup-analysis.ps1 ohne -CpuOnly ausführen."
+            )
         );
     }
-    progress("Gewählte Passage wird gelesen …", 3);
+    progress(
+        crate::tr!(
+            "Reading the chosen passage …",
+            "Gewählte Passage wird gelesen …"
+        ),
+        3,
+    );
     let mix = crop(&args, &ffmpeg)?;
     let duration = mix.len() as f64 / 88200.;
     ensure!(
         duration >= 0.05 && duration <= 180.1,
-        "Ungültige Audiodauer"
+        "{}",
+        crate::trf!("Invalid audio duration", "Ungültige Audiodauer")
     );
     let environment = ort::init_from(device.runtime(&args.home))?
         .with_name("loopstudio-native")
         .with_telemetry(false)
         .build()?;
-    progress("Demucs trennt sechs Instrumentenspuren …", 10);
+    progress(
+        crate::tr!(
+            "Demucs is separating six instrument tracks …",
+            "Demucs trennt sechs Instrumentenspuren …"
+        ),
+        10,
+    );
     let separated = separation::stems(&environment, &model, &mix, &config)?;
     let names = [
-        ("drums", "Schlagzeug"),
+        ("drums", crate::tr!("Drums", "Schlagzeug")),
         ("bass", "Bass"),
-        ("other", "Weitere Instrumente"),
-        ("vocals", "Gesang"),
-        ("guitar", "Gitarre"),
+        (
+            "other",
+            crate::tr!("Other instruments", "Weitere Instrumente"),
+        ),
+        ("vocals", crate::tr!("Vocals", "Gesang")),
+        ("guitar", crate::tr!("Guitar", "Gitarre")),
         ("piano", "Piano"),
     ];
     let mut stems = Vec::new();
@@ -204,13 +240,34 @@ fn run(args: Args) -> Result<()> {
             .sqrt();
         let mut notes = Vec::new();
         let mut warning = None::<String>;
-        progress(&format!("Spur vorbereiten: {name} …"), 52 + id as u32 * 7);
+        progress(
+            &crate::trf!("Preparing track: {name} …", "Spur vorbereiten: {name} …"),
+            52 + id as u32 * 7,
+        );
         if id == 0 {
-            warning = Some("Schlagzeug enthält keine Tonhöhen für Griffbrett oder Klavier.".into());
+            warning = Some(
+                crate::tr!(
+                    "Drums contain no pitches for fretboard or piano.",
+                    "Schlagzeug enthält keine Tonhöhen für Griffbrett oder Klavier."
+                )
+                .into(),
+            );
         } else if !args.instruments.transcribes(source) {
-            warning = Some("Für diese Spur wurde keine Notenerkennung ausgewählt.".into());
+            warning = Some(
+                crate::tr!(
+                    "No note detection was chosen for this track.",
+                    "Für diese Spur wurde keine Notenerkennung ausgewählt."
+                )
+                .into(),
+            );
         } else if rms < 0.00005 {
-            warning = Some("Diese Spur ist nahezu still; keine Noten erkannt.".into());
+            warning = Some(
+                crate::tr!(
+                    "This track is almost silent; no notes detected.",
+                    "Diese Spur ist nahezu still; keine Noten erkannt."
+                )
+                .into(),
+            );
         } else if let Some(variant) = args.transcriber.variant() {
             let mono = audio::decode(&ffmpeg, &path, 16000, 1)?;
             let selection = match source {
@@ -253,8 +310,13 @@ fn run(args: Args) -> Result<()> {
                 .total_cmp(&b["time"].as_f64().unwrap())
         });
         if notes.is_empty() && warning.is_none() {
-            warning =
-                Some("Keine sicheren Noten erkannt. Die Audiospur ist trotzdem abspielbar.".into());
+            warning = Some(
+                crate::tr!(
+                    "No reliable notes detected. The audio track can still be played.",
+                    "Keine sicheren Noten erkannt. Die Audiospur ist trotzdem abspielbar."
+                )
+                .into(),
+            );
         }
         stems.push(json!({"id":id,"source":source,"name":name,"path":fs::canonicalize(&path)?.to_string_lossy(),"rms":rms,"notes":notes,"warning":warning}));
     }
@@ -262,7 +324,13 @@ fn run(args: Args) -> Result<()> {
     let temporary = args.output.join("result.tmp");
     fs::write(&temporary, serde_json::to_vec(&result)?)?;
     fs::rename(temporary, args.output.join("result.json"))?;
-    progress("Spuren und Noten sind bereit.", 100);
+    progress(
+        crate::tr!(
+            "Tracks and notes are ready.",
+            "Spuren und Noten sind bereit."
+        ),
+        100,
+    );
     Ok(())
 }
 
