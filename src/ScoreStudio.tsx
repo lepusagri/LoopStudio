@@ -7,6 +7,9 @@ import { Notation } from './Notation';
 import { Fretboard, Waterfall } from './Instrument';
 import { formatTime, isActive, noteName, type Note, type NoteTrack } from './music';
 import { mappedTime, validAlignment, alignmentForPractice, type Alignment } from './scoreTransport';
+import { SOUNDS, type SoundId } from './scoreSynth';
+import { canInstallFullBank } from './soundBank';
+import { useScoreSynth } from './useScoreSynth';
 
 export type ScorePlaybackState = {
   track: number;
@@ -139,6 +142,7 @@ export function ScoreStudio({
   }, [doc]);
   const clock = useRef(initialState?.start ?? 0),
     context = useRef<AudioContext | null>(null);
+  const sampler = useScoreSynth(doc.tracks);
   const notes = useMemo(
     () => (track < 0 ? doc.notes : doc.notes.filter((n) => n.track === track)),
     [doc, track],
@@ -157,6 +161,7 @@ export function ScoreStudio({
     linked,
     alignment,
     notes,
+    sampler,
   });
   controls.current = {
     compact,
@@ -170,6 +175,7 @@ export function ScoreStudio({
     linked,
     alignment,
     notes,
+    sampler,
   };
   const previousMedia = useRef(mediaKey);
   useEffect(() => {
@@ -186,13 +192,11 @@ export function ScoreStudio({
     let frame = 0,
       previous = performance.now(),
       lastTime = -1;
-    const voices = new Map<Note, { oscillator: OscillatorNode; gain: GainNode }>();
+    // Notes currently held on the sampler, with their MIDI channel.
+    const voices = new Map<Note, number>();
+    let volume = -1;
     const silence = () => {
-      voices.forEach((v) => {
-        v.oscillator.stop();
-        v.oscillator.disconnect();
-        v.gain.disconnect();
-      });
+      voices.forEach((channel, n) => controls.current.sampler.synth.current?.noteOff(channel, n.midi));
       voices.clear();
     };
     const tick = (stamp: number) => {
@@ -222,33 +226,20 @@ export function ScoreStudio({
         running && !c.compact
           ? c.notes.filter((n) => n.time <= clock.current && clock.current < n.time + n.duration)
           : [];
-      for (const [n, voice] of voices)
+      for (const [n, channel] of voices)
         if (!active.includes(n)) {
-          voice.oscillator.stop();
-          voice.oscillator.disconnect();
-          voice.gain.disconnect();
+          c.sampler.synth.current?.noteOff(channel, n.midi);
           voices.delete(n);
         }
-      const ctx = context.current;
-      if (ctx?.state === 'running') {
+      const synth = c.sampler.synth.current;
+      if (synth && context.current?.state === 'running') {
+        if (volume !== c.volume) synth.setVolume((volume = c.volume));
         for (const n of active.slice(0, 64))
           if (!voices.has(n)) {
-            const oscillator = ctx.createOscillator(),
-              gain = ctx.createGain();
-            oscillator.type = 'triangle';
-            oscillator.frequency.value = 440 * 2 ** ((n.midi - 69) / 12);
-            gain.gain.value = 0;
-            oscillator.connect(gain);
-            gain.connect(ctx.destination);
-            oscillator.start();
-            voices.set(n, { oscillator, gain });
+            const channel = c.sampler.channels.get(n.track) ?? 0;
+            synth.noteOn(channel, n.midi, n.velocity);
+            voices.set(n, channel);
           }
-        for (const [n, voice] of voices)
-          voice.gain.gain.setTargetAtTime(
-            (n.velocity * c.volume * 0.15) / Math.sqrt(Math.max(1, voices.size)),
-            ctx.currentTime,
-            0.01,
-          );
       }
       lastTime = clock.current;
       setTime(clock.current);
@@ -258,6 +249,7 @@ export function ScoreStudio({
     return () => {
       cancelAnimationFrame(frame);
       silence();
+      controls.current.sampler.release();
       void context.current?.close();
       context.current = null;
     };
@@ -265,6 +257,7 @@ export function ScoreStudio({
   async function enableAudio() {
     if (!context.current) context.current = new AudioContext();
     await context.current.resume();
+    void sampler.ensure(context.current);
   }
   async function toggle() {
     try {
@@ -388,6 +381,39 @@ export function ScoreStudio({
                 onChange={(e) => setVolume(+e.target.value)}
               />
             </label>
+            {(() => {
+              const selected = doc.tracks.find((t) => t.id === track);
+              return (
+                <label title={selected ? undefined : 'Eine Notenspur wählen, um ihren Klang zu ändern'}>
+                  Klang{' '}
+                  <select
+                    aria-label="Klang der Notenspur"
+                    disabled={!selected}
+                    value={selected ? sampler.soundFor(selected) : ''}
+                    onChange={(e) => selected && sampler.setSound(selected, e.target.value as SoundId)}
+                  >
+                    {!selected && <option value="">je Spur</option>}
+                    {SOUNDS.map((sound) => (
+                      <option key={sound.id} value={sound.id}>
+                        {sound.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
+            })()}
+            {sampler.status === 'loading' && <span className="muted">Klang wird geladen …</span>}
+            {canInstallFullBank() && sampler.fullBank !== true && (
+              <button
+                className="button subtle small"
+                disabled={sampler.installing}
+                title="MuseScore-Klangbibliothek (MIT): Flügel und Gitarren in besserer Qualität"
+                onClick={() => void sampler.installFull()}
+              >
+                {sampler.installing ? 'Bessere Klänge werden geladen …' : 'Bessere Klänge laden (51 MB)'}
+              </button>
+            )}
+            {sampler.error && <span className="engine-error">{sampler.error}</span>}
           </div>
           <input
             className="score-seek"
@@ -481,7 +507,7 @@ export function ScoreStudio({
           <p className="analysis-hint score-description">
             {linked
               ? 'Die Aufnahme steuert Position und Tempo der Noten. Wiedergabe oben starten. Außerhalb der verknüpften Passage bleibt der Notenklang stumm.'
-              : 'Eigene Wiedergabe mit einfachem Syntheseklang. Die gewählte Spur steuert Klang und Anzeige.'}
+              : 'Eigene Wiedergabe mit Instrumentenklängen (SoundFont). Die gewählte Spur steuert Anzeige und Klangauswahl.'}
           </p>
           <div className="tabs score-controls">
             {[

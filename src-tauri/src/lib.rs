@@ -8,10 +8,12 @@ mod fingering_command;
 mod global_settings;
 mod installer;
 mod loop_material;
+mod notes_ocr;
 #[path = "../../shared/platform_paths.rs"]
 mod platform_paths;
 mod projects;
 mod rhythm_analysis;
+mod sound_bank;
 mod tab;
 #[cfg(not(feature = "python-tab-tools"))]
 mod tab_tools;
@@ -153,13 +155,17 @@ pub fn run() {
         .manage(projects::ProjectsState::default())
         .manage(analysis::AnalysisState::default())
         .manage(tab_tools::ToolsState::default())
+        .manage(notes_ocr::NotesState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
                 tab_tools::stop(window.state::<tab_tools::ToolsState>());
+                notes_ocr::stop(window.state::<notes_ocr::NotesState>());
             }
         })
         .invoke_handler(tauri::generate_handler![
+            sound_bank::sound_bank_path,
+            sound_bank::install_sound_bank,
             installer::install_standard_models,
             external_editor::guitar_pro_path,
             external_editor::set_guitar_pro_path,
@@ -186,6 +192,10 @@ pub fn run() {
             tab_tools::run_tab_tool,
             tab_tools::cancel_tab_tool,
             tab_tools::save_tab_artifact,
+            notes_ocr::notes_ocr_status,
+            notes_ocr::run_notes_ocr,
+            notes_ocr::cancel_notes_ocr,
+            notes_ocr::save_notes_ocr_result,
             loop_material::save_loop_material,
             loop_material::load_loop_material,
             analysis::find_cached_analysis,

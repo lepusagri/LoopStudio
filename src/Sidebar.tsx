@@ -67,11 +67,11 @@ export function Sidebar({
       </button>
       <button
         className={area === 'tools' ? 'nav-active' : 'nav-button'}
-        title="Tab-Werkzeuge"
+        title="Tab- und Notenwerkzeuge"
         disabled={androidPreview}
         onClick={onTools}
       >
-        <Music2 size={17} /> Tab-Werkzeuge {area === 'tools' && <span className="nav-dot" />}
+        <Music2 size={17} /> Werkzeuge {area === 'tools' && <span className="nav-dot" />}
       </button>
       <button
         className={area === 'settings' ? 'nav-active' : 'nav-button'}

@@ -1,0 +1,420 @@
+//! Notenerkennung aus Fotos und Scans mit homr (AGPL-3.0) in einer eigenen, optionalen
+//! Python-Umgebung. Ergebnis ist MusicXML; die Umwandlung in eine Partitur passiert im Frontend.
+use serde_json::{json, Value};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+use std::{
+    fs,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::{Duration, Instant},
+};
+use tauri::{Emitter, Manager};
+
+const MAX_PAGES: usize = 8;
+const MAX_INPUT: u64 = 40 * 1024 * 1024;
+const MAX_RESULT: u64 = 20 * 1024 * 1024;
+const TIME_LIMIT: Duration = Duration::from_secs(600);
+const RUNNER: &str =
+    "import sys\nfrom homr.main import main\nsys.argv = ['homr'] + sys.argv[1:]\nmain()\n";
+
+#[derive(Default)]
+pub struct NotesState {
+    active: Mutex<Option<(String, Arc<AtomicBool>)>>,
+}
+
+fn candidates() -> Vec<PathBuf> {
+    let adjacent = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("LoopStudio-notes-runtime")));
+    std::env::var_os("LOOPSTUDIO_NOTES_RUNTIME")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(crate::platform_paths::installed("LoopStudio-notes-runtime"))
+        .chain(adjacent)
+        .chain([
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../LoopStudio-notes-runtime"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../LoopStudio-notes-runtime"),
+        ])
+        .collect()
+}
+
+fn ready(home: &Path) -> bool {
+    home.join("ready.txt").is_file() && crate::platform_paths::python(home).is_file()
+}
+
+fn runtime() -> Result<PathBuf, String> {
+    candidates()
+        .into_iter()
+        .find(|p| ready(p))
+        .ok_or_else(|| "Notenerkennung fehlt. Einmal setup-notes-ocr.ps1 ausführen.".into())
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() < 80 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn jobs_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("notes-ocr/jobs"))
+}
+
+#[tauri::command]
+pub fn notes_ocr_status() -> Value {
+    json!({
+        "ready": runtime().is_ok(),
+        "supported": cfg!(not(any(target_os = "android", target_os = "ios"))),
+        "setupScript": "setup-notes-ocr.ps1",
+    })
+}
+
+/// Prüft, dass alle Eingaben von `stage_tab_input` stammen, und liefert ihre Endungen.
+fn validate_inputs(staged: &Path, sources: &[String]) -> Result<Vec<(PathBuf, String)>, String> {
+    if sources.is_empty() || sources.len() > MAX_PAGES {
+        return Err(format!("Bitte 1 bis {MAX_PAGES} Seiten wählen."));
+    }
+    let root = fs::canonicalize(staged).map_err(|_| "Keine Eingabedatei vorhanden.".to_string())?;
+    let mut inputs = Vec::with_capacity(sources.len());
+    for source in sources {
+        let path = fs::canonicalize(source).map_err(|e| e.to_string())?;
+        if path.parent() != Some(root.as_path()) {
+            return Err("Ungültige Eingabedatei".into());
+        }
+        let ext = path
+            .extension()
+            .and_then(|v| v.to_str())
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default();
+        if !["png", "jpg", "pdf"].contains(&ext.as_str()) {
+            return Err("Die Notenerkennung liest PNG, JPEG und PDF.".into());
+        }
+        let meta = path.metadata().map_err(|e| e.to_string())?;
+        if !meta.is_file() || meta.len() > MAX_INPUT {
+            return Err("Eingabe fehlt oder überschreitet 40 MB.".into());
+        }
+        inputs.push((path, ext));
+    }
+    if inputs.len() > 1 && inputs.iter().any(|(_, ext)| ext == "pdf") {
+        return Err(
+            "Ein PDF bitte einzeln erkennen lassen, nicht zusammen mit weiteren Seiten.".into(),
+        );
+    }
+    Ok(inputs)
+}
+
+/// Fortschritt aus den homr-Meldungen ableiten; homr selbst gibt keine Prozente aus.
+#[derive(Default)]
+struct Progress {
+    pages: usize,
+    done: usize,
+    staffs: usize,
+    staffs_total: usize,
+}
+
+impl Progress {
+    fn new(pages: usize) -> Self {
+        Self {
+            pages: pages.max(1),
+            ..Self::default()
+        }
+    }
+
+    fn update(&mut self, line: &str) -> Option<(String, u32)> {
+        let share = 90 / self.pages as u32;
+        let at =
+            |fraction: u32, done: usize| (5 + share * done as u32 + share * fraction / 100).min(97);
+        let (text, fraction) = if line.starts_with("Starting Inference") {
+            self.staffs = 0;
+            ("Notenlinien und Symbole werden gesucht …".to_owned(), 5)
+        } else if let Some(count) = line
+            .strip_prefix("Found ")
+            .and_then(|rest| rest.strip_suffix(" staffs"))
+            .and_then(|n| n.trim().parse::<usize>().ok())
+        {
+            self.staffs = count;
+            self.staffs_total += count;
+            (format!("{count} Notensysteme gefunden …"), 30)
+        } else if let Some(index) = line
+            .strip_prefix("Running TrOmr inference on staff image ")
+            .and_then(|n| n.trim().parse::<usize>().ok())
+        {
+            let total = self.staffs.max(index + 1);
+            (
+                format!("Notensystem {} von {total} wird gelesen …", index + 1),
+                35 + (55 * index / total) as u32,
+            )
+        } else if line.starts_with("Writing XML") {
+            ("MusicXML wird geschrieben …".to_owned(), 95)
+        } else if line.starts_with("Finished ") && !line.starts_with("Finished parsing") {
+            self.done += 1;
+            return Some(("Seite fertig".to_owned(), at(0, self.done)));
+        } else if line.starts_with("Merging") || line.starts_with("Starting with") {
+            return Some(("Seiten werden zusammengeführt …".to_owned(), 97));
+        } else {
+            return None;
+        };
+        let text = if self.pages > 1 {
+            format!(
+                "Seite {} von {}: {text}",
+                (self.done + 1).min(self.pages),
+                self.pages
+            )
+        } else {
+            text
+        };
+        Some((text, at(fraction, self.done)))
+    }
+}
+
+#[tauri::command]
+pub fn cancel_notes_ocr(state: tauri::State<NotesState>, job_id: String) {
+    if let Ok(active) = state.active.lock() {
+        if let Some((id, cancel)) = active.as_ref() {
+            if *id == job_id {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+pub fn stop(state: tauri::State<NotesState>) {
+    if let Ok(active) = state.active.lock() {
+        if let Some((_, cancel)) = active.as_ref() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn run_notes_ocr(
+    app: tauri::AppHandle,
+    sources: Vec<String>,
+    job_id: String,
+) -> Result<Value, String> {
+    if !valid_id(&job_id) {
+        return Err("Ungültiger Erkennungsauftrag".into());
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let state = app.state::<NotesState>();
+        let mut active = state.active.lock().map_err(|e| e.to_string())?;
+        if active.is_some() {
+            return Err("Eine Notenerkennung läuft bereits.".into());
+        }
+        *active = Some((job_id.clone(), cancel.clone()));
+    }
+    let task_app = app.clone();
+    let result =
+        tauri::async_runtime::spawn_blocking(move || run(&task_app, &sources, &job_id, cancel))
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|v| v);
+    if let Ok(mut active) = app.state::<NotesState>().active.lock() {
+        *active = None;
+    }
+    result
+}
+
+fn run(
+    app: &tauri::AppHandle,
+    sources: &[String],
+    job_id: &str,
+    cancel: Arc<AtomicBool>,
+) -> Result<Value, String> {
+    let staged = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("tab-tools/inputs");
+    let inputs = validate_inputs(&staged, sources)?;
+    let runtime = runtime()?;
+    let dir = jobs_dir(app)?.join(job_id);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // homr schreibt neben die Eingabe; deshalb jede Seite in den Auftragsordner kopieren.
+    let mut pages = Vec::with_capacity(inputs.len());
+    for (index, (path, ext)) in inputs.iter().enumerate() {
+        let page = dir.join(format!("seite-{:02}.{ext}", index + 1));
+        fs::copy(path, &page).map_err(|e| e.to_string())?;
+        pages.push(page);
+    }
+    let mut cmd = Command::new(crate::platform_paths::python(&runtime));
+    cmd.arg("-u")
+        .arg("-c")
+        .arg(RUNNER)
+        .args(&pages)
+        .current_dir(&dir)
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONIOENCODING", "utf-8")
+        .env("ORT_DISABLE_TELEMETRY", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let err = child.stderr.take().ok_or("Werkzeugausgabe fehlt")?;
+    let notify = app.clone();
+    let id = job_id.to_owned();
+    let log_path = dir.join("homr.log");
+    // Bei PDFs ist die Seitenzahl vorab unbekannt; der Fortschritt zählt dann Notensysteme.
+    let page_count = if inputs[0].1 == "pdf" { 1 } else { pages.len() };
+    let _ = app.emit(
+        "notes-ocr-progress",
+        json!({"jobId": id, "message": "Erkennung wird gestartet …", "percent": 2}),
+    );
+    let reader = std::thread::spawn(move || {
+        let mut log = String::new();
+        let mut progress = Progress::new(page_count);
+        for line in BufReader::new(err).lines().map_while(Result::ok) {
+            if let Some((message, percent)) = progress.update(&line) {
+                let _ = notify.emit(
+                    "notes-ocr-progress",
+                    json!({"jobId": id, "message": message, "percent": percent}),
+                );
+            }
+            if log.len() < 512 * 1024 {
+                log.push_str(&line);
+                log.push('\n');
+            }
+        }
+        let _ = fs::write(log_path, &log);
+        (log, progress.staffs_total)
+    });
+    let began = Instant::now();
+    let status = loop {
+        if cancel.load(Ordering::Relaxed) || began.elapsed() > TIME_LIMIT {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader.join();
+            return Err("Notenerkennung abgebrochen oder Zeitlimit (10 Minuten) erreicht.".into());
+        }
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(e.to_string());
+            }
+        }
+    };
+    let (log, staves) = reader.join().unwrap_or_default();
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Notenerkennung abgebrochen".into());
+    }
+    let output = pages[0].with_extension("musicxml");
+    if !status.success() || !output.is_file() {
+        let reason = log
+            .lines()
+            .rev()
+            .find(|line| {
+                line.contains("rror") || line.contains("No staffs") || line.contains("not")
+            })
+            .or_else(|| log.lines().rev().find(|line| !line.trim().is_empty()))
+            .unwrap_or("unbekannter Fehler");
+        return Err(format!(
+            "Keine Noten erkannt. Bitte ein schärferes, gerade aufgenommenes Bild verwenden. ({reason})"
+        ));
+    }
+    if output.metadata().map_err(|e| e.to_string())?.len() > MAX_RESULT {
+        return Err("Das Erkennungsergebnis ist zu groß.".into());
+    }
+    let musicxml = fs::read_to_string(&output).map_err(|e| e.to_string())?;
+    let title = log
+        .lines()
+        .find_map(|line| line.strip_prefix("Found title: "))
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned);
+    Ok(json!({
+        "jobId": job_id,
+        "musicxml": musicxml,
+        "title": title,
+        "pages": page_count,
+        "staves": staves,
+        "seconds": began.elapsed().as_secs_f64(),
+    }))
+}
+
+#[tauri::command]
+pub fn save_notes_ocr_result(
+    app: tauri::AppHandle,
+    job_id: String,
+    destination: String,
+) -> Result<(), String> {
+    if !valid_id(&job_id) {
+        return Err("Ungültiges Ergebnis".into());
+    }
+    let source = jobs_dir(&app)?.join(&job_id).join("seite-01.musicxml");
+    fs::copy(source, destination).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_follows_homr_output() {
+        let mut p = Progress::new(1);
+        assert_eq!(p.update("Found 272 staff line fragments"), None);
+        assert_eq!(
+            p.update("Found 3 connected staffs (after merging):  [1, 1, 1]"),
+            None
+        );
+        assert_eq!(
+            p.update("Found 3 staffs").unwrap().0,
+            "3 Notensysteme gefunden …"
+        );
+        let (text, percent) = p
+            .update("Running TrOmr inference on staff image 1")
+            .unwrap();
+        assert_eq!(text, "Notensystem 2 von 3 wird gelesen …");
+        assert!((40..90).contains(&percent));
+        assert!(p.update("Writing XML [[clef_G2]]").unwrap().1 >= 85);
+        assert!(p.update("Finished parsing 1 staves").is_none());
+
+        let mut two = Progress::new(2);
+        two.update("Found 2 staffs");
+        two.update("Finished seite-01.png");
+        let (text, percent) = two.update("Found 4 staffs").unwrap();
+        assert_eq!(text, "Seite 2 von 2: 4 Notensysteme gefunden …");
+        assert!(percent > 50);
+        assert_eq!(two.staffs_total, 6);
+    }
+
+    #[test]
+    fn inputs_must_come_from_the_staging_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let staged = root.path().join("inputs");
+        fs::create_dir_all(&staged).unwrap();
+        let photo = staged.join("a.jpg");
+        let pdf = staged.join("b.pdf");
+        let text = staged.join("c.txt");
+        let outside = root.path().join("d.png");
+        for path in [&photo, &pdf, &text, &outside] {
+            fs::write(path, b"x").unwrap();
+        }
+        let s = |p: &Path| p.to_string_lossy().into_owned();
+        assert_eq!(validate_inputs(&staged, &[s(&photo)]).unwrap().len(), 1);
+        assert!(validate_inputs(&staged, &[]).is_err());
+        assert!(validate_inputs(&staged, &[s(&outside)]).is_err());
+        assert!(validate_inputs(&staged, &[s(&text)]).is_err());
+        assert!(validate_inputs(&staged, &[s(&photo), s(&pdf)]).is_err());
+        assert!(validate_inputs(&staged, &vec![s(&photo); MAX_PAGES + 1]).is_err());
+    }
+
+    #[test]
+    fn runner_forwards_arguments_to_homr() {
+        assert!(RUNNER.contains("sys.argv = ['homr'] + sys.argv[1:]"));
+        assert!(valid_id("abc-123") && !valid_id("../x"));
+    }
+}

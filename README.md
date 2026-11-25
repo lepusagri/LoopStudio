@@ -145,6 +145,25 @@ npm test
 
 Die PNG-/PDF-Integration prüft genaue Saiten/Bünde einschließlich 10 und 12, mehrere Systeme und die native PDF-Zusammenstellung. Der JavaScript-Test liest die aktuelle Rust-GP5-Ausgabe unabhängig mit alphaTab ein. `tooling/verify_native_tab_tools.py` ist eine optionale Entwicklungsprüfung gegen das bisherige PyTorch-Modell und PyGuitarPro. `tooling/tab_worker.py` und dessen Python-Tests bleiben ausschließlich als Migrationsreferenz erhalten und werden nicht mehr in die App eingebettet oder gestartet.
 
+## Noten aus Foto oder Scan
+
+Unter **Werkzeuge → Noten aus Foto** werden gedruckte Noten aus Fotos, Scans oder PDFs erkannt, abgespielt und in den Übungsraum übernommen. Erkannt werden Violin- und Bassschlüssel, Vorzeichen, Rhythmen, Akkorde und Klaviersatz mit zwei Systemen. Mehrere Fotos (bis acht Seiten) werden in der gewählten Reihenfolge zu einem Stück zusammengesetzt. Tabulaturen und Handschrift erkennt das Werkzeug nicht; für Tabs gibt es die beiden anderen Werkzeuge.
+
+- **Klavier**: Der erkannte Notensatz bleibt erhalten und wird direkt als GP7 übernommen.
+- **Gitarre**: Gitarrennoten klingen eine Oktave tiefer als notiert. Die Töne werden deshalb um zwölf Halbtöne gesenkt und bekommen über die Griffberechnung eine Tabulatur. Dabei wird der Rhythmus auf Sechzehntel gerundet.
+- Das Ergebnis lässt sich als MusicXML speichern und in MuseScore oder Guitar Pro weiterbearbeiten.
+
+Die Erkennung nutzt [homr](https://github.com/liebharc/homr) (AGPL-3.0) in einer eigenen Python-Umgebung. Sie wird nicht mit der App ausgeliefert und einmalig eingerichtet (Python 3.11–3.13, 64 Bit, etwa 180 MB Modelle):
+
+```powershell
+./setup-notes-ocr.ps1
+# oder an einem anderen Ort:
+./setup-notes-ocr.ps1 -Runtime D:/LoopStudio-notes-runtime
+$env:LOOPSTUDIO_NOTES_RUNTIME = "D:/LoopStudio-notes-runtime"
+```
+
+Die App sucht den Ordner `LoopStudio-notes-runtime` neben der EXE, im Repository oder über `LOOPSTUDIO_NOTES_RUNTIME`. Danach läuft die Erkennung offline: etwa zehn Sekunden pro Seite auf der CPU, Abbruch jederzeit, Zeitlimit zehn Minuten. Auf Android steht das Werkzeug noch nicht zur Verfügung.
+
 ## Native Analyse
 
 Die Audio-/Videoanalyse im Übungsraum benötigt **keinen Python-Prozess und keine Python-Installation**. `native-analysis/` übernimmt das bewährte Rust-Backend aus dem lokalen AutoTab-Rust-Projekt:
@@ -222,6 +241,12 @@ Unter der Loop-Leiste im Player:
 - **Einzähler:** ein oder zwei Takte Klicks (betonte Eins) im Tempo und in der Taktart des gespeicherten Loops, passend zum Wiedergabetempo. Die Aufnahme setzt so ein, dass der erste Schlag im Loop genau einen Schlag nach dem letzten Klick folgt. Voraussetzung: bekanntes Loop-Tempo (Rhythmus erkennen oder eintragen).
 - **Audio-Engine (Beta):** Der Ton läuft über [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (WASM/AudioWorklet). Der Loop zwischen A und B läuft ohne Lücke oder Knacken, das Tempo ändert sich ohne Tonhöhenänderung, und die Tonhöhe lässt sich in Halbtönen verschieben (z. B. −1 für Songs in Es-Stimmung). Das Video läuft stumm mit und wird mit dem Ton synchron gehalten. Die Aufnahme wird dafür vollständig dekodiert: maximal 200 MB Datei und 15 Minuten. Die Wahl wird lokal gemerkt. Die getrennten Instrumentenspuren des Mixers laufen weiterhin über den Player und werden nicht transponiert. Für WebAssembly enthält die Content-Security-Policy `'wasm-unsafe-eval'`; beliebiges `eval` bleibt gesperrt.
 
+## Klänge im Notenplayer
+
+Der Notenplayer spielt mit Instrumentenklängen aus einer SoundFont-Bibliothek über [spessasynth_lib](https://github.com/spessasus/spessasynth_lib) (AudioWorklet). Pro Notenspur lässt sich der Klang wählen: Konzertflügel, E-Gitarre clean, Overdrive, Distortion, Western-, Konzertgitarre oder E-Bass. Die Wahl wird je Spurname gemerkt; ohne Wahl entscheidet der Spurname (Gitarre → clean, Bass → E-Bass, sonst Flügel).
+
+Mitgeliefert ist die kleine Sonivox-Bibliothek des Fretwork-Editors. „Bessere Klänge laden (51 MB)“ lädt einmalig die MuseScore-Bibliothek „MS Basic“ (MIT) in den App-Datenordner, auch unter Android. Quelle und SHA-256 sind fest hinterlegt; eine veränderte oder unvollständige Datei wird verworfen.
+
 ## Player und Noten
 
 Audio/Video lokal öffnen oder ablegen. Anfang mit A, Ende mit B setzen; L schaltet den Loop, Leertaste die Aufnahme. Tempo 25–200 % bei erhaltener Tonhöhe. Die Analyse erzeugt einen Mixer mit Lautstärke, Stumm/Solo und Notenspurauswahl. Außerhalb der analysierten Passage läuft das Original.
@@ -262,7 +287,10 @@ Der Griffmodell-Test lässt sich separat aktivieren: `cargo test --manifest-path
 - [tab-labeler v3](https://huggingface.co/cstr/tab-labeler-onnx): cstr, CC BY 4.0, GuitarSet + EGSet12. Datei `tab-labeler-v3-egset.onnx`, Revision `434976baacaf194d99f09c3c784682766bedcf97`, SHA-256 `93114786c6f4781e7a0b69abd7e93a0d4966873f8e54908f97a1de8e8cf788af`.
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime), MIT; [OpenVINO](https://github.com/openvinotoolkit/openvino), Apache-2.0; [FFmpeg-Build](https://www.gyan.dev/ffmpeg/builds/), enthält GPL-Komponenten.
 - [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/), MIT, npm-Paket `signalsmith-stretch` 1.3.2 (Time-Stretch und Pitch-Shift der Audio-Engine).
+- [spessasynth_lib](https://github.com/spessasus/spessasynth_lib), Apache-2.0, npm-Paket 4.4.10 (SoundFont-Wiedergabe im Notenplayer).
+- MuseScore „MS Basic.sf3“ (MIT; FluidR3 von Frank Wen, FluidR3Mono von Michael Cowgill, Anpassung von S. Christian Collins), Commit `37128c5ac8f9af804b63650610952414421828b8`, SHA-256 `5ea2375e8bd7d8e71def1036978c1621e85b66934169b6a2744b27b9b3c2d99c`; wird bei Bedarf heruntergeladen, nicht im Repository.
 - [alphaTab](https://github.com/CoderLine/alphaTab), MPL-2.0. Bravura-Schriften samt OFL-Hinweisen unter `public/fonts/`.
 - [RapidOCR / PP-OCRv4](https://github.com/RapidAI/RapidOCR), Apache-2.0, Modell aus `rapidocr-onnxruntime==1.4.4`. Es werden nur ONNX-Gewichte übernommen.
 - [PDFium-Builds](https://github.com/bblanchon/pdfium-binaries), Chromium-Build 8138; Lizenzhinweise werden zusammen mit der DLL eingerichtet.
 - [Guitar Tab OMR](https://huggingface.co/kk9293/guitar-tab-omr), Modellrevision `cf0aa64313e981e3c4337e322df6540958a55e1d`; Modelllizenz „other“. Die ONNX-Dateien entstehen ausschließlich durch den verifizierten lokalen Export.
+- [homr](https://github.com/liebharc/homr), AGPL-3.0, PyPI-Paket `homr==0.7.1` samt Modellen aus den homr-Releases (Notenerkennung). Läuft als getrennter Prozess in der optionalen Umgebung `LoopStudio-notes-runtime` und ist nicht Teil der App.

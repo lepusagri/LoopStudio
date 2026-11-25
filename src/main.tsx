@@ -1325,7 +1325,7 @@ function App() {
             setArea('tools');
           }}
         >
-          Tab-Werkzeuge
+          Werkzeuge
         </button>
         <button disabled={androidPreview} onClick={showSettings}>
           Einstellungen
@@ -1824,7 +1824,7 @@ function App() {
             setScoreVersion((v) => v + 1);
             setArea('studio');
             setMessage(
-              'Notenfassung aus den Tab-Werkzeugen geöffnet. Zum Hinterlegen beim Loop die Passage speichern oder einen gespeicherten Loop verwenden.',
+              'Notenfassung aus den Werkzeugen geöffnet. Zum Hinterlegen beim Loop die Passage speichern oder einen gespeicherten Loop verwenden.',
             );
           }}
         />
