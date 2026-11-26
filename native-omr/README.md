@@ -9,7 +9,7 @@ Rust-Portierung von [homr](https://github.com/liebharc/homr) 0.7.1 (optische Not
 | Etappe | Inhalt | Stand |
 | --- | --- | --- |
 | 1 | Vorbereitung (Autocrop, Skalierung auf 1920 px, CLAHE) und Segmentierung | fertig |
-| 2 | Notensysteme finden, zusammenfassen und entzerren | offen |
+| 2 | Notensysteme finden, zusammenfassen und entzerren | Symbolboxen und Notensysteme fertig; Klammern, Noten zuordnen und Entzerren offen |
 | 3 | Transformer (Encoder/Decoder, Vokabular) | offen |
 | 4 | MusicXML-Ausgabe | offen |
 | 5 | App nutzt die Rust-Fassung, Python-Umgebung entfällt | offen |
@@ -22,6 +22,12 @@ Die benötigten OpenCV- und Pillow-Funktionen sind in `src/cv.rs` in reinem Rust
 
 - Vorbereitung: Zuschnitt exakt; Scan und Tisch-Bild pixelgleich, beim Foto im Mittel 0,06 Graustufen Abweichung (JPEG-Dekoder).
 - Segmentierung: 100 % gleiche Klassen beim Scan und Tisch-Bild, 99,9 % beim Foto.
+
+Weitere Tests (`tests/geometry.rs`, `tests/symbols.rs`, `tests/staffs.rs`) gehen von homrs Segmentierung aus und vergleichen die folgenden Schritte:
+
+- OpenCV-Geometrie (`src/geometry.rs`): Konturen, `minAreaRect` und `boxPoints` exakt; `fitEllipse` exakt bis auf drei Fünf-Punkt-Konturen auf zwei Pixelzeilen, bei denen OpenCV nur Rechenrauschen liefert.
+- Symbolboxen und Rauschfilter (`src/boxes.rs`, `src/noise.rs`): alle Boxen exakt.
+- Notenköpfe mit Hälsen, Taktstriche, Anker und Notensysteme (`src/notes.rs`, `src/staff.rs`): exakt, bis auf die letzte Nachkommastelle. Summen, Mittelwerte und Mediane rechnen wie numpy (`src/np.rs`), damit Schwellwerte gleich ausfallen.
 
 Der Segmentierungsvergleich braucht das Modell und die ONNX Runtime:
 

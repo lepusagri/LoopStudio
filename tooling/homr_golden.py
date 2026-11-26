@@ -96,6 +96,68 @@ def noise_golden(folder: Path) -> None:
     cv2.imwrite(str(folder / "noise.mask.png"), mask if mask is not None else np.full_like(staff, 255))
 
 
+def staff_golden(out: Path, debug, predictions, found) -> None:
+    """Stage 3 checkpoint: notes with stems, bar lines, staff anchors and resampled staffs."""
+    from homr import staff_detection as sd
+    from homr.bar_line_detection import detect_bar_lines
+    from homr.note_detection import combine_noteheads_with_stems
+
+    fragments = break_wide_fragments(found.staff_fragments)
+    with_stems = combine_noteheads_with_stems(found.noteheads, found.stems_rest)
+    unit = float(np.median([n.notehead.size[1] for n in with_stems]))
+    heads = [n.notehead for n in with_stems]
+    stems = [n.stem for n in with_stems if n.stem is not None]
+    candidates = [
+        line
+        for line in found.bar_lines
+        if not line.is_overlapping_with_any(heads) and not line.is_overlapping_with_any(stems)
+    ]
+    bar_lines = detect_bar_lines(candidates, unit)
+    clef_anchors = sd.find_staff_anchors(fragments, found.clefs_keys, are_clefs=True)
+    other_clefs = sd.predict_other_anchors_from_clefs(clef_anchors, predictions.staff)
+    anchors = list(clef_anchors)
+    anchors += sd.find_staff_anchors(fragments, other_clefs, are_clefs=True)
+    anchors += sd.find_staff_anchors(fragments, bar_lines, are_clefs=False)
+    filtered = sd.filter_unusual_anchors(anchors)
+    staffs = sd.detect_staff(debug, predictions.staff, fragments, found.clefs_keys, bar_lines, predictions.symbols)
+    data = {
+        "noteheadsWithStems": [
+            {"notehead": rect(n.notehead.box), "stem": rect(n.stem.box) if n.stem is not None else None,
+             "up": None if n.stem_direction is None else n.stem_direction.name == "UP"}
+            for n in with_stems
+        ],
+        "unitSize": unit,
+        "barLines": boxes(bar_lines),
+        "clefAnchors": [rect(a.symbol.box) + [float(a.average_unit_size)] for a in clef_anchors],
+        "otherClefs": boxes(other_clefs),
+        "anchors": [rect(a.symbol.box) + [float(a.average_unit_size)] for a in filtered],
+        "staffs": [[[float(p.x)] + [float(y) for y in p.y] + [float(p.angle)] for p in s.grid] for s in staffs],
+    }
+    (out / "staffs.json").write_text(json.dumps(data) + "\n")
+    print(out.name, {k: len(v) if isinstance(v, list) else v for k, v in data.items()})
+
+
+def lines_golden(folder: Path) -> None:
+    """Five-line groups (staffs found by their lines alone) on a noisy line image."""
+    from homr import staff_detection as sd
+
+    rng = np.random.default_rng(3)
+    image = np.zeros((400, 300), np.uint8)
+    for top in (40, 170, 300):
+        for line in range(5):
+            y = top + line * 14 + int(rng.integers(-1, 2))
+            image[y : y + 2, 20:280] = 1
+    image[(rng.random(image.shape) < 0.04)] = 1
+    image[120:126, 50:120] = 1  # a stray thick line
+    zones = [range(30, 60), range(100, 130), range(200, 260)]
+    groups = [sd.find_horizontal_lines(image[:, zone], 14.0) for zone in zones]
+    found = sd._find_five_line_groups(image, zones, 14.0)
+    cv2.imwrite(str(folder / "lines.png"), image * 255)
+    data = {"zones": [[z.start, z.stop] for z in zones], "groups": [[[int(v) for v in g] for g in z] for z in groups],
+            "boxes": boxes(found)}
+    (folder / "lines.json").write_text(json.dumps(data) + "\n")
+
+
 def golden(image_path: Path) -> None:
     out = image_path.with_suffix(".golden")
     out.mkdir(exist_ok=True)
@@ -148,6 +210,7 @@ def golden(image_path: Path) -> None:
         "barLines": boxes(found.bar_lines),
     }
     (out / "symbols.json").write_text(json.dumps(data) + "\n")
+    staff_golden(out, debug, predictions, found)
     print(image_path.name, {k: len(v) for k, v in data.items()})
     print(image_path.name, meta)
 
@@ -156,6 +219,7 @@ if __name__ == "__main__":
     folder = Path(sys.argv[1])
     make_desk(folder)
     noise_golden(folder)
+    lines_golden(folder)
     for path in sorted(folder.iterdir()):
-        if path.suffix.lower() in (".png", ".jpg") and path.is_file() and not path.name.startswith("noise."):
+        if path.suffix.lower() in (".png", ".jpg") and path.is_file() and not path.name.startswith(("noise.", "lines.")):
             golden(path)

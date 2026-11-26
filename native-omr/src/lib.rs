@@ -11,8 +11,11 @@ pub mod boxes;
 pub mod cv;
 pub mod geometry;
 pub mod noise;
+pub mod notes;
+pub mod np;
 pub mod preprocess;
 pub mod segmentation;
+pub mod staff;
 
 use anyhow::Result;
 use ort::environment::Environment;

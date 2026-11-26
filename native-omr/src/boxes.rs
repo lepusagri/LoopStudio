@@ -18,16 +18,38 @@ pub struct BoxRect {
 }
 
 impl BoxRect {
+    /// OpenCV's float rectangle as Python sees it (doubles).
+    pub fn raw(r: &RotatedRect) -> Self {
+        Self {
+            cx: r.cx as f64,
+            cy: r.cy as f64,
+            width: r.width as f64,
+            height: r.height as f64,
+            angle: r.angle as f64,
+        }
+    }
+
+    /// The rectangle OpenCV gets when Python passes this box back (floats).
+    pub fn to_f32(&self) -> RotatedRect {
+        RotatedRect {
+            cx: self.cx as f32,
+            cy: self.cy as f32,
+            width: self.width as f32,
+            height: self.height as f32,
+            angle: self.angle as f32,
+        }
+    }
+
     /// `AngledBoundingBox.__init__`: turns OpenCV's angle into ±45° and swaps the sides when
     /// the box is turned by 90°.
-    pub fn normalised(r: &RotatedRect) -> Self {
-        let (cx, cy, w, h, angle) = (
-            r.cx as f64,
-            r.cy as f64,
-            r.width as f64,
-            r.height as f64,
-            r.angle as f64,
-        );
+    pub fn normalised(&self) -> Self {
+        let Self {
+            cx,
+            cy,
+            width: w,
+            height: h,
+            angle,
+        } = *self;
         let (width, height, angle) = if angle > 135. {
             (w, h, angle - 180.)
         } else if angle < -135. {
@@ -46,6 +68,20 @@ impl BoxRect {
             height,
             angle,
         }
+    }
+
+    /// `calculate_edges_of_rotated_rectangle`: corners of the axis-aligned box of this size.
+    pub fn top_left(&self) -> (f64, f64) {
+        (self.cx - self.width / 2., self.cy - self.height / 2.)
+    }
+    pub fn bottom_left(&self) -> (f64, f64) {
+        (self.cx - self.width / 2., self.cy + self.height / 2.)
+    }
+    pub fn top_right(&self) -> (f64, f64) {
+        (self.cx + self.width / 2., self.cy - self.height / 2.)
+    }
+    pub fn bottom_right(&self) -> (f64, f64) {
+        (self.cx + self.width / 2., self.cy + self.height / 2.)
     }
 }
 
@@ -69,13 +105,17 @@ pub struct SymbolBox {
 impl SymbolBox {
     /// `RotatedBoundingBox(box)`: polygon from `cv2.boxPoints(box).astype(np.int64)`.
     pub fn rectangle(fit: &RotatedRect, contour: Vec<Point<i32>>) -> Self {
-        let polygon = geometry::box_points(fit)
+        Self::rectangle_raw(BoxRect::raw(fit), contour)
+    }
+
+    pub fn rectangle_raw(raw: BoxRect, contour: Vec<Point<i32>>) -> Self {
+        let polygon = geometry::box_points(&raw.to_f32())
             .iter()
             .map(|p| (p.0 as i64, p.1 as i64))
             .collect();
         Self {
             shape: Shape::Rectangle,
-            rect: BoxRect::normalised(fit),
+            rect: raw.normalised(),
             contour,
             polygon,
         }
@@ -84,20 +124,83 @@ impl SymbolBox {
     /// `BoundingEllipse(box)`: polygon from `cv2.ellipse2Poly` with integer centre, half axes and
     /// angle (Python's `int()` truncates).
     pub fn ellipse(fit: &RotatedRect, contour: Vec<Point<i32>>) -> Self {
+        Self::ellipse_raw(BoxRect::raw(fit), contour)
+    }
+
+    pub fn ellipse_raw(raw: BoxRect, contour: Vec<Point<i32>>) -> Self {
         let polygon = ellipse_polygon(
-            (fit.cx as f64 as i64, fit.cy as f64 as i64),
-            (
-                (fit.width as f64 / 2.) as i64,
-                (fit.height as f64 / 2.) as i64,
-            ),
-            fit.angle as f64 as i64,
+            (raw.cx as i64, raw.cy as i64),
+            ((raw.width / 2.) as i64, (raw.height / 2.) as i64),
+            raw.angle as i64,
         );
         Self {
             shape: Shape::Ellipse,
-            rect: BoxRect::normalised(fit),
+            rect: raw.normalised(),
             contour,
             polygon,
         }
+    }
+
+    /// The same kind of box for a changed (normalised) rectangle, as homr's helpers create.
+    pub fn with_rect(&self, rect: BoxRect) -> Self {
+        match self.shape {
+            Shape::Rectangle => Self::rectangle_raw(rect, self.contour.clone()),
+            Shape::Ellipse => Self::ellipse_raw(rect, self.contour.clone()),
+        }
+    }
+
+    pub fn center(&self) -> (f64, f64) {
+        (self.rect.cx, self.rect.cy)
+    }
+
+    /// `make_box_thicker(thickness)`.
+    pub fn thicker(&self, thickness: f64) -> Self {
+        if thickness <= 0. && self.shape == Shape::Rectangle {
+            return self.clone();
+        }
+        self.with_rect(BoxRect {
+            width: self.rect.width + thickness,
+            height: self.rect.height + thickness,
+            ..self.rect
+        })
+    }
+
+    /// `make_box_taller(thickness)`: always a rectangle.
+    pub fn taller(&self, thickness: f64) -> Self {
+        Self::rectangle_raw(
+            BoxRect {
+                height: self.rect.height + thickness,
+                ..self.rect
+            },
+            self.contour.clone(),
+        )
+    }
+
+    /// `move_to_x_horizontal_by(dx)`.
+    pub fn moved_x(&self, dx: f64) -> Self {
+        Self::rectangle_raw(
+            BoxRect {
+                cx: self.rect.cx + dx,
+                ..self.rect
+            },
+            self.contour.clone(),
+        )
+    }
+
+    /// `get_center_extrapolated(x)`.
+    pub fn center_extrapolated(&self, x: f64) -> f64 {
+        (x - self.rect.cx) * (self.rect.angle / 180. * std::f64::consts::PI).tan() + self.rect.cy
+    }
+
+    /// `RotatedBoundingBox.is_intersecting` (`cv2.rotatedRectangleIntersection`).
+    pub fn is_intersecting(&self, other: &SymbolBox) -> bool {
+        self.can_touch(other)
+            && geometry::rotated_rects_intersect(&self.rect.to_f32(), &other.rect.to_f32())
+    }
+
+    /// `is_overlapping_with_any`.
+    pub fn overlaps_any(&self, others: &[SymbolBox]) -> bool {
+        others.iter().any(|o| self.is_overlapping(o))
     }
 
     /// `_can_shapes_possibly_touch`: centres closer than the sum of the major axes.

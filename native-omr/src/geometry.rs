@@ -824,3 +824,59 @@ fn fit_ellipse_direct(points: &[Point<i32>], rng: &mut Rng) -> RotatedRect {
     }
     rect
 }
+
+/// `cv2.rotatedRectangleIntersection(a, b)[0] != INTERSECT_NONE`, with OpenCV's float steps.
+pub fn rotated_rects_intersect(a: &RotatedRect, b: &RotatedRect) -> bool {
+    if a.width <= 0. || a.height <= 0. || b.width <= 0. || b.height <= 0. {
+        return false;
+    }
+    // OpenCV moves both rectangles so that their average centre is the origin.
+    let (mx, my) = ((a.cx + b.cx) / 2., (a.cy + b.cy) / 2.);
+    let a = RotatedRect {
+        cx: a.cx - mx,
+        cy: a.cy - my,
+        ..*a
+    };
+    let b = RotatedRect {
+        cx: b.cx - mx,
+        cy: b.cy - my,
+        ..*b
+    };
+    let (p1, p2) = (box_points(&a), box_points(&b));
+    let eps = 1e-6f32 * (a.width * a.height).max(b.width * b.height);
+    if (0..4).all(|i| (p1[i].0 - p2[i].0).abs() <= eps && (p1[i].1 - p2[i].1).abs() <= eps) {
+        return true;
+    }
+    let vec =
+        |p: &[(f32, f32); 4], i: usize| (p[(i + 1) % 4].0 - p[i].0, p[(i + 1) % 4].1 - p[i].1);
+    for i in 0..4 {
+        for j in 0..4 {
+            let x21 = p2[j].0 - p1[i].0;
+            let y21 = p2[j].1 - p1[i].1;
+            let (vx1, vy1) = vec(&p1, i);
+            let (vx2, vy2) = vec(&p2, j);
+            let det = vx2 * vy1 - vx1 * vy2;
+            if (det.abs() as f64) < 1e-12 {
+                continue;
+            }
+            let inv = 1. / det;
+            let t1 = (vx2 * y21 - vy2 * x21) * inv;
+            let t2 = (vx1 * y21 - vy1 * x21) * inv;
+            if !t1.is_finite() || !t2.is_finite() {
+                continue;
+            }
+            if (0. ..=1.).contains(&t1) && (0. ..=1.).contains(&t2) {
+                return true;
+            }
+        }
+    }
+    let positive =
+        |v: (f32, f32), at: (f32, f32), p: (f32, f32)| v.1 * (at.0 - p.0) >= v.0 * (at.1 - p.1);
+    let inside = |p: (f32, f32), poly: &[(f32, f32); 4]| {
+        let count = (0..4)
+            .filter(|&j| positive(vec(poly, j), poly[j], p))
+            .count();
+        count == 4 || count == 0
+    };
+    p1.iter().any(|&p| inside(p, &p2)) || p2.iter().any(|&p| inside(p, &p1))
+}
