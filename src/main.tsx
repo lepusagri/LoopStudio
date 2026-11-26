@@ -353,6 +353,7 @@ function App() {
   // Song tempo unless the selected loop has its own.
   const rhythm = effectiveRhythm(selectedLoop, songTempo);
   const [tempoOpen, setTempoOpen] = useState(false);
+  const [zoomRequest, setZoomRequest] = useState(0);
   /** Sets the selected loop's own rhythm; null makes it follow the song tempo again. */
   function setLoopRhythm(next: LoopRhythm | null) {
     if (!selectedLoop) return;
@@ -554,6 +555,7 @@ function App() {
       if (event.code === 'KeyB') markB();
       if (event.code === 'KeyL' && loopValid) setLooping((value) => !value);
       if (event.code === 'KeyF' && media) setPracticeMode((value) => !value);
+      if (event.code === 'KeyZ' && media) setZoomRequest((value) => value + 1);
       if (event.code === 'ArrowLeft') {
         event.preventDefault();
         seek(clock.get() - 5);
@@ -1718,6 +1720,7 @@ function App() {
               rhythm={rhythm}
               snap={songTempo.snap}
               onRange={changeRange}
+              zoomRequest={zoomRequest}
             />
             <div className="transport">
               <div className="playback">

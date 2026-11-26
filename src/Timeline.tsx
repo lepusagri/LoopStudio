@@ -1,9 +1,23 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
+import { Maximize2, Minus, Plus, ScanSearch } from 'lucide-react';
 import { formatTime, validLoop, type Loop } from './music';
 import { loopColor } from './loopColors';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import { moveMarker, pointerTime, type Range } from './timelineRange';
-import { barSeconds, beatSeconds, exactBars, moveRange, snapRange } from './tempo';
+import { beatSeconds, exactBars, moveRange, snapRange } from './tempo';
+import {
+  centerView,
+  clampView,
+  followView,
+  fullView,
+  gridLines,
+  isZoomed,
+  loopView,
+  panView,
+  visiblePeaks,
+  zoomView,
+  type View,
+} from './waveView';
 import type { LoopRhythm } from './music';
 import { t } from './i18n';
 
@@ -23,7 +37,10 @@ type Props = Range & {
   onSeek: (time: number) => void;
   /** `moved` says which marker changed; 'both' moves the whole loop. */
   onRange: (range: Range, moved: 'a' | 'b' | 'both') => void;
+  /** Increments to request a quick zoom on the current A/B (e.g. from a keyboard shortcut). */
+  zoomRequest?: number;
 };
+const COLUMNS = 600;
 type Marker = 'a' | 'b' | 'both';
 type Drag = { pointer: number; marker: Marker; range: Range; from: number };
 export function Timeline({
@@ -42,32 +59,88 @@ export function Timeline({
   snap = false,
   onSeek,
   onRange,
+  zoomRequest = 0,
 }: Props) {
   const time = usePlaybackTime(clock);
   const waveform = useRef<HTMLDivElement>(null),
     dragging = useRef<Drag | null>(null);
   const [preview, setPreview] = useState<Range | null>(null);
+  // Zoomed part of the recording; null shows everything.
+  const [zoom, setZoom] = useState<View | null>(null);
+  const [width, setWidth] = useState(1000);
   useEffect(() => {
     dragging.current = null;
     setPreview(null);
   }, [a, b, duration, disabled]);
   const range = preview ?? { a, b },
     valid = validLoop(range.a, range.b, duration);
+  const view = zoom ? clampView(zoom, duration) : fullView(duration);
+  const zoomed = isZoomed(view, duration);
+  const span = view.end - view.start || 1;
+  /** Position in percent of the visible part. */
+  const x = (time: number) => ((time - view.start) / span) * 100;
   const selectionId = useId();
-  const bars = peaks.map((peak, i) => (
+  const columns = visiblePeaks(peaks, duration, view, COLUMNS);
+  const bars = columns.map((peak, i) => (
     <rect
       key={i}
-      x={(i / peaks.length) * 1000}
+      x={(i / COLUMNS) * 1000}
       y={31 - Math.max(1, peak * 27)}
-      width={(1000 / peaks.length) * 0.65}
+      width={(1000 / COLUMNS) * 0.65}
       height={Math.max(2, peak * 54)}
       rx="0.5"
     />
   ));
-  function at(event: PointerEvent) {
+  function at(event: { clientX: number }) {
     const box = waveform.current!.getBoundingClientRect();
-    return pointerTime(event.clientX, box.left, box.width, duration);
+    return view.start + pointerTime(event.clientX, box.left, box.width, span);
   }
+  // Width for the grid density; the waveform itself scales with the SVG.
+  useEffect(() => {
+    const element = waveform.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setWidth(element.clientWidth || 1000));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  // Ctrl/Cmd + wheel zooms at the pointer; the wheel pans while zoomed in.
+  const latest = useRef({ view, zoomed, duration });
+  latest.current = { view, zoomed, duration };
+  useEffect(() => {
+    const element = waveform.current;
+    if (!element) return;
+    function wheel(event: WheelEvent) {
+      const { view, zoomed, duration } = latest.current;
+      if (!(duration > 0)) return;
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        const box = element!.getBoundingClientRect();
+        const anchor = view.start + ((event.clientX - box.left) / box.width) * (view.end - view.start);
+        setZoom(zoomView(view, event.deltaY < 0 ? 1.25 : 0.8, anchor, duration));
+      } else if (zoomed) {
+        const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+        if (!delta) return;
+        event.preventDefault();
+        setZoom(panView(view, (delta / element!.clientWidth) * (view.end - view.start), duration));
+      }
+    }
+    element.addEventListener('wheel', wheel, { passive: false });
+    return () => element.removeEventListener('wheel', wheel);
+  }, []);
+  // Follow the playhead while zoomed in.
+  useEffect(() => {
+    if (zoom && (time < view.start || time > view.end)) setZoom(followView(view, time, duration));
+  }, [time]); // eslint-disable-line react-hooks/exhaustive-deps
+  function zoomToLoop() {
+    if (validLoop(a, b, duration)) setZoom(loopView(a!, b!, rhythm, duration));
+  }
+  const lastRequest = useRef(zoomRequest);
+  useEffect(() => {
+    if (zoomRequest === lastRequest.current) return;
+    lastRequest.current = zoomRequest;
+    if (zoomed) setZoom(null);
+    else zoomToLoop();
+  }, [zoomRequest]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The range after a drag; marker drags snap to whole bars unless Alt is held. */
   function dragged(drag: Drag, time: number, free: boolean): Range {
     if (drag.marker === 'both') return moveRange(drag.range, time - drag.from, duration);
@@ -105,17 +178,10 @@ export function Timeline({
     length === null
       ? ''
       : `${length.toFixed(2)} s${barCount !== null ? ` · ${t('{bars} bars', { bars: barCount })}` : ''}`;
-  // Bar and beat lines from A, as long as they stay readable.
-  const bar = rhythm ? barSeconds(rhythm) : null,
-    beat = rhythm ? beatSeconds(rhythm) : null;
-  const grid: { time: number; downbeat: boolean }[] = [];
-  if (valid && bar && beat && duration > 0) {
-    const showBeats = (beat / duration) * 1000 > 6;
-    const step = showBeats ? beat : bar;
-    const perBar = showBeats ? rhythm!.beatsPerBar : 1;
-    for (let i = 1; range.a! + i * step < range.b! - 1e-3 && grid.length < 400; i++)
-      grid.push({ time: range.a! + i * step, downbeat: i % perBar === 0 });
-  }
+  // Bar, beat and half-beat lines from A across the visible part, as long as they stay readable.
+  const beat = rhythm ? beatSeconds(rhythm) : null;
+  const grid = valid && rhythm ? gridLines(range.a!, range.b!, rhythm, view, width) : [];
+  const zoomFactor = duration > 0 ? duration / span : 1;
   return (
     <div className="timeline-wrap">
       <div className="time-labels">
@@ -125,8 +191,85 @@ export function Timeline({
             ? `${formatTime(range.a ?? 0)} – ${formatTime(range.b ?? duration)} · ${lengthText}`
             : waveState || (valid ? `Loop · ${lengthText}` : t('YOUR PASSAGE IN VIEW'))}
         </span>
-        <span>{formatTime(duration)}</span>
+        <span className="zoom-tools">
+          <button
+            type="button"
+            className="icon-button"
+            title={t('Zoom out (Ctrl + mouse wheel)')}
+            aria-label={t('Zoom out')}
+            disabled={!zoomed}
+            onClick={() => setZoom(zoomView(view, 0.5, (view.start + view.end) / 2, duration))}
+          >
+            <Minus size={14} />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            title={t('Zoom in (Ctrl + mouse wheel)')}
+            aria-label={t('Zoom in')}
+            disabled={!(duration > 0) || span <= 0.51}
+            onClick={() =>
+              setZoom(
+                zoomView(
+                  view,
+                  2,
+                  valid && zoomed ? (view.start + view.end) / 2 : valid ? (range.a! + range.b!) / 2 : time,
+                  duration,
+                ),
+              )
+            }
+          >
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            className={`zoom-button ${zoomed ? '' : 'primary'}`}
+            title={t('Show the loop with one bar before A and after B (Z)')}
+            disabled={!validLoop(a, b, duration)}
+            onClick={zoomToLoop}
+          >
+            <ScanSearch size={14} /> {t('Zoom to loop')}
+          </button>
+          <button
+            type="button"
+            className="zoom-button"
+            title={t('Back to the whole recording (Z)')}
+            disabled={!zoomed}
+            onClick={() => setZoom(null)}
+          >
+            <Maximize2 size={13} />{' '}
+            {zoomed
+              ? `${t('Whole song')} · ×${zoomFactor < 10 ? zoomFactor.toFixed(1) : Math.round(zoomFactor)}`
+              : t('Whole song')}
+          </button>
+          <span className="zoom-end">{formatTime(duration)}</span>
+        </span>
       </div>
+      {zoomed && (
+        <div
+          className="zoom-overview"
+          title={t('Overview: click to show this part')}
+          onPointerDown={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            setZoom(centerView(view, ((event.clientX - box.left) / box.width) * duration, duration));
+          }}
+        >
+          {valid && (
+            <i
+              className="overview-loop"
+              style={{
+                left: `${(range.a! / duration) * 100}%`,
+                width: `${((range.b! - range.a!) / duration) * 100}%`,
+              }}
+            />
+          )}
+          <i
+            className="overview-window"
+            style={{ left: `${(view.start / duration) * 100}%`, width: `${(span / duration) * 100}%` }}
+          />
+          <i className="overview-playhead" style={{ left: `${(time / duration) * 100}%` }} />
+        </div>
+      )}
       {loops.length > 0 && duration > 0 && (
         <div className="loop-lane" aria-label={t('Saved loops')}>
           {loops.map((loop, index) => (
@@ -136,13 +279,15 @@ export function Timeline({
               className={`lane-loop ${loop.id === selectedLoopId ? 'selected' : ''}`}
               aria-pressed={loop.id === selectedLoopId}
               disabled={disabled}
-              title={`${loop.name} · ${formatTime(loop.start)} – ${formatTime(loop.end)}`}
+              title={`${loop.name} · ${formatTime(loop.start)} – ${formatTime(loop.end)} · ${t('double-click to zoom')}`}
+              hidden={loop.end < view.start || loop.start > view.end}
               style={{
-                left: `${(Math.max(0, loop.start) / duration) * 100}%`,
-                width: `${(Math.max(0, Math.min(duration, loop.end) - Math.max(0, loop.start)) / duration) * 100}%`,
+                left: `${Math.max(0, x(loop.start))}%`,
+                width: `${Math.min(100, x(loop.end)) - Math.max(0, x(loop.start))}%`,
                 ['--loop-color' as string]: loopColor(index),
               }}
               onClick={() => onChooseLoop?.(loop)}
+              onDoubleClick={() => setZoom(loopView(loop.start, loop.end, rhythm, duration))}
             >
               <span>{loop.name}</span>
             </button>
@@ -158,12 +303,7 @@ export function Timeline({
                 <>
                   <defs>
                     <clipPath id={selectionId}>
-                      <rect
-                        x={(range.a! / duration) * 1000}
-                        y="0"
-                        width={((range.b! - range.a!) / duration) * 1000}
-                        height="62"
-                      />
+                      <rect x={x(range.a!) * 10} y="0" width={(x(range.b!) - x(range.a!)) * 10} height="62" />
                     </clipPath>
                   </defs>
                   <g fill="#bbef8d" clipPath={`url(#${selectionId})`}>
@@ -180,18 +320,20 @@ export function Timeline({
           <div
             className={`loop-region ${looping ? '' : 'inactive'}`}
             style={{
-              left: `${(range.a! / duration) * 100}%`,
-              width: `${((range.b! - range.a!) / duration) * 100}%`,
+              left: `${x(range.a!)}%`,
+              width: `${x(range.b!) - x(range.a!)}%`,
             }}
           />
         )}
         {grid.map((line) => (
           <i
             key={line.time}
-            className={`bar-line ${line.downbeat ? 'downbeat' : ''}`}
-            style={{ left: `${(line.time / duration) * 100}%` }}
+            className={`bar-line ${line.kind} ${line.inside ? 'inside' : ''}`}
+            style={{ left: `${x(line.time)}%` }}
             aria-hidden="true"
-          />
+          >
+            {line.kind === 'bar' && zoomed && line.bar >= 1 && <b>{line.bar}</b>}
+          </i>
         ))}
         {valid && (
           <button
@@ -208,8 +350,8 @@ export function Timeline({
             )}
             disabled={disabled || duration < 0.1}
             style={{
-              left: `${(range.a! / duration) * 100}%`,
-              width: `${((range.b! - range.a!) / duration) * 100}%`,
+              left: `${Math.max(0, x(range.a!))}%`,
+              width: `${Math.min(100, x(range.b!)) - Math.max(0, x(range.a!))}%`,
             }}
             onPointerDown={(event) => start(event, 'both')}
             onPointerMove={(event) => move(event)}
@@ -232,15 +374,19 @@ export function Timeline({
             <span aria-hidden="true">⟷</span>
           </button>
         )}
-        <div className="playhead" style={{ left: `${(time / (duration || 1)) * 100}%` }} />
+        <div
+          className="playhead"
+          hidden={time < view.start || time > view.end}
+          style={{ left: `${x(time)}%` }}
+        />
         <input
           className="seek"
           aria-label={t('Playback position')}
           type="range"
-          min="0"
-          max={duration || 1}
+          min={view.start}
+          max={view.end || 1}
           step="0.01"
-          value={Math.min(time, duration || 1)}
+          value={Math.max(view.start, Math.min(time, view.end || 1))}
           onChange={(event) => onSeek(+event.target.value)}
         />
         {(['a', 'b'] as const).map(
@@ -257,10 +403,11 @@ export function Timeline({
                 aria-valuenow={range[marker]!}
                 aria-valuetext={formatTime(range[marker]!)}
                 title={`${marker.toUpperCase()} · ${formatTime(range[marker]!)} · ${
-                  snap && bar ? t('drag; snaps to whole bars (Alt: free)') : t('drag with the mouse')
+                  snap && beat ? t('drag; snaps to whole bars (Alt: free)') : t('drag with the mouse')
                 }`}
                 disabled={disabled || duration < 0.1}
-                style={{ left: `${(range[marker]! / (duration || 1)) * 100}%` }}
+                hidden={range[marker]! < view.start - 1e-6 || range[marker]! > view.end + 1e-6}
+                style={{ left: `${x(range[marker]!)}%` }}
                 onPointerDown={(event) => start(event, marker)}
                 onPointerMove={(event) => move(event)}
                 onPointerUp={(event) => move(event, true)}
