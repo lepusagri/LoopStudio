@@ -3617,3 +3617,16 @@ input:disabled {
   width: 1px;
   background: #fff;
 }
+
+.mixer-audio-only {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px dashed #4a5a46;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #c9d4cb;
+}
