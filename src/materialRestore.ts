@@ -1,5 +1,4 @@
-import type { AnalysisResult } from './analysis';
-import { scoreTrackForStem } from './analysisTrack';
+import { hasDetectedNotes, type AnalysisResult } from './analysis';
 import { ensureGp7 } from './gp7Document';
 import { restoreScore, type LoopMaterial } from './loopMaterials';
 import { formatTime, type LoopRhythm } from './music';
@@ -23,8 +22,6 @@ export type RestoredMaterial = {
   material: LoopMaterial;
   /** The saved score, converted to GP7 if necessary. */
   savedScore: ScoreDocument | null;
-  /** Built from the analysis when the material has notes but no saved score. */
-  analysisScore: ScoreDocument | null;
   /** Track to select; null leaves the choice to the score view (first track). */
   track: number | null;
 };
@@ -32,21 +29,17 @@ export type RestoredMaterial = {
 /**
  * Prepares everything a saved loop or project workspace needs before any UI state changes,
  * so callers check once whether the result is still wanted and then apply it in one go.
+ * Detected notes never become the score here; without a saved score they wait for review.
  */
-export async function restoreMaterial(
-  material: LoopMaterial,
-  rhythm?: LoopRhythm,
-): Promise<RestoredMaterial> {
+export async function restoreMaterial(material: LoopMaterial): Promise<RestoredMaterial> {
   const { analysis } = material;
+  const reviewed =
+    analysis && hasDetectedNotes(analysis) && !analysis.notesReview
+      ? { ...material, analysis: { ...analysis, notesReview: material.score ? 'taken' : 'pending' } as const }
+      : material;
   if (material.score) {
     const savedScore = await ensureGp7(restoreScore(material.score));
-    return { material, savedScore, analysisScore: null, track: analysis ? material.analysisTrack : null };
+    return { material: reviewed, savedScore, track: analysis ? material.analysisTrack : null };
   }
-  if (analysis?.stems.some((s) => s.notes.length)) {
-    const analysisScore = await analysisScoreDocument(analysis, rhythm);
-    const track =
-      scoreTrackForStem(analysisScore, analysis, material.analysisTrack) ?? analysisScore.tracks[0]?.id ?? -1;
-    return { material, savedScore: null, analysisScore, track };
-  }
-  return { material, savedScore: null, analysisScore: null, track: null };
+  return { material: reviewed, savedScore: null, track: null };
 }

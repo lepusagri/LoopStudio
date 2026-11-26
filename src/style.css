@@ -3212,3 +3212,305 @@ input:disabled {
 .focus-mode .fold > summary {
   min-height: 44px;
 }
+
+/* Analysis in two steps: separate tracks, then optionally detect notes. */
+.analysis-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.analysis-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid #34452f;
+  border-radius: 10px;
+  background: #151d16;
+}
+.analysis-step > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.analysis-step strong {
+  font-size: 13px;
+}
+.analysis-step small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.analysis-step small .link-button {
+  color: #a9bda5;
+}
+.analysis-step > .button {
+  font-size: 12px;
+  min-height: 40px;
+}
+.analysis-step > .link-button {
+  font-size: 12px;
+  flex-basis: 100%;
+  text-align: left;
+}
+
+/* Detected notes wait for a decision. */
+.detected-notes {
+  border-color: #6d5a2c;
+}
+.detected-notes > summary .fold-title {
+  color: #f2d48a;
+}
+.review-body {
+  padding: 14px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.review-body .score-controls {
+  padding: 0;
+  margin: 0;
+}
+.review-body .analysis-hint {
+  margin: 0;
+}
+.review-preview {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.review-preview .notation-viewport {
+  margin: 0;
+}
+.review-actions .button {
+  font-size: 12px;
+  min-height: 38px;
+}
+.score-restore {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border: 1px dashed #4a5a46;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.score-empty .instrument-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.score-empty-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.score-empty-actions .button {
+  font-size: 12px;
+  min-height: 38px;
+}
+
+/* Tempo display and editor */
+.tempo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 1px solid #3c5a2c;
+  border-radius: 10px;
+  background: #1b2619;
+  color: #e9eee8;
+  text-align: left;
+}
+.tempo-badge:hover,
+.tempo-badge[aria-expanded='true'] {
+  border-color: var(--lime);
+}
+.tempo-badge.unset {
+  border-style: dashed;
+  background: transparent;
+}
+.tempo-value {
+  font-size: 13px;
+  color: #b9cdb0;
+  white-space: nowrap;
+}
+.tempo-value strong {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.5px;
+}
+.tempo-badge.unset .tempo-value strong {
+  font-size: 14px;
+}
+.tempo-detail {
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.tempo-panel {
+  border: 1px solid #3c5a2c;
+  border-radius: 11px;
+  background: #19211b;
+  display: flex;
+  flex-direction: column;
+}
+.tempo-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #2c382e;
+  font-size: 13px;
+}
+.tempo-panel-head .muted {
+  font-size: 12px;
+}
+.tempo-panel-head .icon-button {
+  margin-left: auto;
+}
+.tempo-scope {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 20px 0;
+}
+.tempo-scope .practice-chip[aria-checked='true'] {
+  border-color: var(--lime);
+  background: #1b2619;
+  color: var(--lime);
+}
+.tempo-row .button {
+  font-size: 12px;
+  min-height: 38px;
+}
+.tempo-input,
+.tempo-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tempo-input input {
+  width: 84px;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid #3a4a3c;
+  border-radius: 8px;
+  background: #121815;
+  color: var(--lime);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tempo-meter select {
+  min-height: 38px;
+  padding: 0 6px;
+  border: 1px solid #3a4a3c;
+  border-radius: 8px;
+  background: #121815;
+  color: #e9eee8;
+  font-size: 13px;
+}
+.tempo-snap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.tempo-snap input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--lime);
+}
+.tempo-row > span {
+  font-size: 12px;
+}
+.tempo-off-grid {
+  color: #f2d48a;
+}
+.tempo-panel > .analysis-hint,
+.tempo-panel > .analysis-error {
+  margin: 0 20px 14px;
+}
+
+/* Bar grid, moving the whole loop */
+.bar-line {
+  position: absolute;
+  top: 14px;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid #baf28533;
+  pointer-events: none;
+}
+.bar-line.downbeat {
+  top: 0;
+  border-left: 1px solid #baf285aa;
+}
+.waveform button.loop-grip {
+  position: absolute;
+  top: 0;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 6px 6px;
+  background: #baf28530;
+  color: #dff5c8;
+  font-size: 11px;
+  line-height: 14px;
+  cursor: grab;
+  z-index: 1;
+  pointer-events: auto;
+  overflow: hidden;
+}
+.waveform button.loop-grip:hover,
+.waveform button.loop-grip:focus-visible {
+  background: #baf28566;
+}
+.waveform button.loop-grip:active {
+  cursor: grabbing;
+}
+.loop-region.inactive {
+  background: #baf28508;
+}
+.loop-shift {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.loop-length {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #d6e4cb;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.loop-shift .icon-button {
+  min-width: 32px;
+  min-height: 34px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.score-remove-confirm {
+  display: inline-flex;
+  gap: 6px;
+}
+.button.danger {
+  background: #5a2626;
+  border-color: #8a3a3a;
+  color: #ffd9d4;
+}
+.button.danger:hover {
+  background: #6e2e2e;
+}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Trash2 } from 'lucide-react';
 import { FretworkEditor } from './FretworkEditor';
 import { ExternalScoreEditor } from './ExternalScoreEditor';
 import { androidPreview } from './platform';
@@ -47,6 +48,7 @@ export function ScoreStudio({
   a,
   b,
   onLoad,
+  onRemove,
   initialState,
   onStateChange,
   onChange,
@@ -78,6 +80,8 @@ export function ScoreStudio({
   a: number | null;
   b: number | null;
   onLoad: () => void;
+  /** Removes the score from the loop (or workspace); the caller keeps it for restoring. */
+  onRemove?: () => void;
   initialView?: 'notation' | 'guitar' | 'piano';
   onViewChange?: (view: 'notation' | 'guitar' | 'piano') => void;
   selectedTrack?: number;
@@ -98,6 +102,7 @@ export function ScoreStudio({
     )
       setTrack(selectedTrack);
   }, [selectedTrack, doc.tracks, track]);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [speed, setSpeed] = useState(initialState?.speed ?? 1),
     [volume, setVolume] = useState(0.3),
     [view, setView] = useState(initialView),
@@ -356,6 +361,32 @@ export function ScoreStudio({
             <button className="button subtle" disabled={externalBusy} onClick={onLoad}>
               {loadLabel ?? t('Load MIDI / Guitar Pro')}
             </button>
+            {onRemove &&
+              (confirmRemove ? (
+                <span className="score-remove-confirm" role="group">
+                  <button
+                    className="button danger"
+                    onClick={() => {
+                      setConfirmRemove(false);
+                      onRemove();
+                    }}
+                  >
+                    {t('Yes, remove score')}
+                  </button>
+                  <button className="button subtle" onClick={() => setConfirmRemove(false)}>
+                    {t('Cancel')}
+                  </button>
+                </span>
+              ) : (
+                <button
+                  className="button subtle"
+                  disabled={externalBusy}
+                  title={t('Removes the score from this loop. It can be restored afterwards.')}
+                  onClick={() => setConfirmRemove(true)}
+                >
+                  <Trash2 size={14} /> {t('Remove score')}
+                </button>
+              ))}
           </div>
           <div className="score-toolbar">
             <button

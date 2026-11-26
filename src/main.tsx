@@ -1,9 +1,23 @@
 import { Fold } from './Fold';
+import { DetectedNotesReview } from './DetectedNotesReview';
+import { emptyScoreDocument } from './emptyScore';
+import {
+  beatSeconds,
+  defaultSongTempo,
+  effectiveRhythm,
+  exactBars,
+  moveRange,
+  normalizeSongTempo,
+  snapRange,
+  validBpm,
+  type SongTempo,
+} from './tempo';
+import type { Range } from './timelineRange';
 import { scoreTrackForStem, stemForScoreTrack } from './analysisTrack';
 import { alignmentForPractice } from './scoreTransport';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
-import { loopScoreFit, type TabDraft } from './loopTabs';
+import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -31,7 +45,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { closeAfterSaving } from './windowClose';
 import { ProjectHome } from './ProjectHome';
 import { createProjectSaver } from './projectSaver';
-import { analysisScoreDocument, restoreMaterial, type RestoredMaterial } from './materialRestore';
+import { restoreMaterial, type RestoredMaterial } from './materialRestore';
 import {
   listProjects,
   openProject,
@@ -57,12 +71,13 @@ import {
 import { loadSessions, saveSessions } from './storage';
 import { parseGuitarPro } from './guitarPro';
 import { AnalysisPanel } from './AnalysisPanel';
-import type { AnalysisResult } from './analysis';
+import { hasDetectedNotes, notesPending, type AnalysisResult, type NotesReview } from './analysis';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import {
   findCachedAnalysis,
   loadMaterial,
   saveMaterial,
+  restoreScore,
   samePassage,
   serializeScore,
   type LoopMaterial,
@@ -81,7 +96,7 @@ import {
 } from './loopPractice';
 import { HelpDialog } from './HelpDialog';
 import { DropOverlay, ProjectBusyOverlay } from './Overlays';
-import { LoopRhythmPanel } from './LoopRhythmPanel';
+import { TempoBadge, TempoPanel } from './TempoPanel';
 import { GlobalSettingsPanel } from './GlobalSettingsPanel';
 import {
   defaultSettings,
@@ -253,9 +268,7 @@ function App() {
       return;
     }
     const plan =
-      countIn.enabled && looping && loopValid && !playing
-        ? countInPlan(selectedLoop?.rhythm, countIn.bars, speed)
-        : null;
+      countIn.enabled && looping && loopValid && !playing ? countInPlan(rhythm, countIn.bars, speed) : null;
     if (!plan || !media) return player.togglePlay();
     player.pause();
     seek(a!);
@@ -299,13 +312,14 @@ function App() {
       },
     }),
   );
+  const [songTempo, setSongTempo] = useState<SongTempo>(defaultSongTempo);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null),
     [noteSource, setNoteSource] = useState<'score' | 'analysis'>('score');
   const [sourceVersion, setSourceVersion] = useState(0);
   loopsRef.current = loops;
   const currentRange = useRef({ a, b });
   currentRange.current = { a, b };
-  const [editRequest] = useState(0);
+  const [editRequest, setEditRequest] = useState(0);
   const storageFlushRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     if (!scoreDocument) return;
@@ -336,21 +350,73 @@ function App() {
     setSemitones(state.semitones);
     setCountIn(state.countIn);
   }
-  function updateLoopRhythm(change: Partial<LoopRhythm>) {
-    if (selectedLoopId)
-      setLoops((old) =>
-        old.map((loop) =>
-          loop.id === selectedLoopId
-            ? {
-                ...loop,
-                rhythm: {
-                  ...(loop.rhythm ?? { bpm: null, beatsPerBar: 4, beatUnit: 4, bars: null }),
-                  ...change,
-                },
-              }
-            : loop,
-        ),
-      );
+  // Song tempo unless the selected loop has its own.
+  const rhythm = effectiveRhythm(selectedLoop, songTempo);
+  const [tempoOpen, setTempoOpen] = useState(false);
+  /** Sets the selected loop's own rhythm; null makes it follow the song tempo again. */
+  function setLoopRhythm(next: LoopRhythm | null) {
+    if (!selectedLoop) return;
+    const id = selectedLoop.id;
+    setLoops((old) =>
+      old.map((loop) =>
+        loop.id === id
+          ? {
+              ...loop,
+              rhythm: next ?? { ...(loop.rhythm ?? { beatsPerBar: 4, beatUnit: 4 }), bpm: null, bars: null },
+            }
+          : loop,
+      ),
+    );
+    if (next) fitToBars(next);
+    else fitToBars(songTempo);
+  }
+  function changeSongTempo(next: SongTempo) {
+    const changed =
+      next.bpm !== songTempo.bpm ||
+      next.beatsPerBar !== songTempo.beatsPerBar ||
+      next.beatUnit !== songTempo.beatUnit ||
+      (next.snap && !songTempo.snap);
+    setSongTempo(next);
+    if (changed && !rhythm.own) fitToBars(next, next.snap);
+  }
+  /** Shortens or lengthens the loop to whole bars, keeping A. */
+  function fitToBars(tempo: Pick<LoopRhythm, 'bpm' | 'beatsPerBar' | 'beatUnit'>, enabled = songTempo.snap) {
+    if (!enabled || !validBpm(tempo.bpm) || !validLoop(a, b, duration)) return;
+    const next = snapRange({ a, b }, 'b', tempo, duration);
+    if (next.b !== b) changeRange(next, null);
+  }
+  /**
+   * Every A/B change goes through here. Moved markers snap to whole bars when enabled, and a
+   * selected saved loop changes along with its link to the score instead of being dropped.
+   */
+  function changeRange(next: Range, moved: 'a' | 'b' | 'both' | null) {
+    let range = next;
+    if (songTempo.snap && (moved === 'a' || moved === 'b') && validLoop(range.a, range.b, duration))
+      range = snapRange(range, moved, rhythm, duration);
+    const loop = selectedLoop;
+    restoreGeneration.current++;
+    setA(range.a);
+    setB(range.b);
+    if (!validLoop(range.a, range.b, duration)) {
+      setLooping(false);
+      setSelectedLoopId(null);
+      return;
+    }
+    if (!loop) {
+      setSelectedLoopId(null);
+      return;
+    }
+    const start = range.a!,
+      end = range.b!;
+    materialEditable.current = true;
+    setLoops((old) => old.map((item) => (item.id === loop.id ? { ...item, start, end } : item)));
+    setScoreState((state) =>
+      state && alignmentForPractice(state.alignment ?? null, a, b)
+        ? { ...state, alignment: { ...state.alignment!, mediaStart: start, mediaEnd: end } }
+        : state,
+    );
+    if (a !== null) setOffset((value) => (Math.abs(value - a) < 0.01 ? start : value));
+    setAnalysis((current) => analysisForRange(current, start, end) ?? current);
   }
   // The focus view only follows the score when it is linked with the current loop.
   const scoreFollowsLoop = !!scoreDocument && !!alignmentForPractice(scoreState?.alignment ?? null, a, b);
@@ -373,6 +439,7 @@ function App() {
     setLoops(session?.loops || []);
     setSpeed(session?.speed || 1);
     setOffset(session?.offset || 0);
+    setSongTempo(normalizeSongTempo(session?.tempo ?? (source.demo ? { bpm: 100 } : undefined)));
     setNotes([]);
     setTracks([]);
     setTrack(-1);
@@ -456,7 +523,7 @@ function App() {
   );
   useEffect(() => {
     if (!ready || !legacyLoaded.current || !media || project || projectTransition.current) return;
-    const session: Session = { key: media.key, loops, speed, offset };
+    const session: Session = { key: media.key, loops, speed, offset, tempo: songTempo };
     store.current = [session, ...store.current.filter((item) => item.key !== media.key)].slice(0, 100);
     const snapshot = [...store.current];
     saveQueue.current = saveQueue.current
@@ -465,7 +532,7 @@ function App() {
       .catch(() =>
         setMessage(t('Practice sessions could not be saved. Please check disk space and permissions.')),
       );
-  }, [ready, media?.key, loops, speed, offset, project?.path]);
+  }, [ready, media?.key, loops, speed, offset, songTempo, project?.path]);
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       if (event.code === 'Escape') {
@@ -514,11 +581,10 @@ function App() {
   }
   function markA() {
     const time = clock.get();
-    setA(time);
     if (b !== null && b <= time + 0.1) {
-      setB(null);
+      changeRange({ a: time, b: null }, 'a');
       setLooping(false);
-    }
+    } else changeRange({ a: time, b }, 'a');
   }
   function markB() {
     const time = clock.get();
@@ -527,8 +593,7 @@ function App() {
       setMessage(t('Point B must be at least 0.1 seconds after A.'));
       return;
     }
-    setA(start);
-    setB(time);
+    changeRange({ a: start, b: time }, 'b');
     setLooping(true);
     setMessage('');
   }
@@ -671,7 +736,7 @@ function App() {
       }
       if (request !== restoreGeneration.current) return;
       if (material) {
-        const restored = await restoreMaterial(material, loop.rhythm);
+        const restored = await restoreMaterial(material);
         if (request !== restoreGeneration.current) return;
         applyRestored(restored);
         setMessage(
@@ -688,7 +753,11 @@ function App() {
       if (request === restoreGeneration.current) setRestoring(false);
     }
   }
-  async function acceptAnalysis(result: AnalysisResult) {
+  /**
+   * Separated tracks go straight into the mixer. Detected notes never replace the score on their own:
+   * they wait in the review until they are taken over or discarded.
+   */
+  function acceptAnalysis(result: AnalysisResult) {
     const range = currentRange.current;
     if (!samePassage(range.a, range.b, result.start, result.end)) return;
     materialEditable.current = true;
@@ -697,53 +766,115 @@ function App() {
         (l) => l.id === selectedLoopId && samePassage(range.a, range.b, l.start, l.end),
       ) || loopsRef.current.find((l) => samePassage(range.a, range.b, l.start, l.end));
     if (saved) setSelectedLoopId(saved.id);
-    setAnalysis(result);
-    const chosen =
-      result.stems.find((s) => s.source === 'guitar' && s.notes.length) ||
-      result.stems.find((s) => s.notes.length) ||
-      result.stems[0];
-    showStem(result, chosen.id, false);
-    const generation = ++midiGeneration.current;
-    setScoreDocument(null);
-    setScoreState(null);
-    setBusy(true);
-    if (!result.stems.some((s) => s.notes.length)) {
-      setBusy(false);
-      return;
-    }
-    try {
-      const doc = await analysisScore(result);
-      if (
-        generation !== midiGeneration.current ||
-        !samePassage(currentRange.current.a, currentRange.current.b, result.start, result.end)
-      )
-        return;
-      setScoreDocument(doc);
-      setTrack(scoreTrackForStem(doc, result, chosen.id) ?? doc.tracks[0]?.id ?? -1);
+    const next: AnalysisResult = hasDetectedNotes(result) ? { ...result, notesReview: 'pending' } : result;
+    setAnalysis(next);
+    if (hasDetectedNotes(next))
+      setMessage(t('Notes detected. Check them below and take them over when they are usable.'));
+  }
+  function setNotesReview(review: NotesReview) {
+    materialEditable.current = true;
+    setAnalysis((current) => (current ? { ...current, notesReview: review } : current));
+  }
+  /** Replaces the active score after an explicit decision and keeps the previous one for restoring. */
+  async function takeOverScore(
+    document: ScoreDocument,
+    range: { start: number; end: number } | null,
+    target: number | 'all' = 'all',
+  ) {
+    if (restoring || projectTransition.current) throw new Error(t('Please wait until the loop is loaded.'));
+    const request = restoreGeneration.current;
+    const next =
+      target !== 'all' && scoreDocument
+        ? await replaceScoreTrack(scoreDocument, document, target)
+        : await ensureGp7({ ...document, id: crypto.randomUUID() });
+    if (request !== restoreGeneration.current) throw new Error(t('The chosen loop has changed.'));
+    materialEditable.current = true;
+    const track = target !== 'all' ? target : (next.tracks[0]?.id ?? -1);
+    flushSync(() => {
+      setTabDraft((old) => ({
+        ...old,
+        previousScore: scoreDocument ? serializeScore(scoreDocument) : undefined,
+      }));
+      setScoreDocument(next);
       setScoreVersion((v) => v + 1);
+      setTrack(track);
+      if (range) setOffset(range.start);
       setScoreState({
-        track: Math.max(0, doc.origin?.trackIds?.indexOf(chosen.id) ?? 0),
+        track,
         start: 0,
-        end: doc.duration,
+        end: next.duration,
         speed: 1,
         loop: true,
-        alignment: {
-          scoreStart: 0,
-          scoreEnd: result.end - result.start,
-          mediaStart: result.start,
-          mediaEnd: result.end,
-        },
+        alignment: range
+          ? { scoreStart: 0, scoreEnd: next.duration, mediaStart: range.start, mediaEnd: range.end }
+          : null,
       });
-    } catch (e) {
-      setMessage(
-        t('The analysis stays saved; the score could not be created: {reason}', { reason: String(e) }),
-      );
-    } finally {
-      if (generation === midiGeneration.current) setBusy(false);
-    }
+    });
+    await storageFlushRef.current();
   }
-  function analysisScore(result: AnalysisResult, rhythm = selectedLoop?.rhythm) {
-    return analysisScoreDocument(result, rhythm);
+  async function restorePreviousScore() {
+    const previous = tabDraft.previousScore;
+    if (!previous) return;
+    const doc = await ensureGp7(restoreScore(previous));
+    materialEditable.current = true;
+    flushSync(() => {
+      setTabDraft((old) => ({
+        ...old,
+        previousScore: scoreDocument ? serializeScore(scoreDocument) : undefined,
+      }));
+      setScoreDocument(doc);
+      setScoreVersion((v) => v + 1);
+      setTrack(doc.tracks[0]?.id ?? -1);
+      setScoreState(null);
+    });
+    setMessage(t('The previous score is back. The replaced one can be restored the same way.'));
+    await storageFlushRef.current();
+  }
+  /** Removes the score of the loop (or workspace); it stays restorable like a replaced score. */
+  async function removeScore() {
+    if (!scoreDocument || restoring || projectTransition.current) return;
+    materialEditable.current = true;
+    player.pause();
+    flushSync(() => {
+      setTabDraft((old) => ({ ...old, previousScore: serializeScore(scoreDocument) }));
+      setScoreDocument(null);
+      setScoreState(null);
+      setScoreVersion((v) => v + 1);
+      setNotes([]);
+      setTracks([]);
+      setTrack(-1);
+      setMidiName('');
+      setPracticeMode(false);
+    });
+    setMessage(
+      selectedLoop
+        ? t('Score removed from the loop „{name}“. It can be restored.', { name: selectedLoop.name })
+        : t('Score removed. It can be restored.'),
+    );
+    await storageFlushRef.current();
+  }
+  /** Creates an empty guitar score for the loop and opens the editor. */
+  async function startEmptyScore() {
+    try {
+      const loop =
+        selectedLoop && samePassage(a, b, selectedLoop.start, selectedLoop.end) ? selectedLoop : null;
+      const seconds = loopValid ? b! - a! : null;
+      const doc = await emptyScoreDocument({
+        name: loop?.name || t('New score'),
+        trackName: t('Guitar'),
+        seconds,
+        rhythm: validBpm(rhythm.bpm) ? { ...rhythm, bars: null } : null,
+      });
+      await takeOverScore(doc, loopValid ? { start: a!, end: b! } : null);
+      setEditRequest((value) => value + 1);
+      setMessage(
+        loopValid
+          ? t('Empty score created for the passage and linked with A/B. The editor opens.')
+          : t('Empty score created. The editor opens.'),
+      );
+    } catch (e) {
+      setMessage(t('The empty score could not be created: {reason}', { reason: String(e) }));
+    }
   }
   useEffect(() => {
     if (!media || media.demo) return;
@@ -997,7 +1128,7 @@ function App() {
     setMidiName(`Analyse · ${formatTime(result.start)} – ${formatTime(result.end)}`);
   }
   /** Puts a restored loop or workspace material into the studio in one synchronous step. */
-  function applyRestored({ material, savedScore, analysisScore, track: restoredTrack }: RestoredMaterial) {
+  function applyRestored({ material, savedScore, track: restoredTrack }: RestoredMaterial) {
     setScoreState(material.scoreState);
     setTabDraft(material.tabDraft ?? { clips: [] });
     if (material.analysis) {
@@ -1008,7 +1139,6 @@ function App() {
       setScoreDocument(savedScore);
       setScoreVersion((v) => v + 1);
     }
-    if (analysisScore) setScoreDocument(analysisScore);
     if (restoredTrack !== null) setTrack(restoredTrack);
     setOffset(material.offset);
   }
@@ -1075,8 +1205,7 @@ function App() {
       if (w.materialId) {
         materialEditable.current = false;
         const material = await loadMaterial(w.materialId, loaded.path);
-        const rhythm = loaded.snapshot.session.loops.find((l) => l.id === w.selectedLoopId)?.rhythm;
-        applyRestored(await restoreMaterial(material, rhythm));
+        applyRestored(await restoreMaterial(material));
         materialEditable.current = true;
       }
       setMessage(
@@ -1170,6 +1299,7 @@ function App() {
           loops: loopsRef.current.map((l) => ({ ...l, materialId: completed.get(l.id) ?? l.materialId })),
           speed,
           offset,
+          tempo: songTempo,
         };
         const projectScore =
           scoreDocument ??
@@ -1241,6 +1371,7 @@ function App() {
       track,
       offset,
       speed,
+      tempo: songTempo,
       loops,
       workspace: { selectedLoopId, a, b, looping, view, volume },
     });
@@ -1260,6 +1391,7 @@ function App() {
     restoring,
     loops,
     speed,
+    songTempo,
     offset,
     a,
     b,
@@ -1441,7 +1573,7 @@ function App() {
               {[
                 project && media?.name !== project.snapshot.name ? media?.name : '',
                 media?.demo
-                  ? t('Original demo · 100 BPM')
+                  ? t('Demo')
                   : media
                     ? media.kind === 'video'
                       ? t('Video')
@@ -1454,6 +1586,15 @@ function App() {
                 .filter(Boolean)
                 .join(' · ')}
             </span>
+            {media && (
+              <TempoBadge
+                rhythm={rhythm}
+                speed={speed}
+                loopName={selectedLoop?.name}
+                open={tempoOpen}
+                onToggle={() => setTempoOpen((value) => !value)}
+              />
+            )}
           </div>
           <div className="header-actions">
             {project && (
@@ -1501,6 +1642,23 @@ function App() {
           </div>
         </header>
         <div className={`workspace ${practiceMode ? 'practice-session' : ''}`}>
+          {tempoOpen && media && (
+            <TempoPanel
+              song={songTempo}
+              onSong={changeSongTempo}
+              loop={selectedLoop}
+              onLoopRhythm={setLoopRhythm}
+              rhythm={rhythm}
+              a={a}
+              b={b}
+              valid={validLoop(a, b, duration)}
+              source={media.nativePath}
+              blob={media.blob}
+              onFitBars={() => fitToBars(rhythm, true)}
+              onMove={(delta) => changeRange(moveRange({ a, b }, delta, duration), 'both')}
+              onClose={() => setTempoOpen(false)}
+            />
+          )}
           {message && (
             <div className="notice toast" role="alert">
               <span>{message}</span>
@@ -1557,13 +1715,9 @@ function App() {
               selectedLoopId={selectedLoopId}
               onChooseLoop={(loop) => void chooseLoop(loop)}
               onSeek={seek}
-              onRange={(range) => {
-                restoreGeneration.current++;
-                setSelectedLoopId(null);
-                setA(range.a);
-                setB(range.b);
-                if (!validLoop(range.a, range.b, duration)) setLooping(false);
-              }}
+              rhythm={rhythm}
+              snap={songTempo.snap}
+              onRange={changeRange}
             />
             <div className="transport">
               <div className="playback">
@@ -1646,6 +1800,41 @@ function App() {
               >
                 <X size={15} />
               </button>
+              {validLoop(a, b, duration) && (
+                <div className="loop-shift" role="group" aria-label={t('Move the whole loop')}>
+                  <span className="loop-length" title={t('Loop length')}>
+                    {(b! - a!).toFixed(2)} s
+                    {exactBars(b! - a!, rhythm) !== null &&
+                      ` · ${t('{bars} bars', { bars: exactBars(b! - a!, rhythm)! })}`}
+                  </span>
+                  {(
+                    [
+                      [
+                        -(beatSeconds(rhythm) ?? 0.1),
+                        validBpm(rhythm.bpm) ? t('1 beat earlier') : t('0.1 s earlier'),
+                        '‹‹',
+                      ],
+                      [-0.01, t('10 ms earlier'), '‹'],
+                      [0.01, t('10 ms later'), '›'],
+                      [
+                        beatSeconds(rhythm) ?? 0.1,
+                        validBpm(rhythm.bpm) ? t('1 beat later') : t('0.1 s later'),
+                        '››',
+                      ],
+                    ] as const
+                  ).map(([delta, label, symbol]) => (
+                    <button
+                      key={symbol}
+                      className="icon-button"
+                      title={t('Move the whole loop: {step}', { step: label })}
+                      aria-label={t('Move the whole loop: {step}', { step: label })}
+                      onClick={() => changeRange(moveRange({ a, b }, delta, duration), 'both')}
+                    >
+                      {symbol}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="save-loop">
                 <input
                   aria-label={t('Loop name')}
@@ -1660,9 +1849,10 @@ function App() {
                 <button
                   className="button subtle small"
                   disabled={!loopValid || savingLoop}
+                  title={selectedLoop ? t('Changes to the chosen loop are saved automatically.') : undefined}
                   onClick={saveLoop}
                 >
-                  <Save size={14} /> {t('Save')}
+                  <Save size={14} /> {selectedLoop ? t('Save as new loop') : t('Save')}
                 </button>
               </div>
             </div>
@@ -1689,8 +1879,8 @@ function App() {
               onEngineEnabled={changeEngineEnabled}
               onSemitones={setSemitones}
               countIn={countIn}
-              bpm={selectedLoop?.rhythm?.bpm ?? null}
-              beatsPerBar={selectedLoop?.rhythm?.beatsPerBar ?? 4}
+              bpm={rhythm.bpm}
+              beatsPerBar={rhythm.beatsPerBar}
               counting={counting}
               onCountIn={setCountIn}
             />
@@ -1722,7 +1912,33 @@ function App() {
               onSelect={(id) => {
                 if (analysis) showStem(analysis, id);
               }}
+              onReviewNotes={() => setNotesReview('pending')}
             />
+          )}
+          {analysis && !androidPreview && !practiceMode && notesPending(analysis, !!scoreDocument) && (
+            <DetectedNotesReview
+              key={`${analysis.start}:${analysis.end}`}
+              analysis={analysis}
+              rhythm={validBpm(rhythm.bpm) ? rhythm : undefined}
+              activeDocument={scoreDocument}
+              onTakeOver={async (document, range, target) => {
+                await takeOverScore(document, range, target);
+                setNotesReview('taken');
+                setMessage(t('Detected notes taken over. The previous score can be restored.'));
+              }}
+              onDiscard={() => {
+                setNotesReview('discarded');
+                setMessage(t('Detected notes discarded. The tracks stay in the mixer.'));
+              }}
+            />
+          )}
+          {tabDraft.previousScore && !practiceMode && (
+            <div className="score-restore">
+              <span>{scoreDocument ? t('The score was replaced.') : t('The score was removed.')}</span>
+              <button className="button subtle small" onClick={() => void restorePreviousScore()}>
+                {t('Restore the previous score')}
+              </button>
+            </div>
           )}
           {scoreDocument ? (
             <ScoreStudio
@@ -1746,34 +1962,37 @@ function App() {
               a={a}
               b={b}
               onLoad={() => midiInput.current?.click()}
+              onRemove={androidPreview ? undefined : () => void removeScore()}
             />
           ) : (
-            <section className="instrument-card">
+            <section className="instrument-card score-empty">
               <div className="instrument-toolbar">
-                <strong>{t('LOOP SCORE')}</strong>
-                <button className="button subtle" onClick={() => midiInput.current?.click()}>
-                  {t('Load MIDI / Guitar Pro')}
-                </button>
+                <strong>{t('Score')}</strong>
+                <div className="score-empty-actions">
+                  {!androidPreview && (
+                    <button
+                      className="button light"
+                      disabled={!media || restoring || !!projectBusy}
+                      title={t(
+                        'An empty guitar score with notation and tablature, matching the loop length and rhythm.',
+                      )}
+                      onClick={() => void startEmptyScore()}
+                    >
+                      {t('Start with an empty score')}
+                    </button>
+                  )}
+                  <button className="button subtle" onClick={() => midiInput.current?.click()}>
+                    {t('Load MIDI / Guitar Pro')}
+                  </button>
+                </div>
               </div>
               <p className="analysis-hint score-description">
                 {t(
-                  'Choose a loop and analyse the passage or load a score file. The score appears here with notation, fretboard and piano waterfall.',
+                  'Load a score file, start with an empty score, take tabs from the video or detect notes in the analysis. Detected notes are only used after you check them.',
                 )}
               </p>
             </section>
           )}
-          <div className="practice-setup">
-            {!androidPreview && selectedLoop && (
-              <LoopRhythmPanel
-                key={selectedLoop.id}
-                loop={selectedLoop}
-                source={media?.nativePath}
-                blob={media?.blob}
-                document={scoreDocument}
-                onChange={(rhythm) => updateLoopRhythm(rhythm)}
-              />
-            )}
-          </div>
           <div className="practice-setup">
             {!androidPreview && selectedLoop && media?.kind === 'video' && !restoring && (
               <LoopTabTool
@@ -1815,12 +2034,18 @@ function App() {
             setBusy(false);
             materialEditable.current = true;
             player.pause();
+            if (scoreDocument)
+              setTabDraft((old) => ({ ...old, previousScore: serializeScore(scoreDocument) }));
             setScoreDocument(document);
             setScoreState(null);
             setScoreVersion((v) => v + 1);
             setArea('studio');
             setMessage(
-              t('Score opened from the tools. To keep it with a loop, save the passage or use a saved loop.'),
+              scoreDocument
+                ? t('Score opened from the tools. The previous score can be restored.')
+                : t(
+                    'Score opened from the tools. To keep it with a loop, save the passage or use a saved loop.',
+                  ),
             );
           }}
         />
