@@ -134,6 +134,7 @@ def staff_golden(out: Path, debug, predictions, found) -> None:
         "staffs": [[[float(p.x)] + [float(y) for y in p.y] + [float(p.angle)] for p in s.grid] for s in staffs],
     }
     (out / "staffs.json").write_text(json.dumps(data) + "\n")
+    system_golden(out, debug, predictions, staffs)
     print(out.name, {k: len(v) if isinstance(v, list) else v for k, v in data.items()})
 
 
@@ -156,6 +157,98 @@ def lines_golden(folder: Path) -> None:
     data = {"zones": [[z.start, z.stop] for z in zones], "groups": [[[int(v) for v in g] for g in z] for z in groups],
             "boxes": boxes(found)}
     (folder / "lines.json").write_text(json.dumps(data) + "\n")
+
+
+def system_golden(out: Path, debug, predictions, staffs) -> None:
+    """Stage 4 checkpoint: braces, systems, their repair and the staff images for the transformer."""
+    from homr.brace_dot_detection import find_braces_brackets_and_grand_staff_lines, prepare_brace_dot_image
+    from homr.bounding_boxes import create_rotated_bounding_boxes
+    from homr.staff_parsing import prepare_staff_image
+    from homr.staff_regions import StaffRegions
+    from homr.system_repair import repair_systems
+
+    brace_dot_img = prepare_brace_dot_image(predictions.symbols, predictions.staff)
+    brace_dot = create_rotated_bounding_boxes(brace_dot_img, skip_merging=True, max_size=(100, -1))
+    systems = find_braces_brackets_and_grand_staff_lines(debug, staffs, brace_dot)
+    repaired = repair_systems(debug, systems)
+
+    def describe(rows):
+        return [[{"minY": float(s.min_y), "maxY": float(s.max_y), "grand": bool(s.is_grandstaff),
+                  "points": len(s.grid)} for s in row.staffs] for row in rows]
+
+    regions = StaffRegions(repaired)
+    images = []
+    index = 0
+    for voice in range(max(len(row.staffs) for row in repaired)):
+        for row in repaired:
+            if voice >= len(row.staffs):
+                continue
+            image, transformed, _ = prepare_staff_image(debug, index, row.staffs[voice], predictions.preprocessed, regions)
+            cv2.imwrite(str(out / f"staff-{index}.png"), image)
+            images.append({"file": f"staff-{index}.png", "unitSize": float(transformed.average_unit_size),
+                           "grid": [[float(p.x)] + [float(y) for y in p.y] for p in transformed.grid]})
+            index += 1
+    data = {"braceDot": boxes(brace_dot), "systems": describe(systems), "repaired": describe(repaired), "images": images}
+    (out / "systems.json").write_text(json.dumps(data) + "\n")
+    print(out.name, "systems", [len(r) for r in data["repaired"]], "images", len(images))
+
+
+def repair_golden(folder: Path) -> None:
+    """Random pages of single and grand staffs, grouped in various ways, through repair_systems."""
+    import random
+
+    from homr.model import MultiStaff, Staff, StaffPoint
+    from homr.system_repair import repair_systems
+
+    rnd = random.Random(11)
+    cases = []
+    for _ in range(150):
+        unit = rnd.choice([12.0, 15.0, 18.0])
+        layout = [rnd.random() < 0.5 for _ in range(rnd.randint(1, 3))]
+        rows = rnd.randint(1, 5)
+        flat = []
+        y = 50.0
+        for _row in range(rows):
+            for grand in layout:
+                parts = 2 if grand else 1
+                staff_ys = []
+                for k in range(parts):
+                    staff_ys.append([y + i * unit for i in range(5)])
+                    y += 4 * unit + rnd.choice([4, 5, 6, 7]) * unit * (1 if k + 1 < parts else 0)
+                x0 = rnd.choice([100, 110, 160])
+                x1 = rnd.choice([400, 450])
+                grid = []
+                for x in range(x0, x1, 10):
+                    ys = [round(v + rnd.uniform(-0.3, 0.3), 1) for line in staff_ys for v in line]
+                    grid.append(StaffPoint(float(x), sorted(ys), 0.0))
+                staff = Staff(grid)
+                staff.is_grandstaff = grand
+                if grand and rnd.random() < 0.3:
+                    upper, lower = staff.split()
+                    flat.extend([upper, lower])
+                else:
+                    flat.append(staff)
+                y += rnd.choice([6, 7, 9, 12]) * unit
+            y += rnd.choice([0, 2, 6]) * unit
+        systems = []
+        i = 0
+        while i < len(flat):
+            size = rnd.choice([1, 1, 2, len(layout)])
+            systems.append(MultiStaff(flat[i : i + size], []))
+            i += size
+        index = {id(s): k for k, s in enumerate(flat)}
+
+        def dump(rows):
+            return [[{"grand": bool(s.is_grandstaff), "points": len(s.grid), "minY": float(s.min_y),
+                      "source": index.get(id(s), -1)} for s in r.staffs] for r in rows]
+
+        before = dump(systems)
+        staffs_in = [[[float(p.x)] + [float(v) for v in p.y] for p in s.grid] for s in flat]
+        repaired = repair_systems(Debug(np.zeros((10, 10, 3), np.uint8), "x", False), systems)
+        cases.append({"staffs": staffs_in, "grand": [bool(s.is_grandstaff) for s in flat],
+                      "systems": [[index[id(s)] for s in r.staffs] for r in systems],
+                      "before": before, "after": dump(repaired)})
+    (folder / "repair.json").write_text(json.dumps(cases) + "\n")
 
 
 def golden(image_path: Path) -> None:
@@ -220,6 +313,7 @@ if __name__ == "__main__":
     make_desk(folder)
     noise_golden(folder)
     lines_golden(folder)
+    repair_golden(folder)
     for path in sorted(folder.iterdir()):
         if path.suffix.lower() in (".png", ".jpg") and path.is_file() and not path.name.startswith(("noise.", "lines.")):
             golden(path)

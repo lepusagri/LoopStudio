@@ -447,3 +447,66 @@ mod tests {
         assert_eq!(median(&mut [4., 1., 3., 2.]), 2.5);
     }
 }
+
+/// `cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (width, height))` as rows of [start, end).
+pub fn ellipse_kernel(width: u32, height: u32) -> Vec<(i64, i64)> {
+    let (r, c) = ((height / 2) as i64, (width / 2) as i64);
+    let inv_r2 = if r > 0 { 1. / (r * r) as f64 } else { 0. };
+    (0..height as i64)
+        .map(|i| {
+            let dy = i - r;
+            if dy.abs() <= r {
+                let dx = (c as f64 * (((r * r - dy * dy) as f64) * inv_r2).sqrt()).round_ties_even() as i64;
+                ((c - dx).max(0), (c + dx + 1).min(width as i64))
+            } else {
+                (0, 0)
+            }
+        })
+        .collect()
+}
+
+/// `cv2.dilate`/`cv2.erode` with a kernel given as rows of [start, end), anchor at the centre;
+/// pixels outside the image are ignored.
+pub fn morph(image: &GrayImage, kernel: &[(i64, i64)], width: u32, dilate: bool) -> GrayImage {
+    let (w, h) = (image.width() as i64, image.height() as i64);
+    let (ax, ay) = ((width / 2) as i64, (kernel.len() / 2) as i64);
+    // Horizontal pass per distinct row span, then combine the rows.
+    let mut spans: Vec<(i64, i64)> = kernel.iter().copied().filter(|s| s.1 > s.0).collect();
+    spans.sort();
+    spans.dedup();
+    let pick = |a: u8, b: u8| if dilate { a.max(b) } else { a.min(b) };
+    let neutral = if dilate { 0u8 } else { 255u8 };
+    let rows: Vec<Vec<u8>> = spans
+        .iter()
+        .map(|&(s, e)| {
+            let mut out = vec![neutral; (w * h) as usize];
+            for y in 0..h {
+                for x in 0..w {
+                    let mut v = neutral;
+                    for k in s..e {
+                        let sx = x + k - ax;
+                        if (0..w).contains(&sx) {
+                            v = pick(v, image.get_pixel(sx as u32, y as u32)[0]);
+                        }
+                    }
+                    out[(y * w + x) as usize] = v;
+                }
+            }
+            out
+        })
+        .collect();
+    GrayImage::from_fn(w as u32, h as u32, |x, y| {
+        let mut v = neutral;
+        for (ky, span) in kernel.iter().enumerate() {
+            if span.1 <= span.0 {
+                continue;
+            }
+            let sy = y as i64 + ky as i64 - ay;
+            if (0..h).contains(&sy) {
+                let row = &rows[spans.iter().position(|s| s == span).unwrap()];
+                v = pick(v, row[(sy * w + x as i64) as usize]);
+            }
+        }
+        image::Luma([v])
+    })
+}

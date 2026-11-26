@@ -495,6 +495,9 @@ impl StaffPoint {
 /// homr's `Staff`: resampled every 10 pixels.
 #[derive(Clone, Debug)]
 pub struct Staff {
+    /// Identity, as homr compares staffs by object identity.
+    pub id: usize,
+    pub is_grandstaff: bool,
     pub grid: Vec<StaffPoint>,
     pub min_x: f64,
     pub max_x: f64,
@@ -514,13 +517,69 @@ impl Staff {
             .map(|p| p.y.iter().copied().fold(f64::NEG_INFINITY, f64::max))
             .fold(f64::NEG_INFINITY, f64::max);
         let units: Vec<f64> = grid.iter().map(|p| p.average_unit_size).collect();
+        static NEXT_ID: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
         Self {
+            id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            is_grandstaff: false,
             min_x: grid[0].x,
             max_x: grid[grid.len() - 1].x,
             min_y,
             max_y,
             average_unit_size: np::median(&units),
             grid,
+        }
+    }
+
+    /// `merge(other)`: a grand staff of the points both staffs have.
+    pub fn merge(&self, other: &Staff) -> Staff {
+        let key = |p: &StaffPoint| np::round(p.x);
+        let mut a: Vec<(i64, &StaffPoint)> = Vec::new();
+        for p in &self.grid {
+            match a.iter_mut().find(|e| e.0 == key(p)) {
+                Some(e) => e.1 = p,
+                None => a.push((key(p), p)),
+            }
+        }
+        let mut b: Vec<(i64, &StaffPoint)> = Vec::new();
+        for p in &other.grid {
+            match b.iter_mut().find(|e| e.0 == key(p)) {
+                Some(e) => e.1 = p,
+                None => b.push((key(p), p)),
+            }
+        }
+        let mut xs: Vec<i64> = a.iter().map(|e| e.0).filter(|x| b.iter().any(|e| e.0 == *x)).collect();
+        xs.sort();
+        let grid = xs
+            .iter()
+            .map(|x| {
+                let pa = a.iter().find(|e| e.0 == *x).unwrap().1;
+                let pb = b.iter().find(|e| e.0 == *x).unwrap().1;
+                let mut y: Vec<f64> = pa.y.iter().chain(&pb.y).copied().collect();
+                y.sort_by(f64::total_cmp);
+                StaffPoint::new(pa.x, y, (pa.angle + pb.angle) / 2.)
+            })
+            .collect();
+        let mut result = Staff::new(grid);
+        result.is_grandstaff = true;
+        result
+    }
+
+    /// `split()`: the upper and lower staff of a grand staff.
+    pub fn split(&self) -> Option<(Staff, Staff)> {
+        let grid: Vec<&StaffPoint> = self.grid.iter().filter(|p| p.y.len() == 2 * LINES).collect();
+        if grid.is_empty() {
+            return None;
+        }
+        let upper = Staff::new(grid.iter().map(|p| StaffPoint::new(p.x, p.y[..LINES].to_vec(), p.angle)).collect());
+        let lower = Staff::new(grid.iter().map(|p| StaffPoint::new(p.x, p.y[LINES..].to_vec(), p.angle)).collect());
+        Some((upper, lower))
+    }
+
+    /// `y_distance_to(point)`.
+    pub fn y_distance_to(&self, point: (f64, f64)) -> f64 {
+        match self.get_at(point.0) {
+            None => 1e10,
+            Some(p) => p.y.iter().map(|y| (y - point.1).abs()).fold(f64::INFINITY, f64::min),
         }
     }
 

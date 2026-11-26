@@ -269,15 +269,6 @@ fn on_segment(p: (i64, i64), a: (i64, i64), b: (i64, i64)) -> bool {
         && p.1 <= a.1.max(b.1)
 }
 
-fn segments_intersect(a: (i64, i64), b: (i64, i64), c: (i64, i64), d: (i64, i64)) -> bool {
-    let (d1, d2) = (cross(c, d, a).signum(), cross(c, d, b).signum());
-    let (d3, d4) = (cross(a, b, c).signum(), cross(a, b, d).signum());
-    if d1 * d2 < 0 && d3 * d4 < 0 {
-        return true;
-    }
-    on_segment(a, c, d) || on_segment(b, c, d) || on_segment(c, a, b) || on_segment(d, a, b)
-}
-
 /// `cv2.pointPolygonTest(polygon, p, False) >= 0`: inside or on the boundary (crossing rule).
 fn point_in_polygon(p: (i64, i64), polygon: &[(i64, i64)]) -> bool {
     let n = polygon.len();
@@ -302,24 +293,73 @@ fn point_in_polygon(p: (i64, i64), polygon: &[(i64, i64)]) -> bool {
     inside
 }
 
-/// homr's `do_polygons_overlap`: the convex polygons share area, or a corner of one lies in or
-/// on the other. For convex polygons this is "the closed polygons intersect".
+fn hull(points: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    let mut p = points.to_vec();
+    p.sort();
+    p.dedup();
+    if p.len() < 3 {
+        return p;
+    }
+    let mut lower: Vec<(i64, i64)> = Vec::new();
+    for &q in &p {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], q) <= 0 {
+            lower.pop();
+        }
+        lower.push(q);
+    }
+    let mut upper: Vec<(i64, i64)> = Vec::new();
+    for &q in p.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], q) <= 0 {
+            upper.pop();
+        }
+        upper.push(q);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+
+/// `cv2.intersectConvexConvex(a, b)[0] > 0`: the interiors of the convex polygons meet.
+fn interiors_intersect(a: &[(i64, i64)], b: &[(i64, i64)]) -> bool {
+    let (ha, hb) = (hull(a), hull(b));
+    if ha.len() < 3 || hb.len() < 3 {
+        return false; // no area
+    }
+    for poly in [&ha, &hb] {
+        for i in 0..poly.len() {
+            let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
+            let normal = (-(q.1 - p.1) as i128, (q.0 - p.0) as i128);
+            let project = |h: &[(i64, i64)]| {
+                h.iter().fold((i128::MAX, i128::MIN), |(lo, hi), v| {
+                    let d = normal.0 * v.0 as i128 + normal.1 * v.1 as i128;
+                    (lo.min(d), hi.max(d))
+                })
+            };
+            let (pa, pb) = (project(&ha), project(&hb));
+            if pa.0.max(pb.0) >= pa.1.min(pb.1) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// homr's `do_polygons_overlap`: the polygons share area, or a corner of one lies in or on the
+/// other.
 pub fn polygons_overlap(a: &[(i64, i64)], b: &[(i64, i64)]) -> bool {
     let bounds = |p: &[(i64, i64)]| {
-        p.iter().fold(
-            (i64::MAX, i64::MAX, i64::MIN, i64::MIN),
-            |(x0, y0, x1, y1), q| (x0.min(q.0), y0.min(q.1), x1.max(q.0), y1.max(q.1)),
-        )
+        p.iter().fold((i64::MAX, i64::MAX, i64::MIN, i64::MIN), |(x0, y0, x1, y1), q| {
+            (x0.min(q.0), y0.min(q.1), x1.max(q.0), y1.max(q.1))
+        })
     };
     let (ba, bb) = (bounds(a), bounds(b));
     if ba.2 < bb.0 || bb.2 < ba.0 || ba.3 < bb.1 || bb.3 < ba.1 {
         return false;
     }
-    if a.iter().any(|&p| point_in_polygon(p, b)) || b.iter().any(|&p| point_in_polygon(p, a)) {
-        return true;
-    }
-    let (n, m) = (a.len(), b.len());
-    (0..n).any(|i| (0..m).any(|j| segments_intersect(a[i], a[(i + 1) % n], b[j], b[(j + 1) % m])))
+    interiors_intersect(a, b)
+        || a.iter().any(|&p| point_in_polygon(p, b))
+        || b.iter().any(|&p| point_in_polygon(p, a))
 }
 
 fn valid_size(r: &RotatedRect) -> bool {

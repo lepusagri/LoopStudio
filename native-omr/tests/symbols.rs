@@ -65,7 +65,7 @@ fn compare(label: &str, found: &[SymbolBox], expected: &serde_json::Value) -> (u
 
 #[test]
 fn symbol_boxes_match_homr() {
-    for name in ["synth.golden", "photo.golden", "desk.golden"] {
+    for name in ["synth.golden", "photo.golden", "desk.golden", "piano.golden"] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures")
             .join(name);

@@ -24,7 +24,7 @@ fn close(a: f32, b: f64, tolerance: f64) -> bool {
 
 #[test]
 fn contours_rects_and_ellipses_match_opencv() {
-    for name in ["synth.golden", "photo.golden", "desk.golden"] {
+    for name in ["synth.golden", "photo.golden", "desk.golden", "piano.golden"] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures")
             .join(name);

@@ -6,7 +6,7 @@ use image::GrayImage;
 use loopstudio_omr::{cv, preprocess, segmentation};
 use std::path::{Path, PathBuf};
 
-const FIXTURES: [&str; 3] = ["synth.png", "photo.jpg", "desk.png"];
+const FIXTURES: [&str; 4] = ["synth.png", "photo.jpg", "desk.png", "piano.png"];
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

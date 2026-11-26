@@ -16,6 +16,7 @@ pub mod np;
 pub mod preprocess;
 pub mod segmentation;
 pub mod staff;
+pub mod systems;
 
 use anyhow::Result;
 use ort::environment::Environment;

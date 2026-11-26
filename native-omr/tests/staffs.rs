@@ -2,7 +2,7 @@
 
 use image::{GrayImage, Luma};
 use loopstudio_omr::boxes::{self, BoxRect};
-use loopstudio_omr::{cv, geometry, notes, np, staff};
+use loopstudio_omr::{cv, geometry, notes, np, staff, systems};
 use std::path::Path;
 
 fn same(a: &BoxRect, b: &serde_json::Value) -> bool {
@@ -22,7 +22,7 @@ fn same(a: &BoxRect, b: &serde_json::Value) -> bool {
 
 #[test]
 fn staffs_match_homr() {
-    for name in ["synth.golden", "photo.golden", "desk.golden"] {
+    for name in ["synth.golden", "photo.golden", "desk.golden", "piano.golden"] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures")
             .join(name);
