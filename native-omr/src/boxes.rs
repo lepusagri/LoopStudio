@@ -349,9 +349,10 @@ fn interiors_intersect(a: &[(i64, i64)], b: &[(i64, i64)]) -> bool {
 /// other.
 pub fn polygons_overlap(a: &[(i64, i64)], b: &[(i64, i64)]) -> bool {
     let bounds = |p: &[(i64, i64)]| {
-        p.iter().fold((i64::MAX, i64::MAX, i64::MIN, i64::MIN), |(x0, y0, x1, y1), q| {
-            (x0.min(q.0), y0.min(q.1), x1.max(q.0), y1.max(q.1))
-        })
+        p.iter().fold(
+            (i64::MAX, i64::MAX, i64::MIN, i64::MIN),
+            |(x0, y0, x1, y1), q| (x0.min(q.0), y0.min(q.1), x1.max(q.0), y1.max(q.1)),
+        )
     };
     let (ba, bb) = (bounds(a), bounds(b));
     if ba.2 < bb.0 || bb.2 < ba.0 || ba.3 < bb.1 || bb.3 < ba.1 {

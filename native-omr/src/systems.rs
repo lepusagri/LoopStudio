@@ -23,14 +23,27 @@ pub fn brace_dot_image(symbols: &GrayImage, staff: &GrayImage) -> GrayImage {
 
 /// The candidates: `create_rotated_bounding_boxes(img, skip_merging=True, max_size=(100, -1))`.
 pub fn brace_dot_boxes(image: &GrayImage) -> Vec<SymbolBox> {
-    boxes::rotated_boxes(image, true, Limits { min: None, max: Some((100., -1.)) })
+    boxes::rotated_boxes(
+        image,
+        true,
+        Limits {
+            min: None,
+            max: Some((100., -1.)),
+        },
+    )
 }
 
 /// Rows of the filled contour, as `cv2.drawContours(..., FILLED)` inside its bounding box:
 /// the 8-connected component with its holes.
 fn filled_row_widths(contour: &[imageproc::point::Point<i32>]) -> Option<(i32, Vec<u32>)> {
-    let (x0, x1) = (contour.iter().map(|p| p.x).min()?, contour.iter().map(|p| p.x).max()?);
-    let (y0, y1) = (contour.iter().map(|p| p.y).min()?, contour.iter().map(|p| p.y).max()?);
+    let (x0, x1) = (
+        contour.iter().map(|p| p.x).min()?,
+        contour.iter().map(|p| p.x).max()?,
+    );
+    let (y0, y1) = (
+        contour.iter().map(|p| p.y).min()?,
+        contour.iter().map(|p| p.y).max()?,
+    );
     let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
     // Polygon fill (closed): even-odd crossing per pixel centre plus the polygon edges.
     let mut mask = vec![false; w * h];
@@ -66,7 +79,12 @@ fn filled_row_widths(contour: &[imageproc::point::Point<i32>]) -> Option<(i32, V
             mask[row * w + col] = inside;
         }
     }
-    Some((y0, (0..h).map(|r| mask[r * w..(r + 1) * w].iter().filter(|v| **v).count() as u32).collect()))
+    Some((
+        y0,
+        (0..h)
+            .map(|r| mask[r * w..(r + 1) * w].iter().filter(|v| **v).count() as u32)
+            .collect(),
+    ))
 }
 
 /// `_trim_symbol_to_core_span`: keeps the rows at least half as wide as the widest row.
@@ -78,7 +96,9 @@ fn trim_to_core(symbol: &SymbolBox) -> SymbolBox {
     if max == 0 {
         return symbol.clone();
     }
-    let core: Vec<usize> = (0..widths.len()).filter(|&r| widths[r] as f64 >= max as f64 * 0.5).collect();
+    let core: Vec<usize> = (0..widths.len())
+        .filter(|&r| widths[r] as f64 >= max as f64 * 0.5)
+        .collect();
     let (Some(&first), Some(&last)) = (core.first(), core.last()) else {
         return symbol.clone();
     };
@@ -115,7 +135,13 @@ fn tall_elements(candidates: Vec<SymbolBox>, staffs: &[Staff]) -> Vec<SymbolBox>
 fn point_box(x: f64, top: f64, bottom: f64) -> SymbolBox {
     let (x, y1, y2) = (x as i64 as f64, top as i64 as f64, bottom as i64 as f64);
     SymbolBox::rectangle_raw(
-        BoxRect { cx: x, cy: (y1 + y2) / 2., width: 0., height: y2 - y1, angle: 0. },
+        BoxRect {
+            cx: x,
+            cy: (y1 + y2) / 2.,
+            width: 0.,
+            height: y2 - y1,
+            angle: 0.,
+        },
         Vec::new(),
     )
 }
@@ -128,7 +154,9 @@ fn connections(staff1: &Staff, staff2: &Staff, brace_dot: &[SymbolBox]) -> Vec<S
         .iter()
         .filter(|symbol| {
             let thicker = symbol.thicker(tolerance);
-            let (Some(p1), Some(p2)) = (staff1.get_at(symbol.rect.cx), staff2.get_at(symbol.rect.cx)) else {
+            let (Some(p1), Some(p2)) =
+                (staff1.get_at(symbol.rect.cx), staff2.get_at(symbol.rect.cx))
+            else {
                 return false;
             };
             thicker.is_overlapping(&point_box(p1.x, p1.y[0], p1.y[p1.y.len() - 1]))
@@ -148,7 +176,10 @@ pub struct System {
 impl System {
     pub fn new(mut staffs: Vec<Staff>, connections: Vec<SymbolBox>) -> Self {
         staffs.sort_by(|a, b| a.min_y.total_cmp(&b.min_y));
-        Self { staffs, connections }
+        Self {
+            staffs,
+            connections,
+        }
     }
 
     fn merge(&self, other: &System) -> System {
@@ -171,7 +202,13 @@ impl System {
         self.staffs.iter().map(|s| s.is_grandstaff).collect()
     }
 
-    fn score_pair(symbol: &SymbolBox, upper: &Staff, lower: &Staff, above: Option<&Staff>, below: Option<&Staff>) -> f64 {
+    fn score_pair(
+        symbol: &SymbolBox,
+        upper: &Staff,
+        lower: &Staff,
+        above: Option<&Staff>,
+        below: Option<&Staff>,
+    ) -> f64 {
         let unit = (upper.average_unit_size + lower.average_unit_size) / 2.;
         let x_threshold = 5. * unit;
         let y_threshold = 0.5 * symbol.rect.height;
@@ -206,7 +243,11 @@ impl System {
         let n = self.staffs.len();
         let mut scores: Vec<(usize, f64)> = Vec::new();
         for i in 0..n - 1 {
-            let above = if i > 0 { Some(&self.staffs[i - 1]) } else { None };
+            let above = if i > 0 {
+                Some(&self.staffs[i - 1])
+            } else {
+                None
+            };
             let below = self.staffs.get(i + 2);
             let best = brace_dot
                 .iter()
@@ -276,9 +317,11 @@ pub fn find_systems(staffs: &[Staff], brace_dot: &[SymbolBox]) -> Vec<System> {
     // _merge_multi_staff_if_they_share_a_staff
     let mut merged: Vec<System> = Vec::new();
     for system in result {
-        let shared = merged
-            .iter()
-            .position(|e| e.staffs.iter().any(|s| system.staffs.iter().any(|t| t.id == s.id)));
+        let shared = merged.iter().position(|e| {
+            e.staffs
+                .iter()
+                .any(|s| system.staffs.iter().any(|t| t.id == s.id))
+        });
         match shared {
             Some(k) => {
                 let existing = merged.remove(k);
@@ -287,7 +330,10 @@ pub fn find_systems(staffs: &[Staff], brace_dot: &[SymbolBox]) -> Vec<System> {
             None => merged.push(system),
         }
     }
-    merged.iter().map(|s| s.create_grandstaffs(&brace_dot)).collect()
+    merged
+        .iter()
+        .map(|s| s.create_grandstaffs(&brace_dot))
+        .collect()
 }
 
 // ---- system_repair.py ----
@@ -320,7 +366,7 @@ impl Counter {
     /// `_most_common`: None if empty or the two most common are equally common.
     fn most_common(&self) -> Option<Vec<bool>> {
         let mut sorted = self.0.clone();
-        sorted.sort_by(|a, b| b.1.cmp(&a.1)); // stable, like Counter.most_common
+        sorted.sort_by_key(|e| std::cmp::Reverse(e.1)); // stable, like Counter.most_common
         match sorted.as_slice() {
             [] => None,
             [(layout, _)] => Some(layout.clone()),
@@ -343,15 +389,27 @@ fn vertical_gap(upper: &Staff, lower: &Staff) -> Option<f64> {
         .iter()
         .filter_map(|p| {
             let key = np::round(p.x);
-            points.iter().find(|e| e.0 == key).map(|e| p.y[0] - e.1.y[e.1.y.len() - 1])
+            points
+                .iter()
+                .find(|e| e.0 == key)
+                .map(|e| p.y[0] - e.1.y[e.1.y.len() - 1])
         })
         .collect();
     (!gaps.is_empty()).then(|| np::median(&gaps))
 }
 
-fn possible_grandstaffs(systems: &[System], strict: bool, guess_lone: bool) -> HashSet<(usize, usize)> {
+fn possible_grandstaffs(
+    systems: &[System],
+    strict: bool,
+    guess_lone: bool,
+) -> HashSet<(usize, usize)> {
     let flat = flatten(systems);
-    let system_of = |id: usize| systems.iter().position(|s| s.staffs.iter().any(|t| t.id == id)).unwrap();
+    let system_of = |id: usize| {
+        systems
+            .iter()
+            .position(|s| s.staffs.iter().any(|t| t.id == id))
+            .unwrap()
+    };
     let gaps_in_grand: Vec<f64> = flat
         .iter()
         .filter(|s| s.is_grandstaff)
@@ -359,11 +417,18 @@ fn possible_grandstaffs(systems: &[System], strict: bool, guess_lone: bool) -> H
         .filter(|p| p.y.len() == 2 * LINES)
         .map(|p| (p.y[LINES] - p.y[LINES - 1]) * (LINES - 1) as f64 / (p.y[LINES - 1] - p.y[0]))
         .collect();
-    let max_gap = if gaps_in_grand.is_empty() { f64::INFINITY } else { 1.5 * np::median(&gaps_in_grand) };
+    let max_gap = if gaps_in_grand.is_empty() {
+        f64::INFINITY
+    } else {
+        1.5 * np::median(&gaps_in_grand)
+    };
     let pairs: Vec<(&Staff, &Staff)> = flat.windows(2).map(|w| (w[0], w[1])).collect();
     let measured: Vec<Option<f64>> = pairs.iter().map(|(u, l)| vertical_gap(u, l)).collect();
-    let gaps: Vec<f64> =
-        measured.iter().zip(&pairs).map(|(g, (u, l))| g.unwrap_or(l.min_y - u.max_y)).collect();
+    let gaps: Vec<f64> = measured
+        .iter()
+        .zip(&pairs)
+        .map(|(g, (u, l))| g.unwrap_or(l.min_y - u.max_y))
+        .collect();
     let mut result = HashSet::new();
     for (i, (upper, lower)) in pairs.iter().enumerate() {
         let unit = upper.average_unit_size.min(lower.average_unit_size);
@@ -374,12 +439,17 @@ fn possible_grandstaffs(systems: &[System], strict: bool, guess_lone: bool) -> H
         let neighbours: Vec<f64> = [i as i64 - 1, i as i64 + 1]
             .iter()
             .filter(|&&j| {
-                j >= 0 && (j as usize) < gaps.len() && !flat[j as usize].is_grandstaff && !flat[j as usize + 1].is_grandstaff
+                j >= 0
+                    && (j as usize) < gaps.len()
+                    && !flat[j as usize].is_grandstaff
+                    && !flat[j as usize + 1].is_grandstaff
             })
             .map(|&j| gaps[j as usize])
             .collect();
         let connected = system_of(upper.id) == system_of(lower.id);
-        let lone = [upper, lower].iter().all(|s| systems[system_of(s.id)].staffs.len() == 1);
+        let lone = [upper, lower]
+            .iter()
+            .all(|s| systems[system_of(s.id)].staffs.len() == 1);
         let guess = !strict && (guess_lone || !lone);
         if guess || connected || neighbours.iter().all(|n| gap < 0.8 * n) {
             result.insert((upper.id, lower.id));
@@ -388,7 +458,11 @@ fn possible_grandstaffs(systems: &[System], strict: bool, guess_lone: bool) -> H
     result
 }
 
-fn fit_to_layout(staffs: &[&Staff], layout: &[bool], grand: &HashSet<(usize, usize)>) -> Option<Vec<Staff>> {
+fn fit_to_layout(
+    staffs: &[&Staff],
+    layout: &[bool],
+    grand: &HashSet<(usize, usize)>,
+) -> Option<Vec<Staff>> {
     let mut result = Vec::new();
     let mut i = 0;
     for &is_grand in layout {
@@ -431,7 +505,12 @@ fn fit_neighbours(
     None
 }
 
-fn repair_towards(systems: &[System], layout: &[bool], strict: bool, guess_lone: bool) -> Vec<System> {
+fn repair_towards(
+    systems: &[System],
+    layout: &[bool],
+    strict: bool,
+    guess_lone: bool,
+) -> Vec<System> {
     let grand = possible_grandstaffs(systems, strict, guess_lone);
     let mut result = Vec::new();
     let mut i = 0;
@@ -511,7 +590,12 @@ fn common_layout(systems: &[System]) -> Option<Vec<bool>> {
     for row in systems {
         counts.add(row.layout());
     }
-    let mut all: Vec<Vec<bool>> = counts.0.iter().chain(&mixed.0).map(|e| e.0.clone()).collect();
+    let mut all: Vec<Vec<bool>> = counts
+        .0
+        .iter()
+        .chain(&mixed.0)
+        .map(|e| e.0.clone())
+        .collect();
     all.sort();
     all.dedup();
     let candidates: Vec<Vec<bool>> = all
@@ -521,7 +605,10 @@ fn common_layout(systems: &[System]) -> Option<Vec<bool>> {
     let mut best: Option<(f64, usize, Vec<bool>)> = None;
     for layout in candidates {
         let key = (repair_score(systems, &layout), counts.get(&layout));
-        if best.as_ref().is_none_or(|b| key.0 > b.0 || (key.0 == b.0 && key.1 > b.1)) {
+        if best
+            .as_ref()
+            .is_none_or(|b| key.0 > b.0 || (key.0 == b.0 && key.1 > b.1))
+        {
             best = Some((key.0, key.1, layout));
         }
     }
@@ -529,7 +616,9 @@ fn common_layout(systems: &[System]) -> Option<Vec<bool>> {
 }
 
 fn drop_single_staff_at_end(systems: Vec<System>, layout: &[bool]) -> Vec<System> {
-    let single: Vec<usize> = (0..systems.len()).filter(|&i| systems[i].layout() == [false]).collect();
+    let single: Vec<usize> = (0..systems.len())
+        .filter(|&i| systems[i].layout() == [false])
+        .collect();
     let only_grand = !layout.contains(&false);
     if !only_grand || single != [systems.len() - 1] || systems.len() < 3 {
         return systems;
@@ -550,7 +639,7 @@ fn periodic_core(flat: &[&Staff]) -> Option<(usize, usize, usize)> {
                     continue;
                 }
                 let core = &layout[front..n - back];
-                if core.len() < 2 * period || core.len() % period != 0 {
+                if core.len() < 2 * period || !core.len().is_multiple_of(period) {
                     continue;
                 }
                 if !core.chunks(period).all(|row| row == &core[..period]) {
@@ -577,13 +666,23 @@ fn regroup_by_pattern(systems: &[System]) -> Option<Vec<System>> {
     if !mixes || (trimmed && !nothing_grouped) {
         return None;
     }
-    let mut result: Vec<System> = flat[..front].iter().map(|s| System::new(vec![(*s).clone()], Vec::new())).collect();
+    let mut result: Vec<System> = flat[..front]
+        .iter()
+        .map(|s| System::new(vec![(*s).clone()], Vec::new()))
+        .collect();
     let mut i = front;
     while i < end {
-        result.push(System::new(flat[i..i + period].iter().map(|s| (*s).clone()).collect(), Vec::new()));
+        result.push(System::new(
+            flat[i..i + period].iter().map(|s| (*s).clone()).collect(),
+            Vec::new(),
+        ));
         i += period;
     }
-    result.extend(flat[end..].iter().map(|s| System::new(vec![(*s).clone()], Vec::new())));
+    result.extend(
+        flat[end..]
+            .iter()
+            .map(|s| System::new(vec![(*s).clone()], Vec::new())),
+    );
     Some(result)
 }
 
@@ -616,8 +715,15 @@ fn convert_to_layout(row: &System, layout: &[bool]) -> Option<System> {
 }
 
 fn unify_grand_staffs(systems: Vec<System>) -> Vec<System> {
-    let mut per_system: Vec<usize> =
-        systems.iter().map(|r| r.staffs.iter().map(|s| if s.is_grandstaff { 2 } else { 1 }).sum()).collect();
+    let mut per_system: Vec<usize> = systems
+        .iter()
+        .map(|r| {
+            r.staffs
+                .iter()
+                .map(|s| if s.is_grandstaff { 2 } else { 1 })
+                .sum()
+        })
+        .collect();
     per_system.sort();
     per_system.dedup();
     if per_system.len() != 1 {

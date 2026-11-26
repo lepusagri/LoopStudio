@@ -9,7 +9,7 @@ Rust-Portierung von [homr](https://github.com/liebharc/homr) 0.7.1 (optische Not
 | Etappe | Inhalt | Stand |
 | --- | --- | --- |
 | 1 | Vorbereitung (Autocrop, Skalierung auf 1920 px, CLAHE) und Segmentierung | fertig |
-| 2 | Notensysteme finden, zusammenfassen und entzerren | Symbolboxen und Notensysteme fertig; Klammern, Noten zuordnen und Entzerren offen |
+| 2 | Notensysteme finden, zusammenfassen und entzerren | fertig |
 | 3 | Transformer (Encoder/Decoder, Vokabular) | offen |
 | 4 | MusicXML-Ausgabe | offen |
 | 5 | App nutzt die Rust-Fassung, Python-Umgebung entfällt | offen |
@@ -28,6 +28,8 @@ Weitere Tests (`tests/geometry.rs`, `tests/symbols.rs`, `tests/staffs.rs`) gehen
 - OpenCV-Geometrie (`src/geometry.rs`): Konturen, `minAreaRect` und `boxPoints` exakt; `fitEllipse` exakt bis auf drei Fünf-Punkt-Konturen auf zwei Pixelzeilen, bei denen OpenCV nur Rechenrauschen liefert.
 - Symbolboxen und Rauschfilter (`src/boxes.rs`, `src/noise.rs`): alle Boxen exakt.
 - Notenköpfe mit Hälsen, Taktstriche, Anker und Notensysteme (`src/notes.rs`, `src/staff.rs`): exakt, bis auf die letzte Nachkommastelle. Summen, Mittelwerte und Mediane rechnen wie numpy (`src/np.rs`), damit Schwellwerte gleich ausfallen.
+- Klammern, Akkoladen und Reparatur der Systeme (`src/systems.rs`): gleiche Systeme auf allen Testbildern (auch Klavier mit Akkolade) und auf 150 zufälligen Seiten (`tests/repair.rs`).
+- Ausschnitt, Entzerrung und Leinwand für den Transformer (`src/staff_image.rs`): die Notenzeilen-Bilder sind pixelgleich. Dafür sind `resize`, `warpAffine`, `getAffineTransform`, `fillConvexPoly` und `Subdiv2D` (Delaunay) nachgebaut (`src/imgproc.rs`, `src/delaunay.rs`, `tests/imgproc.rs`).
 
 Der Segmentierungsvergleich braucht das Modell und die ONNX Runtime:
 
@@ -44,4 +46,10 @@ cargo run --release -- prepare foto.jpg --out ergebnis
 cargo run --release -- segment foto.jpg --out ergebnis --models <Modellordner> --onnxruntime <onnxruntime-Bibliothek>
 ```
 
-`segment` schreibt `preprocessed.png` (Eingabe der Segmentierung), `classes.png` (0 Hintergrund, 1 Hälse/Pausen, 2 Notenköpfe, 3 Schlüssel/Vorzeichen, 4 Notenlinien, 5 weitere Symbole) und `meta.json` mit Laufzeiten. Auf einem 2-Kern-Rechner mit 2,3 GHz: Vorbereitung 0,1–0,3 s, Segmentierung rund 1,7 s (homr in Python: rund 2,3 s).
+`staffs` führt alles bis zu den Notenzeilen-Bildern aus und schreibt `staff-N.png` (1280 × 256, Eingabe des Transformers) und `staffs.json`:
+
+```
+cargo run --release -- staffs foto.jpg --out ergebnis --models <Modellordner> --onnxruntime <onnxruntime-Bibliothek>
+```
+
+`segment` schreibt `preprocessed.png` (Eingabe der Segmentierung), `classes.png` (0 Hintergrund, 1 Hälse/Pausen, 2 Notenköpfe, 3 Schlüssel/Vorzeichen, 4 Notenlinien, 5 weitere Symbole) und `meta.json` mit Laufzeiten. Auf einem 2-Kern-Rechner mit 2,3 GHz: Vorbereitung 0,1–0,3 s, Segmentierung rund 1,7 s (homr in Python: rund 2,3 s), Notensysteme und Notenzeilen-Bilder rund 0,4 s.

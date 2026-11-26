@@ -9,13 +9,17 @@ pub mod lang;
 pub mod autocrop;
 pub mod boxes;
 pub mod cv;
+pub mod delaunay;
 pub mod geometry;
+pub mod imgproc;
 pub mod noise;
 pub mod notes;
 pub mod np;
+pub mod pipeline;
 pub mod preprocess;
 pub mod segmentation;
 pub mod staff;
+pub mod staff_image;
 pub mod systems;
 
 use anyhow::Result;

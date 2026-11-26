@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use loopstudio_omr::{cv, preprocess, segmentation};
+use loopstudio_omr::{cv, pipeline, preprocess, segmentation};
 use std::{path::PathBuf, time::Instant};
 
 /// Optical music recognition (Rust port of homr). During the port, single stages can be run.
@@ -28,6 +28,19 @@ enum Command {
         #[arg(long)]
         models: PathBuf,
         /// ONNX Runtime library.
+        #[arg(long)]
+        onnxruntime: PathBuf,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+    },
+    /// Segments the image, finds the staffs and writes the straightened staff images that the
+    /// transformer reads (`staff-N.png`) and `staffs.json`.
+    Staffs {
+        image: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        models: PathBuf,
         #[arg(long)]
         onnxruntime: PathBuf,
         #[arg(long, default_value_t = 4)]
@@ -70,6 +83,42 @@ fn main() -> Result<()> {
                 prepared_at,
                 Some(started.elapsed().as_secs_f64() - prepared_at),
             )?;
+        }
+        Command::Staffs {
+            image,
+            out,
+            models,
+            onnxruntime,
+            threads,
+        } => {
+            let started = Instant::now();
+            let prepared = preprocess::prepare(&cv::read_bgr(&image).context("image")?);
+            let environment = loopstudio_omr::environment(&onnxruntime)?;
+            let mut segnet = segmentation::Segnet::new(
+                &environment,
+                &models.join(segmentation::MODEL),
+                threads,
+            )?;
+            let classes = segnet.classify(&prepared.preprocessed)?;
+            let segmented_at = started.elapsed().as_secs_f64();
+            let page = pipeline::read_page(&prepared.preprocessed, &classes)?;
+            let staffs_seconds = started.elapsed().as_secs_f64() - segmented_at;
+            std::fs::create_dir_all(&out)?;
+            let mut list = Vec::new();
+            for (i, staff) in page.staffs.iter().enumerate() {
+                let file = format!("staff-{i}.png");
+                staff.image.image.save(out.join(&file))?;
+                list.push(serde_json::json!({
+                    "file": file, "system": staff.system, "voice": staff.voice, "grandStaff": staff.is_grandstaff,
+                }));
+            }
+            let meta = serde_json::json!({
+                "staffs": list,
+                "systems": page.systems,
+                "segmentSeconds": segmented_at,
+                "staffSeconds": staffs_seconds,
+            });
+            std::fs::write(out.join("staffs.json"), serde_json::to_vec_pretty(&meta)?)?;
         }
     }
     Ok(())

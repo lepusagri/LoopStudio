@@ -21,7 +21,12 @@ fn repair_matches_homr() {
                     .unwrap()
                     .iter()
                     .map(|p| {
-                        let v: Vec<f64> = p.as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+                        let v: Vec<f64> = p
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|v| v.as_f64().unwrap())
+                            .collect();
                         StaffPoint::new(v[0], v[1..].to_vec(), 0.)
                     })
                     .collect();
@@ -35,7 +40,14 @@ fn repair_matches_homr() {
             .unwrap()
             .iter()
             .map(|r| {
-                System::new(r.as_array().unwrap().iter().map(|i| staffs[i.as_u64().unwrap() as usize].clone()).collect(), Vec::new())
+                System::new(
+                    r.as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|i| staffs[i.as_u64().unwrap() as usize].clone())
+                        .collect(),
+                    Vec::new(),
+                )
             })
             .collect();
         let repaired = systems::repair_systems(rows);
@@ -45,8 +57,16 @@ fn repair_matches_homr() {
                 r.staffs
                     .iter()
                     .map(|s| {
-                        let source = staffs.iter().position(|t| t.id == s.id).map_or(-1, |i| i as i64);
-                        (s.is_grandstaff, s.grid.len(), (s.min_y * 1000.).round() as i64, source)
+                        let source = staffs
+                            .iter()
+                            .position(|t| t.id == s.id)
+                            .map_or(-1, |i| i as i64);
+                        (
+                            s.is_grandstaff,
+                            s.grid.len(),
+                            (s.min_y * 1000.).round() as i64,
+                            source,
+                        )
                     })
                     .collect()
             })
@@ -77,5 +97,10 @@ fn repair_matches_homr() {
             }
         }
     }
-    assert_eq!(failed, 0, "{failed} of {} cases differ", cases.as_array().unwrap().len());
+    assert_eq!(
+        failed,
+        0,
+        "{failed} of {} cases differ",
+        cases.as_array().unwrap().len()
+    );
 }

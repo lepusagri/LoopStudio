@@ -251,6 +251,55 @@ def repair_golden(folder: Path) -> None:
     (folder / "repair.json").write_text(json.dumps(cases) + "\n")
 
 
+def opencv_golden(folder: Path) -> None:
+    """Random inputs for the OpenCV functions the staff images use (opencv.json)."""
+    rng = np.random.default_rng(5)
+    resize, warp, fill, delaunay = [], [], [], []
+    for _ in range(40):
+        h, w = (int(v) for v in rng.integers(2, 40, 2))
+        image = rng.integers(0, 256, (h, w), dtype=np.uint8)
+        size = (int(rng.integers(1, 80)), int(rng.integers(1, 80)))
+        if rng.random() < 0.2:
+            size = (w // 2 or 1, h // 2 or 1) if w > 1 and h > 1 else size
+        resize.append({"image": image.tolist(), "size": size, "out": cv2.resize(image, size).tolist()})
+    for _ in range(40):
+        h, w = (int(v) for v in rng.integers(5, 40, 2))
+        image = rng.integers(0, 256, (h, w), dtype=np.uint8)
+        src = np.float32(rng.uniform(0, max(w, h), (3, 2)))
+        dst = np.float32(src + rng.uniform(-6, 6, (3, 2)))
+        m = cv2.getAffineTransform(src, dst)
+        size = (int(rng.integers(5, 40)), int(rng.integers(5, 40)))
+        out = cv2.warpAffine(image, m, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
+        warp.append({"image": image.tolist(), "src": src.tolist(), "dst": dst.tolist(), "m": m.reshape(-1).tolist(),
+                     "size": size, "out": out.tolist()})
+    for _ in range(60):
+        h, w = (int(v) for v in rng.integers(3, 30, 2))
+        mask = np.zeros((h, w), np.uint8)
+        pts = rng.integers(-3, max(w, h) + 3, (3, 2)).astype(np.int32)
+        cv2.fillConvexPoly(mask, pts, 255)
+        fill.append({"size": [w, h], "points": pts.tolist(), "out": mask.tolist()})
+    for _ in range(30):
+        width = int(rng.integers(100, 900))
+        height = int(rng.integers(60, 200))
+        lines = []
+        for y in range(2, height - 2, max(1, height // 6)):
+            line = [(0, y + int(rng.integers(-3, 4)))]
+            line += [(x, y + int(rng.integers(-3, 4))) for x in range(2, width, 80)]
+            line.append((width, line[-1][1]))
+            lines.append(line)
+        lines.insert(0, [(0, 0), (width, 0)])
+        lines.append([(0, height), (width, height)])
+        points = np.float32(np.concatenate(lines))
+        rect = cv2.boundingRect(points.reshape(-1, 1, 2))
+        rect = (rect[0] - 10, rect[1] - 10, rect[2] + 20, rect[3] + 20)
+        subdiv = cv2.Subdiv2D(rect)
+        for point in points:
+            subdiv.insert((float(point[0]), float(point[1])))
+        delaunay.append({"rect": rect, "points": points.tolist(), "triangles": subdiv.getTriangleList().tolist()})
+    data = {"resize": resize, "warp": warp, "fill": fill, "delaunay": delaunay}
+    (folder / "opencv.json").write_text(json.dumps(data) + "\n")
+
+
 def golden(image_path: Path) -> None:
     out = image_path.with_suffix(".golden")
     out.mkdir(exist_ok=True)
@@ -314,6 +363,7 @@ if __name__ == "__main__":
     noise_golden(folder)
     lines_golden(folder)
     repair_golden(folder)
+    opencv_golden(folder)
     for path in sorted(folder.iterdir()):
         if path.suffix.lower() in (".png", ".jpg") and path.is_file() and not path.name.startswith(("noise.", "lines.")):
             golden(path)

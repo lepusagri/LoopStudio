@@ -547,7 +547,11 @@ impl Staff {
                 None => b.push((key(p), p)),
             }
         }
-        let mut xs: Vec<i64> = a.iter().map(|e| e.0).filter(|x| b.iter().any(|e| e.0 == *x)).collect();
+        let mut xs: Vec<i64> = a
+            .iter()
+            .map(|e| e.0)
+            .filter(|x| b.iter().any(|e| e.0 == *x))
+            .collect();
         xs.sort();
         let grid = xs
             .iter()
@@ -566,12 +570,24 @@ impl Staff {
 
     /// `split()`: the upper and lower staff of a grand staff.
     pub fn split(&self) -> Option<(Staff, Staff)> {
-        let grid: Vec<&StaffPoint> = self.grid.iter().filter(|p| p.y.len() == 2 * LINES).collect();
+        let grid: Vec<&StaffPoint> = self
+            .grid
+            .iter()
+            .filter(|p| p.y.len() == 2 * LINES)
+            .collect();
         if grid.is_empty() {
             return None;
         }
-        let upper = Staff::new(grid.iter().map(|p| StaffPoint::new(p.x, p.y[..LINES].to_vec(), p.angle)).collect());
-        let lower = Staff::new(grid.iter().map(|p| StaffPoint::new(p.x, p.y[LINES..].to_vec(), p.angle)).collect());
+        let upper = Staff::new(
+            grid.iter()
+                .map(|p| StaffPoint::new(p.x, p.y[..LINES].to_vec(), p.angle))
+                .collect(),
+        );
+        let lower = Staff::new(
+            grid.iter()
+                .map(|p| StaffPoint::new(p.x, p.y[LINES..].to_vec(), p.angle))
+                .collect(),
+        );
         Some((upper, lower))
     }
 
@@ -579,7 +595,11 @@ impl Staff {
     pub fn y_distance_to(&self, point: (f64, f64)) -> f64 {
         match self.get_at(point.0) {
             None => 1e10,
-            Some(p) => p.y.iter().map(|y| (y - point.1).abs()).fold(f64::INFINITY, f64::min),
+            Some(p) => {
+                p.y.iter()
+                    .map(|y| (y - point.1).abs())
+                    .fold(f64::INFINITY, f64::min)
+            }
         }
     }
 
