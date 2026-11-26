@@ -201,7 +201,7 @@ export function AnalysisPanel(props: Props) {
       if (!disposed.current)
         setCompleted(
           mode === 'separate'
-            ? t('Six tracks separated. Listen to them in the track mixer.')
+            ? t('Six tracks separated. Listen to them in the track mixer; for notes use “2 · Detect notes”.')
             : hasDetectedNotes(data)
               ? `${t('Notes detected')} · ${data.stems
                   .filter((stem) => stem.notes.length)
@@ -266,6 +266,9 @@ export function AnalysisPanel(props: Props) {
       onSelect={props.onSelect}
       onChange={change}
       selectionChanged={!!selectionChanged}
+      onDetectNotes={
+        separatedHere && !notesHere && !disabledReason ? () => void analyze('detect') : undefined
+      }
     />
   ) : null;
   return (

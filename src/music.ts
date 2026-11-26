@@ -184,7 +184,11 @@ export function synthWav(notes: Note[], duration: number): { blob: Blob; samples
   return { blob: new Blob([buffer], { type: 'audio/wav' }), samples };
 }
 
-export function peaksFrom(samples: Float32Array, count = 600): number[] {
+/** Peaks at about 5 ms resolution (at least 600, at most 120 000) so the waveform stays detailed when zoomed in. */
+export function peaksFrom(
+  samples: Float32Array,
+  count = Math.min(120000, Math.max(600, Math.round(samples.length / 220))),
+): number[] {
   const peaks = Array<number>(count).fill(0);
   const stride = samples.length / count;
   for (let i = 0; i < count; i++) {
@@ -197,6 +201,7 @@ export function peaksFrom(samples: Float32Array, count = 600): number[] {
       peak = Math.max(peak, Math.abs(samples[j]));
     peaks[i] = peak;
   }
-  const max = Math.max(0.01, ...peaks);
+  // No spread: Math.max(...) fails for very long argument lists.
+  const max = peaks.reduce((highest, value) => Math.max(highest, value), 0.01);
   return peaks.map((value) => value / max);
 }

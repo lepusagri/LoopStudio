@@ -43,3 +43,13 @@ describe('music transport', () => {
     expect(peaksFrom(samples).some((p) => p > 0.8)).toBe(true);
   });
 });
+
+it('keeps about 5 ms of detail per peak for zooming', () => {
+  const samples = new Float32Array(44100 * 10);
+  samples[44100 * 5] = 1;
+  const peaks = peaksFrom(samples);
+  expect(peaks).toHaveLength(2005);
+  // The single click lands in the peak for 5.0 s.
+  expect(peaks.indexOf(1)).toBe(Math.floor((44100 * 5) / (samples.length / 2005)));
+  expect(peaksFrom(new Float32Array(1000))).toHaveLength(600);
+});

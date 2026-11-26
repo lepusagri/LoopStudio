@@ -3448,15 +3448,50 @@ input:disabled {
 /* Bar grid, moving the whole loop */
 .bar-line {
   position: absolute;
-  top: 14px;
+  top: 0;
   bottom: 0;
   width: 0;
-  border-left: 1px solid #baf28533;
   pointer-events: none;
+  z-index: 1;
 }
-.bar-line.downbeat {
+.bar-line.bar {
+  border-left: 1.5px solid #baf28599;
+}
+.bar-line.bar.inside {
+  border-left-color: #e6ffcf;
+}
+.bar-line.beat {
+  border-left: 1px solid #baf28566;
+}
+.bar-line.beat.inside {
+  border-left-color: #e6ffcfaa;
+}
+/* Half beats: short ticks at the top and bottom edge. */
+.bar-line.sub {
+  border-left: 0;
+}
+.bar-line.sub::before,
+.bar-line.sub::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 9px;
+  border-left: 1px solid #baf28599;
+}
+.bar-line.sub::before {
   top: 0;
-  border-left: 1px solid #baf285aa;
+}
+.bar-line.sub::after {
+  bottom: 0;
+}
+.bar-line b {
+  position: absolute;
+  top: 16px;
+  left: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #e6ffcf;
+  text-shadow: 0 0 3px #000;
 }
 .waveform button.loop-grip {
   position: absolute;
@@ -3513,4 +3548,85 @@ input:disabled {
 }
 .button.danger:hover {
   background: #6e2e2e;
+}
+
+/* Waveform zoom */
+.timeline-wrap [hidden] {
+  display: none !important;
+}
+.waveform {
+  overflow: hidden;
+}
+.zoom-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.zoom-tools .icon-button {
+  min-width: 28px;
+  min-height: 28px;
+}
+.zoom-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid #3a4a3c;
+  border-radius: 7px;
+  background: transparent;
+  color: #d6e4cb;
+  font-size: 11px;
+}
+.zoom-button.primary:not(:disabled) {
+  border-color: #3c5a2c;
+  color: var(--lime);
+}
+.zoom-button:hover:not(:disabled) {
+  background: #1f2a22;
+}
+.zoom-end {
+  margin-left: 6px;
+}
+.zoom-overview {
+  position: relative;
+  height: 10px;
+  margin-top: 8px;
+  border-radius: 5px;
+  background: #121815;
+  border: 1px solid #2b372d;
+  cursor: pointer;
+  overflow: hidden;
+}
+.zoom-overview i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.overview-loop {
+  background: #baf28555;
+}
+.overview-window {
+  border: 1px solid var(--lime);
+  border-radius: 4px;
+  background: #baf2851a;
+  box-sizing: border-box;
+  min-width: 3px;
+}
+.overview-playhead {
+  width: 1px;
+  background: #fff;
+}
+
+.mixer-audio-only {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px dashed #4a5a46;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #c9d4cb;
 }

@@ -33,6 +33,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <dd>← / →</dd>
           <dt>{t('Practice view on / off')}</dt>
           <dd>F / Esc</dd>
+          <dt>{t('Zoom to loop / whole song')}</dt>
+          <dd>Z</dd>
+          <dt>{t('Zoom in / out')}</dt>
+          <dd>{t('Ctrl + mouse wheel')}</dd>
         </dl>
         <h3>{t('Make the notes visible')}</h3>
         <p>

@@ -744,8 +744,6 @@ export const de: Record<string, string> = {
   'Playback position': 'Wiedergabeposition',
   'Back to preparing (Esc)': 'Zurück zum Vorbereiten (Esc)',
   'Video, notes and the essential controls only (F)': 'Nur Video, Noten und das Nötigste (F)',
-  'Six tracks separated. Listen to them in the track mixer.':
-    'Sechs Spuren getrennt. Hör sie dir im Spurmixer an.',
   'Notes detected': 'Noten erkannt',
   'No reliable notes detected. The tracks stay in the mixer.':
     'Keine sicheren Noten erkannt. Die Spuren bleiben im Mixer.',
@@ -859,4 +857,22 @@ export const de: Record<string, string> = {
   'Save as new loop': 'Als neuen Loop speichern',
   'The score was removed.': 'Die Noten wurden entfernt.',
   Demo: 'Demo',
+  'Zoom out (Ctrl + mouse wheel)': 'Herauszoomen (Strg + Mausrad)',
+  'Zoom out': 'Herauszoomen',
+  'Zoom in (Ctrl + mouse wheel)': 'Hineinzoomen (Strg + Mausrad)',
+  'Zoom in': 'Hineinzoomen',
+  'Show the loop with one bar before A and after B (Z)': 'Loop mit einem Takt vor A und nach B zeigen (Z)',
+  'Zoom to loop': 'Auf Loop zoomen',
+  'Back to the whole recording (Z)': 'Zurück zur ganzen Aufnahme (Z)',
+  'Overview: click to show this part': 'Übersicht: Klicken zeigt diese Stelle',
+  'double-click to zoom': 'Doppelklick zoomt',
+  'Zoom to loop / whole song': 'Auf Loop zoomen / ganzer Song',
+  'Zoom in / out': 'Hinein-/herauszoomen',
+  'Ctrl + mouse wheel': 'Strg + Mausrad',
+  'Six tracks separated. Listen to them in the track mixer; for notes use “2 · Detect notes”.':
+    'Sechs Spuren getrennt. Hör sie dir im Spurmixer an; für Noten „2 · Noten erkennen“ verwenden.',
+  'Audio tracks only, no notes yet. Notes come from step 2 “Detect notes”.':
+    'Nur Audiospuren, noch keine Noten. Noten gibt es über Schritt 2 „Noten erkennen“.',
+  '{name} · audio track': '{name} · Audiospur',
+  'Audio track': 'Audiospur',
 };
