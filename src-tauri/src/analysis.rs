@@ -43,6 +43,9 @@ pub struct AnalysisOptions {
     pub instruments: String,
     pub model_path: Option<String>,
     pub hf_token: Option<String>,
+    /// Already separated stems (drums, bass, other, vocals, guitar, piano) to detect notes in.
+    #[serde(default)]
+    pub reuse_stems: Option<Vec<String>>,
 }
 fn all_instruments() -> String {
     "all".into()
@@ -57,9 +60,26 @@ impl AnalysisOptions {
         ]
         .contains(&self.transcriber.as_str())
             || !["auto", "cpu", "openvino"].contains(&self.device.as_str())
-            || !["all", "guitar", "piano"].contains(&self.instruments.as_str())
+            || !["all", "guitar", "piano", "none"].contains(&self.instruments.as_str())
         {
             return Err(crate::tr!("Invalid model choice", "Ungültige Modellauswahl").into());
+        }
+        if let Some(stems) = &self.reuse_stems {
+            if stems.len() != 6
+                || self.instruments == "none"
+                || !stems.iter().all(|path| {
+                    let path = Path::new(path);
+                    path.extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+                        && path.is_file()
+                })
+            {
+                return Err(crate::tr!(
+                    "The separated tracks are no longer available. Please separate the tracks again.",
+                    "Die getrennten Spuren sind nicht mehr vorhanden. Bitte die Spuren neu trennen."
+                )
+                .into());
+            }
         }
         if self.hf_token.as_ref().is_some_and(|t| t.len() > 4096) {
             return Err(crate::tr!("Invalid access token", "Ungültiger Zugangstoken").into());
@@ -242,12 +262,16 @@ fn analysis_key(
     start.to_bits().hash(&mut hash);
     end.to_bits().hash(&mut hash);
     ENGINE_VERSION.hash(&mut hash);
-    options.transcriber.hash(&mut hash);
+    // Separation alone does not depend on the note model.
+    let separate_only = options.instruments == "none";
+    if !separate_only {
+        options.transcriber.hash(&mut hash);
+    }
     options.device.hash(&mut hash);
     if options.instruments != "all" {
         options.instruments.hash(&mut hash);
     }
-    if let Some(path) = &options.model_path {
+    if let Some(path) = options.model_path.as_ref().filter(|_| !separate_only) {
         path.hash(&mut hash);
         if let Ok(meta) = fs::metadata(path) {
             meta.len().hash(&mut hash);
@@ -298,6 +322,7 @@ pub async fn find_cached_analysis(
                     instruments: all_instruments(),
                     model_path: None,
                     hf_token: None,
+                    reuse_stems: None,
                 };
                 let path = root
                     .join(analysis_key(
@@ -435,6 +460,9 @@ fn run_job(
         if let Some(path) = options.model_path.as_ref().filter(|s| !s.is_empty()) {
             command.arg("--muscriptor-model").arg(path);
         }
+        if let Some(stems) = &options.reuse_stems {
+            command.arg("--reuse-stems").args(stems);
+        }
         if let Some(token) = options.hf_token.as_ref().filter(|s| !s.trim().is_empty()) {
             command.env("HF_TOKEN", token);
         }
@@ -556,6 +584,38 @@ mod tests {
         assert!(options.validate().is_err());
     }
     #[test]
+    fn separation_only_and_reused_stems_are_validated() {
+        let dir = tempfile::tempdir().unwrap();
+        let stems: Vec<String> = ["drums", "bass", "other", "vocals", "guitar", "piano"]
+            .iter()
+            .map(|name| {
+                let path = dir.path().join(format!("{name}.wav"));
+                fs::write(&path, b"RIFF").unwrap();
+                path.to_string_lossy().into_owned()
+            })
+            .collect();
+        let mut options = AnalysisOptions {
+            transcriber: "basic-pitch".into(),
+            device: "cpu".into(),
+            instruments: "none".into(),
+            model_path: None,
+            hf_token: None,
+            reuse_stems: None,
+        };
+        assert!(options.validate().is_ok());
+        // Reusing stems only makes sense when notes are detected.
+        options.reuse_stems = Some(stems.clone());
+        assert!(options.validate().is_err());
+        options.instruments = "guitar".into();
+        assert!(options.validate().is_ok());
+        options.reuse_stems = Some(stems[..5].to_vec());
+        assert!(options.validate().is_err());
+        let mut missing = stems.clone();
+        missing[2] = dir.path().join("gone.wav").to_string_lossy().into_owned();
+        options.reuse_stems = Some(missing);
+        assert!(options.validate().is_err());
+    }
+    #[test]
     fn model_selection_rejects_unknown_backends() {
         let mut options = AnalysisOptions {
             transcriber: "muscriptor-small".into(),
@@ -563,6 +623,7 @@ mod tests {
             instruments: all_instruments(),
             model_path: None,
             hf_token: None,
+            reuse_stems: None,
         };
         assert!(options.validate().is_ok());
         options.transcriber = "unknown".into();

@@ -43,6 +43,10 @@ struct Args {
     muscriptor_model: Option<PathBuf>,
     #[arg(long, value_enum, default_value = "all")]
     instruments: InstrumentSelection,
+    /// Six already separated stem files (drums, bass, other, vocals, guitar, piano) to detect
+    /// notes in, instead of running Demucs again.
+    #[arg(long, num_args = 6)]
+    reuse_stems: Option<Vec<PathBuf>>,
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -50,6 +54,8 @@ enum InstrumentSelection {
     All,
     Guitar,
     Piano,
+    /// Separate the tracks only, without note detection.
+    None,
 }
 impl InstrumentSelection {
     fn transcribes(self, source: &str) -> bool {
@@ -57,6 +63,7 @@ impl InstrumentSelection {
             Self::All => true,
             Self::Guitar => source == "guitar",
             Self::Piano => source == "piano",
+            Self::None => false,
         }
     }
     fn name(self) -> &'static str {
@@ -64,6 +71,7 @@ impl InstrumentSelection {
             Self::All => "all",
             Self::Guitar => "guitar",
             Self::Piano => "piano",
+            Self::None => "none",
         }
     }
 }
@@ -126,6 +134,31 @@ fn crop(args: &Args, ffmpeg: &Path) -> Result<Vec<f32>> {
     audio::decode(ffmpeg, &args.output.join("passage.wav"), 44100, 2)
 }
 
+/// Reads a stem written by `audio::write_stereo` (44.1 kHz, interleaved stereo float).
+fn read_stem(path: &Path) -> Result<Vec<f32>> {
+    let mut reader = hound::WavReader::open(path).with_context(|| {
+        crate::trf!(
+            "Separated track missing: {}",
+            "Getrennte Spur fehlt: {}",
+            path.display()
+        )
+    })?;
+    let spec = reader.spec();
+    ensure!(
+        spec.channels == 2
+            && spec.sample_rate == 44_100
+            && spec.sample_format == hound::SampleFormat::Float
+            && spec.bits_per_sample == 32,
+        "{}",
+        crate::trf!(
+            "Unexpected format of the separated track {}",
+            "Unerwartetes Format der getrennten Spur {}",
+            path.display()
+        )
+    );
+    Ok(reader.samples::<f32>().collect::<Result<Vec<_>, _>>()?)
+}
+
 fn note_json(n: &NoteEvent, duration: f64, track: usize) -> Option<Value> {
     let begin = n.start_s.max(0.);
     let end = n.end_s.min(duration);
@@ -175,7 +208,8 @@ fn run(args: Args) -> Result<()> {
             .join("runtime/openvino-2026.4.1")
             .join(crate::platform_paths::library("openvino_c")),
     };
-    if args.transcriber.variant().is_some() {
+    let detects = !matches!(args.instruments, InstrumentSelection::None);
+    if detects && args.transcriber.variant().is_some() {
         ensure!(
             config.openvino_library.is_file(),
             "{}",
@@ -203,14 +237,31 @@ fn run(args: Args) -> Result<()> {
         .with_name("loopstudio-native")
         .with_telemetry(false)
         .build()?;
-    progress(
-        crate::tr!(
-            "Demucs is separating six instrument tracks …",
-            "Demucs trennt sechs Instrumentenspuren …"
-        ),
-        10,
-    );
-    let separated = separation::stems(&environment, &model, &mix, &config)?;
+    let separated = match &args.reuse_stems {
+        Some(paths) => {
+            progress(
+                crate::tr!(
+                    "Reading the separated tracks …",
+                    "Getrennte Spuren werden gelesen …"
+                ),
+                10,
+            );
+            paths
+                .iter()
+                .map(|path| read_stem(path))
+                .collect::<Result<Vec<_>>>()?
+        }
+        None => {
+            progress(
+                crate::tr!(
+                    "Demucs is separating six instrument tracks …",
+                    "Demucs trennt sechs Instrumentenspuren …"
+                ),
+                10,
+            );
+            separation::stems(&environment, &model, &mix, &config)?
+        }
+    };
     let names = [
         ("drums", crate::tr!("Drums", "Schlagzeug")),
         ("bass", "Bass"),
@@ -224,7 +275,7 @@ fn run(args: Args) -> Result<()> {
     ];
     let mut stems = Vec::new();
     // Load a model once for all five pitched stems.
-    let basic = if args.transcriber.variant().is_none() {
+    let basic = if detects && args.transcriber.variant().is_none() {
         Some(Arc::new(inference::PitchBackend::new(
             &environment,
             &config,
@@ -244,7 +295,9 @@ fn run(args: Args) -> Result<()> {
             &crate::trf!("Preparing track: {name} …", "Spur vorbereiten: {name} …"),
             52 + id as u32 * 7,
         );
-        if id == 0 {
+        if !detects {
+            // Separation only: notes are detected in a separate, explicit step.
+        } else if id == 0 {
             warning = Some(
                 crate::tr!(
                     "Drums contain no pitches for fretboard or piano.",
@@ -309,7 +362,7 @@ fn run(args: Args) -> Result<()> {
                 .unwrap()
                 .total_cmp(&b["time"].as_f64().unwrap())
         });
-        if notes.is_empty() && warning.is_none() {
+        if detects && notes.is_empty() && warning.is_none() {
             warning = Some(
                 crate::tr!(
                     "No reliable notes detected. The audio track can still be played.",
@@ -325,10 +378,14 @@ fn run(args: Args) -> Result<()> {
     fs::write(&temporary, serde_json::to_vec(&result)?)?;
     fs::rename(temporary, args.output.join("result.json"))?;
     progress(
-        crate::tr!(
-            "Tracks and notes are ready.",
-            "Spuren und Noten sind bereit."
-        ),
+        if detects {
+            crate::tr!(
+                "Tracks and notes are ready.",
+                "Spuren und Noten sind bereit."
+            )
+        } else {
+            crate::tr!("The tracks are separated.", "Die Spuren sind getrennt.")
+        },
         100,
     );
     Ok(())
@@ -368,6 +425,43 @@ mod tests {
             ])
             .is_err()
         );
+    }
+    #[test]
+    fn separation_only_and_reused_stems_are_accepted() {
+        assert!(!InstrumentSelection::None.transcribes("guitar"));
+        let base = [
+            "analysis", "--source", "a.wav", "--start", "0", "--end", "1", "--output", "out",
+            "--home", "home",
+        ];
+        let args = Args::try_parse_from(base.iter().chain(&["--instruments", "none"])).unwrap();
+        assert!(matches!(args.instruments, InstrumentSelection::None));
+        assert!(args.reuse_stems.is_none());
+        let six = [
+            "--reuse-stems",
+            "d.wav",
+            "b.wav",
+            "o.wav",
+            "v.wav",
+            "g.wav",
+            "p.wav",
+        ];
+        let args = Args::try_parse_from(base.iter().chain(&six)).unwrap();
+        assert_eq!(args.reuse_stems.unwrap().len(), 6);
+        assert!(Args::try_parse_from(base.iter().chain(&six[..4])).is_err());
+    }
+    #[test]
+    fn stems_round_trip_through_the_wav_files() {
+        let dir = tempfile_dir();
+        let path = dir.join("guitar.wav");
+        let samples = vec![0.25f32, -0.5, 0.125, 0.0];
+        audio::write_stereo(&path, &samples).unwrap();
+        assert_eq!(read_stem(&path).unwrap(), samples);
+        let _ = fs::remove_dir_all(dir);
+    }
+    fn tempfile_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("loopstudio-stem-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
     }
     #[test]
     fn output_notes_are_clipped_to_passage_without_changing_pitch() {

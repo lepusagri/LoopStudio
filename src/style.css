@@ -3212,3 +3212,104 @@ input:disabled {
 .focus-mode .fold > summary {
   min-height: 44px;
 }
+
+/* Analysis in two steps: separate tracks, then optionally detect notes. */
+.analysis-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.analysis-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid #34452f;
+  border-radius: 10px;
+  background: #151d16;
+}
+.analysis-step > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.analysis-step strong {
+  font-size: 13px;
+}
+.analysis-step small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.analysis-step small .link-button {
+  color: #a9bda5;
+}
+.analysis-step > .button {
+  font-size: 12px;
+  min-height: 40px;
+}
+.analysis-step > .link-button {
+  font-size: 12px;
+  flex-basis: 100%;
+  text-align: left;
+}
+
+/* Detected notes wait for a decision. */
+.detected-notes {
+  border-color: #6d5a2c;
+}
+.detected-notes > summary .fold-title {
+  color: #f2d48a;
+}
+.review-body {
+  padding: 14px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.review-body .score-controls {
+  padding: 0;
+  margin: 0;
+}
+.review-body .analysis-hint {
+  margin: 0;
+}
+.review-preview {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.review-preview .notation-viewport {
+  margin: 0;
+}
+.review-actions .button {
+  font-size: 12px;
+  min-height: 38px;
+}
+.score-restore {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border: 1px dashed #4a5a46;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.score-empty .instrument-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.score-empty-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.score-empty-actions .button {
+  font-size: 12px;
+  min-height: 38px;
+}

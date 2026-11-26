@@ -28,10 +28,6 @@ export const de: Record<string, string> = {
     'Analysiere eine Passage oder lade MIDI / Guitar Pro dazu.',
   'Analyse an A/B passage of up to 3 minutes to get six instrument tracks and detected notes. Click an instrument in the mixer; its notes follow the player. Use M/S and the faders to hear single tracks. Outside the analysed passage the original plays. Alternatively, load MIDI or Guitar Pro (including GP5) and choose the track to show. “Score start in recording” aligns the notes with the recording. The score player plays MIDI and Guitar Pro independently of the recording. Choose a passage in both players, link them and turn on “Follow recording”. The link adjusts position and tempo. In the score player the track selection also controls the synthesised sound.':
     'Analysiere eine A/B-Passage bis 3 Minuten, um sechs Instrumentenspuren und erkannte Noten zu erhalten. Klicke im Mixer auf ein Instrument; seine Noten folgen dem Player. Mit M/S und den Reglern hörst du einzelne Spuren. Außerhalb der analysierten Passage läuft das Original. Alternativ: MIDI oder Guitar Pro (auch GP5) laden und die angezeigte Spur auswählen. „Notenstart in Aufnahme“ richtet die Noten zur Aufnahme aus. Der eigene Notenplayer spielt MIDI und Guitar Pro unabhängig von der Aufnahme. Wähle in beiden Playern eine Passage, verknüpfe sie und aktiviere „Aufnahme folgen“. Die Zuordnung passt Position und Tempo an. Im Notenplayer steuert die Spurauswahl auch den Syntheseklang.',
-  'Analyse passage': 'Passage analysieren',
-  'Analyse passage again': 'Passage erneut analysieren',
-  'analysis available': 'Analyse vorhanden',
-  'Analysis complete': 'Analyse abgeschlossen',
   'Android preview': 'Android-Testversion',
   'Apply & close': 'Übernehmen & schließen',
   'Apply change': 'Änderung übernehmen',
@@ -75,8 +71,6 @@ export const de: Record<string, string> = {
   'Check the bar count and loop data first.': 'Taktumfang und Loop-Daten zuerst prüfen.',
   'Check with metronome (max. 20 s)': 'Metronom prüfen (max. 20 s)',
   'Checking the external score …': 'Externe Partitur wird geprüft …',
-  'Choose a loop and analyse the passage or load a score file. The score appears here with notation, fretboard and piano waterfall.':
-    'Wähle einen Loop und analysiere die Passage oder lade eine Notendatei. Die Partitur erscheint hier mit Noten, Griffbrett und Piano Waterfall.',
   'Choose a passage in both players.': 'In beiden Playern eine Passage auswählen.',
   'Choose a single track to edit.': 'Zum Bearbeiten eine einzelne Notenspur auswählen.',
   'Choose a track to change its sound': 'Eine Notenspur wählen, um ihren Klang zu ändern',
@@ -123,8 +117,6 @@ export const de: Record<string, string> = {
     'Demo, Wiedergabe und Notenimport. Projekte, Analyse und externer Editor sind hier noch nicht verfügbar.',
   'Demucs separates guitar, piano, bass, drums, vocals and other instruments. Basic Pitch estimates the pitches. Results are not error-free transcriptions; piano and quiet instruments in particular can be incomplete. Drums get no piano notes. Supported media formats depend on Windows/WebView2.':
     'Demucs trennt Gitarre, Piano, Bass, Schlagzeug, Gesang und weitere Instrumente. Basic Pitch schätzt die Tonhöhen. Ergebnisse sind keine fehlerfreien Transkriptionen; besonders Piano und leise Instrumente können unvollständig sein. Schlagzeug erhält keine Klaviernoten. Unterstützte Medienformate hängen von Windows/WebView2 ab.',
-  'Detect notes for the chosen instruments. All six audio tracks stay available in the mixer.':
-    'Noten für die gewählten Instrumente erkennen. Alle sechs Audiospuren bleiben im Mixer verfügbar.',
   'Detect number of strings': 'Saitenzahl automatisch',
   'detected tabs': 'erkannte Tabs',
   'different passage than A/B': 'andere Passage als A/B',
@@ -246,7 +238,6 @@ export const de: Record<string, string> = {
   'Loop on / off': 'Loop an / aus',
   'Loop passage': 'Passage loopen',
   'Loop score': 'Loop-Partitur',
-  'LOOP SCORE': 'LOOP-PARTITUR',
   'Loop start / end': 'Loop-Anfang / Ende',
   'Loop tempo unknown: save the loop and enter or detect it in the rhythm section.':
     'Tempo des Loops unbekannt: Loop speichern und im Rhythmus-Bereich eintragen oder erkennen lassen.',
@@ -418,7 +409,6 @@ export const de: Record<string, string> = {
     'Liest eine einzelne, klar ausgeschnittene Tabulaturzeile mit dem veröffentlichten Guitar-Tab-OMR-Modell. Ausgabe und Taktgrenzen unbedingt prüfen. Aktuell CPU; separate optionale Testlaufzeit.',
   'Reads PDFs and clear tab images with the local PDF-to-GP5 converter. In images, numbers and rhythm may be misread.':
     'Liest PDFs und klare Tab-Bilder mit dem lokalen PDF-to-GP5-Konverter. Bei Bildern können Zahlen und Rhythmus falsch erkannt werden.',
-  Recalculated: 'Neu berechnet',
   'Recently used': 'Zuletzt verwendet',
   'Recognise notes': 'Noten erkennen',
   'Recognise tablature and notes from PDFs, photos and video overlays, listen, check and use them as your own score.':
@@ -560,16 +550,12 @@ export const de: Record<string, string> = {
     'Die aktive Partitur enthält keine passende Spur für {name} oder gehört zu einer anderen Passage.',
   'The adjusted passage would extend beyond the end of the recording.':
     'Die angepasste Passage würde über das Ende der Aufnahme hinausreichen.',
-  'The analysis stays saved; the score could not be created: {reason}':
-    'Die Analyse bleibt gespeichert; die Partitur konnte nicht erstellt werden: {reason}',
   'The audio engine could not be started.': 'Audio-Engine konnte nicht gestartet werden.',
   'The audio track {name} could not be loaded. Please analyse again.':
     'Die Audiospur {name} konnte nicht geladen werden. Bitte erneut analysieren.',
   'The changes have not been saved permanently yet. Please save again.':
     'Die Übernahme wurde noch nicht dauerhaft gespeichert. Bitte erneut speichern.',
   'The chosen loop has changed.': 'Der gewählte Loop hat sich geändert.',
-  'The chosen passage is analysed with the global model settings.':
-    'Die gewählte Passage wird mit den globalen Modelleinstellungen berechnet.',
   'The clips are too large together. Please choose smaller tab areas.':
     'Die Ausschnitte sind zusammen zu groß. Bitte kleinere Tab-Bereiche wählen.',
   'The count-in could not be started.': 'Der Einzähler konnte nicht gestartet werden.',
@@ -778,4 +764,62 @@ export const de: Record<string, string> = {
   'Playback position': 'Wiedergabeposition',
   'Back to preparing (Esc)': 'Zurück zum Vorbereiten (Esc)',
   'Video, notes and the essential controls only (F)': 'Nur Video, Noten und das Nötigste (F)',
+  'Six tracks separated. Listen to them in the track mixer.':
+    'Sechs Spuren getrennt. Hör sie dir im Spurmixer an.',
+  'Notes detected': 'Noten erkannt',
+  'No reliable notes detected. The tracks stay in the mixer.':
+    'Keine sicheren Noten erkannt. Die Spuren bleiben im Mixer.',
+  'tracks and notes': 'Spuren und Noten',
+  'tracks separated': 'Spuren getrennt',
+  '1 · Separate tracks': '1 · Spuren trennen',
+  'Six audio tracks for the mixer. Does not change the score.':
+    'Sechs Audiospuren für den Mixer. Ändert die Noten nicht.',
+  'Separate drums, bass, guitar, piano, vocals and other instruments.':
+    'Schlagzeug, Bass, Gitarre, Klavier, Gesang und weitere Instrumente trennen.',
+  'Separate again': 'Erneut trennen',
+  'Separate tracks': 'Spuren trennen',
+  '2 · Detect notes (optional)': '2 · Noten erkennen (optional)',
+  'Creates a suggestion that you check before it reaches the score.':
+    'Erzeugt einen Vorschlag, den du prüfst, bevor er in die Noten kommt.',
+  'Detects notes in the separated tracks.': 'Erkennt Noten in den getrennten Spuren.',
+  'Separates the tracks first, then detects notes.': 'Trennt zuerst die Spuren und erkennt dann die Noten.',
+  'Detect notes again': 'Noten erneut erkennen',
+  'Detect notes': 'Noten erkennen',
+  'Review the detected notes': 'Erkannte Noten erneut prüfen',
+  'Detected notes · check before taking over': 'Erkannte Noten · vor der Übernahme prüfen',
+  'Automatic detection is often inaccurate. Check the suggestion here; the score in the practice room only changes when you take it over.':
+    'Die automatische Erkennung ist oft ungenau. Prüfe den Vorschlag hier; die Noten im Übungsraum ändern sich erst, wenn du ihn übernimmst.',
+  'Detected track': 'Erkannte Spur',
+  'All detected tracks': 'Alle erkannten Spuren',
+  Edited: 'Bearbeitet',
+  'Preparing the preview …': 'Vorschau wird vorbereitet …',
+  'Replace the whole score': 'Ganze Noten ersetzen',
+  'The notes start with the big play button at A.': 'Die Noten starten mit dem großen Play-Knopf bei A.',
+  'Take over and link with A/B': 'Übernehmen und mit A/B verknüpfen',
+  'Take over without linking': 'Ohne Verknüpfung übernehmen',
+  'The current score is kept and can be restored after taking over.':
+    'Die aktuellen Noten werden aufbewahrt und lassen sich nach der Übernahme wiederherstellen.',
+  'Notes detected. Check them below and take them over when they are usable.':
+    'Noten erkannt. Prüfe sie unten und übernimm sie, wenn sie brauchbar sind.',
+  'Please wait until the loop is loaded.': 'Bitte warten, bis der Loop geladen ist.',
+  'The previous score is back. The replaced one can be restored the same way.':
+    'Die vorherigen Noten sind zurück. Die ersetzten lassen sich genauso wiederherstellen.',
+  'New score': 'Neue Noten',
+  'Empty score created for the passage and linked with A/B. The editor opens.':
+    'Leeres Notenblatt für die Passage angelegt und mit A/B verknüpft. Der Editor öffnet sich.',
+  'Empty score created. The editor opens.': 'Leeres Notenblatt angelegt. Der Editor öffnet sich.',
+  'The empty score could not be created: {reason}':
+    'Das leere Notenblatt konnte nicht angelegt werden: {reason}',
+  'Detected notes taken over. The previous score can be restored.':
+    'Erkannte Noten übernommen. Die vorherigen Noten lassen sich wiederherstellen.',
+  'Detected notes discarded. The tracks stay in the mixer.':
+    'Erkannte Noten verworfen. Die Spuren bleiben im Mixer.',
+  'The score was replaced.': 'Die Noten wurden ersetzt.',
+  'An empty guitar score with notation and tablature, matching the loop length and rhythm.':
+    'Ein leeres Gitarren-Notenblatt mit Noten und Tabulatur, passend zu Länge und Rhythmus des Loops.',
+  'Start with an empty score': 'Mit leerem Notenblatt beginnen',
+  'Load a score file, start with an empty score, take tabs from the video or detect notes in the analysis. Detected notes are only used after you check them.':
+    'Lade eine Notendatei, beginne mit einem leeren Notenblatt, übernimm Tabs aus dem Video oder erkenne Noten in der Analyse. Erkannte Noten werden erst nach deiner Prüfung verwendet.',
+  'Score opened from the tools. The previous score can be restored.':
+    'Noten aus den Werkzeugen geöffnet. Die vorherigen Noten lassen sich wiederherstellen.',
 };

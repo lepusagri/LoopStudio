@@ -3,11 +3,13 @@ import { StemMixer } from './StemMixer';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ChevronRight, LoaderCircle, Sparkles, X } from 'lucide-react';
+import { AudioLines, ChevronRight, LoaderCircle, Music, X } from 'lucide-react';
 import { models, devices, type GlobalSettings } from './globalSettings';
 import { formatTime } from './music';
 import {
+  hasDetectedNotes,
   passagePosition,
+  reusableStems,
   stemVolume,
   instrumentSelections,
   type InstrumentSelection,
@@ -34,10 +36,16 @@ type Props = {
   result: AnalysisResult | null;
   onResult: (result: AnalysisResult) => void | Promise<void>;
   onSelect: (id: number) => void;
+  /** Detected notes that were taken over or discarded can be reviewed again. */
+  onReviewNotes?: () => void;
 };
+type Step = 'separate' | 'detect';
 export function AnalysisPanel(props: Props) {
   const { player, result } = props;
-  const [instruments, setInstruments] = useState<InstrumentSelection>(result?.instruments ?? 'all');
+  const [instruments, setInstruments] = useState<InstrumentSelection>(
+    result?.instruments && result.instruments !== 'none' ? result.instruments : 'all',
+  );
+  const [step, setStep] = useState<Step>('separate');
   const [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
     [expanded, setExpanded] = useState(!props.result),
@@ -140,10 +148,11 @@ export function AnalysisPanel(props: Props) {
     };
   }, [audioIdentity, player]);
 
-  async function analyze() {
+  async function analyze(mode: Step) {
     if (!props.valid || props.start === null || props.end === null || busy || !props.settingsReady) return;
     const id = crypto.randomUUID();
     job.current = id;
+    setStep(mode);
     setBusy(true);
     setExpanded(true);
     setCompleted('');
@@ -165,13 +174,22 @@ export function AnalysisPanel(props: Props) {
       }
       if (!source) throw new Error(t('Please open a local audio or video file.'));
       if (disposed.current || job.current !== id) return;
+      const stems = mode === 'detect' ? reusableStems(result, props.start, props.end) : null;
       const data = await invoke<AnalysisResult>('analyze_passage', {
         source,
         start: props.start,
         end: props.end,
         jobId: id,
-        force: !!result,
-        options: { transcriber, device, instruments, modelPath: modelPath || null, hfToken: hfToken || null },
+        // Run again only when the same step is repeated for the same passage.
+        force: mode === 'separate' ? separatedHere && !notesHere : notesHere,
+        options: {
+          transcriber,
+          device,
+          instruments: mode === 'separate' ? 'none' : instruments,
+          modelPath: modelPath || null,
+          hfToken: hfToken || null,
+          reuseStems: stems,
+        },
       });
       if (disposed.current || job.current !== id) return;
       setLevels(
@@ -179,10 +197,17 @@ export function AnalysisPanel(props: Props) {
       );
       setMixing(false);
       await props.onResult(data);
-      if (!disposed.current) setExpanded(false);
+      if (!disposed.current && mode === 'separate') setExpanded(false);
       if (!disposed.current)
         setCompleted(
-          `${result ? t('Recalculated') : t('Analysis complete')} · ${data.stems.map((stem) => `${stem.name}: ${t('{count} notes', { count: stem.notes.length })}`).join(' · ')}`,
+          mode === 'separate'
+            ? t('Six tracks separated. Listen to them in the track mixer.')
+            : hasDetectedNotes(data)
+              ? `${t('Notes detected')} · ${data.stems
+                  .filter((stem) => stem.notes.length)
+                  .map((stem) => `${stem.name}: ${t('{count} notes', { count: stem.notes.length })}`)
+                  .join(' · ')}`
+              : t('No reliable notes detected. The tracks stay in the mixer.'),
         );
     } catch (e) {
       if (!disposed.current) setError(String(e));
@@ -210,6 +235,14 @@ export function AnalysisPanel(props: Props) {
     }));
   }
   const tooLong = props.start !== null && props.end !== null && props.end - props.start > 180;
+  const samePassage =
+    !!result &&
+    props.start !== null &&
+    props.end !== null &&
+    Math.abs(result.start - props.start) < 0.01 &&
+    Math.abs(result.end - props.end) < 0.06;
+  const separatedHere = samePassage;
+  const notesHere = samePassage && hasDetectedNotes(result);
   const selectionChanged =
     result && (props.start !== result.start || Math.abs((props.end ?? 0) - result.end) > 0.05);
   const disabledReason = !props.settingsReady
@@ -251,7 +284,9 @@ export function AnalysisPanel(props: Props) {
             {busy
               ? `${Math.round(progress.percent)} %`
               : result
-                ? `${formatTime(result.start)}–${formatTime(result.end)} · ${t('analysis available')}`
+                ? `${formatTime(result.start)}–${formatTime(result.end)} · ${
+                    hasDetectedNotes(result) ? t('tracks and notes') : t('tracks separated')
+                  }`
                 : ''}
           </span>
         </summary>
@@ -262,43 +297,83 @@ export function AnalysisPanel(props: Props) {
                 ? `${formatTime(props.start!)} – ${formatTime(props.end!)} · ${t('{length} selected', { length: formatTime(props.end! - props.start!) })}`
                 : t('Set A and B in the player to analyse a passage.')}
             </span>
-            <label
-              className="analysis-instruments"
-              title={t(
-                'Detect notes for the chosen instruments. All six audio tracks stay available in the mixer.',
-              )}
-            >
-              <span>{t('Instruments')}</span>
-              <select
-                disabled={busy}
-                value={instruments}
-                onChange={(e) => setInstruments(e.target.value as InstrumentSelection)}
+          </div>
+          <div className="analysis-steps">
+            <div className="analysis-step">
+              <div>
+                <strong>{t('1 · Separate tracks')}</strong>
+                <small>{t('Six audio tracks for the mixer. Does not change the score.')}</small>
+              </div>
+              <button
+                className={separatedHere ? 'button subtle' : 'button light'}
+                title={
+                  disabledReason || t('Separate drums, bass, guitar, piano, vocals and other instruments.')
+                }
+                disabled={!!disabledReason}
+                onClick={() => void analyze('separate')}
               >
-                {Object.entries(instrumentSelections).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {t(label)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="analysis-model"
-              title={t('Change the model and device in the global settings')}
-              onClick={props.onSettings}
-            >
-              {props.settingsReady
-                ? `${t(models[transcriber])} · ${t(devices[device])}`
-                : t('Loading global settings …')}
-            </button>
-            <button
-              className="button light"
-              title={disabledReason || t('The chosen passage is analysed with the global model settings.')}
-              disabled={!!disabledReason}
-              onClick={() => void analyze()}
-            >
-              {busy ? <LoaderCircle size={16} className="spinner" /> : <Sparkles size={16} />}{' '}
-              {result ? t('Analyse passage again') : t('Analyse passage')}
-            </button>
+                {busy && step === 'separate' ? (
+                  <LoaderCircle size={16} className="spinner" />
+                ) : (
+                  <AudioLines size={16} />
+                )}{' '}
+                {separatedHere ? t('Separate again') : t('Separate tracks')}
+              </button>
+            </div>
+            <div className="analysis-step">
+              <div>
+                <strong>{t('2 · Detect notes (optional)')}</strong>
+                <small>
+                  {t('Creates a suggestion that you check before it reaches the score.')}{' '}
+                  <button
+                    className="link-button"
+                    title={t('Change the model and device in the global settings')}
+                    onClick={props.onSettings}
+                  >
+                    {props.settingsReady
+                      ? `${t(models[transcriber])} · ${t(devices[device])}`
+                      : t('Loading global settings …')}
+                  </button>
+                </small>
+              </div>
+              <label className="analysis-instruments">
+                <span>{t('Instruments')}</span>
+                <select
+                  disabled={busy}
+                  value={instruments}
+                  onChange={(e) => setInstruments(e.target.value as InstrumentSelection)}
+                >
+                  {Object.entries(instrumentSelections).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {t(label)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className={separatedHere && !notesHere ? 'button light' : 'button subtle'}
+                title={
+                  disabledReason ||
+                  (separatedHere
+                    ? t('Detects notes in the separated tracks.')
+                    : t('Separates the tracks first, then detects notes.'))
+                }
+                disabled={!!disabledReason}
+                onClick={() => void analyze('detect')}
+              >
+                {busy && step === 'detect' ? (
+                  <LoaderCircle size={16} className="spinner" />
+                ) : (
+                  <Music size={16} />
+                )}{' '}
+                {notesHere ? t('Detect notes again') : t('Detect notes')}
+              </button>
+              {notesHere && result?.notesReview !== 'pending' && props.onReviewNotes && (
+                <button className="link-button" onClick={props.onReviewNotes}>
+                  {t('Review the detected notes')}
+                </button>
+              )}
+            </div>
           </div>
           {busy ? (
             <div className="analysis-progress" role="status">

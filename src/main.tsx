@@ -1,9 +1,11 @@
 import { Fold } from './Fold';
+import { DetectedNotesReview } from './DetectedNotesReview';
+import { emptyScoreDocument } from './emptyScore';
 import { scoreTrackForStem, stemForScoreTrack } from './analysisTrack';
 import { alignmentForPractice } from './scoreTransport';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
-import { loopScoreFit, type TabDraft } from './loopTabs';
+import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -31,7 +33,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { closeAfterSaving } from './windowClose';
 import { ProjectHome } from './ProjectHome';
 import { createProjectSaver } from './projectSaver';
-import { analysisScoreDocument, restoreMaterial, type RestoredMaterial } from './materialRestore';
+import { restoreMaterial, type RestoredMaterial } from './materialRestore';
 import {
   listProjects,
   openProject,
@@ -57,12 +59,13 @@ import {
 import { loadSessions, saveSessions } from './storage';
 import { parseGuitarPro } from './guitarPro';
 import { AnalysisPanel } from './AnalysisPanel';
-import type { AnalysisResult } from './analysis';
+import { hasDetectedNotes, notesPending, type AnalysisResult, type NotesReview } from './analysis';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import {
   findCachedAnalysis,
   loadMaterial,
   saveMaterial,
+  restoreScore,
   samePassage,
   serializeScore,
   type LoopMaterial,
@@ -305,7 +308,7 @@ function App() {
   loopsRef.current = loops;
   const currentRange = useRef({ a, b });
   currentRange.current = { a, b };
-  const [editRequest] = useState(0);
+  const [editRequest, setEditRequest] = useState(0);
   const storageFlushRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     if (!scoreDocument) return;
@@ -671,7 +674,7 @@ function App() {
       }
       if (request !== restoreGeneration.current) return;
       if (material) {
-        const restored = await restoreMaterial(material, loop.rhythm);
+        const restored = await restoreMaterial(material);
         if (request !== restoreGeneration.current) return;
         applyRestored(restored);
         setMessage(
@@ -688,7 +691,11 @@ function App() {
       if (request === restoreGeneration.current) setRestoring(false);
     }
   }
-  async function acceptAnalysis(result: AnalysisResult) {
+  /**
+   * Separated tracks go straight into the mixer. Detected notes never replace the score on their own:
+   * they wait in the review until they are taken over or discarded.
+   */
+  function acceptAnalysis(result: AnalysisResult) {
     const range = currentRange.current;
     if (!samePassage(range.a, range.b, result.start, result.end)) return;
     materialEditable.current = true;
@@ -697,53 +704,92 @@ function App() {
         (l) => l.id === selectedLoopId && samePassage(range.a, range.b, l.start, l.end),
       ) || loopsRef.current.find((l) => samePassage(range.a, range.b, l.start, l.end));
     if (saved) setSelectedLoopId(saved.id);
-    setAnalysis(result);
-    const chosen =
-      result.stems.find((s) => s.source === 'guitar' && s.notes.length) ||
-      result.stems.find((s) => s.notes.length) ||
-      result.stems[0];
-    showStem(result, chosen.id, false);
-    const generation = ++midiGeneration.current;
-    setScoreDocument(null);
-    setScoreState(null);
-    setBusy(true);
-    if (!result.stems.some((s) => s.notes.length)) {
-      setBusy(false);
-      return;
-    }
-    try {
-      const doc = await analysisScore(result);
-      if (
-        generation !== midiGeneration.current ||
-        !samePassage(currentRange.current.a, currentRange.current.b, result.start, result.end)
-      )
-        return;
-      setScoreDocument(doc);
-      setTrack(scoreTrackForStem(doc, result, chosen.id) ?? doc.tracks[0]?.id ?? -1);
+    const next: AnalysisResult = hasDetectedNotes(result) ? { ...result, notesReview: 'pending' } : result;
+    setAnalysis(next);
+    if (hasDetectedNotes(next))
+      setMessage(t('Notes detected. Check them below and take them over when they are usable.'));
+  }
+  function setNotesReview(review: NotesReview) {
+    materialEditable.current = true;
+    setAnalysis((current) => (current ? { ...current, notesReview: review } : current));
+  }
+  /** Replaces the active score after an explicit decision and keeps the previous one for restoring. */
+  async function takeOverScore(
+    document: ScoreDocument,
+    range: { start: number; end: number } | null,
+    target: number | 'all' = 'all',
+  ) {
+    if (restoring || projectTransition.current) throw new Error(t('Please wait until the loop is loaded.'));
+    const request = restoreGeneration.current;
+    const next =
+      target !== 'all' && scoreDocument
+        ? await replaceScoreTrack(scoreDocument, document, target)
+        : await ensureGp7({ ...document, id: crypto.randomUUID() });
+    if (request !== restoreGeneration.current) throw new Error(t('The chosen loop has changed.'));
+    materialEditable.current = true;
+    const track = target !== 'all' ? target : (next.tracks[0]?.id ?? -1);
+    flushSync(() => {
+      setTabDraft((old) => ({
+        ...old,
+        previousScore: scoreDocument ? serializeScore(scoreDocument) : undefined,
+      }));
+      setScoreDocument(next);
       setScoreVersion((v) => v + 1);
+      setTrack(track);
+      if (range) setOffset(range.start);
       setScoreState({
-        track: Math.max(0, doc.origin?.trackIds?.indexOf(chosen.id) ?? 0),
+        track,
         start: 0,
-        end: doc.duration,
+        end: next.duration,
         speed: 1,
         loop: true,
-        alignment: {
-          scoreStart: 0,
-          scoreEnd: result.end - result.start,
-          mediaStart: result.start,
-          mediaEnd: result.end,
-        },
+        alignment: range
+          ? { scoreStart: 0, scoreEnd: next.duration, mediaStart: range.start, mediaEnd: range.end }
+          : null,
       });
-    } catch (e) {
-      setMessage(
-        t('The analysis stays saved; the score could not be created: {reason}', { reason: String(e) }),
-      );
-    } finally {
-      if (generation === midiGeneration.current) setBusy(false);
-    }
+    });
+    await storageFlushRef.current();
   }
-  function analysisScore(result: AnalysisResult, rhythm = selectedLoop?.rhythm) {
-    return analysisScoreDocument(result, rhythm);
+  async function restorePreviousScore() {
+    const previous = tabDraft.previousScore;
+    if (!previous) return;
+    const doc = await ensureGp7(restoreScore(previous));
+    materialEditable.current = true;
+    flushSync(() => {
+      setTabDraft((old) => ({
+        ...old,
+        previousScore: scoreDocument ? serializeScore(scoreDocument) : undefined,
+      }));
+      setScoreDocument(doc);
+      setScoreVersion((v) => v + 1);
+      setTrack(doc.tracks[0]?.id ?? -1);
+      setScoreState(null);
+    });
+    setMessage(t('The previous score is back. The replaced one can be restored the same way.'));
+    await storageFlushRef.current();
+  }
+  /** Creates an empty guitar score for the loop and opens the editor. */
+  async function startEmptyScore() {
+    try {
+      const loop =
+        selectedLoop && samePassage(a, b, selectedLoop.start, selectedLoop.end) ? selectedLoop : null;
+      const seconds = loopValid ? b! - a! : null;
+      const doc = await emptyScoreDocument({
+        name: loop?.name || t('New score'),
+        trackName: t('Guitar'),
+        seconds,
+        rhythm: loop?.rhythm,
+      });
+      await takeOverScore(doc, loopValid ? { start: a!, end: b! } : null);
+      setEditRequest((value) => value + 1);
+      setMessage(
+        loopValid
+          ? t('Empty score created for the passage and linked with A/B. The editor opens.')
+          : t('Empty score created. The editor opens.'),
+      );
+    } catch (e) {
+      setMessage(t('The empty score could not be created: {reason}', { reason: String(e) }));
+    }
   }
   useEffect(() => {
     if (!media || media.demo) return;
@@ -997,7 +1043,7 @@ function App() {
     setMidiName(`Analyse · ${formatTime(result.start)} – ${formatTime(result.end)}`);
   }
   /** Puts a restored loop or workspace material into the studio in one synchronous step. */
-  function applyRestored({ material, savedScore, analysisScore, track: restoredTrack }: RestoredMaterial) {
+  function applyRestored({ material, savedScore, track: restoredTrack }: RestoredMaterial) {
     setScoreState(material.scoreState);
     setTabDraft(material.tabDraft ?? { clips: [] });
     if (material.analysis) {
@@ -1008,7 +1054,6 @@ function App() {
       setScoreDocument(savedScore);
       setScoreVersion((v) => v + 1);
     }
-    if (analysisScore) setScoreDocument(analysisScore);
     if (restoredTrack !== null) setTrack(restoredTrack);
     setOffset(material.offset);
   }
@@ -1075,8 +1120,7 @@ function App() {
       if (w.materialId) {
         materialEditable.current = false;
         const material = await loadMaterial(w.materialId, loaded.path);
-        const rhythm = loaded.snapshot.session.loops.find((l) => l.id === w.selectedLoopId)?.rhythm;
-        applyRestored(await restoreMaterial(material, rhythm));
+        applyRestored(await restoreMaterial(material));
         materialEditable.current = true;
       }
       setMessage(
@@ -1722,7 +1766,33 @@ function App() {
               onSelect={(id) => {
                 if (analysis) showStem(analysis, id);
               }}
+              onReviewNotes={() => setNotesReview('pending')}
             />
+          )}
+          {analysis && !androidPreview && !practiceMode && notesPending(analysis, !!scoreDocument) && (
+            <DetectedNotesReview
+              key={`${analysis.start}:${analysis.end}`}
+              analysis={analysis}
+              rhythm={selectedLoop?.rhythm}
+              activeDocument={scoreDocument}
+              onTakeOver={async (document, range, target) => {
+                await takeOverScore(document, range, target);
+                setNotesReview('taken');
+                setMessage(t('Detected notes taken over. The previous score can be restored.'));
+              }}
+              onDiscard={() => {
+                setNotesReview('discarded');
+                setMessage(t('Detected notes discarded. The tracks stay in the mixer.'));
+              }}
+            />
+          )}
+          {tabDraft.previousScore && scoreDocument && !practiceMode && (
+            <div className="score-restore">
+              <span>{t('The score was replaced.')}</span>
+              <button className="button subtle small" onClick={() => void restorePreviousScore()}>
+                {t('Restore the previous score')}
+              </button>
+            </div>
           )}
           {scoreDocument ? (
             <ScoreStudio
@@ -1748,16 +1818,30 @@ function App() {
               onLoad={() => midiInput.current?.click()}
             />
           ) : (
-            <section className="instrument-card">
+            <section className="instrument-card score-empty">
               <div className="instrument-toolbar">
-                <strong>{t('LOOP SCORE')}</strong>
-                <button className="button subtle" onClick={() => midiInput.current?.click()}>
-                  {t('Load MIDI / Guitar Pro')}
-                </button>
+                <strong>{t('Score')}</strong>
+                <div className="score-empty-actions">
+                  {!androidPreview && (
+                    <button
+                      className="button light"
+                      disabled={!media || restoring || !!projectBusy}
+                      title={t(
+                        'An empty guitar score with notation and tablature, matching the loop length and rhythm.',
+                      )}
+                      onClick={() => void startEmptyScore()}
+                    >
+                      {t('Start with an empty score')}
+                    </button>
+                  )}
+                  <button className="button subtle" onClick={() => midiInput.current?.click()}>
+                    {t('Load MIDI / Guitar Pro')}
+                  </button>
+                </div>
               </div>
               <p className="analysis-hint score-description">
                 {t(
-                  'Choose a loop and analyse the passage or load a score file. The score appears here with notation, fretboard and piano waterfall.',
+                  'Load a score file, start with an empty score, take tabs from the video or detect notes in the analysis. Detected notes are only used after you check them.',
                 )}
               </p>
             </section>
@@ -1815,12 +1899,18 @@ function App() {
             setBusy(false);
             materialEditable.current = true;
             player.pause();
+            if (scoreDocument)
+              setTabDraft((old) => ({ ...old, previousScore: serializeScore(scoreDocument) }));
             setScoreDocument(document);
             setScoreState(null);
             setScoreVersion((v) => v + 1);
             setArea('studio');
             setMessage(
-              t('Score opened from the tools. To keep it with a loop, save the passage or use a saved loop.'),
+              scoreDocument
+                ? t('Score opened from the tools. The previous score can be restored.')
+                : t(
+                    'Score opened from the tools. To keep it with a loop, save the passage or use a saved loop.',
+                  ),
             );
           }}
         />

@@ -32,18 +32,11 @@ const material = (change: Partial<LoopMaterial>): LoopMaterial => ({
 });
 
 describe('restoreMaterial', () => {
-  it('builds a score from analysis notes on the loop rhythm and selects the matching track', async () => {
-    const restored = await restoreMaterial(material({ analysis: analysis(true) }), {
-      bpm: 90,
-      beatsPerBar: 3,
-      beatUnit: 4,
-      bars: null,
-    });
+  it('keeps detected notes out of the score and marks them for review', async () => {
+    const restored = await restoreMaterial(material({ analysis: analysis(true) }));
     expect(restored.savedScore).toBeNull();
-    expect(restored.analysisScore?.bpm).toBe(90);
-    expect(restored.analysisScore?.origin).toMatchObject({ kind: 'analysis', start: 10, end: 14 });
-    const guitar = restored.analysisScore!.tracks.find((t) => t.name === 'Gitarre');
-    expect(restored.track).toBe(guitar?.id);
+    expect(restored.track).toBeNull();
+    expect(restored.material.analysis?.notesReview).toBe('pending');
   });
 
   it('restores a saved score and keeps the analysis track selection', async () => {
@@ -59,12 +52,21 @@ describe('restoreMaterial', () => {
     const restored = await restoreMaterial(material({ score, analysis: analysis(true) }));
     expect(restored.savedScore?.name).toBe('Riff.gp');
     expect(restored.savedScore?.gp).toBeDefined();
-    expect(restored.analysisScore).toBeNull();
+    // Older saves had taken the notes over automatically.
+    expect(restored.material.analysis?.notesReview).toBe('taken');
     expect(restored.track).toBe(4);
+  });
+
+  it('keeps an explicit decision about the notes', async () => {
+    const restored = await restoreMaterial(
+      material({ analysis: { ...analysis(true), notesReview: 'discarded' } }),
+    );
+    expect(restored.material.analysis?.notesReview).toBe('discarded');
   });
 
   it('leaves the score empty when the analysis found no notes', async () => {
     const restored = await restoreMaterial(material({ analysis: analysis(false) }));
-    expect(restored).toMatchObject({ savedScore: null, analysisScore: null, track: null });
+    expect(restored).toMatchObject({ savedScore: null, track: null });
+    expect(restored.material.analysis?.notesReview).toBeUndefined();
   });
 });
