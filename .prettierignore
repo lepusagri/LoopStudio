@@ -10,6 +10,7 @@ src/fixtures/
 src-tauri/
 native-analysis/
 native-tab-tools/
+native-omr/
 shared/
 tooling/
 
@@ -20,6 +21,8 @@ installers/
 .runtime-downloads/
 LoopStudio-runtime/
 LoopStudio-tools-runtime/
+LoopStudio-notes-runtime/
+LoopStudio-omr-runtime/
 
 # Dokumentation bleibt unverändert
 *.md

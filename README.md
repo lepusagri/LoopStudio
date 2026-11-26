@@ -159,16 +159,18 @@ Unter **Werkzeuge → Noten aus Foto** werden gedruckte Noten aus Fotos, Scans o
 - **Gitarre**: Gitarrennoten klingen eine Oktave tiefer als notiert. Die Töne werden deshalb um zwölf Halbtöne gesenkt und bekommen über die Griffberechnung eine Tabulatur. Dabei wird der Rhythmus auf Sechzehntel gerundet.
 - Das Ergebnis lässt sich als MusicXML speichern und in MuseScore oder Guitar Pro weiterbearbeiten.
 
-Die Erkennung nutzt [homr](https://github.com/liebharc/homr) (AGPL-3.0) in einer eigenen Python-Umgebung. Sie wird nicht mit der App ausgeliefert und einmalig eingerichtet (Python 3.11–3.13, 64 Bit, etwa 180 MB Modelle):
+Die Erkennung beruht auf [homr](https://github.com/liebharc/homr) (AGPL-3.0). Fotos und Scans liest `loopstudio-omr`, die Rust-Portierung von homr in `native-omr/` (siehe dortige README): ohne Python, mit denselben Modellen und byte-gleichem MusicXML. PDFs liest weiterhin homr in einer eigenen Python-Umgebung. Beides ist ein eigenes Programm, wird nicht mit der App ausgeliefert und einmalig eingerichtet (Rust-Toolchain, etwa 160 MB Modelle und ONNX Runtime):
 
 ```powershell
 ./setup-notes-ocr.ps1
+# zusätzlich PDFs (homr in Python, Python 3.11–3.13, 64 Bit):
+./setup-notes-ocr.ps1 -WithPython
 # oder an einem anderen Ort:
-./setup-notes-ocr.ps1 -Runtime D:/LoopStudio-notes-runtime
-$env:LOOPSTUDIO_NOTES_RUNTIME = "D:/LoopStudio-notes-runtime"
+./setup-notes-ocr.ps1 -Runtime D:/LoopStudio-omr-runtime
+$env:LOOPSTUDIO_OMR_RUNTIME = "D:/LoopStudio-omr-runtime"
 ```
 
-Die App sucht den Ordner `LoopStudio-notes-runtime` neben der EXE, im Repository oder über `LOOPSTUDIO_NOTES_RUNTIME`. Danach läuft die Erkennung offline: etwa zehn Sekunden pro Seite auf der CPU, Abbruch jederzeit, Zeitlimit zehn Minuten. Auf Android steht das Werkzeug noch nicht zur Verfügung.
+Die App sucht den Ordner `LoopStudio-omr-runtime` (und für PDFs `LoopStudio-notes-runtime`) neben der EXE, im Repository oder über `LOOPSTUDIO_OMR_RUNTIME` bzw. `LOOPSTUDIO_NOTES_RUNTIME`. `build-local.ps1` kopiert eine eingerichtete `LoopStudio-omr-runtime` in den Ausgabeordner. Danach läuft die Erkennung offline: etwa fünf Sekunden pro Seite auf der CPU, Abbruch jederzeit, Zeitlimit zehn Minuten. Ohne Python fehlt nur die Titelerkennung; der Titel bleibt dann leer. Auf Android steht das Werkzeug noch nicht zur Verfügung.
 
 ## Native Analyse
 
@@ -308,4 +310,5 @@ Der Griffmodell-Test lässt sich separat aktivieren: `cargo test --manifest-path
 - [RapidOCR / PP-OCRv4](https://github.com/RapidAI/RapidOCR), Apache-2.0, Modell aus `rapidocr-onnxruntime==1.4.4`. Es werden nur ONNX-Gewichte übernommen.
 - [PDFium-Builds](https://github.com/bblanchon/pdfium-binaries), Chromium-Build 8138; Lizenzhinweise werden zusammen mit der DLL eingerichtet.
 - [Guitar Tab OMR](https://huggingface.co/kk9293/guitar-tab-omr), Modellrevision `cf0aa64313e981e3c4337e322df6540958a55e1d`; Modelllizenz „other“. Die ONNX-Dateien entstehen ausschließlich durch den verifizierten lokalen Export.
-- [homr](https://github.com/liebharc/homr), AGPL-3.0, PyPI-Paket `homr==0.7.1` samt Modellen aus den homr-Releases (Notenerkennung). Läuft als getrennter Prozess in der optionalen Umgebung `LoopStudio-notes-runtime` und ist nicht Teil der App.
+- [homr](https://github.com/liebharc/homr), AGPL-3.0, Modelle aus den homr-Releases (Notenerkennung). Die Rust-Portierung `native-omr` (`loopstudio-omr`, ebenfalls AGPL-3.0) läuft als getrennter Prozess in der optionalen Umgebung `LoopStudio-omr-runtime`, das PyPI-Paket `homr==0.7.1` für PDFs in `LoopStudio-notes-runtime`; beide sind nicht Teil der App.
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime), MIT, für `loopstudio-omr`.
