@@ -43,11 +43,16 @@ try {
     }
     $dll = Join-Path $libDir 'onnxruntime.dll'
     if (-not (Test-Path -LiteralPath $dll)) {
-        Write-Host "Lade ONNX Runtime $onnxVersion ..."
+        # Das GitHub-Repository von ONNX Runtime ist nicht mehr erreichbar; das Python-Paket auf
+        # PyPI enthaelt dieselbe onnxruntime.dll.
+        Write-Host "Lade ONNX Runtime $onnxVersion (von PyPI) ..."
+        $release = Invoke-RestMethod -Uri "https://pypi.org/pypi/onnxruntime/$onnxVersion/json"
+        $wheel = $release.urls | Where-Object { $_.filename -like '*-win_amd64.whl' } | Select-Object -First 1
+        if (-not $wheel) { throw "ONNX Runtime $onnxVersion fuer Windows x64 nicht gefunden." }
         $zip = Join-Path $temp 'onnxruntime.zip'
-        Invoke-WebRequest -Uri "https://github.com/microsoft/onnxruntime/releases/download/v$onnxVersion/onnxruntime-win-x64-$onnxVersion.zip" -OutFile $zip
-        Expand-Archive -LiteralPath $zip -DestinationPath $temp -Force
-        Copy-Item -LiteralPath (Join-Path $temp "onnxruntime-win-x64-$onnxVersion/lib/onnxruntime.dll") -Destination $dll -Force
+        Invoke-WebRequest -Uri $wheel.url -OutFile $zip
+        Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $temp 'onnxruntime') -Force
+        Copy-Item -LiteralPath (Join-Path $temp 'onnxruntime/onnxruntime/capi/onnxruntime.dll') -Destination $dll -Force
     }
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
