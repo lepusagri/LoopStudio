@@ -1,3 +1,4 @@
+import type { SongTempo } from './tempo';
 import type { AnalysisResult } from './analysis';
 import { createMaterialSaver, samePassage, saveMaterial, serializeScore } from './loopMaterials';
 import type { TabDraft } from './loopTabs';
@@ -19,6 +20,7 @@ export type ProjectSaveRequest = {
   track: number;
   offset: number;
   speed: number;
+  tempo?: SongTempo;
   loops: Loop[];
   workspace: Omit<ProjectWorkspace, 'materialId'>;
 };
@@ -99,7 +101,7 @@ export class ProjectSaver {
         const [materialId, snapshotLoops] = await prepared;
         await this.deps.saveProject(
           path,
-          { key: 'project', loops: snapshotLoops, speed: request.speed, offset },
+          { key: 'project', loops: snapshotLoops, speed: request.speed, offset, tempo: request.tempo },
           {
             ...workspace,
             materialId,

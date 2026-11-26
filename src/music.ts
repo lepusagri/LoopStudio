@@ -36,7 +36,14 @@ export type Loop = {
   /** Tempo, pitch, speed trainer and count-in last used with this loop. */
   practice?: import('./loopPractice').LoopPractice;
 };
-export type Session = { key: string; loops: Loop[]; speed: number; offset: number };
+export type Session = {
+  key: string;
+  loops: Loop[];
+  speed: number;
+  offset: number;
+  /** Tempo of the recording at original speed; see tempo.ts. */
+  tempo?: import('./tempo').SongTempo;
+};
 export const tuning = [64, 59, 55, 50, 45, 40];
 // German note names call B “H” (and B♭ “B”, written here as A♯).
 const names = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];

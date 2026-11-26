@@ -31,7 +31,6 @@ export const de: Record<string, string> = {
   'Android preview': 'Android-Testversion',
   'Apply & close': 'Übernehmen & schließen',
   'Apply change': 'Änderung übernehmen',
-  'Apply tempo and start': 'Tempo und Start übernehmen',
   'At most 200,000 notes per file.': 'Maximal 200.000 Noten pro Datei.',
   'At most 40 MB per file.': 'Maximal 40 MB pro Datei.',
   'at most 40 MB per file.': 'maximal 40 MB pro Datei.',
@@ -45,10 +44,7 @@ export const de: Record<string, string> = {
     'Die automatische Analyse ist in der Desktop-App verfügbar.',
   'Automatic · prefer Intel Arc': 'Automatisch · Intel Arc bevorzugen',
   'Back 5 seconds (←)': '5 Sekunden zurück (←)',
-  'Bar length and loop duration differ by {seconds} s. Check the downbeat, pickup and A/B.':
-    'Taktumfang und Loopdauer weichen um {seconds} s voneinander ab. Taktbeginn, Auftakt und A/B prüfen.',
   Bars: 'Takte',
-  'Bars in the loop': 'Takte im Loop',
   'Basic Pitch': 'Basic Pitch',
   'Bass · 4 strings': 'Bass · 4 Saiten',
   'Bass · 5 strings': 'Bass · 5 Saiten',
@@ -69,7 +65,6 @@ export const de: Record<string, string> = {
   'Check note data – automatic saving paused': 'Notendaten prüfen – automatisches Speichern angehalten',
   'Check report': 'Prüfbericht',
   'Check the bar count and loop data first.': 'Taktumfang und Loop-Daten zuerst prüfen.',
-  'Check with metronome (max. 20 s)': 'Metronom prüfen (max. 20 s)',
   'Checking the external score …': 'Externe Partitur wird geprüft …',
   'Choose a passage in both players.': 'In beiden Playern eine Passage auswählen.',
   'Choose a single track to edit.': 'Zum Bearbeiten eine einzelne Notenspur auswählen.',
@@ -122,7 +117,6 @@ export const de: Record<string, string> = {
   'different passage than A/B': 'andere Passage als A/B',
   Discard: 'Verwerfen',
   'Discard changes to this score?': 'Änderungen an dieser Partitur verwerfen?',
-  'Double tempo': 'Doppeltes Tempo',
   'Download / check standard models': 'Standardmodelle herunterladen / prüfen',
   'Downloading and checking the standard models. This can take a few minutes …':
     'Standardmodelle werden geladen und geprüft. Das kann einige Minuten dauern …',
@@ -148,7 +142,6 @@ export const de: Record<string, string> = {
   'End here': 'Hier enden',
   'Enter a pitch of 0–127, a valid start, a duration of at least 0.01 s and a velocity of 0–100 % within the passage.':
     'Tonhöhe 0–127, gültigen Anfang, Dauer ab 0,01 s und Lautstärke 0–100 % innerhalb der Notenpassage eingeben.',
-  'Estimate rhythm': 'Rhythmus schätzen',
   'Estimating rhythm …': 'Rhythmus wird geschätzt …',
   'every … passes': 'alle … Durchläufe',
   'Experimental model · single image clip': 'Experimentelles Modell · einzelner Bildausschnitt',
@@ -160,7 +153,6 @@ export const de: Record<string, string> = {
     'Griffvorschlag aus Notenfolge und Spielbarkeit · Modell: cstr / tab-labeler v3 · CC BY 4.0. Die Originalspielweise kann abweichen.',
   'Fingerings could not be calculated; the notes were taken over without tablature.':
     'Griffe konnten nicht berechnet werden; die Noten sind ohne Tabulatur übernommen.',
-  'First downbeat after A': 'Erster Taktbeginn nach A',
   'Fit the loop duration to the score': 'Loopdauer an Partitur anpassen',
   'Follow recording': 'Aufnahme folgen',
   'follows the video': 'folgt dem Video',
@@ -224,8 +216,6 @@ export const de: Record<string, string> = {
   'Local music recognition (homr) · always check the result':
     'Lokale Notenerkennung (homr) · Ergebnis immer prüfen',
   'Local OCR · always check the result': 'Lokale OCR · Ergebnis immer prüfen',
-  'Local rhythm estimate. Check the time signature and first downbeat by listening; half or double tempo may also fit.':
-    'Lokale Rhythmusschätzung. Taktart und ersten Taktbeginn beim Anhören prüfen; halbes oder doppeltes Tempo kann ebenfalls passen.',
   'Local video': 'Lokales Video',
   loop: 'Loop',
   'Loop and score are matched to {seconds} s. A: {a} s · B: {b} s. Turn on “Follow recording” in the score player.':
@@ -316,7 +306,6 @@ export const de: Record<string, string> = {
   'Opening the project …': 'Projekt wird geöffnet …',
   'Optional access token': 'Optionaler Zugangstoken',
   Original: 'Original',
-  'Original demo · 100 BPM': 'Original-Demo · 100 BPM',
   'Original pitches of the selected track · five-second preview · no added octaves':
     'Originaltonhöhen der gewählten Notenspur · fünf Sekunden Vorschau · keine zusätzlichen Oktavlagen',
   'Own playback with instrument sounds (SoundFont). The chosen track controls display and sound selection.':
@@ -470,7 +459,6 @@ export const de: Record<string, string> = {
   'Score taken over. Save an A/B passage to attach it to a loop permanently.':
     'Partitur übernommen. Speichere eine A/B-Passage, um sie dauerhaft einem Loop zuzuordnen.',
   'Score volume': 'Notenlautstärke',
-  'Score: {bpm} BPM · {seconds} s.': 'Partitur: {bpm} BPM · {seconds} s.',
   'Scrolling notation': 'Scrollende Notenzeile',
   'Select note {n}': 'Note {n} auswählen',
   'Separate video choice for the tab tools': 'Eigene Videoauswahl für die Tab-Werkzeuge',
@@ -559,9 +547,6 @@ export const de: Record<string, string> = {
   'The clips are too large together. Please choose smaller tab areas.':
     'Die Ausschnitte sind zusammen zu groß. Bitte kleinere Tab-Bereiche wählen.',
   'The count-in could not be started.': 'Der Einzähler konnte nicht gestartet werden.',
-  'The duration differs from the loop; check the alignment in the score player.':
-    'Die Dauer weicht vom Loop ab; Zuordnung im Notenplayer prüfen.',
-  'The duration matches the loop.': 'Die Dauer passt zum Loop.',
   'The editor is not responding. The changes were not discarded.':
     'Der Editor antwortet nicht. Die Änderungen wurden nicht verworfen.',
   'The external file could not be read completely. Please take it over again.':
@@ -589,8 +574,6 @@ export const de: Record<string, string> = {
   'The loop could not be saved: {reason}': 'Loop konnte nicht gespeichert werden: {reason}',
   'The loop has a lead-in or pickup; align the matching passage manually.':
     'Loop enthält einen Vorlauf oder Auftakt; die passende Notenpassage manuell zuordnen.',
-  'The loop lasts about {bars} bars at a constant tempo.':
-    'Loopdauer entspricht etwa {bars} Takten bei konstantem Tempo.',
   'The loop or the score has changed.': 'Der Loop oder die Partitur wurde gewechselt.',
   'The loop or the score has changed. The external working copy is kept.':
     'Der Loop oder die Partitur wurde gewechselt. Die externe Arbeitskopie bleibt erhalten.',
@@ -681,7 +664,6 @@ export const de: Record<string, string> = {
   'Use model cache': 'Modellcache verwenden',
   'Use the existing model cache': 'Vorhandenen Modellcache verwenden',
   'Use the stored downbeat (+{seconds} s)': 'Gespeicherten Taktbeginn verwenden (+{seconds} s)',
-  'Use {bars} whole bars': '{bars} ganze Takte übernehmen',
   'Velocity (%)': 'Lautstärke (%)',
   'Video frame for choosing the tab area': 'Videobild für die Tab-Bereichsauswahl',
   'Video position': 'Videozeitstelle',
@@ -731,8 +713,6 @@ export const de: Record<string, string> = {
   '{seconds} s shorter': '{seconds} s kürzer',
   '{track}: fingering not available; pitches are kept as notes.':
     '{track}: Griffzuordnung nicht verfügbar; Tonhöhen bleiben als Noten erhalten.',
-  '½ tempo': '½ Tempo',
-  'Loop rhythm': 'Loop-Rhythmus',
   'Take tabs from the video': 'Tabs aus dem Video übernehmen',
   '{count} clips': '{count} Ausschnitte',
   'Turn on the audio engine to change the pitch.': 'Schalte die Audio-Engine ein, um die Tonhöhe zu ändern.',
@@ -822,4 +802,61 @@ export const de: Record<string, string> = {
     'Lade eine Notendatei, beginne mit einem leeren Notenblatt, übernimm Tabs aus dem Video oder erkenne Noten in der Analyse. Erkannte Noten werden erst nach deiner Prüfung verwendet.',
   'Score opened from the tools. The previous score can be restored.':
     'Noten aus den Werkzeugen geöffnet. Die vorherigen Noten lassen sich wiederherstellen.',
+  'Yes, remove score': 'Ja, Noten entfernen',
+  'Removes the score from this loop. It can be restored afterwards.':
+    'Entfernt die Noten aus diesem Loop. Sie lassen sich danach wiederherstellen.',
+  'Remove score': 'Noten entfernen',
+  'Set the tempo (BPM at original speed) and the time signature':
+    'Tempo (BPM bei Originalgeschwindigkeit) und Taktart festlegen',
+  'Set BPM': 'BPM festlegen',
+  Loop: 'Loop',
+  Song: 'Song',
+  'at {percent} %: {bpm} BPM': 'bei {percent} %: {bpm} BPM',
+  'Tempo and time signature': 'Tempo und Taktart',
+  'BPM always refer to the original speed (100 %).':
+    'BPM beziehen sich immer auf die Originalgeschwindigkeit (100 %).',
+  'Applies to': 'Gilt für',
+  'Whole song': 'Ganzer Song',
+  'For tempo changes: this loop gets its own BPM and time signature.':
+    'Für Tempowechsel: Dieser Loop bekommt eigene BPM und Taktart.',
+  'Only loop „{name}“': 'Nur Loop „{name}“',
+  'Tempo in BPM at original speed': 'Tempo in BPM bei Originalgeschwindigkeit',
+  'Tap along at least three times': 'Mindestens dreimal im Takt tippen',
+  Tap: 'Tippen',
+  'Estimates the pulse in A–B from the attacks. Check the result by listening.':
+    'Schätzt den Puls in A–B anhand der Anschläge. Prüfe das Ergebnis durch Hören.',
+  'Set A and B at least four seconds apart.': 'A und B mindestens vier Sekunden auseinander setzen.',
+  'Estimate from A–B': 'Aus A–B schätzen',
+  Metronome: 'Metronom',
+  Apply: 'Übernehmen',
+  'Moves the whole loop so that A lies on the first detected beat.':
+    'Verschiebt den ganzen Loop, sodass A auf dem ersten erkannten Schlag liegt.',
+  'Move A onto the first beat (+{seconds} s)': 'A auf den ersten Schlag schieben (+{seconds} s)',
+  'Snap the loop length to whole bars': 'Loop-Länge auf ganze Takte einrasten',
+  'A–B: {seconds} s = {bars} bars': 'A–B: {seconds} s = {bars} Takte',
+  'Fit to {bars} whole bars': 'Auf {bars} ganze Takte anpassen',
+  '1 bar = {seconds} s': '1 Takt = {seconds} s',
+  'A counts as the first beat of a bar. Move the whole loop until A sits on the "one"; the bar lines on the waveform help. With live recordings the tempo can drift, so turn snapping off for long loops if needed.':
+    'A gilt als erster Schlag eines Takts. Verschiebe den ganzen Loop, bis A auf der „Eins“ liegt; die Taktstriche auf der Wellenform helfen dabei. Bei Live-Aufnahmen kann das Tempo schwanken; schalte das Einrasten bei langen Loops dann ab.',
+  '{bars} bars': '{bars} Takte',
+  'Move the whole loop': 'Ganzen Loop verschieben',
+  'Drag to move the whole loop; the length stays the same. Arrow keys: 10 ms, with Shift: one beat.':
+    'Ziehen verschiebt den ganzen Loop; die Länge bleibt gleich. Pfeiltasten: 10 ms, mit Umschalt: ein Schlag.',
+  'drag; snaps to whole bars (Alt: free)': 'ziehen; rastet auf ganze Takte ein (Alt: frei)',
+  'Score removed from the loop „{name}“. It can be restored.':
+    'Noten aus dem Loop „{name}“ entfernt. Sie lassen sich wiederherstellen.',
+  'Score removed. It can be restored.': 'Noten entfernt. Sie lassen sich wiederherstellen.',
+  'Loop length': 'Loop-Länge',
+  '1 beat earlier': '1 Schlag früher',
+  '0.1 s earlier': '0,1 s früher',
+  '10 ms earlier': '10 ms früher',
+  '10 ms later': '10 ms später',
+  '1 beat later': '1 Schlag später',
+  '0.1 s later': '0,1 s später',
+  'Move the whole loop: {step}': 'Ganzen Loop verschieben: {step}',
+  'Changes to the chosen loop are saved automatically.':
+    'Änderungen am gewählten Loop werden automatisch gespeichert.',
+  'Save as new loop': 'Als neuen Loop speichern',
+  'The score was removed.': 'Die Noten wurden entfernt.',
+  Demo: 'Demo',
 };

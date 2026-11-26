@@ -884,6 +884,7 @@ mod tests {
             loops,
             speed: 0.75,
             offset: 8.0,
+            tempo: None,
         }
     }
     fn legacy_material(dir: &Path, value: Value) -> String {

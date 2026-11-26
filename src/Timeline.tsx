@@ -3,6 +3,8 @@ import { formatTime, validLoop, type Loop } from './music';
 import { loopColor } from './loopColors';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import { moveMarker, pointerTime, type Range } from './timelineRange';
+import { barSeconds, beatSeconds, exactBars, moveRange, snapRange } from './tempo';
+import type { LoopRhythm } from './music';
 import { t } from './i18n';
 
 type Props = Range & {
@@ -15,10 +17,15 @@ type Props = Range & {
   loops?: Loop[];
   selectedLoopId?: string | null;
   onChooseLoop?: (loop: Loop) => void;
+  /** Tempo for the bar grid and snapping; without BPM there is no grid. */
+  rhythm?: Pick<LoopRhythm, 'bpm' | 'beatsPerBar' | 'beatUnit'> | null;
+  snap?: boolean;
   onSeek: (time: number) => void;
-  onRange: (range: Range) => void;
+  /** `moved` says which marker changed; 'both' moves the whole loop. */
+  onRange: (range: Range, moved: 'a' | 'b' | 'both') => void;
 };
-type Drag = { pointer: number; marker: 'a' | 'b'; range: Range };
+type Marker = 'a' | 'b' | 'both';
+type Drag = { pointer: number; marker: Marker; range: Range; from: number };
 export function Timeline({
   peaks,
   duration,
@@ -31,6 +38,8 @@ export function Timeline({
   loops = [],
   selectedLoopId = null,
   onChooseLoop,
+  rhythm = null,
+  snap = false,
   onSeek,
   onRange,
 }: Props) {
@@ -59,17 +68,53 @@ export function Timeline({
     const box = waveform.current!.getBoundingClientRect();
     return pointerTime(event.clientX, box.left, box.width, duration);
   }
+  /** The range after a drag; marker drags snap to whole bars unless Alt is held. */
+  function dragged(drag: Drag, time: number, free: boolean): Range {
+    if (drag.marker === 'both') return moveRange(drag.range, time - drag.from, duration);
+    const next = moveMarker(drag.range, drag.marker, time, duration);
+    return snap && rhythm && !free ? snapRange(next, drag.marker, rhythm, duration) : next;
+  }
+  function start(event: PointerEvent<HTMLButtonElement>, marker: Marker) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.focus();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragging.current = { pointer: event.pointerId, marker, range: { a, b }, from: at(event) };
+    setPreview({ a, b });
+  }
+  function cancel() {
+    dragging.current = null;
+    setPreview(null);
+  }
   function move(event: PointerEvent<HTMLButtonElement>, finish = false) {
     const drag = dragging.current;
     if (!drag || drag.pointer !== event.pointerId) return;
-    const next = moveMarker(drag.range, drag.marker, at(event), duration);
+    const next = dragged(drag, at(event), event.altKey);
     if (finish) {
       dragging.current = null;
       setPreview(null);
       if (event.currentTarget.hasPointerCapture(event.pointerId))
         event.currentTarget.releasePointerCapture(event.pointerId);
-      if (next.a !== a || next.b !== b) onRange(next);
+      if (next.a !== a || next.b !== b) onRange(next, drag.marker);
     } else setPreview(next);
+  }
+  const length = valid ? range.b! - range.a! : null;
+  const barCount = length !== null && rhythm ? exactBars(length, rhythm) : null;
+  const lengthText =
+    length === null
+      ? ''
+      : `${length.toFixed(2)} s${barCount !== null ? ` · ${t('{bars} bars', { bars: barCount })}` : ''}`;
+  // Bar and beat lines from A, as long as they stay readable.
+  const bar = rhythm ? barSeconds(rhythm) : null,
+    beat = rhythm ? beatSeconds(rhythm) : null;
+  const grid: { time: number; downbeat: boolean }[] = [];
+  if (valid && bar && beat && duration > 0) {
+    const showBeats = (beat / duration) * 1000 > 6;
+    const step = showBeats ? beat : bar;
+    const perBar = showBeats ? rhythm!.beatsPerBar : 1;
+    for (let i = 1; range.a! + i * step < range.b! - 1e-3 && grid.length < 400; i++)
+      grid.push({ time: range.a! + i * step, downbeat: i % perBar === 0 });
   }
   return (
     <div className="timeline-wrap">
@@ -77,9 +122,8 @@ export function Timeline({
         <span>{formatTime(time)}</span>
         <span>
           {preview
-            ? `${formatTime(range.a ?? 0)} – ${formatTime(range.b ?? duration)}`
-            : waveState ||
-              (looping && valid ? `Loop · ${formatTime(range.b! - range.a!)}` : t('YOUR PASSAGE IN VIEW'))}
+            ? `${formatTime(range.a ?? 0)} – ${formatTime(range.b ?? duration)} · ${lengthText}`
+            : waveState || (valid ? `Loop · ${lengthText}` : t('YOUR PASSAGE IN VIEW'))}
         </span>
         <span>{formatTime(duration)}</span>
       </div>
@@ -134,12 +178,59 @@ export function Timeline({
         </svg>
         {valid && (
           <div
-            className="loop-region"
+            className={`loop-region ${looping ? '' : 'inactive'}`}
             style={{
               left: `${(range.a! / duration) * 100}%`,
               width: `${((range.b! - range.a!) / duration) * 100}%`,
             }}
           />
+        )}
+        {grid.map((line) => (
+          <i
+            key={line.time}
+            className={`bar-line ${line.downbeat ? 'downbeat' : ''}`}
+            style={{ left: `${(line.time / duration) * 100}%` }}
+            aria-hidden="true"
+          />
+        ))}
+        {valid && (
+          <button
+            type="button"
+            role="slider"
+            className="loop-grip"
+            aria-label={t('Move the whole loop')}
+            aria-valuemin={0}
+            aria-valuemax={Math.max(0, duration - (range.b! - range.a!))}
+            aria-valuenow={range.a!}
+            aria-valuetext={`${formatTime(range.a!)} – ${formatTime(range.b!)}`}
+            title={t(
+              'Drag to move the whole loop; the length stays the same. Arrow keys: 10 ms, with Shift: one beat.',
+            )}
+            disabled={disabled || duration < 0.1}
+            style={{
+              left: `${(range.a! / duration) * 100}%`,
+              width: `${((range.b! - range.a!) / duration) * 100}%`,
+            }}
+            onPointerDown={(event) => start(event, 'both')}
+            onPointerMove={(event) => move(event)}
+            onPointerUp={(event) => move(event, true)}
+            onPointerCancel={cancel}
+            onLostPointerCapture={cancel}
+            onKeyDown={(event) => {
+              const direction = ['ArrowLeft', 'ArrowDown'].includes(event.key)
+                ? -1
+                : ['ArrowRight', 'ArrowUp'].includes(event.key)
+                  ? 1
+                  : 0;
+              if (!direction) return;
+              event.preventDefault();
+              event.stopPropagation();
+              const step = event.shiftKey ? (beat ?? 0.1) : 0.01;
+              onRange(moveRange({ a, b }, direction * step, duration), 'both');
+            }}
+          >
+            <span aria-hidden="true">⟷</span>
+          </button>
         )}
         <div className="playhead" style={{ left: `${(time / (duration || 1)) * 100}%` }} />
         <input
@@ -165,28 +256,16 @@ export function Timeline({
                 aria-valuemax={marker === 'b' ? duration : (b ?? duration) - 0.1}
                 aria-valuenow={range[marker]!}
                 aria-valuetext={formatTime(range[marker]!)}
-                title={`${marker.toUpperCase()} · ${formatTime(range[marker]!)} · ${t('drag with the mouse')}`}
+                title={`${marker.toUpperCase()} · ${formatTime(range[marker]!)} · ${
+                  snap && bar ? t('drag; snaps to whole bars (Alt: free)') : t('drag with the mouse')
+                }`}
                 disabled={disabled || duration < 0.1}
                 style={{ left: `${(range[marker]! / (duration || 1)) * 100}%` }}
-                onPointerDown={(event) => {
-                  if (event.button !== 0) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  event.currentTarget.focus();
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  dragging.current = { pointer: event.pointerId, marker, range: { a, b } };
-                  setPreview({ a, b });
-                }}
+                onPointerDown={(event) => start(event, marker)}
                 onPointerMove={(event) => move(event)}
                 onPointerUp={(event) => move(event, true)}
-                onPointerCancel={() => {
-                  dragging.current = null;
-                  setPreview(null);
-                }}
-                onLostPointerCapture={() => {
-                  dragging.current = null;
-                  setPreview(null);
-                }}
+                onPointerCancel={cancel}
+                onLostPointerCapture={cancel}
                 onKeyDown={(event) => {
                   const current = range[marker]!;
                   if (event.key === 'Escape') {
@@ -208,7 +287,7 @@ export function Timeline({
                   if (target === null) return;
                   event.preventDefault();
                   event.stopPropagation();
-                  onRange(moveMarker({ a, b }, marker, target, duration));
+                  onRange(moveMarker({ a, b }, marker, target, duration), marker);
                 }}
               >
                 <span>{marker.toUpperCase()}</span>

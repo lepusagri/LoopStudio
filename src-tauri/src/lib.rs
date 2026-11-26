@@ -100,6 +100,32 @@ struct PracticeSession {
     loops: Vec<PracticeLoop>,
     speed: f64,
     offset: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tempo: Option<SongTempo>,
+}
+
+/// Tempo of the recording at original speed; loops follow it unless they set their own BPM.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SongTempo {
+    bpm: Option<f64>,
+    beats_per_bar: u8,
+    beat_unit: u8,
+    #[serde(default = "snap_default")]
+    snap: bool,
+}
+
+fn snap_default() -> bool {
+    true
+}
+
+impl SongTempo {
+    fn valid(&self) -> bool {
+        self.bpm
+            .is_none_or(|bpm| bpm.is_finite() && (20.0..=400.0).contains(&bpm))
+            && (1..=32).contains(&self.beats_per_bar)
+            && [1, 2, 4, 8, 16, 32].contains(&self.beat_unit)
+    }
 }
 
 #[derive(Default)]
@@ -111,6 +137,7 @@ fn validate_session(session: &PracticeSession) -> Result<(), String> {
         || !(0.25..=2.0).contains(&session.speed)
         || !session.offset.is_finite()
         || session.offset.abs() > 86400.0
+        || session.tempo.as_ref().is_some_and(|t| !t.valid())
     {
         return Err(
             crate::tr!("Invalid practice settings", "Ungültige Übungseinstellungen").into(),
@@ -266,6 +293,37 @@ pub fn run() {
 mod tests {
     use super::*;
     #[test]
+    fn song_tempo_is_optional_and_validated() {
+        let old = r#"{"key":"song.mp4","loops":[],"speed":1,"offset":0}"#;
+        let mut session: PracticeSession = serde_json::from_str(old).unwrap();
+        assert!(session.tempo.is_none());
+        let with = r#"{"key":"song.mp4","loops":[],"speed":1,"offset":0,"tempo":{"bpm":96.5,"beatsPerBar":3,"beatUnit":4}}"#;
+        let parsed: PracticeSession = serde_json::from_str(with).unwrap();
+        let tempo = parsed.tempo.as_ref().unwrap();
+        assert!(tempo.snap && validate_session(&parsed).is_ok());
+        session.tempo = Some(SongTempo {
+            bpm: Some(500.0),
+            beats_per_bar: 4,
+            beat_unit: 4,
+            snap: true,
+        });
+        assert!(validate_session(&session).is_err());
+        session.tempo = Some(SongTempo {
+            bpm: None,
+            beats_per_bar: 4,
+            beat_unit: 3,
+            snap: false,
+        });
+        assert!(validate_session(&session).is_err());
+        session.tempo = Some(SongTempo {
+            bpm: None,
+            beats_per_bar: 7,
+            beat_unit: 8,
+            snap: false,
+        });
+        assert!(validate_session(&session).is_ok());
+    }
+    #[test]
     fn existing_loop_sessions_load_without_attachment_and_new_links_survive_roundtrip() {
         let old = r#"{"key":"song.mp4","loops":[{"id":"loop","name":"Verse","start":8,"end":10}],"speed":1,"offset":0}"#;
         let mut session: PracticeSession = serde_json::from_str(old).unwrap();
@@ -286,6 +344,7 @@ mod tests {
             key: "song".into(),
             speed: 1.0,
             offset: 0.0,
+            tempo: None,
             loops: vec![PracticeLoop {
                 id: "1".into(),
                 name: "Intro".into(),
