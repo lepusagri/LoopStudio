@@ -10,6 +10,7 @@ mod fingering;
 mod fingering_command;
 mod global_settings;
 mod installer;
+mod jellyfin;
 mod loop_material;
 mod notes_ocr;
 #[path = "../../shared/platform_paths.rs"]
@@ -232,6 +233,7 @@ pub fn run() {
         .manage(analysis::AnalysisState::default())
         .manage(tab_tools::ToolsState::default())
         .manage(notes_ocr::NotesState::default())
+        .manage(jellyfin::JellyfinState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
@@ -269,6 +271,14 @@ pub fn run() {
             tab_tools::cancel_tab_tool,
             tab_tools::save_tab_artifact,
             i18n::set_language,
+            jellyfin::jellyfin_status,
+            jellyfin::jellyfin_login,
+            jellyfin::jellyfin_logout,
+            jellyfin::jellyfin_items,
+            jellyfin::jellyfin_fetch,
+            jellyfin::jellyfin_cancel,
+            jellyfin::jellyfin_cache_size,
+            jellyfin::jellyfin_clear_cache,
             notes_ocr::notes_ocr_status,
             notes_ocr::run_notes_ocr,
             notes_ocr::cancel_notes_ocr,
