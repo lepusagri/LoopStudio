@@ -875,4 +875,29 @@ export const de: Record<string, string> = {
     'Nur Audiospuren, noch keine Noten. Noten gibt es über Schritt 2 „Noten erkennen“.',
   '{name} · audio track': '{name} · Audiospur',
   'Audio track': 'Audiospur',
+  'Open from Jellyfin': 'Aus Jellyfin öffnen',
+  'Sign out': 'Abmelden',
+  'Checking the sign-in …': 'Anmeldung wird geprüft …',
+  'LoopStudio fetches the chosen video from your Jellyfin server and opens it like a local file. Only a sign-in token is stored on this device, not the password.':
+    'LoopStudio holt das gewählte Video von deinem Jellyfin-Server und öffnet es wie eine lokale Datei. Auf diesem Gerät wird nur ein Anmelde-Token gespeichert, nicht das Passwort.',
+  'Server address': 'Serveradresse',
+  'User name': 'Benutzername',
+  Password: 'Passwort',
+  'Sign in': 'Anmelden',
+  Folder: 'Ordner',
+  Libraries: 'Bibliotheken',
+  'Search: „{term}“': 'Suche: „{term}“',
+  'Search all libraries …': 'In allen Bibliotheken suchen …',
+  'Loading …': 'Wird geladen …',
+  'Nothing to show here.': 'Hier gibt es nichts anzuzeigen.',
+  'The format {format} may not play in LoopStudio.':
+    'Das Format {format} wird in LoopStudio eventuell nicht abgespielt.',
+  'format?': 'Format?',
+  'Showing {shown} of {total}. Use the search to narrow it down.':
+    '{shown} von {total} angezeigt. Grenze die Auswahl mit der Suche ein.',
+  'Fetching „{name}“ …': '„{name}“ wird geholt …',
+  'Fetched files on this device: {size}. Projects keep their own copy.':
+    'Geholte Dateien auf diesem Gerät: {size}. Projekte behalten ihre eigene Kopie.',
+  'Delete fetched files': 'Geholte Dateien löschen',
+  'Open a video or song from your Jellyfin server': 'Video oder Song von deinem Jellyfin-Server öffnen',
 };

@@ -35,6 +35,7 @@ import {
   Plus,
   Repeat2,
   Save,
+  Server,
   Volume2,
   X,
 } from 'lucide-react';
@@ -97,6 +98,7 @@ import {
 import { HelpDialog } from './HelpDialog';
 import { DropOverlay, ProjectBusyOverlay } from './Overlays';
 import { TempoBadge, TempoPanel } from './TempoPanel';
+import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
 import { GlobalSettingsPanel } from './GlobalSettingsPanel';
 import {
   defaultSettings,
@@ -354,6 +356,20 @@ function App() {
   const rhythm = effectiveRhythm(selectedLoop, songTempo);
   const [tempoOpen, setTempoOpen] = useState(false);
   const [zoomRequest, setZoomRequest] = useState(0);
+  const [jellyfinOpen, setJellyfinOpen] = useState(false);
+  /** Opens a video or song fetched from Jellyfin like a local file; loops stay with the Jellyfin item. */
+  function openJellyfin(media: JellyfinFetched) {
+    setJellyfinOpen(false);
+    fileGeneration.current++;
+    setArea('studio');
+    setSource({
+      key: media.key,
+      name: media.name,
+      url: convertFileSrc(media.path),
+      kind: media.audio ? 'audio' : 'video',
+      nativePath: media.path,
+    });
+  }
   /** Sets the selected loop's own rhythm; null makes it follow the song tempo again. */
   function setLoopRhythm(next: LoopRhythm | null) {
     if (!selectedLoop) return;
@@ -1638,6 +1654,15 @@ function App() {
                 <Headphones size={16} /> {t('Load demo')}
               </button>
             )}
+            {isTauri() && !androidPreview && !project && (
+              <button
+                className="button subtle"
+                title={t('Open a video or song from your Jellyfin server')}
+                onClick={() => setJellyfinOpen(true)}
+              >
+                <Server size={16} /> Jellyfin
+              </button>
+            )}
             <button className="button light" onClick={() => void chooseMedia()}>
               <Plus size={16} /> {project ? t('Switch project') : t('Open file')}
             </button>
@@ -2056,6 +2081,7 @@ function App() {
       {projectBusy && <ProjectBusyOverlay message={projectBusy} />}
       {dragging && <DropOverlay />}
       {help && <HelpDialog onClose={() => setHelp(false)} />}
+      {jellyfinOpen && <JellyfinDialog onOpen={openJellyfin} onClose={() => setJellyfinOpen(false)} />}
     </div>
   );
 }
