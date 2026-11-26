@@ -159,7 +159,7 @@ Unter **Werkzeuge → Noten aus Foto** werden gedruckte Noten aus Fotos, Scans o
 - **Gitarre**: Gitarrennoten klingen eine Oktave tiefer als notiert. Die Töne werden deshalb um zwölf Halbtöne gesenkt und bekommen über die Griffberechnung eine Tabulatur. Dabei wird der Rhythmus auf Sechzehntel gerundet.
 - Das Ergebnis lässt sich als MusicXML speichern und in MuseScore oder Guitar Pro weiterbearbeiten.
 
-Die Erkennung nutzt [homr](https://github.com/liebharc/homr) (AGPL-3.0) in einer eigenen Python-Umgebung. Sie wird nicht mit der App ausgeliefert und einmalig eingerichtet (Python 3.11–3.13, 64 Bit, etwa 180 MB Modelle):
+Die Erkennung nutzt [homr](https://github.com/liebharc/homr) (AGPL-3.0) in einer eigenen Python-Umgebung. Eine Portierung nach Rust ohne Python (auch für Android) entsteht in `native-omr/` – siehe dortige README; sie ist noch nicht in die App eingebunden. Sie wird nicht mit der App ausgeliefert und einmalig eingerichtet (Python 3.11–3.13, 64 Bit, etwa 180 MB Modelle):
 
 ```powershell
 ./setup-notes-ocr.ps1

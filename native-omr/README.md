@@ -1,0 +1,41 @@
+# loopstudio-omr – Notenerkennung ohne Python
+
+Rust-Portierung von [homr](https://github.com/liebharc/homr) 0.7.1 (optische Notenerkennung). Ziel: Die Notenerkennung aus Fotos und Scans läuft ohne Python-Umgebung – am PC und später in der Android-App. Die drei homr-Modelle (Segmentierung, Encoder, Decoder) liegen bereits im ONNX-Format vor und laufen mit der ONNX Runtime; portiert wird die Bildverarbeitung drumherum.
+
+**Lizenz:** homr steht unter AGPL-3.0. Diese Portierung ist ein abgeleitetes Werk und deshalb ebenfalls AGPL-3.0 (`license` in `Cargo.toml`). Sie bleibt ein eigenes Programm, das die App als getrennten Prozess aufruft – wie heute die Python-Fassung.
+
+## Stand
+
+| Etappe | Inhalt | Stand |
+| --- | --- | --- |
+| 1 | Vorbereitung (Autocrop, Skalierung auf 1920 px, CLAHE) und Segmentierung | fertig |
+| 2 | Notensysteme finden, zusammenfassen und entzerren | offen |
+| 3 | Transformer (Encoder/Decoder, Vokabular) | offen |
+| 4 | MusicXML-Ausgabe | offen |
+| 5 | App nutzt die Rust-Fassung, Python-Umgebung entfällt | offen |
+
+Die benötigten OpenCV- und Pillow-Funktionen sind in `src/cv.rs` in reinem Rust nachgebaut (keine native Bildbibliothek nötig, wichtig für Android). Rundung und Randbehandlung folgen dem Original.
+
+## Abgleich mit homr
+
+`tooling/homr_golden.py` schreibt Zwischenergebnisse von homr 0.7.1 nach `tests/fixtures/*.golden`. Die Testbilder sind synthetisch (mit music21 gesetzte Noten; eines als simuliertes Foto, eines als Blatt auf einem Tisch). `tests/golden.rs` vergleicht:
+
+- Vorbereitung: Zuschnitt exakt; Scan und Tisch-Bild pixelgleich, beim Foto im Mittel 0,06 Graustufen Abweichung (JPEG-Dekoder).
+- Segmentierung: 100 % gleiche Klassen beim Scan und Tisch-Bild, 99,9 % beim Foto.
+
+Der Segmentierungsvergleich braucht das Modell und die ONNX Runtime:
+
+```
+LOOPSTUDIO_OMR_MODELS=<Ordner mit segnet_308-….onnx> ORT_DYLIB_PATH=<onnxruntime.dll bzw. libonnxruntime.so> cargo test --release
+```
+
+Ohne diese Variablen wird nur die Vorbereitung verglichen.
+
+## Ausprobieren
+
+```
+cargo run --release -- prepare foto.jpg --out ergebnis
+cargo run --release -- segment foto.jpg --out ergebnis --models <Modellordner> --onnxruntime <onnxruntime-Bibliothek>
+```
+
+`segment` schreibt `preprocessed.png` (Eingabe der Segmentierung), `classes.png` (0 Hintergrund, 1 Hälse/Pausen, 2 Notenköpfe, 3 Schlüssel/Vorzeichen, 4 Notenlinien, 5 weitere Symbole) und `meta.json` mit Laufzeiten. Auf einem 2-Kern-Rechner mit 2,3 GHz: Vorbereitung 0,1–0,3 s, Segmentierung rund 1,7 s (homr in Python: rund 2,3 s).
