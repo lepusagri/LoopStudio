@@ -122,3 +122,50 @@ fn score_matches_homr() {
         );
     }
 }
+
+#[test]
+fn pages_are_merged_like_homr() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let cases: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(fixtures.join("concat.json")).unwrap()).unwrap();
+    for case in cases.as_array().unwrap() {
+        let pages: Vec<_> = case["pages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| {
+                let dir = fixtures.join(format!("{}.golden", name.as_str().unwrap()));
+                let voices: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(dir.join("voices.json")).unwrap())
+                        .unwrap();
+                let voices: Vec<Vec<Symbol>> = voices
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| {
+                        v.as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|s| {
+                                let t = |i: usize| s[i].as_str().unwrap().to_string();
+                                Symbol {
+                                    rhythm: t(0),
+                                    pitch: t(1),
+                                    lift: t(2),
+                                    articulation: t(3),
+                                    slur: t(4),
+                                    position: t(5),
+                                    attention: None,
+                                    image_position: None,
+                                }
+                            })
+                            .collect()
+                    })
+                    .collect();
+                musicxml::generate_doc(&musicxml::Arguments::default(), &voices, "")
+            })
+            .collect();
+        let merged = musicxml::concat(&pages);
+        assert_eq!(merged, case["xml"].as_str().unwrap(), "{}", case["pages"]);
+    }
+}

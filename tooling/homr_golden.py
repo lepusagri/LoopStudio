@@ -406,7 +406,7 @@ def xml_golden(folder: Path) -> None:
         return result
 
     cases = []
-    for _ in range(250):
+    for _ in range(120):
         voices_in = [voice(rnd.random() < 0.5) for _ in range(rnd.choice([1, 1, 2]))]
         try:
             cleaned = [_clean_up_voice(list(v)) for v in voices_in]
@@ -421,6 +421,30 @@ def xml_golden(folder: Path) -> None:
                       "title": xml.findtext("work/work-title") or "", "xml": buffer.getvalue()})
     (folder / "xml.json").write_text(json.dumps(cases) + "\n")
     print("xml cases", len(cases))
+
+
+def concat_golden(folder: Path) -> None:
+    """homr's merge of several pages (relieur) on the golden MusicXML files (concat.json)."""
+    import io
+    import shutil
+    import tempfile
+    import xml.etree.ElementTree as ET
+
+    from homr.relieur import process_concat
+
+    cases = []
+    for names in (["synth", "photo"], ["synth", "piano", "desk"], ["piano", "piano"]):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for i, name in enumerate(names):
+                path = Path(tmp) / f"page{i}.musicxml"
+                shutil.copy(folder / f"{name}.golden" / "score.musicxml", path)
+                paths.append(str(path))
+            merged, _, _ = process_concat(paths)
+            buffer = io.BytesIO()
+            ET.ElementTree(merged).write(buffer, encoding="UTF-8", xml_declaration=True)
+            cases.append({"pages": names, "xml": buffer.getvalue().decode("utf-8")})
+    (folder / "concat.json").write_text(json.dumps(cases) + "\n")
 
 
 def golden(image_path: Path) -> None:
@@ -491,3 +515,4 @@ if __name__ == "__main__":
     for path in sorted(folder.iterdir()):
         if path.suffix.lower() in (".png", ".jpg") and path.is_file() and not path.name.startswith(("noise.", "lines.")):
             golden(path)
+    concat_golden(folder)

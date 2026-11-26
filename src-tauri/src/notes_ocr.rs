@@ -1,5 +1,7 @@
-//! Notenerkennung aus Fotos und Scans mit homr (AGPL-3.0) in einer eigenen, optionalen
-//! Python-Umgebung. Ergebnis ist MusicXML; die Umwandlung in eine Partitur passiert im Frontend.
+//! Notenerkennung aus Fotos und Scans mit homr (AGPL-3.0). Fotos und Scans liest die
+//! Rust-Portierung `loopstudio-omr` (native-omr, ohne Python); PDFs liest homr in einer
+//! optionalen Python-Umgebung. Beide sind eigene Programme und werden als Prozess gestartet.
+//! Ergebnis ist MusicXML; die Umwandlung in eine Partitur passiert im Frontend.
 use serde_json::{json, Value};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -48,14 +50,58 @@ fn ready(home: &Path) -> bool {
     home.join("ready.txt").is_file() && crate::platform_paths::python(home).is_file()
 }
 
-fn runtime() -> Result<PathBuf, String> {
-    candidates().into_iter().find(|p| ready(p)).ok_or_else(|| {
-        crate::tr!(
-            "Sheet music recognition missing. Run setup-notes-ocr.ps1 once.",
-            "Notenerkennung fehlt. Einmal setup-notes-ocr.ps1 ausführen."
-        )
-        .into()
-    })
+/// The Python homr runtime, if set up (needed for PDFs).
+fn python_runtime() -> Option<PathBuf> {
+    candidates().into_iter().find(|p| ready(p))
+}
+
+/// Model files of homr 0.7.1 that the Rust port uses (fp32, CPU).
+const NATIVE_MODELS: [&str; 3] = [
+    "segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f.onnx",
+    "encoder_pytorch_model_509-2293bba14bfea47d9d28411339362af15fce4c31.onnx",
+    "decoder_pytorch_model_509-2293bba14bfea47d9d28411339362af15fce4c31.onnx",
+];
+
+fn native_candidates() -> Vec<PathBuf> {
+    let adjacent = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("LoopStudio-omr-runtime")));
+    std::env::var_os("LOOPSTUDIO_OMR_RUNTIME")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(crate::platform_paths::installed("LoopStudio-omr-runtime"))
+        .chain(adjacent)
+        .chain([
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../LoopStudio-omr-runtime"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../LoopStudio-omr-runtime"),
+        ])
+        .collect()
+}
+
+fn native_program(home: &Path) -> PathBuf {
+    home.join(crate::platform_paths::binary("loopstudio-omr"))
+}
+
+fn native_ready(home: &Path) -> bool {
+    home.join("ready.txt").is_file()
+        && native_program(home).is_file()
+        && crate::platform_paths::native(home, "onnxruntime").is_file()
+        && NATIVE_MODELS
+            .iter()
+            .all(|m| home.join("models").join(m).is_file())
+}
+
+/// The Rust port with its models, if set up.
+fn native_runtime() -> Option<PathBuf> {
+    native_candidates().into_iter().find(|p| native_ready(p))
+}
+
+fn missing() -> String {
+    crate::tr!(
+        "Sheet music recognition missing. Run setup-notes-ocr.ps1 once.",
+        "Notenerkennung fehlt. Einmal setup-notes-ocr.ps1 ausführen."
+    )
+    .into()
 }
 
 fn valid_id(id: &str) -> bool {
@@ -72,8 +118,12 @@ fn jobs_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 #[tauri::command]
 pub fn notes_ocr_status() -> Value {
+    let native = native_runtime().is_some();
+    let python = python_runtime().is_some();
     json!({
-        "ready": runtime().is_ok(),
+        "ready": native || python,
+        "engine": if native { "native" } else if python { "python" } else { "" },
+        "pdf": python,
         "supported": cfg!(not(any(target_os = "android", target_os = "ios"))),
         "setupScript": "setup-notes-ocr.ps1",
     })
@@ -281,7 +331,25 @@ fn run(
         .map_err(|e| e.to_string())?
         .join("tab-tools/inputs");
     let inputs = validate_inputs(&staged, sources)?;
-    let runtime = runtime()?;
+    let has_pdf = inputs.iter().any(|(_, ext)| ext == "pdf");
+    // Fotos und Scans liest die Rust-Portierung, PDFs braucht homr in Python.
+    let native = if has_pdf { None } else { native_runtime() };
+    let python = if native.is_some() {
+        None
+    } else {
+        python_runtime()
+    };
+    if native.is_none() && python.is_none() {
+        return Err(if has_pdf && native_runtime().is_some() {
+            crate::tr!(
+                "PDFs need the Python sheet music recognition: run setup-notes-ocr.ps1 -WithPython once, or choose images of the pages.",
+                "PDFs brauchen die Python-Notenerkennung: einmal setup-notes-ocr.ps1 -WithPython ausführen oder Bilder der Seiten wählen."
+            )
+            .into()
+        } else {
+            missing()
+        });
+    }
     let dir = jobs_dir(app)?.join(job_id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     // homr schreibt neben die Eingabe; deshalb jede Seite in den Auftragsordner kopieren.
@@ -291,14 +359,36 @@ fn run(
         fs::copy(path, &page).map_err(|e| e.to_string())?;
         pages.push(page);
     }
-    let mut cmd = Command::new(crate::platform_paths::python(&runtime));
-    cmd.arg("-u")
-        .arg("-c")
-        .arg(RUNNER)
-        .args(&pages)
-        .current_dir(&dir)
-        .env("PYTHONUTF8", "1")
-        .env("PYTHONIOENCODING", "utf-8")
+    let mut cmd = match (&native, &python) {
+        (Some(home), _) => {
+            let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(1, 8));
+            let mut cmd = Command::new(native_program(home));
+            cmd.arg("transcribe")
+                .args(&pages)
+                .arg("--out")
+                .arg(pages[0].with_extension("musicxml"))
+                .arg("--models")
+                .arg(home.join("models"))
+                .arg("--onnxruntime")
+                .arg(crate::platform_paths::native(home, "onnxruntime"))
+                .arg("--threads")
+                .arg(threads.to_string())
+                .env("LOOPSTUDIO_LANGUAGE", crate::i18n::code());
+            cmd
+        }
+        (None, Some(home)) => {
+            let mut cmd = Command::new(crate::platform_paths::python(home));
+            cmd.arg("-u")
+                .arg("-c")
+                .arg(RUNNER)
+                .args(&pages)
+                .env("PYTHONUTF8", "1")
+                .env("PYTHONIOENCODING", "utf-8");
+            cmd
+        }
+        (None, None) => return Err(missing()),
+    };
+    cmd.current_dir(&dir)
         .env("ORT_DISABLE_TELEMETRY", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -463,6 +553,24 @@ mod tests {
         assert!(validate_inputs(&staged, &[s(&text)]).is_err());
         assert!(validate_inputs(&staged, &[s(&photo), s(&pdf)]).is_err());
         assert!(validate_inputs(&staged, &vec![s(&photo); MAX_PAGES + 1]).is_err());
+    }
+
+    #[test]
+    fn native_runtime_needs_program_library_and_models() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        assert!(!native_ready(h));
+        fs::write(h.join("ready.txt"), "x").unwrap();
+        fs::write(native_program(h), "x").unwrap();
+        fs::create_dir_all(h.join("runtime")).unwrap();
+        fs::write(crate::platform_paths::native(h, "onnxruntime"), "x").unwrap();
+        fs::create_dir_all(h.join("models")).unwrap();
+        for model in &NATIVE_MODELS[..2] {
+            fs::write(h.join("models").join(model), "x").unwrap();
+        }
+        assert!(!native_ready(h));
+        fs::write(h.join("models").join(NATIVE_MODELS[2]), "x").unwrap();
+        assert!(native_ready(h));
     }
 
     #[test]

@@ -150,20 +150,23 @@ pub fn voices_of(
     score::voices(page, read)
 }
 
-/// Everything after the segmentation: staffs, transformer and MusicXML (homr's
-/// `process_image` without the title).
+/// Everything after the segmentation: staffs, transformer and the MusicXML tree (homr's
+/// `process_image` without the title). `progress` gets homr's log lines.
 pub fn transcribe(
     prepared: &Prepared,
     classes: &GrayImage,
     transformer: &mut Transformer,
     args: &musicxml::Arguments,
-) -> Result<String> {
+    progress: &mut dyn FnMut(&str),
+) -> Result<(crate::xml::Doc, crate::xml::Id)> {
     let page = read_page(&prepared.preprocessed, classes)?;
-    let read = page
-        .staffs
-        .iter()
-        .map(|s| transformer.read_staff(&s.image.image, s.is_grandstaff))
-        .collect::<Result<Vec<_>>>()?;
+    progress(&format!("Found {} staffs", page.staffs.len()));
+    let mut read = Vec::with_capacity(page.staffs.len());
+    for (i, s) in page.staffs.iter().enumerate() {
+        progress(&format!("Running TrOmr inference on staff image {i}"));
+        read.push(transformer.read_staff(&s.image.image, s.is_grandstaff)?);
+    }
     let voices = voices_of(&page, read, &to_input(prepared));
-    Ok(musicxml::generate(args, &voices, ""))
+    progress("Writing XML");
+    Ok(musicxml::generate_doc(args, &voices, ""))
 }

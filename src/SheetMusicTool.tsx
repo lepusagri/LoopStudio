@@ -242,7 +242,7 @@ export function SheetMusicTool({
       ? t('Sheet music recognition needs the local desktop app.')
       : !status.ready
         ? t(
-            'Sheet music recognition is not set up yet. Run {script} once in the LoopStudio folder (downloads about 180 MB of models) and restart the app.',
+            'Sheet music recognition is not set up yet. Run {script} once in the LoopStudio folder (downloads about 160 MB of models) and restart the app.',
             { script: status.setupScript },
           )
         : '';

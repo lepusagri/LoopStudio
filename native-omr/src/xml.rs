@@ -158,9 +158,34 @@ impl Doc {
 
     /// `ET.ElementTree(root).write(f, encoding="unicode", xml_declaration=True)`.
     pub fn to_string(&self, root: Id) -> String {
-        let mut out = String::from("<?xml version='1.0' encoding='utf-8'?>\n");
+        self.to_string_with(root, "utf-8")
+    }
+
+    /// The same with another encoding name in the declaration (`encoding="UTF-8"` writes "UTF-8").
+    pub fn to_string_with(&self, root: Id, encoding: &str) -> String {
+        let mut out = format!("<?xml version='1.0' encoding='{encoding}'?>\n");
         self.write(root, &mut out);
         out
+    }
+
+    /// A deep copy of `id` from `other` into this document (not attached); comments are left out,
+    /// as `ET.parse` drops them.
+    pub fn import(&mut self, other: &Doc, id: Id) -> Id {
+        let node = &other.nodes[id];
+        let attrs: Vec<(&str, &str)> = node
+            .attrs
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        let copy = self.element(&node.tag, &attrs);
+        self.nodes[copy].text = node.text.clone();
+        for &c in &node.children {
+            if !other.nodes[c].comment {
+                let child = self.import(other, c);
+                self.nodes[copy].children.push(child);
+            }
+        }
+        copy
     }
 
     fn write(&self, id: Id, out: &mut String) {

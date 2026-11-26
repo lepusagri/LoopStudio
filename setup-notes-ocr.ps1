@@ -1,13 +1,84 @@
 param(
-    [string]$Runtime = (Join-Path $PSScriptRoot 'LoopStudio-notes-runtime'),
+    # Notenerkennung ohne Python: Rust-Portierung von homr (native-omr) mit ONNX Runtime und Modellen.
+    [string]$Runtime = (Join-Path $PSScriptRoot 'LoopStudio-omr-runtime'),
+    # Zusaetzlich homr in Python einrichten: nur fuer PDFs noetig (und fuer die Titelerkennung).
+    [switch]$WithPython,
+    [string]$PythonRuntime = (Join-Path $PSScriptRoot 'LoopStudio-notes-runtime'),
     [string]$Python = ''
 )
-# Richtet die optionale Notenerkennung (homr, AGPL-3.0) in einer eigenen Python-Umgebung ein.
-# Getrennt von den Tab-Werkzeugen, weil homr numpy >= 2.4 braucht und PDF-to-GP5 numpy 1.26 festlegt.
+# Richtet die optionale Notenerkennung ein (homr 0.7.1, AGPL-3.0, als eigenes Programm).
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $Runtime = [IO.Path]::GetFullPath($Runtime)
-New-Item -ItemType Directory -Force $Runtime | Out-Null
-$venvPython = Join-Path $Runtime 'Scripts/python.exe'
+
+# --- Rust-Portierung (Standard) -------------------------------------------------------------
+$onnxVersion = '1.22.1'
+$homrRelease = 'https://github.com/liebharc/homr/releases/download/onnx_checkpoints'
+$models = @(
+    'segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f',
+    'encoder_pytorch_model_509-2293bba14bfea47d9d28411339362af15fce4c31',
+    'decoder_pytorch_model_509-2293bba14bfea47d9d28411339362af15fce4c31'
+)
+$modelDir = Join-Path $Runtime 'models'
+$libDir = Join-Path $Runtime 'runtime'
+New-Item -ItemType Directory -Force $Runtime, $modelDir, $libDir | Out-Null
+Remove-Item -LiteralPath (Join-Path $Runtime 'ready.txt') -ErrorAction SilentlyContinue
+
+Write-Host 'Baue loopstudio-omr (Rust-Portierung von homr) ...'
+$target = if ($env:CARGO_TARGET_DIR) { [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR) } else { Join-Path $PSScriptRoot 'native-omr/target' }
+& cargo build --manifest-path (Join-Path $PSScriptRoot 'native-omr/Cargo.toml') --release --locked --target-dir $target
+if ($LASTEXITCODE -ne 0) { throw 'loopstudio-omr konnte nicht gebaut werden.' }
+Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio-omr.exe') -Destination (Join-Path $Runtime 'loopstudio-omr.exe') -Force
+
+$temp = Join-Path ([IO.Path]::GetTempPath()) ("loopstudio-omr-" + [Guid]::NewGuid())
+New-Item -ItemType Directory -Force $temp | Out-Null
+try {
+    foreach ($model in $models) {
+        if (Test-Path -LiteralPath (Join-Path $modelDir "$model.onnx")) { continue }
+        Write-Host "Lade Modell $model (einmalig) ..."
+        $zip = Join-Path $temp "$model.zip"
+        Invoke-WebRequest -Uri "$homrRelease/$model.zip" -OutFile $zip
+        Expand-Archive -LiteralPath $zip -DestinationPath $modelDir -Force
+        if (-not (Test-Path -LiteralPath (Join-Path $modelDir "$model.onnx"))) { throw "Modell $model fehlt nach dem Entpacken." }
+    }
+    $dll = Join-Path $libDir 'onnxruntime.dll'
+    if (-not (Test-Path -LiteralPath $dll)) {
+        Write-Host "Lade ONNX Runtime $onnxVersion ..."
+        $zip = Join-Path $temp 'onnxruntime.zip'
+        Invoke-WebRequest -Uri "https://github.com/microsoft/onnxruntime/releases/download/v$onnxVersion/onnxruntime-win-x64-$onnxVersion.zip" -OutFile $zip
+        Expand-Archive -LiteralPath $zip -DestinationPath $temp -Force
+        Copy-Item -LiteralPath (Join-Path $temp "onnxruntime-win-x64-$onnxVersion/lib/onnxruntime.dll") -Destination $dll -Force
+    }
+} finally {
+    Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host 'Pruefe die Notenerkennung an einem Testbild ...'
+$check = Join-Path ([IO.Path]::GetTempPath()) 'loopstudio-omr-check.musicxml'
+& (Join-Path $Runtime 'loopstudio-omr.exe') transcribe (Join-Path $PSScriptRoot 'native-omr/tests/fixtures/synth.png') --out $check --models $modelDir --onnxruntime (Join-Path $libDir 'onnxruntime.dll')
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $check)) { throw 'Pruefung der Notenerkennung fehlgeschlagen.' }
+Remove-Item -LiteralPath $check -ErrorAction SilentlyContinue
+@{
+    program = 'loopstudio-omr (native-omr, Rust-Portierung von homr 0.7.1)'
+    source = 'https://github.com/liebharc/homr'
+    models = $models
+    onnxruntime = $onnxVersion
+    license = 'AGPL-3.0'
+} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Runtime 'SOURCES.json') -Encoding UTF8
+Set-Content -LiteralPath (Join-Path $Runtime 'ready.txt') -Value 'loopstudio-omr' -Encoding ASCII
+Write-Host "Notenerkennung eingerichtet: $Runtime"
+
+if (-not $WithPython) {
+    Write-Host 'PDFs liest die Notenerkennung nur mit -WithPython (homr in Python); Fotos und Scans gehen ohne.'
+    Write-Host 'App neu starten oder LOOPSTUDIO_OMR_RUNTIME auf diesen Ordner setzen.'
+    exit 0
+}
+
+# --- homr in Python (optional, fuer PDFs) ----------------------------------------------------
+# Getrennt von den Tab-Werkzeugen, weil homr numpy >= 2.4 braucht und PDF-to-GP5 numpy 1.26 festlegt.
+$PythonRuntime = [IO.Path]::GetFullPath($PythonRuntime)
+New-Item -ItemType Directory -Force $PythonRuntime | Out-Null
+$venvPython = Join-Path $PythonRuntime 'Scripts/python.exe'
 $versionCheck = 'import sys, struct; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 13) and struct.calcsize("P") == 8 else 1)'
 if (-not (Test-Path -LiteralPath $venvPython)) {
     $pythonArguments = @()
@@ -23,8 +94,8 @@ if (-not (Test-Path -LiteralPath $venvPython)) {
     if ($LASTEXITCODE -ne 0) {
         throw 'Python 3.11 bis 3.13 (64 Bit) konnte nicht gestartet werden. py -3.12 pruefen oder -Python <vollstaendiger Pfad zu python.exe> angeben.'
     }
-    & $Python @pythonArguments -m venv $Runtime
-    if ($LASTEXITCODE -ne 0) { throw "Python-Laufzeit konnte nicht erstellt werden: $Runtime" }
+    & $Python @pythonArguments -m venv $PythonRuntime
+    if ($LASTEXITCODE -ne 0) { throw "Python-Laufzeit konnte nicht erstellt werden: $PythonRuntime" }
 }
 $versionCheck | & $venvPython -
 if ($LASTEXITCODE -ne 0) { throw 'Bitte einen neuen Laufzeitordner mit Python 3.11 bis 3.13 (64 Bit) verwenden.' }
@@ -43,7 +114,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Pruefung der Notenerkennung fehlgeschlagen.' }
     package = 'homr==0.7.1'
     source = 'https://github.com/liebharc/homr'
     license = 'AGPL-3.0'
-} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Runtime 'SOURCES.json') -Encoding UTF8
-Set-Content -LiteralPath (Join-Path $Runtime 'ready.txt') -Value 'homr 0.7.1' -Encoding ASCII
-Write-Host "Notenerkennung eingerichtet: $Runtime"
+} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PythonRuntime 'SOURCES.json') -Encoding UTF8
+Set-Content -LiteralPath (Join-Path $PythonRuntime 'ready.txt') -Value 'homr 0.7.1' -Encoding ASCII
+Write-Host "Python-Notenerkennung (PDFs) eingerichtet: $PythonRuntime"
 Write-Host 'App neu starten oder LOOPSTUDIO_NOTES_RUNTIME auf diesen Ordner setzen.'

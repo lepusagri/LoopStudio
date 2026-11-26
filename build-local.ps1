@@ -1,6 +1,8 @@
 param(
     [string]$Runtime = (Join-Path $PSScriptRoot '../LoopStudio-runtime'),
     [string]$ToolsRuntime = (Join-Path $PSScriptRoot 'LoopStudio-tools-runtime'),
+    # Optional: Notenerkennung (setup-notes-ocr.ps1), wird mitkopiert, wenn eingerichtet.
+    [string]$OmrRuntime = (Join-Path $PSScriptRoot 'LoopStudio-omr-runtime'),
     [string]$Output = '',
     # Kept for existing callers; PDF-to-GP5 is always enabled.
     [switch]$PythonTabTools
@@ -37,7 +39,7 @@ $tauriArguments += @('--','--locked')
 & npm.cmd @tauriArguments
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio.exe') -Destination (Join-Path $Output "LoopStudio-$version.exe") -Force
-foreach ($entry in @(@{Source=$Runtime;Name='LoopStudio-runtime'},@{Source=$ToolsRuntime;Name='LoopStudio-tools-runtime'})) {
+foreach ($entry in @(@{Source=$Runtime;Name='LoopStudio-runtime'},@{Source=$ToolsRuntime;Name='LoopStudio-tools-runtime'},@{Source=$OmrRuntime;Name='LoopStudio-omr-runtime'})) {
     $destination = [IO.Path]::GetFullPath((Join-Path $Output $entry.Name))
     if ((Test-Path -LiteralPath $entry.Source) -and [IO.Path]::GetFullPath($entry.Source) -ne $destination) {
         New-Item -ItemType Directory -Force $destination | Out-Null

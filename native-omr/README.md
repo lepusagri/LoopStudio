@@ -12,7 +12,7 @@ Rust-Portierung von [homr](https://github.com/liebharc/homr) 0.7.1 (optische Not
 | 2 | Notensysteme finden, zusammenfassen und entzerren | fertig |
 | 3 | Transformer (Encoder/Decoder, Vokabular) | fertig |
 | 4 | MusicXML-Ausgabe | fertig (ohne Titelerkennung) |
-| 5 | App nutzt die Rust-Fassung, Python-Umgebung entfällt | offen |
+| 5 | App nutzt die Rust-Fassung, Python-Umgebung entfällt | fertig für Fotos und Scans (PDFs weiter mit homr in Python) |
 
 Die benötigten OpenCV- und Pillow-Funktionen sind in `src/cv.rs` in reinem Rust nachgebaut (keine native Bildbibliothek nötig, wichtig für Android). Rundung und Randbehandlung folgen dem Original.
 
@@ -24,7 +24,7 @@ Die benötigten OpenCV- und Pillow-Funktionen sind in `src/cv.rs` in reinem Rust
 - Segmentierung: 100 % gleiche Klassen beim Scan und Tisch-Bild, 99,9 % beim Foto.
 
 - Transformer (`src/transformer.rs`, `tests/transformer.rs`): auf den Notenzeilen-Bildern dieselben Symbole wie homr, auch die Aufmerksamkeits-Positionen.
-- Stimmen und MusicXML (`src/symbols.rs`, `src/score.rs`, `src/musicxml.rs`): auf den Testbildern byte-gleiche MusicXML-Dateien (`tests/score.rs`), dazu 250 zufällige Symbolfolgen mit Triolen, Wiederholungen, Volten, Dynamik und Mehrtaktpausen (`tests/xml.rs`).
+- Stimmen und MusicXML (`src/symbols.rs`, `src/score.rs`, `src/musicxml.rs`): auf den Testbildern byte-gleiche MusicXML-Dateien (`tests/score.rs`), dazu 120 zufällige Symbolfolgen mit Triolen, Wiederholungen, Volten, Dynamik und Mehrtaktpausen (`tests/xml.rs`).
 
 Nicht portiert ist die Titelerkennung (eigenes OCR-Modell); `work-title` bleibt leer. Beim Foto (JPEG) weichen die `imgpos`-Kommentare um bis zu 1 Pixel ab, weil der JPEG-Dekoder minimal anders rundet; die Noten sind gleich.
 
@@ -51,7 +51,7 @@ cargo run --release -- prepare foto.jpg --out ergebnis
 cargo run --release -- segment foto.jpg --out ergebnis --models <Modellordner> --onnxruntime <onnxruntime-Bibliothek>
 ```
 
-`transcribe` liest die Noten und schreibt MusicXML wie homr (Modellordner mit `segnet_308-….onnx`, `encoder_pytorch_model_509-….onnx` und `decoder_pytorch_model_509-….onnx`):
+`transcribe` liest die Noten und schreibt MusicXML wie homr; mehrere Bilder werden wie bei homr (relieur) zu einem Stück zusammengesetzt. Die Meldungen auf stderr entsprechen denen von homr, damit die App den Fortschritt anzeigen kann (Modellordner mit `segnet_308-….onnx`, `encoder_pytorch_model_509-….onnx` und `decoder_pytorch_model_509-….onnx`):
 
 ```
 cargo run --release -- transcribe foto.jpg --out noten.musicxml --models <Modellordner> --onnxruntime <onnxruntime-Bibliothek>

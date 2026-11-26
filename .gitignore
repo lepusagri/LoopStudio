@@ -20,6 +20,7 @@ native-omr/target/
 
 LoopStudio-tools-runtime/
 LoopStudio-notes-runtime/
+LoopStudio-omr-runtime/
 public/fretwork/
 .installer/
 installers/

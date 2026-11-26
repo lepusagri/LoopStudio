@@ -1392,6 +1392,12 @@ impl Builder<'_> {
 
 /// `generate_xml(args, voices, title)` serialised like `ElementTree.write`.
 pub fn generate(args: &Arguments, voices: &[Vec<Symbol>], title: &str) -> String {
+    let (doc, root) = generate_doc(args, voices, title);
+    doc.to_string(root)
+}
+
+/// `generate_xml(args, voices, title)` as element tree.
+pub fn generate_doc(args: &Arguments, voices: &[Vec<Symbol>], title: &str) -> (Doc, Id) {
     let mut b = Builder {
         doc: Doc::new(),
         args,
@@ -1440,5 +1446,143 @@ pub fn generate(args: &Arguments, voices: &[Vec<Symbol>], title: &str) -> String
         let part = b.part(voice, i, two_staves[i]);
         b.doc.append(root, part);
     }
-    b.doc.to_string(root)
+    (b.doc, root)
+}
+
+#[derive(Default, PartialEq, Debug, Clone)]
+struct PartAttributes {
+    divisions: Option<String>,
+    key: Option<Vec<(String, String)>>,
+    time: Option<Vec<(String, String)>>,
+    clef: Option<Vec<(String, String)>>,
+}
+
+fn child_texts(doc: &Doc, id: Id, fields: &[(&str, &str)]) -> Vec<(String, String)> {
+    let mut result: Vec<(String, String)> = Vec::new();
+    for (tag, name) in fields {
+        for c in doc.find_all(id, tag) {
+            let value = doc.text(c).unwrap_or("").to_string();
+            match result.iter_mut().find(|e| e.0 == *name) {
+                Some(e) => e.1 = value,
+                None => result.push((name.to_string(), value)),
+            }
+        }
+    }
+    result
+}
+
+fn key_attributes(doc: &Doc, key: Id) -> Vec<(String, String)> {
+    child_texts(
+        doc,
+        key,
+        &[
+            ("fifths", "Fifths"),
+            ("key-alter", "KeyAlter"),
+            ("mode", "Mode"),
+        ],
+    )
+}
+
+fn time_attributes(doc: &Doc, time: Id) -> Vec<(String, String)> {
+    child_texts(
+        doc,
+        time,
+        &[
+            ("beats", "Beats"),
+            ("beat-type", "BeatType"),
+            ("interchangeable", "Interchangeable"),
+            ("senza-misura", "SenzaMisura"),
+        ],
+    )
+}
+
+fn clef_attributes(doc: &Doc, clef: Id) -> Vec<(String, String)> {
+    // relieur reads "Line" from <sign> as well
+    child_texts(
+        doc,
+        clef,
+        &[
+            ("sign", "Sign"),
+            ("sign", "Line"),
+            ("clef-octave-change", "ClefOctaveChange"),
+        ],
+    )
+}
+
+fn same_fields(a: &Option<Vec<(String, String)>>, b: &[(String, String)]) -> bool {
+    a.as_ref()
+        .is_some_and(|a| a.len() == b.len() && a.iter().all(|e| b.contains(e)))
+}
+
+/// homr's `process_concat` (relieur): the measures of the following pages are appended to the
+/// parts of the first page; attributes which repeat the first page's last ones are dropped.
+/// Written like homr's merged file (comments are lost when homr reads the pages back).
+pub fn concat(pages: &[(Doc, Id)]) -> String {
+    let (first, first_root) = &pages[0];
+    let mut doc = Doc::new();
+    let root = doc.import(first, *first_root);
+    let parts = doc.find_all(root, "part");
+    let mut last: Vec<PartAttributes> = Vec::new();
+    for &part in &parts {
+        let mut a = PartAttributes::default();
+        for measure in doc.find_all(part, "measure") {
+            for attrib in doc.find_all(measure, "attributes") {
+                for d in doc.find_all(attrib, "divisions") {
+                    a.divisions = Some(doc.text(d).unwrap_or("").to_string());
+                }
+                for k in doc.find_all(attrib, "key") {
+                    a.key = Some(key_attributes(&doc, k));
+                }
+                for t in doc.find_all(attrib, "time") {
+                    a.time = Some(time_attributes(&doc, t));
+                }
+                for c in doc.find_all(attrib, "clef") {
+                    a.clef = Some(clef_attributes(&doc, c));
+                }
+            }
+        }
+        last.push(a);
+    }
+    for (other, other_root) in &pages[1..] {
+        let other_parts = other.find_all(*other_root, "part");
+        for (ip, &part) in parts.iter().enumerate() {
+            let Some(&source) = other_parts.get(ip) else {
+                continue;
+            };
+            let mut current_len = doc.find_all(part, "measure").len();
+            for measure in other.find_all(source, "measure") {
+                let copy = doc.import(other, measure);
+                let number: usize = doc.get(copy, "number").unwrap_or("0").parse().unwrap_or(0);
+                if number == 1 {
+                    for attrib in doc.find_all(copy, "attributes") {
+                        for d in doc.find_all(attrib, "divisions") {
+                            if last[ip].divisions.as_deref() == doc.text(d) {
+                                doc.remove(attrib, d);
+                            }
+                        }
+                        for k in doc.find_all(attrib, "key") {
+                            if same_fields(&last[ip].key, &key_attributes(&doc, k)) {
+                                doc.remove(attrib, k);
+                            }
+                        }
+                        for t in doc.find_all(attrib, "time") {
+                            if same_fields(&last[ip].time, &time_attributes(&doc, t)) {
+                                doc.remove(attrib, t);
+                            }
+                        }
+                        for c in doc.find_all(attrib, "clef") {
+                            if same_fields(&last[ip].clef, &clef_attributes(&doc, c)) {
+                                doc.remove(attrib, c);
+                            }
+                        }
+                    }
+                }
+                doc.set(copy, "number", &(number + current_len).to_string());
+                doc.append(part, copy);
+            }
+            current_len = doc.find_all(part, "measure").len();
+            let _ = current_len;
+        }
+    }
+    doc.to_string_with(root, "UTF-8")
 }
