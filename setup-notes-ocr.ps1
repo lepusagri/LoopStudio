@@ -1,7 +1,8 @@
 param(
-    # Notenerkennung ohne Python: Rust-Portierung von homr (native-omr) mit ONNX Runtime und Modellen.
+    # Notenerkennung ohne Python: Rust-Portierung von homr (native-omr) mit ONNX Runtime, PDFium
+    # und den homr-Modellen.
     [string]$Runtime = (Join-Path $PSScriptRoot 'LoopStudio-omr-runtime'),
-    # Zusaetzlich homr in Python einrichten: nur fuer PDFs noetig (und fuer die Titelerkennung).
+    # Optional zusaetzlich homr in Python einrichten (nur noch fuer die Titelerkennung).
     [switch]$WithPython,
     [string]$PythonRuntime = (Join-Path $PSScriptRoot 'LoopStudio-notes-runtime'),
     [string]$Python = ''
@@ -13,6 +14,8 @@ $Runtime = [IO.Path]::GetFullPath($Runtime)
 
 # --- Rust-Portierung (Standard) -------------------------------------------------------------
 $onnxVersion = '1.22.1'
+# PDFium wie in homr (pypdfium2 5.15.2, PDFium 159.0.8149.0)
+$pdfiumVersion = '5.15.2'
 $homrRelease = 'https://github.com/liebharc/homr/releases/download/onnx_checkpoints'
 $models = @(
     'segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f',
@@ -54,13 +57,25 @@ try {
         Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $temp 'onnxruntime') -Force
         Copy-Item -LiteralPath (Join-Path $temp 'onnxruntime/onnxruntime/capi/onnxruntime.dll') -Destination $dll -Force
     }
+    $pdfium = Join-Path $libDir 'pdfium.dll'
+    if (-not (Test-Path -LiteralPath $pdfium)) {
+        # Fuer PDFs: dieselbe PDFium-Bibliothek wie homr, aus dem Paket pypdfium2 auf PyPI.
+        Write-Host "Lade PDFium (pypdfium2 $pdfiumVersion, von PyPI) ..."
+        $release = Invoke-RestMethod -Uri "https://pypi.org/pypi/pypdfium2/$pdfiumVersion/json"
+        $wheel = $release.urls | Where-Object { $_.filename -like '*-win_amd64.whl' } | Select-Object -First 1
+        if (-not $wheel) { throw "PDFium fuer Windows x64 nicht gefunden." }
+        $zip = Join-Path $temp 'pdfium.zip'
+        Invoke-WebRequest -Uri $wheel.url -OutFile $zip
+        Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $temp 'pdfium') -Force
+        Copy-Item -LiteralPath (Join-Path $temp 'pdfium/pypdfium2_raw/pdfium.dll') -Destination $pdfium -Force
+    }
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host 'Pruefe die Notenerkennung an einem Testbild ...'
 $check = Join-Path ([IO.Path]::GetTempPath()) 'loopstudio-omr-check.musicxml'
-& (Join-Path $Runtime 'loopstudio-omr.exe') transcribe (Join-Path $PSScriptRoot 'native-omr/tests/fixtures/synth.png') --out $check --models $modelDir --onnxruntime (Join-Path $libDir 'onnxruntime.dll')
+& (Join-Path $Runtime 'loopstudio-omr.exe') transcribe (Join-Path $PSScriptRoot 'native-omr/tests/fixtures/synth.png') (Join-Path $PSScriptRoot 'native-omr/tests/fixtures/synth.pdf') --out $check --models $modelDir --onnxruntime (Join-Path $libDir 'onnxruntime.dll') --pdfium (Join-Path $libDir 'pdfium.dll')
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $check)) { throw 'Pruefung der Notenerkennung fehlgeschlagen.' }
 Remove-Item -LiteralPath $check -ErrorAction SilentlyContinue
 @{
@@ -68,18 +83,18 @@ Remove-Item -LiteralPath $check -ErrorAction SilentlyContinue
     source = 'https://github.com/liebharc/homr'
     models = $models
     onnxruntime = $onnxVersion
+    pdfium = "pypdfium2 $pdfiumVersion"
     license = 'AGPL-3.0'
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Runtime 'SOURCES.json') -Encoding UTF8
 Set-Content -LiteralPath (Join-Path $Runtime 'ready.txt') -Value 'loopstudio-omr' -Encoding ASCII
 Write-Host "Notenerkennung eingerichtet: $Runtime"
 
 if (-not $WithPython) {
-    Write-Host 'PDFs liest die Notenerkennung nur mit -WithPython (homr in Python); Fotos und Scans gehen ohne.'
     Write-Host 'App neu starten oder LOOPSTUDIO_OMR_RUNTIME auf diesen Ordner setzen.'
     exit 0
 }
 
-# --- homr in Python (optional, fuer PDFs) ----------------------------------------------------
+# --- homr in Python (optional, nur noch fuer die Titelerkennung) ----------------------------
 # Getrennt von den Tab-Werkzeugen, weil homr numpy >= 2.4 braucht und PDF-to-GP5 numpy 1.26 festlegt.
 $PythonRuntime = [IO.Path]::GetFullPath($PythonRuntime)
 New-Item -ItemType Directory -Force $PythonRuntime | Out-Null
@@ -121,5 +136,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Pruefung der Notenerkennung fehlgeschlagen.' }
     license = 'AGPL-3.0'
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PythonRuntime 'SOURCES.json') -Encoding UTF8
 Set-Content -LiteralPath (Join-Path $PythonRuntime 'ready.txt') -Value 'homr 0.7.1' -Encoding ASCII
-Write-Host "Python-Notenerkennung (PDFs) eingerichtet: $PythonRuntime"
+Write-Host "Python-Notenerkennung eingerichtet: $PythonRuntime"
 Write-Host 'App neu starten oder LOOPSTUDIO_NOTES_RUNTIME auf diesen Ordner setzen.'

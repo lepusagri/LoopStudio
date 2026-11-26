@@ -343,6 +343,7 @@ dependencies = [
  "clap",
  "image",
  "imageproc",
+ "libloading",
  "ort",
  "serde_json",
 ]

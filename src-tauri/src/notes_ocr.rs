@@ -1,6 +1,6 @@
-//! Notenerkennung aus Fotos und Scans mit homr (AGPL-3.0). Fotos und Scans liest die
-//! Rust-Portierung `loopstudio-omr` (native-omr, ohne Python); PDFs liest homr in einer
-//! optionalen Python-Umgebung. Beide sind eigene Programme und werden als Prozess gestartet.
+//! Notenerkennung aus Fotos, Scans und PDFs mit homr (AGPL-3.0). Gelesen wird mit der
+//! Rust-Portierung `loopstudio-omr` (native-omr, ohne Python); homr in einer Python-Umgebung
+//! bleibt als Ausweichweg. Beide sind eigene Programme und werden als Prozess gestartet.
 //! Ergebnis ist MusicXML; die Umwandlung in eine Partitur passiert im Frontend.
 use serde_json::{json, Value};
 #[cfg(windows)]
@@ -50,7 +50,7 @@ fn ready(home: &Path) -> bool {
     home.join("ready.txt").is_file() && crate::platform_paths::python(home).is_file()
 }
 
-/// The Python homr runtime, if set up (needed for PDFs).
+/// The Python homr runtime, if set up (fallback).
 fn python_runtime() -> Option<PathBuf> {
     candidates().into_iter().find(|p| ready(p))
 }
@@ -80,6 +80,10 @@ fn native_candidates() -> Vec<PathBuf> {
 
 fn native_program(home: &Path) -> PathBuf {
     home.join(crate::platform_paths::binary("loopstudio-omr"))
+}
+
+fn native_pdfium(home: &Path) -> PathBuf {
+    crate::platform_paths::native(home, "pdfium")
 }
 
 fn native_ready(home: &Path) -> bool {
@@ -118,12 +122,12 @@ fn jobs_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 #[tauri::command]
 pub fn notes_ocr_status() -> Value {
-    let native = native_runtime().is_some();
+    let native = native_runtime();
     let python = python_runtime().is_some();
     json!({
-        "ready": native || python,
-        "engine": if native { "native" } else if python { "python" } else { "" },
-        "pdf": python,
+        "ready": native.is_some() || python,
+        "engine": if native.is_some() { "native" } else if python { "python" } else { "" },
+        "pdf": native.as_deref().is_some_and(|h| native_pdfium(h).is_file()) || python,
         "supported": cfg!(not(any(target_os = "android", target_os = "ios"))),
         "setupScript": "setup-notes-ocr.ps1",
     })
@@ -373,6 +377,8 @@ fn run(
                 .arg(crate::platform_paths::native(home, "onnxruntime"))
                 .arg("--threads")
                 .arg(threads.to_string())
+                .arg("--pdfium")
+                .arg(native_pdfium(home))
                 .env("LOOPSTUDIO_LANGUAGE", crate::i18n::code());
             cmd
         }
