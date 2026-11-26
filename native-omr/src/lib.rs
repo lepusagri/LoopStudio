@@ -21,6 +21,7 @@ pub mod segmentation;
 pub mod staff;
 pub mod staff_image;
 pub mod systems;
+pub mod transformer;
 
 use anyhow::Result;
 use ort::environment::Environment;

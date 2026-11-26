@@ -159,6 +159,22 @@ def lines_golden(folder: Path) -> None:
     (folder / "lines.json").write_text(json.dumps(data) + "\n")
 
 
+_transformer = None
+
+
+def transformer():
+    """homr's transformer on the CPU (fp32 models), as homr runs it without a GPU."""
+    global _transformer
+    if _transformer is None:
+        from homr.transformer.configs import Config
+        from homr.transformer.staff2score import Staff2Score
+
+        config = Config()
+        config.use_gpu_inference = False
+        _transformer = Staff2Score(config)
+    return _transformer
+
+
 def system_golden(out: Path, debug, predictions, staffs) -> None:
     """Stage 4 checkpoint: braces, systems, their repair and the staff images for the transformer."""
     from homr.brace_dot_detection import find_braces_brackets_and_grand_staff_lines, prepare_brace_dot_image
@@ -185,7 +201,11 @@ def system_golden(out: Path, debug, predictions, staffs) -> None:
                 continue
             image, transformed, _ = prepare_staff_image(debug, index, row.staffs[voice], predictions.preprocessed, regions)
             cv2.imwrite(str(out / f"staff-{index}.png"), image)
+            symbols = transformer().predict(image)
             images.append({"file": f"staff-{index}.png", "unitSize": float(transformed.average_unit_size),
+                           "grand": bool(row.staffs[voice].is_grandstaff),
+                           "symbols": [[s.rhythm, s.pitch, s.lift, s.articulation, s.slur, s.position]
+                                       + [float(v) for v in np.asarray(s.coordinates).reshape(-1)] for s in symbols],
                            "grid": [[float(p.x)] + [float(y) for y in p.y] for p in transformed.grid]})
             index += 1
     data = {"braceDot": boxes(brace_dot), "systems": describe(systems), "repaired": describe(repaired), "images": images}
