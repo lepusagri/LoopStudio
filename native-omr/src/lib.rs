@@ -8,6 +8,7 @@
 pub mod lang;
 pub mod autocrop;
 pub mod cv;
+pub mod geometry;
 pub mod preprocess;
 pub mod segmentation;
 

@@ -10,6 +10,10 @@ For every fixture image `<name>.png|jpg` it writes `<name>.golden/`:
 - `clahe.png`: resized to 1920 px width and contrast-adjusted (grayscale), the segmentation input
 - `classes.png`: segmentation result, one class per pixel (0 background, 1 stems/rests,
   2 noteheads, 3 clefs/keys, 4 staff, 5 symbols)
+- `contours.json`: OpenCV contours (RETR_TREE, CHAIN_APPROX_SIMPLE) of the strengthened staff
+  mask and the notehead mask, with minAreaRect and fitEllipse per contour (geometry parity)
+- `symbols.json`: homr's symbol boxes after noise filtering (stage 2 checkpoint): noteheads,
+  staff fragments (also after break_wide_fragments), clefs/keys, stems/rests, bar lines
 
 It also creates `desk.png`, a score on a desk, so that autocrop has something to cut away.
 homr is AGPL-3.0; this script only calls it.
@@ -24,7 +28,39 @@ import numpy as np
 from homr import color_adjust
 from homr.autocrop import autocrop_with_offset
 from homr.resize import resize_image
+from homr.debug import Debug
+from homr.main import predict_symbols
+from homr.model import InputPredictions
+from homr.noise_filtering import filter_predictions
 from homr.segmentation.inference_segnet import inference
+from homr.staff_detection import break_wide_fragments, make_lines_stronger
+
+
+def rect(box) -> list:
+    """An OpenCV RotatedRect as [cx, cy, w, h, angle]."""
+    (cx, cy), (w, h), angle = box
+    return [float(cx), float(cy), float(w), float(h), float(angle)]
+
+
+def contour_data(mask) -> list:
+    # fitEllipse perturbs degenerate point sets with cv::theRNG(); seed 0 is its initial state.
+    cv2.setRNGSeed(0)
+    contours, hierarchy = cv2.findContours(mask, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+    result = []
+    for i, c in enumerate(contours):
+        entry = {
+            "points": c.reshape(-1, 2).tolist(),
+            "parent": int(hierarchy[0][i][3]),
+            "minAreaRect": rect(cv2.minAreaRect(c)),
+        }
+        if len(c) >= 5:
+            entry["fitEllipse"] = rect(cv2.fitEllipse(c))
+        result.append(entry)
+    return result
+
+
+def boxes(items) -> list:
+    return [rect(b.box) for b in items]
 
 
 def make_desk(folder: Path) -> None:
@@ -70,6 +106,35 @@ def golden(image_path: Path) -> None:
         "classes": [int(classes.shape[1]), int(classes.shape[0])],
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+
+    # Stage 2 checkpoint: the same steps as homr's load_and_preprocess_predictions/predict_symbols.
+    predictions = InputPredictions(
+        original=resized,
+        preprocessed=clahe,
+        notehead=notehead.astype(np.uint8),
+        symbols=symbols.astype(np.uint8),
+        staff=staff.astype(np.uint8),
+        clefs_keys=clefs.astype(np.uint8),
+        stems_rest=stems.astype(np.uint8),
+    )
+    debug = Debug(resized, str(image_path), False)
+    predictions = filter_predictions(predictions, debug)
+    predictions.staff = make_lines_stronger(predictions.staff, (1, 2))
+    (out / "contours.json").write_text(
+        json.dumps({"staff": contour_data(predictions.staff), "notehead": contour_data(predictions.notehead)})
+    )
+    cv2.setRNGSeed(0)
+    found = predict_symbols(debug, predictions)
+    data = {
+        "noteheads": boxes(found.noteheads),
+        "staffFragments": boxes(found.staff_fragments),
+        "brokenStaffFragments": boxes(break_wide_fragments(found.staff_fragments)),
+        "clefsKeys": boxes(found.clefs_keys),
+        "stemsRest": boxes(found.stems_rest),
+        "barLines": boxes(found.bar_lines),
+    }
+    (out / "symbols.json").write_text(json.dumps(data) + "\n")
+    print(image_path.name, {k: len(v) for k, v in data.items()})
     print(image_path.name, meta)
 
 
