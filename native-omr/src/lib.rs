@@ -17,6 +17,7 @@ pub mod musicxml;
 pub mod noise;
 pub mod notes;
 pub mod np;
+pub mod pdf;
 pub mod pipeline;
 pub mod preprocess;
 pub mod score;

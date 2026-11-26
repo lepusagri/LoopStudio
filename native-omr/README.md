@@ -12,7 +12,7 @@ Rust-Portierung von [homr](https://github.com/liebharc/homr) 0.7.1 (optische Not
 | 2 | Notensysteme finden, zusammenfassen und entzerren | fertig |
 | 3 | Transformer (Encoder/Decoder, Vokabular) | fertig |
 | 4 | MusicXML-Ausgabe | fertig (ohne Titelerkennung) |
-| 5 | App nutzt die Rust-Fassung, Python-Umgebung entfällt | fertig für Fotos und Scans (PDFs weiter mit homr in Python) |
+| 5 | App nutzt die Rust-Fassung, Python-Umgebung entfällt | fertig (Fotos, Scans und PDFs) |
 
 Die benötigten OpenCV- und Pillow-Funktionen sind in `src/cv.rs` in reinem Rust nachgebaut (keine native Bildbibliothek nötig, wichtig für Android). Rundung und Randbehandlung folgen dem Original.
 
@@ -25,6 +25,8 @@ Die benötigten OpenCV- und Pillow-Funktionen sind in `src/cv.rs` in reinem Rust
 
 - Transformer (`src/transformer.rs`, `tests/transformer.rs`): auf den Notenzeilen-Bildern dieselben Symbole wie homr, auch die Aufmerksamkeits-Positionen.
 - Stimmen und MusicXML (`src/symbols.rs`, `src/score.rs`, `src/musicxml.rs`): auf den Testbildern byte-gleiche MusicXML-Dateien (`tests/score.rs`), dazu 120 zufällige Symbolfolgen mit Triolen, Wiederholungen, Volten, Dynamik und Mehrtaktpausen (`tests/xml.rs`).
+
+PDFs rendert `src/pdf.rs` wie homr mit PDFium bei 300 dpi (die Bibliothek aus pypdfium2, zur Laufzeit geladen; `--pdfium`). Die Seitenbilder sind pixelgleich (`tests/pdf.rs`, braucht `LOOPSTUDIO_PDFIUM`), das MusicXML eines zweiseitigen PDFs byte-gleich mit homr.
 
 Nicht portiert ist die Titelerkennung (eigenes OCR-Modell); `work-title` bleibt leer. Beim Foto (JPEG) weichen die `imgpos`-Kommentare um bis zu 1 Pixel ab, weil der JPEG-Dekoder minimal anders rundet; die Noten sind gleich.
 
