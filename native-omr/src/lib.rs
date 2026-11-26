@@ -7,8 +7,10 @@
 #[macro_use]
 pub mod lang;
 pub mod autocrop;
+pub mod boxes;
 pub mod cv;
 pub mod geometry;
+pub mod noise;
 pub mod preprocess;
 pub mod segmentation;
 

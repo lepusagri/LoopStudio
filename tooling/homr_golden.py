@@ -82,6 +82,20 @@ def make_desk(folder: Path) -> None:
     cv2.imwrite(str(folder / "desk.png"), result)
 
 
+def noise_golden(folder: Path) -> None:
+    """A staff mask with noisy areas and homr's noise mask for it (noise.png, noise.mask.png)."""
+    from homr.noise_filtering import create_noise_grid
+
+    rng = np.random.default_rng(7)
+    staff = np.zeros((300, 420), np.uint8)
+    staff[::11, :] = 1
+    staff[20:90, 30:160] = rng.integers(0, 2, (70, 130))
+    staff[200:260, 300:400] = rng.integers(0, 2, (60, 100)) * rng.integers(0, 2, (60, 100))
+    mask = create_noise_grid(255 * staff, Debug(staff, "noise", False))
+    cv2.imwrite(str(folder / "noise.staff.png"), staff * 255)
+    cv2.imwrite(str(folder / "noise.mask.png"), mask if mask is not None else np.full_like(staff, 255))
+
+
 def golden(image_path: Path) -> None:
     out = image_path.with_suffix(".golden")
     out.mkdir(exist_ok=True)
@@ -141,6 +155,7 @@ def golden(image_path: Path) -> None:
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
     make_desk(folder)
+    noise_golden(folder)
     for path in sorted(folder.iterdir()):
-        if path.suffix.lower() in (".png", ".jpg") and path.is_file():
+        if path.suffix.lower() in (".png", ".jpg") and path.is_file() and not path.name.startswith("noise."):
             golden(path)
