@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use loopstudio_omr::{cv, pipeline, preprocess, segmentation};
+use loopstudio_omr::{cv, musicxml, pipeline, preprocess, segmentation, transformer};
 use std::{path::PathBuf, time::Instant};
 
 /// Optical music recognition (Rust port of homr). During the port, single stages can be run.
@@ -32,6 +32,23 @@ enum Command {
         onnxruntime: PathBuf,
         #[arg(long, default_value_t = 4)]
         threads: usize,
+    },
+    /// Reads the notes of a photo or scan and writes MusicXML (what homr does).
+    Transcribe {
+        image: PathBuf,
+        /// MusicXML file to write.
+        #[arg(long)]
+        out: PathBuf,
+        /// Folder with the homr models (segmentation, encoder, decoder).
+        #[arg(long)]
+        models: PathBuf,
+        #[arg(long)]
+        onnxruntime: PathBuf,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        /// Tempo mark for the first part (quarter notes per minute).
+        #[arg(long)]
+        metronome: Option<u32>,
     },
     /// Segments the image, finds the staffs and writes the straightened staff images that the
     /// transformer reads (`staff-N.png`) and `staffs.json`.
@@ -83,6 +100,32 @@ fn main() -> Result<()> {
                 prepared_at,
                 Some(started.elapsed().as_secs_f64() - prepared_at),
             )?;
+        }
+        Command::Transcribe {
+            image,
+            out,
+            models,
+            onnxruntime,
+            threads,
+            metronome,
+        } => {
+            let started = Instant::now();
+            let prepared = preprocess::prepare(&cv::read_bgr(&image).context("image")?);
+            let environment = loopstudio_omr::environment(&onnxruntime)?;
+            let mut segnet = segmentation::Segnet::new(
+                &environment,
+                &models.join(segmentation::MODEL),
+                threads,
+            )?;
+            let classes = segnet.classify(&prepared.preprocessed)?;
+            let mut transformer = transformer::Transformer::new(&environment, &models, threads)?;
+            let args = musicxml::Arguments {
+                metronome,
+                ..Default::default()
+            };
+            let xml = pipeline::transcribe(&prepared, &classes, &mut transformer, &args)?;
+            std::fs::write(&out, xml)?;
+            eprintln!("{:.1} s", started.elapsed().as_secs_f64());
         }
         Command::Staffs {
             image,

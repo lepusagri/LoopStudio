@@ -3,8 +3,11 @@
 
 use crate::boxes::{self, Masks};
 use crate::geometry::Rng;
+use crate::preprocess::Prepared;
 use crate::staff_image::{self, StaffImage};
-use crate::{cv, noise, notes, np, staff, systems};
+use crate::symbols::Symbol;
+use crate::transformer::Transformer;
+use crate::{cv, musicxml, noise, notes, np, score, staff, systems};
 use anyhow::{Result, bail};
 use image::{GrayImage, Luma};
 
@@ -124,4 +127,43 @@ pub fn read_page(preprocessed: &GrayImage, classes: &GrayImage) -> Result<Page> 
         systems: rows.iter().map(|r| r.layout()).collect(),
         parts,
     })
+}
+
+/// homr's `to_input_image`: from the preprocessed page back to the input image.
+pub fn to_input(prepared: &Prepared) -> impl Fn((f64, f64)) -> (f64, f64) + use<> {
+    let scale_x = prepared.preprocessed.width() as f64 / prepared.cropped.0 as f64;
+    let scale_y = prepared.preprocessed.height() as f64 / prepared.cropped.1 as f64;
+    let (ox, oy) = (prepared.offset.0 as f64, prepared.offset.1 as f64);
+    move |(x, y)| (x / scale_x + ox, y / scale_y + oy)
+}
+
+/// The voices of a page from the transformer's symbols per staff (in `page.staffs` order),
+/// with the positions on the input image.
+pub fn voices_of(
+    page: &Page,
+    mut read: Vec<Vec<Symbol>>,
+    to_input: &dyn Fn((f64, f64)) -> (f64, f64),
+) -> Vec<Vec<Symbol>> {
+    for (staff, symbols) in page.staffs.iter().zip(read.iter_mut()) {
+        score::locate(symbols, &staff.image.to_page, to_input);
+    }
+    score::voices(page, read)
+}
+
+/// Everything after the segmentation: staffs, transformer and MusicXML (homr's
+/// `process_image` without the title).
+pub fn transcribe(
+    prepared: &Prepared,
+    classes: &GrayImage,
+    transformer: &mut Transformer,
+    args: &musicxml::Arguments,
+) -> Result<String> {
+    let page = read_page(&prepared.preprocessed, classes)?;
+    let read = page
+        .staffs
+        .iter()
+        .map(|s| transformer.read_staff(&s.image.image, s.is_grandstaff))
+        .collect::<Result<Vec<_>>>()?;
+    let voices = voices_of(&page, read, &to_input(prepared));
+    Ok(musicxml::generate(args, &voices, ""))
 }

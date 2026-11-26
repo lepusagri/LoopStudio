@@ -57,32 +57,7 @@ pub fn vocabulary() -> &'static Vocabulary {
     })
 }
 
-/// homr's `EncodedSymbol` as the decoder writes it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Symbol {
-    pub rhythm: String,
-    pub pitch: String,
-    pub lift: String,
-    pub articulation: String,
-    pub slur: String,
-    pub position: String,
-    /// Where the decoder looked (x, y on the staff image), homr's `coordinates`.
-    pub attention: Option<(f32, f32)>,
-}
-
-impl Symbol {
-    pub fn new(rhythm: &str) -> Self {
-        Self {
-            rhythm: rhythm.into(),
-            pitch: ".".into(),
-            lift: ".".into(),
-            articulation: ".".into(),
-            slur: ".".into(),
-            position: ".".into(),
-            attention: None,
-        }
-    }
-}
+pub use crate::symbols::Symbol;
 
 fn load(environment: &Environment, path: &Path, threads: usize) -> Result<Session> {
     Session::builder(environment)?
@@ -107,6 +82,18 @@ fn argmax(values: &[f32]) -> usize {
         }
     }
     best
+}
+
+/// homr's `predict_best` filter: symbols of the lower staff count only on a grand staff.
+pub fn keep_for_staff(symbols: Vec<Symbol>, is_grandstaff: bool) -> Vec<Symbol> {
+    if is_grandstaff {
+        symbols
+    } else {
+        symbols
+            .into_iter()
+            .filter(|s| !s.position.starts_with("lower"))
+            .collect()
+    }
 }
 
 pub struct Transformer {
@@ -225,6 +212,7 @@ impl Transformer {
                 slur: text(&vocabulary.slur, s),
                 position: text(&vocabulary.position, pos),
                 attention,
+                image_position: None,
             });
             (rhythm, pitch, lift, articulation, slur) =
                 (r as i64, p as i64, l as i64, a as i64, s as i64);

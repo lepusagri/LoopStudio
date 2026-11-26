@@ -10,8 +10,8 @@ Rust-Portierung von [homr](https://github.com/liebharc/homr) 0.7.1 (optische Not
 | --- | --- | --- |
 | 1 | Vorbereitung (Autocrop, Skalierung auf 1920 px, CLAHE) und Segmentierung | fertig |
 | 2 | Notensysteme finden, zusammenfassen und entzerren | fertig |
-| 3 | Transformer (Encoder/Decoder, Vokabular) | offen |
-| 4 | MusicXML-Ausgabe | offen |
+| 3 | Transformer (Encoder/Decoder, Vokabular) | fertig |
+| 4 | MusicXML-Ausgabe | fertig (ohne Titelerkennung) |
 | 5 | App nutzt die Rust-Fassung, Python-Umgebung entfällt | offen |
 
 Die benötigten OpenCV- und Pillow-Funktionen sind in `src/cv.rs` in reinem Rust nachgebaut (keine native Bildbibliothek nötig, wichtig für Android). Rundung und Randbehandlung folgen dem Original.
@@ -22,6 +22,11 @@ Die benötigten OpenCV- und Pillow-Funktionen sind in `src/cv.rs` in reinem Rust
 
 - Vorbereitung: Zuschnitt exakt; Scan und Tisch-Bild pixelgleich, beim Foto im Mittel 0,06 Graustufen Abweichung (JPEG-Dekoder).
 - Segmentierung: 100 % gleiche Klassen beim Scan und Tisch-Bild, 99,9 % beim Foto.
+
+- Transformer (`src/transformer.rs`, `tests/transformer.rs`): auf den Notenzeilen-Bildern dieselben Symbole wie homr, auch die Aufmerksamkeits-Positionen.
+- Stimmen und MusicXML (`src/symbols.rs`, `src/score.rs`, `src/musicxml.rs`): auf den Testbildern byte-gleiche MusicXML-Dateien (`tests/score.rs`), dazu 250 zufällige Symbolfolgen mit Triolen, Wiederholungen, Volten, Dynamik und Mehrtaktpausen (`tests/xml.rs`).
+
+Nicht portiert ist die Titelerkennung (eigenes OCR-Modell); `work-title` bleibt leer. Beim Foto (JPEG) weichen die `imgpos`-Kommentare um bis zu 1 Pixel ab, weil der JPEG-Dekoder minimal anders rundet; die Noten sind gleich.
 
 Weitere Tests (`tests/geometry.rs`, `tests/symbols.rs`, `tests/staffs.rs`) gehen von homrs Segmentierung aus und vergleichen die folgenden Schritte:
 
@@ -46,10 +51,18 @@ cargo run --release -- prepare foto.jpg --out ergebnis
 cargo run --release -- segment foto.jpg --out ergebnis --models <Modellordner> --onnxruntime <onnxruntime-Bibliothek>
 ```
 
+`transcribe` liest die Noten und schreibt MusicXML wie homr (Modellordner mit `segnet_308-….onnx`, `encoder_pytorch_model_509-….onnx` und `decoder_pytorch_model_509-….onnx`):
+
+```
+cargo run --release -- transcribe foto.jpg --out noten.musicxml --models <Modellordner> --onnxruntime <onnxruntime-Bibliothek>
+```
+
+Für den Transformer-Test: `LOOPSTUDIO_OMR_TRANSFORMER=<Ordner mit Encoder und Decoder>`.
+
 `staffs` führt alles bis zu den Notenzeilen-Bildern aus und schreibt `staff-N.png` (1280 × 256, Eingabe des Transformers) und `staffs.json`:
 
 ```
 cargo run --release -- staffs foto.jpg --out ergebnis --models <Modellordner> --onnxruntime <onnxruntime-Bibliothek>
 ```
 
-`segment` schreibt `preprocessed.png` (Eingabe der Segmentierung), `classes.png` (0 Hintergrund, 1 Hälse/Pausen, 2 Notenköpfe, 3 Schlüssel/Vorzeichen, 4 Notenlinien, 5 weitere Symbole) und `meta.json` mit Laufzeiten. Auf einem 2-Kern-Rechner mit 2,3 GHz: Vorbereitung 0,1–0,3 s, Segmentierung rund 1,7 s (homr in Python: rund 2,3 s), Notensysteme und Notenzeilen-Bilder rund 0,4 s.
+`segment` schreibt `preprocessed.png` (Eingabe der Segmentierung), `classes.png` (0 Hintergrund, 1 Hälse/Pausen, 2 Notenköpfe, 3 Schlüssel/Vorzeichen, 4 Notenlinien, 5 weitere Symbole) und `meta.json` mit Laufzeiten. Auf einem 2-Kern-Rechner mit 2,3 GHz: Vorbereitung 0,1–0,3 s, Segmentierung rund 1,7 s (homr in Python: rund 2,3 s), Notensysteme und Notenzeilen-Bilder rund 0,4 s; eine ganze Seite mit Transformer rund 5 s.

@@ -175,6 +175,32 @@ def transformer():
     return _transformer
 
 
+def score_golden(out: Path, debug, predictions, systems) -> None:
+    """Stage 4 checkpoint: the voices of the page and the MusicXML (without title)."""
+    import io
+    import xml.etree.ElementTree as ET
+
+    from homr import staff_parsing
+    from homr.music_xml_generator import XmlGeneratorArguments, generate_xml
+    from homr.point_mapping import chain, undo_crop, undo_resize
+
+    meta = json.loads((out / "meta.json").read_text())
+    cropped = (meta["cropped"][1], meta["cropped"][0])
+    to_input = chain(undo_resize(cropped, predictions.preprocessed.shape), undo_crop(*meta["offset"]))
+    transformer()  # makes sure the CPU models are loaded
+    staff_parsing.parse_staff_tromr.__globals__["inference"] = _transformer
+    config = _transformer.config
+    voices = staff_parsing.parse_staffs(debug, systems, predictions.preprocessed, config, -1, to_input)
+    xml = generate_xml(XmlGeneratorArguments(), voices, "")
+    buffer = io.StringIO()
+    ET.ElementTree(xml).write(buffer, encoding="unicode", xml_declaration=True)
+    (out / "score.musicxml").write_text(buffer.getvalue())
+    data = [[[s.rhythm, s.pitch, s.lift, s.articulation, s.slur, s.position]
+             + (list(map(float, s.image_coordinates)) if s.image_coordinates is not None else []) for s in v]
+            for v in voices]
+    (out / "voices.json").write_text(json.dumps(data) + "\n")
+
+
 def system_golden(out: Path, debug, predictions, staffs) -> None:
     """Stage 4 checkpoint: braces, systems, their repair and the staff images for the transformer."""
     from homr.brace_dot_detection import find_braces_brackets_and_grand_staff_lines, prepare_brace_dot_image
@@ -209,6 +235,7 @@ def system_golden(out: Path, debug, predictions, staffs) -> None:
                            "grid": [[float(p.x)] + [float(y) for y in p.y] for p in transformed.grid]})
             index += 1
     data = {"braceDot": boxes(brace_dot), "systems": describe(systems), "repaired": describe(repaired), "images": images}
+    score_golden(out, debug, predictions, repaired)
     (out / "systems.json").write_text(json.dumps(data) + "\n")
     print(out.name, "systems", [len(r) for r in data["repaired"]], "images", len(images))
 
@@ -320,6 +347,82 @@ def opencv_golden(folder: Path) -> None:
     (folder / "opencv.json").write_text(json.dumps(data) + "\n")
 
 
+def xml_golden(folder: Path) -> None:
+    """Random token sequences through homr's voice clean-up and MusicXML generator (xml.json)."""
+    import io
+    import random
+    import xml.etree.ElementTree as ET
+
+    from homr.music_xml_generator import XmlGeneratorArguments, generate_xml
+    from homr.staff_parsing import _clean_up_voice
+    from homr.transformer.vocabulary import EncodedSymbol
+
+    rnd = random.Random(23)
+    articulations = ["_", "accent", "staccato", "tenuto", "fermata", "accent_staccato", "trill", "tremolo",
+                     "arpeggiate", "accentStrong", "breathMark", "staccatissimo", "dynamic_dolce", "turn"]
+    durations = ["4", "8", "16", "2", "1", "4.", "8.", "2.", "12", "6", "24", "8G", "16G", "3", "0", "32", "48"]
+    pitches = [f"{n}{o}" for o in (2, 3, 4, 5) for n in "CDEFGAB"]
+
+    def note(position: str, rest: bool = False) -> EncodedSymbol:
+        d = rnd.choice(durations)
+        if rest:
+            return EncodedSymbol(f"rest_{d}", "_", "_", "_", "_", position)
+        return EncodedSymbol(f"note_{d}", rnd.choice(pitches), rnd.choice(["_", "_", "_", "#", "b", "N", "##"]),
+                             rnd.choice(articulations), rnd.choice(["_", "_", "_", "slurStart", "slurStop", "slurStart_slurStop"]),
+                             position)
+
+    def voice(two_staves: bool) -> list[EncodedSymbol]:
+        result = [EncodedSymbol("clef_G2", "_", "_", "_", "_", "upper")]
+        if two_staves:
+            result += [EncodedSymbol("chord"), EncodedSymbol("clef_F4", "_", "_", "_", "_", "lower")]
+        result += [EncodedSymbol(f"keySignature_{rnd.randint(-4, 4)}"), EncodedSymbol(rnd.choice(["timeSignature/4", "timeSignature/8", "timeSignature/2"]))]
+        for _measure in range(rnd.randint(2, 7)):
+            for _ in range(rnd.randint(1, 8)):
+                kind = rnd.random()
+                positions = ["upper", "upper2"] + (["lower", "lower2"] if two_staves else [])
+                if kind < 0.05:
+                    result.append(EncodedSymbol(f"dynamic_{rnd.choice(['p', 'f', 'mf', 'empty'])}", "_", "_", rnd.choice(["_", "dynamic_dolce"]), "_", "upper"))
+                    continue
+                if kind < 0.08:
+                    result.append(EncodedSymbol(rnd.choice(["clef_F4", "clef_G2"]), "_", "_", "_", "_", rnd.choice(positions)))
+                    continue
+                chord = [note(rnd.choice(positions), rnd.random() < 0.15) for _ in range(rnd.choice([1, 1, 1, 2, 3]))]
+                for i, n in enumerate(chord):
+                    if i > 0:
+                        result.append(EncodedSymbol("chord"))
+                    result.append(n)
+                if rnd.random() < 0.05:
+                    result += [EncodedSymbol("chord"), EncodedSymbol(rnd.choice(["barline", "keySignature_2", "clef_G2"]), "_" if False else ".", ".", ".", ".", ".")]
+            bar = rnd.choice(["barline"] * 6 + ["doublebarline", "bolddoublebarline", "repeatStart", "repeatEnd", "repeatEndStart", "voltaStart", "voltaStop", "voltaDiscontinue"])
+            result.append(EncodedSymbol(bar))
+            if rnd.random() < 0.1:
+                result.append(EncodedSymbol(f"rest_{rnd.randint(2, 5)}m", "_", "_", "_", "_", "upper"))
+                result.append(EncodedSymbol("barline"))
+            if rnd.random() < 0.1:
+                result.append(EncodedSymbol("measureRest", position="upper"))
+                result.append(EncodedSymbol("barline"))
+            if rnd.random() < 0.2:
+                result.append(EncodedSymbol("newline"))
+        return result
+
+    cases = []
+    for _ in range(250):
+        voices_in = [voice(rnd.random() < 0.5) for _ in range(rnd.choice([1, 1, 2]))]
+        try:
+            cleaned = [_clean_up_voice(list(v)) for v in voices_in]
+            xml = generate_xml(XmlGeneratorArguments(metronome=rnd.choice([None, 90])), cleaned, rnd.choice(["", "Title & <x>"]))
+        except Exception:
+            continue
+        buffer = io.StringIO()
+        ET.ElementTree(xml).write(buffer, encoding="unicode", xml_declaration=True)
+        tokens = lambda v: [[s.rhythm, s.pitch, s.lift, s.articulation, s.slur, s.position] for s in v]
+        cases.append({"input": [tokens(v) for v in voices_in], "cleaned": [tokens(v) for v in cleaned],
+                      "metronome": xml.find(".//metronome") is not None,
+                      "title": xml.findtext("work/work-title") or "", "xml": buffer.getvalue()})
+    (folder / "xml.json").write_text(json.dumps(cases) + "\n")
+    print("xml cases", len(cases))
+
+
 def golden(image_path: Path) -> None:
     out = image_path.with_suffix(".golden")
     out.mkdir(exist_ok=True)
@@ -384,6 +487,7 @@ if __name__ == "__main__":
     lines_golden(folder)
     repair_golden(folder)
     opencv_golden(folder)
+    xml_golden(folder)
     for path in sorted(folder.iterdir()):
         if path.suffix.lower() in (".png", ".jpg") and path.is_file() and not path.name.startswith(("noise.", "lines.")):
             golden(path)

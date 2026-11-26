@@ -151,7 +151,7 @@ fn dewarp(
     image: &GrayImage,
     span: Vec<Vec<(i64, i64)>>,
     optimal: Vec<Vec<(i64, i64)>>,
-) -> GrayImage {
+) -> (GrayImage, Vec<Piece>) {
     let (w, h) = (image.width() as i64, image.height() as i64);
     let complete = |mut lines: Vec<Vec<(i64, i64)>>| -> Vec<(f32, f32)> {
         for line in lines.iter_mut() {
@@ -170,7 +170,7 @@ fn dewarp(
     let src = complete(span);
     let dst = complete(optimal);
     if src.len() < 3 {
-        return image.clone();
+        return (image.clone(), Vec::new());
     }
     let rect = imgproc::bounding_rect_f32(&src);
     let mut subdiv = Subdiv2D::new((rect.0 - 10, rect.1 - 10, rect.2 + 20, rect.3 + 20));
@@ -188,16 +188,23 @@ fn dewarp(
         best.filter(|b| b.1 < 1e-3).map(|b| b.0)
     };
     let mut output = GrayImage::from_pixel(w as u32, h as u32, Luma([1]));
+    let mut pieces = Vec::new();
     for t in subdiv.triangles() {
         let (Some(a), Some(b), Some(c)) = (index(t[0]), index(t[1]), index(t[2])) else {
             continue;
         };
         let src_tri = [src[a], src[b], src[c]];
         let dst_tri = [dst[a], dst[b], dst[c]];
-        if degenerate(&src_tri)
-            || degenerate(&dst_tri)
-            || imgproc::affine_transform(&src_tri, &dst_tri).is_none()
-        {
+        let matrix = if degenerate(&src_tri) || degenerate(&dst_tri) {
+            None
+        } else {
+            imgproc::affine_transform(&src_tri, &dst_tri)
+        };
+        pieces.push(Piece {
+            dst: dst_tri,
+            matrix,
+        });
+        if matrix.is_none() {
             continue;
         }
         let sr = imgproc::bounding_rect_f32(&src_tri);
@@ -248,7 +255,64 @@ fn dewarp(
             }
         }
     }
-    output
+    (output, pieces)
+}
+
+/// A triangle of the dewarping: its corners in the straightened image and the affine
+/// transformation into it (None for degenerate triangles).
+#[derive(Clone, Debug)]
+pub struct Piece {
+    dst: [(f32, f32); 3],
+    matrix: Option<[f64; 6]>,
+}
+
+/// `PiecewiseAffineTransform.inverse_transform_point`.
+fn undewarp(pieces: &[Piece], p: (f64, f64)) -> (f64, f64) {
+    let (px, py) = (p.0 as f32, p.1 as f32);
+    for piece in pieces {
+        let Some(m) = piece.matrix else { continue };
+        let t = piece.dst;
+        let cross =
+            |a: (f32, f32), b: (f32, f32)| (b.0 - a.0) * (py - a.1) - (b.1 - a.1) * (px - a.0);
+        let (d1, d2, d3) = (cross(t[0], t[1]), cross(t[1], t[2]), cross(t[2], t[0]));
+        let negative = d1 < 0. || d2 < 0. || d3 < 0.;
+        let positive = d1 > 0. || d2 > 0. || d3 > 0.;
+        if negative && positive {
+            continue;
+        }
+        // cv2.invertAffineTransform
+        let d = m[0] * m[4] - m[1] * m[3];
+        let d = if d != 0. { 1. / d } else { 0. };
+        let (a11, a22, a12, a21) = (m[4] * d, m[0] * d, -m[1] * d, -m[3] * d);
+        let b1 = -a11 * m[2] - a12 * m[5];
+        let b2 = -a21 * m[2] - a22 * m[5];
+        let (x, y) = (px as f64, py as f64);
+        return (a11 * x + a12 * y + b1, a21 * x + a22 * y + b2);
+    }
+    p
+}
+
+/// The way back from the transformer canvas to the page (homr's `to_page` mapping).
+#[derive(Clone, Debug)]
+pub struct ToPage {
+    y_offset: f64,
+    canvas_scale: (f64, f64),
+    crop2: (f64, f64),
+    pieces: Vec<Piece>,
+    crop1: (f64, f64),
+    page_scale: (f64, f64),
+}
+
+impl ToPage {
+    /// A point of the canvas (e.g. the transformer's attention) on the preprocessed page.
+    pub fn map(&self, p: (f64, f64)) -> (f64, f64) {
+        let p = (p.0, p.1 - self.y_offset);
+        let p = (p.0 / self.canvas_scale.0, p.1 / self.canvas_scale.1);
+        let p = (p.0 + self.crop2.0, p.1 + self.crop2.1);
+        let p = undewarp(&self.pieces, p);
+        let p = (p.0 + self.crop1.0, p.1 + self.crop1.1);
+        (p.0 / self.page_scale.0, p.1 / self.page_scale.1)
+    }
 }
 
 /// `remove_black_contours_at_edges_of_image`: blanks larger shapes touching the image border
@@ -291,6 +355,7 @@ pub struct StaffImage {
     pub image: GrayImage,
     /// The staff in the coordinates of `image` before it was placed on the canvas.
     pub staff: Staff,
+    pub to_page: ToPage,
 }
 
 /// `prepare_staff_image(staff, page, regions)` on the preprocessed (CLAHE) page.
@@ -327,8 +392,8 @@ pub fn prepare_staff_image(staff: &Staff, page: &GrayImage, regions: &StaffRegio
     let moved = transform_staff(staff, origin, scale);
     let (span, optimal) =
         span_and_optimal_points(&moved, cropped.width() as i64, cropped.height() as i64);
-    let straight = dewarp(&cropped, span, optimal);
-    let (mut cut, _) = crop(&straight, step2);
+    let (straight, pieces) = dewarp(&cropped, span, optimal);
+    let (mut cut, top2) = crop(&straight, step2);
     remove_black_contours_at_edges(&mut cut, moved.average_unit_size);
     let mut canvas = GrayImage::from_pixel(CANVAS_WIDTH, CANVAS_HEIGHT, Luma([255]));
     if cut.width() > 0 && cut.height() > 0 {
@@ -343,9 +408,24 @@ pub fn prepare_staff_image(staff: &Staff, page: &GrayImage, regions: &StaffRegio
             }
         }
     }
+    let to_page = ToPage {
+        y_offset: ((CANVAS_HEIGHT as i64 - content_h).div_euclid(2)) as f64,
+        canvas_scale: (
+            content_w as f64 / cut.width() as f64,
+            content_h as f64 / cut.height() as f64,
+        ),
+        crop2: (top2.0 as f64, top2.1 as f64),
+        pieces,
+        crop1: (top.0 as f64, top.1 as f64),
+        page_scale: (
+            resized.width() as f64 / page.width() as f64,
+            resized.height() as f64 / page.height() as f64,
+        ),
+    };
     StaffImage {
         image: canvas,
         staff: moved,
+        to_page,
     }
 }
 
