@@ -10,11 +10,17 @@ fn pdf_pages_match_homr() {
         return;
     };
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    let pages = loopstudio_omr::pdf::render_pages(Path::new(&library), &fixtures.join("tab.pdf"), 300.).unwrap();
+    let pages =
+        loopstudio_omr::pdf::render_pages(Path::new(&library), &fixtures.join("tab.pdf"), 300.)
+            .unwrap();
     assert_eq!(pages.len(), 1);
     // homr writes the page with cv2.imwrite (BGR); image reads it as RGB, BgrImage keeps BGR order
     let want = loopstudio_omr::cv::read_bgr(&fixtures.join("tab.pdf.png")).unwrap();
     assert_eq!(pages[0].dimensions(), want.dimensions());
-    let off = pages[0].pixels().zip(want.pixels()).filter(|(a, b)| a != b).count();
+    let off = pages[0]
+        .pixels()
+        .zip(want.pixels())
+        .filter(|(a, b)| a != b)
+        .count();
     assert_eq!(off, 0, "{off} pixels differ");
 }
