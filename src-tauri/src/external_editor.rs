@@ -447,24 +447,102 @@ pub async fn read_external_score(
     .await
     .map_err(|e| e.to_string())?
 }
-#[tauri::command]
-pub fn launch_external_score(
-    app: tauri::AppHandle,
-    project: Option<String>,
-    session_id: String,
-    document_id: String,
-    context: String,
-) -> Result<String, String> {
-    let root = root(&app, project.as_deref())?;
-    let directory = session_dir(&root, &session_id, &document_id, &context)?;
-    let path = contained(&root, &directory.join(WORKING_FILE))?;
-    let program = guitar_pro_path(app)?
-        .ok_or("Guitar Pro wurde nicht gefunden. Bitte GuitarPro.exe auswählen.")?;
-    let program = dunce::simplified(Path::new(&program)).to_path_buf();
-    // Direct argument passing; never a command shell or file association.
+/// Windows: opens files exactly like a double-click in Explorer. Guitar Pro 8 ignores a file
+/// passed on its command line and starts with its home page; its file association (which
+/// Explorer uses) opens the file.
+#[cfg(windows)]
+mod shell {
+    use std::{
+        ffi::OsStr,
+        os::windows::ffi::OsStrExt,
+        path::{Path, PathBuf},
+    };
+    use windows_sys::Win32::{
+        System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
+        UI::{
+            Shell::{
+                AssocQueryStringW, ShellExecuteExW, ASSOCF_NOTRUNCATE, ASSOCSTR_EXECUTABLE,
+                SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+            },
+            WindowsAndMessaging::SW_SHOWNORMAL,
+        },
+    };
+
+    fn wide(value: &OsStr) -> Vec<u16> {
+        value.encode_wide().chain(Some(0)).collect()
+    }
+
+    /// The program a double-click on a .gp file starts.
+    pub fn gp_handler() -> Option<PathBuf> {
+        let extension = wide(OsStr::new(".gp"));
+        let mut buffer = vec![0u16; 4096];
+        let mut length = buffer.len() as u32;
+        // SAFETY: valid NUL-terminated input, output buffer of `length` UTF-16 units.
+        let result = unsafe {
+            AssocQueryStringW(
+                ASSOCF_NOTRUNCATE,
+                ASSOCSTR_EXECUTABLE,
+                extension.as_ptr(),
+                std::ptr::null(),
+                buffer.as_mut_ptr(),
+                &mut length,
+            )
+        };
+        if result != 0 {
+            return None;
+        }
+        let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+        Some(PathBuf::from(String::from_utf16_lossy(&buffer[..end])))
+    }
+
+    /// Opens `file` with its association, like Explorer (including DDE handlers).
+    pub fn open(file: &Path) -> Result<(), String> {
+        let verb = wide(OsStr::new("open"));
+        let target = wide(file.as_os_str());
+        let folder = wide(file.parent().unwrap_or(file).as_os_str());
+        // SAFETY: plain C struct; all pointers stay valid until ShellExecuteExW returns.
+        unsafe {
+            let initialised =
+                CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) >= 0;
+            let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+            info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+            info.lpVerb = verb.as_ptr();
+            info.lpFile = target.as_ptr();
+            info.lpDirectory = folder.as_ptr();
+            info.nShow = SW_SHOWNORMAL;
+            let opened = ShellExecuteExW(&mut info) != 0;
+            let error = std::io::Error::last_os_error();
+            if initialised {
+                CoUninitialize();
+            }
+            if opened {
+                Ok(())
+            } else {
+                Err(error.to_string())
+            }
+        }
+    }
+}
+
+fn start_guitar_pro(program: &Path, path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        // Only when .gp files belong to the chosen Guitar Pro; never another program.
+        let associated = shell::gp_handler().and_then(|p| dunce::canonicalize(p).ok());
+        if associated.is_some() && associated == dunce::canonicalize(program).ok() {
+            return shell::open(path).map_err(|e| {
+                crate::trf!(
+                    "Guitar Pro could not be started: {e}",
+                    "Guitar Pro konnte nicht gestartet werden: {e}"
+                )
+            });
+        }
+    }
+    // Direct argument passing; never a command shell.
     let mut command = if cfg!(windows) {
-        let mut command = Command::new(&program);
-        command.arg(dunce::simplified(&path));
+        let mut command = Command::new(program);
+        command.arg(path);
         // Like the Start menu entry: Guitar Pro starts in its installation folder.
         if let Some(folder) = program.parent() {
             command.current_dir(folder);
@@ -473,7 +551,7 @@ pub fn launch_external_score(
     } else {
         let converted = Command::new("winepath")
             .arg("-w")
-            .arg(&path)
+            .arg(path)
             .output()
             .map_err(|_| {
                 "Guitar Pro benötigt unter Linux Wine und winepath. Bitte Wine einrichten."
@@ -483,7 +561,7 @@ pub fn launch_external_score(
         }
         let mut command = Command::new("wine");
         command
-            .arg(&program)
+            .arg(program)
             .arg(String::from_utf8_lossy(&converted.stdout).trim());
         command
     };
@@ -496,7 +574,29 @@ pub fn launch_external_score(
     std::thread::spawn(move || {
         let _ = child.wait();
     });
-    Ok(dunce::simplified(&path).to_string_lossy().into_owned())
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn launch_external_score(
+    app: tauri::AppHandle,
+    project: Option<String>,
+    session_id: String,
+    document_id: String,
+    context: String,
+) -> Result<String, String> {
+    let root = root(&app, project.as_deref())?;
+    let directory = session_dir(&root, &session_id, &document_id, &context)?;
+    let path = dunce::simplified(&contained(&root, &directory.join(WORKING_FILE))?).to_path_buf();
+    let program = guitar_pro_path(app)?
+        .ok_or("Guitar Pro wurde nicht gefunden. Bitte GuitarPro.exe auswählen.")?;
+    let program = dunce::simplified(Path::new(&program)).to_path_buf();
+    // Opening via the association can wait for Guitar Pro to answer; keep the UI free.
+    let opened = path.clone();
+    tauri::async_runtime::spawn_blocking(move || start_guitar_pro(&program, &opened))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
