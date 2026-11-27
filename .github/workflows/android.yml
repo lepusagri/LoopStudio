@@ -56,8 +56,17 @@ jobs:
           mkdir -p pdfium src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a
           tar -xzf pdfium.tgz -C pdfium
           cp pdfium/lib/libpdfium.so src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a/
+      # Keeps Gradle's downloads between runs, so fewer requests reach Maven Central.
+      - uses: gradle/actions/setup-gradle@v4
       - name: Build APK
-        run: npm run tauri android build -- --debug --target aarch64 --apk
+        run: |
+          # Maven Central sometimes answers runner downloads with 429 Too Many Requests; retry before giving up.
+          for attempt in 1 2 3; do
+            npm run tauri android build -- --debug --target aarch64 --apk && exit 0
+            echo "Build attempt $attempt failed; retrying in 60 s"
+            sleep 60
+          done
+          exit 1
       - name: Check and collect APK
         run: |
           apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
