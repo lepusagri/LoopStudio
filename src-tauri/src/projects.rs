@@ -572,13 +572,16 @@ pub fn list_projects(
 }
 #[tauri::command]
 pub fn default_project_dir(app: tauri::AppHandle) -> Result<String, String> {
-    Ok(app
+    // Android offers no freely writable shared folder; projects live in the app's own storage there.
+    #[cfg(target_os = "android")]
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?.join("projects");
+    #[cfg(not(target_os = "android"))]
+    let base = app
         .path()
         .document_dir()
         .map_err(|e| e.to_string())?
-        .join("LoopStudio/Projekte")
-        .to_string_lossy()
-        .into_owned())
+        .join("LoopStudio/Projekte");
+    Ok(base.to_string_lossy().into_owned())
 }
 #[tauri::command]
 pub async fn open_project(app: tauri::AppHandle, path: String) -> Result<Value, String> {

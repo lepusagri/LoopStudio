@@ -1284,6 +1284,8 @@ function App() {
         if (project || !media) throw new Error(t('Please open a recording without a project first.'));
         let source = media.nativePath;
         if (!source && media.blob) {
+          if (media.blob.size > 512 * 1024 * 1024 && androidPreview)
+            throw new Error(t('On Android, recordings up to 512 MB can be used for projects.'));
           if (media.blob.size > 512 * 1024 * 1024) {
             setProjectBusy(t('Please choose the original recording for this project …'));
             const original = await open({
@@ -1483,7 +1485,7 @@ function App() {
           <strong>{t('Android preview')}</strong>
           <br />
           {t(
-            'Demo, playback, practice tools, score import with fingering, instrument sounds and sheet music recognition from photos. Projects, analysis, the tab tools and the external editor are not available here yet.',
+            'Demo, playback, practice tools, projects, Jellyfin, score import with fingering, instrument sounds and sheet music recognition from photos. Analysis, the tab tools and the external editor are not available here yet.',
           )}
         </aside>
       )}
@@ -1631,7 +1633,7 @@ function App() {
                 {t('Save now')}
               </button>
             )}
-            {!project && media && !androidPreview && (
+            {!project && media && (
               <button
                 className="button subtle"
                 onClick={() => {
@@ -1660,7 +1662,7 @@ function App() {
                 <Headphones size={16} /> {t('Load demo')}
               </button>
             )}
-            {isTauri() && !androidPreview && !project && (
+            {isTauri() && !project && (
               <button
                 className="button subtle"
                 title={t('Open a video or song from your Jellyfin server')}

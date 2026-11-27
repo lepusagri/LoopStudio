@@ -113,8 +113,15 @@ export const de: Record<string, string> = {
   'Delete loop {name}': 'Loop {name} löschen',
   'Delete note': 'Note löschen',
   'Demo notes': 'Demo-Noten',
-  'Demo, playback, practice tools, score import with fingering, instrument sounds and sheet music recognition from photos. Projects, analysis, the tab tools and the external editor are not available here yet.':
-    'Demo, Wiedergabe, Übungsfunktionen, Notenimport mit Griffberechnung, Instrumentenklänge und Notenerkennung aus Fotos. Projekte, Analyse, Tab-Werkzeuge und externer Editor sind hier noch nicht verfügbar.',
+  'Demo, playback, practice tools, projects, Jellyfin, score import with fingering, instrument sounds and sheet music recognition from photos. Analysis, the tab tools and the external editor are not available here yet.':
+    'Demo, Wiedergabe, Übungswerkzeuge, Projekte, Jellyfin, Notenimport mit Griffen, Instrumentenklänge und Notenerkennung aus Fotos. Analyse, Tab-Werkzeuge und externer Editor sind hier noch nicht verfügbar.',
+  'On Android, recordings up to 512 MB can be used for projects.':
+    'Auf Android lassen sich Aufnahmen bis 512 MB für Projekte verwenden.',
+  'Copied into the project': 'Wird ins Projekt kopiert',
+  'No recording chosen yet': 'Noch keine Aufnahme gewählt',
+  'Preparing the recording …': 'Aufnahme wird vorbereitet …',
+  'Projects are kept in the app storage on this device.':
+    'Projekte werden im App-Speicher dieses Geräts abgelegt.',
   'Demucs separates guitar, piano, bass, drums, vocals and other instruments. Basic Pitch estimates the pitches. Results are not error-free transcriptions; piano and quiet instruments in particular can be incomplete. Drums get no piano notes. Supported media formats depend on Windows/WebView2.':
     'Demucs trennt Gitarre, Piano, Bass, Schlagzeug, Gesang und weitere Instrumente. Basic Pitch schätzt die Tonhöhen. Ergebnisse sind keine fehlerfreien Transkriptionen; besonders Piano und leise Instrumente können unvollständig sein. Schlagzeug erhält keine Klaviernoten. Unterstützte Medienformate hängen von Windows/WebView2 ab.',
   'Detect number of strings': 'Saitenzahl automatisch',

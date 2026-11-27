@@ -31,13 +31,19 @@ Die Dateitests verwenden DevTools zum Setzen des Dateiinputs und ausschließlich
 - Im Container geprüft: Die Erkennung im Prozess liefert für die Testseiten dasselbe MusicXML wie das Desktop-Programm (`notes_ocr_mobile`-Tests). Auf Geräten noch zu prüfen: Speicherbedarf (Segmentierung einer ganzen Seite), Dauer und Wärme auf ARM64-Telefonen. „MusicXML speichern“ ist auf Android ausgeblendet, „Im Übungsraum öffnen“ funktioniert.
 - Die anderen Werkzeuge (PDF-to-GP5, Guitar Tab OMR) bleiben auf Android gesperrt.
 
+## Projekte und Jellyfin auf Android
+
+- **Projekte**: „Neues Projekt“ und „Aktuelle Sitzung als Projekt speichern“ sind freigeschaltet. Die Aufnahme kommt aus der Android-Dateiauswahl (bis 512 MB) oder aus Jellyfin und wird ins Projekt kopiert. Projekte liegen im privaten App-Speicher (`app_data_dir/projects`), weil Android keinen frei beschreibbaren gemeinsamen Ordner bietet; eine Ordnerwahl gibt es dort nicht. Geöffnet werden sie über „Zuletzt verwendet“. „Projekt öffnen“ für beliebige `.loopstudio`-Dateien bleibt dem Desktop vorbehalten (Content-URIs des Storage Access Framework werden noch nicht unterstützt).
+- **Jellyfin**: Anmelden, Bibliotheken durchsuchen und Videos/Songs holen funktioniert wie am Desktop, im Übungsraum und bei „Neues Projekt“.
+- Noch auf Geräten zu prüfen: Wiedergabe großer Projekt- und Jellyfin-Videos über das Asset-Protokoll, Speicherbedarf beim Kopieren großer Aufnahmen.
+
 ## Noch nicht portierte Funktionen
 
 | Bereich | Aktueller Stand und nötige Arbeit |
 | --- | --- |
 | Demucs, Basic Pitch, MuScriptor, Rhythmusanalyse | Die Desktop-App startet externe Programme und benutzt Desktop-Laufzeitbibliotheken. Für Android sind passende NDK-Bibliotheken und eine mobile Ausführung innerhalb der App sowie Speicher-/Leistungstests nötig. |
 | PDF-to-GP5 und Guitar Tab OMR | Die Desktop-Python-Laufzeit wird nicht in das APK gepackt. Der bisherige Python-Konverter und seine Bibliotheken können nicht unverändert übernommen werden. Eine Android-Laufzeit oder eine nachgewiesen gleichwertige native/ONNX-Pipeline müsste eigens integriert werden. (Die Notenerkennung aus Fotos ist seit Vorschau 3 portiert.) |
-| Projektordner und externe Dateien | Android liefert über seine Dateiauswahl Content-URIs. Projektimport/-export benötigt eine Behandlung über den Storage Access Framework statt normaler Desktop-Dateipfade. Die Vorschau sperrt Projektaktionen. |
+| Projektimport/-export | Projekte im App-Speicher funktionieren (siehe oben). Projekte von außen öffnen oder in gemeinsame Ordner exportieren braucht noch den Storage Access Framework statt Desktop-Dateipfaden. |
 | Externer Guitar-Pro-Editor | Die Desktop-Integration startet Guitar Pro beziehungsweise Wine. Android benötigt eine eigene Intent-/Dokumentübergabe und ein abgestimmtes Verfahren für den Rückimport. |
 | Benutzeroberfläche | Grundansicht und Wiedergabe funktionieren. Eine vollständige Prüfung von Touch-Bedienung, Tablets, Tastatur, Drehung und allen Notenbearbeitungsfunktionen steht aus. |
 
