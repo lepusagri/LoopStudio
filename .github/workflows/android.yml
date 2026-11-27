@@ -42,7 +42,7 @@ jobs:
           npm run tauri android init -- --ci
           # Light status-bar icons over the application's dark background.
           for flavor in values values-night; do
-            sed -i 's|<!-- Customize your theme here. -->|<item name="android:windowLightStatusBar">false</item><item name="android:windowLightNavigationBar">false</item><item name="android:windowBackground">#111615</item><item name="android:statusBarColor">#111615</item>|' \
+            sed -i 's|<!-- Customize your theme here. -->|<item name="android:windowLightStatusBar">false</item><item name="android:windowLightNavigationBar">false</item><item name="android:windowBackground">#0d1015</item><item name="android:statusBarColor">#0d1015</item>|' \
               "src-tauri/gen/android/app/src/main/res/$flavor/themes.xml"
           done
           # ONNX Runtime for Android (MIT): libonnxruntime.so for fingering and sheet music recognition.
