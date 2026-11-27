@@ -298,7 +298,7 @@ export function Timeline({
         <svg viewBox="0 0 1000 62" preserveAspectRatio="none" aria-hidden="true">
           {peaks.length ? (
             <>
-              <g fill="#455e50">{bars}</g>
+              <g fill="#434f60">{bars}</g>
               {valid && (
                 <>
                   <defs>
@@ -306,14 +306,14 @@ export function Timeline({
                       <rect x={x(range.a!) * 10} y="0" width={(x(range.b!) - x(range.a!)) * 10} height="62" />
                     </clipPath>
                   </defs>
-                  <g fill="#bbef8d" clipPath={`url(#${selectionId})`}>
+                  <g fill="#f5a524" clipPath={`url(#${selectionId})`}>
                     {bars}
                   </g>
                 </>
               )}
             </>
           ) : (
-            <line x1="0" x2="1000" y1="31" y2="31" stroke="#455e50" strokeWidth="2" />
+            <line x1="0" x2="1000" y1="31" y2="31" stroke="#434f60" strokeWidth="2" />
           )}
         </svg>
         {valid && (

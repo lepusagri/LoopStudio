@@ -366,6 +366,7 @@ export const de: Record<string, string> = {
   'Point B must be at least 0.1 seconds after A.': 'Punkt B muss mindestens 0,1 Sekunden hinter A liegen.',
   'Position in the score file': 'Position in Notendatei',
   'Practice room': 'Übungsraum',
+  'Guitar practice studio': 'Gitarren-Übungsstudio',
   'Practice sessions could not be saved. Please check disk space and permissions.':
     'Übungen konnten nicht gespeichert werden. Bitte Speicherplatz und Berechtigungen prüfen.',
   'Practice view': 'Übungsansicht',

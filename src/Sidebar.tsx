@@ -1,10 +1,11 @@
 import type React from 'react';
-import { Activity, FolderOpen, HelpCircle, Music2, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { FolderOpen, HelpCircle, Music2, Repeat2, Settings, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { formatTime, type Loop } from './music';
 import { practiceSummary } from './loopPractice';
 import { loopColor } from './loopColors';
 import { LANGUAGES, setLanguage, t, useLanguage, type Language } from './i18n';
 import { androidPreview } from './platform';
+import { BrandLogo } from './BrandLogo';
 
 export type Area = 'projects' | 'studio' | 'tools' | 'settings';
 type Props = {
@@ -38,9 +39,12 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <span className="brand-icon">
-          <Activity size={22} />
+          <BrandLogo />
         </span>
-        Loop<span>Studio</span>
+        <span className="brand-text">
+          LoopStudio
+          <small>{t('Guitar practice studio')}</small>
+        </span>
       </div>
       <div className="sidebar-caption">{t('YOUR PRACTICE ROOM')}</div>
       <button
@@ -48,14 +52,14 @@ export function Sidebar({
         title={t('Projects')}
         onClick={onProjects}
       >
-        <FolderOpen size={17} /> {t('Projects')} {area === 'projects' && <span className="nav-dot" />}
+        <FolderOpen size={18} /> {t('Projects')} {area === 'projects' && <span className="nav-dot" />}
       </button>
       <button
         className={area === 'studio' ? 'nav-active' : 'nav-button'}
         title={t('Practice room')}
         onClick={onStudio}
       >
-        <SlidersHorizontal size={17} /> {t('Practice room')}{' '}
+        <SlidersHorizontal size={18} /> {t('Practice room')}{' '}
         {area === 'studio' && <span className="nav-dot" />}
       </button>
       <button
@@ -64,7 +68,7 @@ export function Sidebar({
         disabled={androidPreview}
         onClick={onTools}
       >
-        <Music2 size={17} /> {t('Tools')} {area === 'tools' && <span className="nav-dot" />}
+        <Music2 size={18} /> {t('Tools')} {area === 'tools' && <span className="nav-dot" />}
       </button>
       <button
         className={area === 'settings' ? 'nav-active' : 'nav-button'}
@@ -72,8 +76,7 @@ export function Sidebar({
         disabled={androidPreview}
         onClick={onSettings}
       >
-        <SlidersHorizontal size={17} /> {t('Global settings')}{' '}
-        {area === 'settings' && <span className="nav-dot" />}
+        <Settings size={18} /> {t('Global settings')} {area === 'settings' && <span className="nav-dot" />}
       </button>
       <div style={{ display: area === 'studio' ? undefined : 'none' }}>
         <div className="sidebar-caption section-gap">

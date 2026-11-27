@@ -85,6 +85,7 @@ import {
 } from './loopMaterials';
 import { TabTools } from './TabTools';
 import { Sidebar } from './Sidebar';
+import { EmptyStageIllustration } from './BrandLogo';
 import { PracticeControls, semitoneLabel } from './PracticeControls';
 import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
 import { defaultSpeedTrainer, speedAfterPass, type SpeedTrainer } from './speedTrainer';
@@ -1715,6 +1716,7 @@ function App() {
               />
               {!media && (
                 <div className="empty-stage">
+                  <EmptyStageIllustration />
                   <h2>{t('Open your music')}</h2>
                   <p>{t('Analyse a passage or load MIDI / Guitar Pro alongside.')}</p>
                   <div>
