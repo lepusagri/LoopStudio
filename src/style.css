@@ -4392,3 +4392,35 @@ input[type='range'] {
   border: 1px solid #5b492b;
   border-radius: var(--radius);
 }
+
+/* New project: recording picked from Jellyfin */
+.project-source-jellyfin {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--accent);
+}
+.project-source-jellyfin > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.project-source-jellyfin strong {
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-source-jellyfin small {
+  color: var(--muted);
+  font-size: 11.5px;
+}

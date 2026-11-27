@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { FolderOpen, Plus, Play, Repeat2, FileAudio } from 'lucide-react';
+import { FolderOpen, Plus, Play, Repeat2, FileAudio, Server } from 'lucide-react';
 import type { Session } from './music';
 import type { NewProject, RecentProject } from './projects';
 import { androidPreview } from './platform';
 import { locale, t } from './i18n';
+import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
+import { mediaFileName } from './projects';
 
 type Props = {
   projects: RecentProject[];
@@ -37,6 +39,21 @@ export function ProjectHome({
     [parent, setParent] = useState('');
   const [inheritCurrent, setInheritCurrent] = useState(false),
     [localError, setLocalError] = useState('');
+  /** Recording picked from Jellyfin: already fetched to the local cache, copied into the project on create. */
+  const [jellyfin, setJellyfin] = useState<JellyfinFetched | null>(null),
+    [jellyfinOpen, setJellyfinOpen] = useState(false);
+  const jellyfinAvailable = isTauri() && !androidPreview;
+  function pickJellyfin(media: JellyfinFetched) {
+    setJellyfinOpen(false);
+    setJellyfin(media);
+    setSource(media.path);
+    setInheritCurrent(false);
+    setLocalError('');
+    // A new pick replaces a name taken from the previous recording, never one typed by hand.
+    setName((old) => (!old || old === autoName ? media.name : old));
+    setAutoName(media.name);
+  }
+  const [autoName, setAutoName] = useState('');
   useEffect(() => {
     let active = true;
     if (isTauri())
@@ -55,6 +72,7 @@ export function ProjectHome({
     if (createCurrent && current) {
       setForm(true);
       setInheritCurrent(true);
+      setJellyfin(null);
       setSource(current.path);
       setName(current.name.replace(/\.[^.]+$/, ''));
     }
@@ -95,15 +113,15 @@ export function ProjectHome({
         ],
       });
       if (typeof path === 'string') {
+        const fileName = path
+          .split(/[\\/]/)
+          .pop()!
+          .replace(/\.[^.]+$/, '');
         setSource(path);
+        setJellyfin(null);
         setInheritCurrent(false);
-        if (!name)
-          setName(
-            path
-              .split(/[\\/]/)
-              .pop()!
-              .replace(/\.[^.]+$/, ''),
-          );
+        if (!name || name === autoName) setName(fileName);
+        setAutoName(fileName);
       }
     } catch (e) {
       setLocalError(String(e));
@@ -142,8 +160,10 @@ export function ProjectHome({
             onClick={() => {
               setForm(true);
               setInheritCurrent(false);
+              setJellyfin(null);
               setSource('');
               setName('');
+              setAutoName('');
               setLocalError('');
             }}
           >
@@ -162,6 +182,7 @@ export function ProjectHome({
               disabled={!!busy}
               onClick={() => {
                 setForm(true);
+                setJellyfin(null);
                 setSource(current.path);
                 setName(current.name.replace(/\.[^.]+$/, ''));
                 setInheritCurrent(true);
@@ -192,7 +213,18 @@ export function ProjectHome({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                onCreate({ name, source, parent, inheritCurrent });
+                onCreate(
+                  jellyfin && !inheritCurrent
+                    ? {
+                        name,
+                        source: jellyfin.path,
+                        parent,
+                        inheritCurrent: false,
+                        mediaName: mediaFileName(jellyfin.name, jellyfin.path),
+                        sessionKey: jellyfin.key,
+                      }
+                    : { name, source, parent, inheritCurrent },
+                );
               }}
             >
               <label>
@@ -208,12 +240,22 @@ export function ProjectHome({
               <label>
                 {t('Audio / video file')}
                 <div className="project-path-control">
-                  <input
-                    required
-                    value={source}
-                    disabled={!!busy || inheritCurrent}
-                    onChange={(e) => setSource(e.target.value)}
-                  />
+                  {jellyfin && !inheritCurrent ? (
+                    <span className="project-source-jellyfin" title={jellyfin.name}>
+                      <Server size={15} />
+                      <span>
+                        <strong>{jellyfin.name}</strong>
+                        <small>{t('From Jellyfin · copied into the project')}</small>
+                      </span>
+                    </span>
+                  ) : (
+                    <input
+                      required
+                      value={source}
+                      disabled={!!busy || inheritCurrent}
+                      onChange={(e) => setSource(e.target.value)}
+                    />
+                  )}
                   <button
                     type="button"
                     className="button subtle"
@@ -222,6 +264,17 @@ export function ProjectHome({
                   >
                     {t('Choose recording')}
                   </button>
+                  {jellyfinAvailable && (
+                    <button
+                      type="button"
+                      className="button subtle"
+                      disabled={!!busy || inheritCurrent}
+                      title={t('Choose a video or song from your Jellyfin server')}
+                      onClick={() => setJellyfinOpen(true)}
+                    >
+                      <Server size={15} /> {t('From Jellyfin')}
+                    </button>
+                  )}
                 </div>
               </label>
               <label>
@@ -302,7 +355,11 @@ export function ProjectHome({
             <div className="project-empty">
               <FolderOpen size={32} />
               <h3>{t('Room for your next practice.')}</h3>
-              <p>{t('Create a project from a local recording or open an existing project file.')}</p>
+              <p>
+                {t(
+                  'Create a project from a recording on this computer or from Jellyfin, or open an existing project file.',
+                )}
+              </p>
             </div>
           )}
         </div>
@@ -320,6 +377,7 @@ export function ProjectHome({
                 onClick={() => {
                   setForm(true);
                   setInheritCurrent(false);
+                  setJellyfin(null);
                   setSource(session.key);
                   setName(
                     session.key
@@ -347,6 +405,13 @@ export function ProjectHome({
           )}
         </p>
       </div>
+      {jellyfinOpen && (
+        <JellyfinDialog
+          title={t('Recording from Jellyfin')}
+          onOpen={pickJellyfin}
+          onClose={() => setJellyfinOpen(false)}
+        />
+      )}
     </main>
   );
 }

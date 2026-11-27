@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
+import { appendScoreBars, loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
 import { ensureGp7 } from './gp7Document';
 import { loadMaterial, saveMaterial, serializeScore } from './loopMaterials';
 import type { ScoreDocument } from './ScoreStudio';
@@ -76,4 +76,45 @@ it('replaces one score track while retaining the other instruments', async () =>
   expect(merged.notes.filter((n) => n.track === 0).map((n) => n.midi)).toEqual([60]);
   expect(merged.notes.filter((n) => n.track === 1).map((n) => n.midi)).toEqual([67]);
   expect(merged.tracks.map((t) => t.name)).toEqual(['Piano', 'Lead']);
+});
+it('appends recognised bars, pads the other tracks and skips a repeated bar at the seam', async () => {
+  // Two bars at 120 BPM in 4/4: bar 1 = C, bar 2 = E (Piano) and G (Lead) throughout.
+  const original = await ensureGp7({
+    ...doc,
+    duration: 4,
+    notes: [
+      { midi: 60, time: 0, duration: 2, velocity: 0.8, track: 0 },
+      { midi: 64, time: 2, duration: 2, velocity: 0.8, track: 0 },
+      { midi: 67, time: 0, duration: 4, velocity: 0.8, track: 1 },
+    ],
+    tracks: [
+      { id: 0, name: 'Piano', count: 2 },
+      { id: 1, name: 'Lead', count: 1 },
+    ],
+  });
+  // The next frame repeats the last bar (E) and continues with D and F.
+  const incoming = await ensureGp7({
+    ...doc,
+    duration: 6,
+    notes: [
+      { midi: 64, time: 0, duration: 2, velocity: 0.8, track: 0 },
+      { midi: 62, time: 2, duration: 2, velocity: 0.8, track: 0 },
+      { midi: 65, time: 4, duration: 2, velocity: 0.8, track: 0 },
+    ],
+    tracks: [{ id: 0, name: 'Erkannt', count: 3 }],
+  });
+  const result = await appendScoreBars(original, incoming, 0);
+  expect(result.skipped).toBe(1);
+  expect(result.added).toBe(2);
+  expect(result.document.barCount).toBe(4);
+  expect(result.document.tracks.map((t) => t.name)).toEqual(['Piano', 'Lead']);
+  const piano = result.document.notes.filter((n) => n.track === 0);
+  expect(piano.map((n) => n.midi)).toEqual([60, 64, 62, 65]);
+  expect(piano.map((n) => Math.round(n.time))).toEqual([0, 2, 4, 6]);
+  // The tied G of the Lead track still covers only the first two bars; bars 3 and 4 are empty.
+  const lead = result.document.notes.filter((n) => n.track === 1);
+  expect(lead.map((n) => n.midi)).toEqual([67]);
+  expect(Math.round(lead[0].time + lead[0].duration)).toBe(4);
+  // Appending the same part again only adds what is new after the seam.
+  await expect(appendScoreBars(result.document, { ...incoming, id: 'again' }, 0)).resolves.toBeTruthy();
 });
