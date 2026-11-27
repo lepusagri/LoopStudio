@@ -5,6 +5,7 @@ import { save } from '@tauri-apps/plugin-dialog';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { SHEET_INSTRUMENTS, sheetMusicDocument, type SheetInstrument } from './sheetMusic';
 import { t } from './i18n';
+import { androidPreview } from './platform';
 
 type Page = { id: string; path: string; kind: string; name: string };
 type Recognition = {
@@ -15,7 +16,13 @@ type Recognition = {
   staves: number;
   seconds: number;
 };
-type Status = { ready: boolean; supported: boolean; setupScript: string };
+type Status = {
+  ready: boolean;
+  supported: boolean;
+  setupScript: string;
+  /** Android: the models are downloaded inside the app instead of by a setup script. */
+  download?: { megabytes: number };
+};
 const MAX_PAGES = 8;
 const INSTRUMENT_KEY = 'loopstudio.sheetMusic.instrument';
 
@@ -194,6 +201,46 @@ export function SheetMusicTool({
     }
   }
 
+  /** Android: download and verify the recognition models once. */
+  async function downloadModels() {
+    const id = crypto.randomUUID();
+    job.current = id;
+    setRunning(true);
+    setBusy(true);
+    setError('');
+    setProgress(0);
+    setMessage(t('Preparing download …'));
+    let unlisten: (() => void) | undefined;
+    try {
+      unlisten = await listen<{ jobId: string; message: string; percent: number }>(
+        'notes-ocr-progress',
+        (e) => {
+          if (alive.current && e.payload.jobId === id) {
+            setMessage(e.payload.message);
+            setProgress(e.payload.percent);
+          }
+        },
+      );
+      await invoke('install_notes_ocr_models', { jobId: id });
+      const next = await invoke<Status>('notes_ocr_status');
+      if (!alive.current) return;
+      setStatus(next);
+      setMessage(t('Recognition models ready.'));
+    } catch (e) {
+      if (alive.current) {
+        setMessage('');
+        setError(String(e));
+      }
+    } finally {
+      unlisten?.();
+      job.current = null;
+      if (alive.current) {
+        setRunning(false);
+        setBusy(false);
+      }
+    }
+  }
+
   async function cancel() {
     if (job.current) {
       generation.current++;
@@ -240,12 +287,17 @@ export function SheetMusicTool({
     ? t('Sheet music recognition needs the desktop app; it is not available on Android yet.')
     : !isTauri()
       ? t('Sheet music recognition needs the local desktop app.')
-      : !status.ready
+      : !status.ready && status.download
         ? t(
-            'Sheet music recognition is not set up yet. Run {script} once in the LoopStudio folder (downloads about 160 MB of models) and restart the app.',
-            { script: status.setupScript },
+            'The recognition models (about {megabytes} MB) are downloaded once from the homr project and then work offline.',
+            { megabytes: status.download.megabytes },
           )
-        : '';
+        : !status.ready
+          ? t(
+              'Sheet music recognition is not set up yet. Run {script} once in the LoopStudio folder (downloads about 160 MB of models) and restart the app.',
+              { script: status.setupScript },
+            )
+          : '';
 
   return (
     <div onDragOver={(e) => e.preventDefault()} onDrop={drop}>
@@ -322,6 +374,13 @@ export function SheetMusicTool({
           )}
         </div>
         {unavailable && <p className="analysis-hint score-description">{unavailable}</p>}
+        {!status.ready && status.download && (
+          <div className="score-controls">
+            <button className="button light" disabled={busy} onClick={() => void downloadModels()}>
+              {t('Download recognition models')}
+            </button>
+          </div>
+        )}
         <p className="analysis-hint score-description">
           {t(
             'Photographed or scanned: printed notes in treble and bass clef, including piano music with two staves. Best taken straight from above, well lit and without shadows. Several photos are joined into one piece in the chosen order. Handwriting and tablature are not recognised – use the other two tools for tabs.',
@@ -398,9 +457,11 @@ export function SheetMusicTool({
             <span>
               {t('{count} staves', { count: recognition.staves })} · {Math.round(recognition.seconds)} s
             </span>
-            <button className="button subtle" disabled={busy} onClick={() => void saveMusicXml()}>
-              {t('Save MusicXML')}
-            </button>
+            {!androidPreview && (
+              <button className="button subtle" disabled={busy} onClick={() => void saveMusicXml()}>
+                {t('Save MusicXML')}
+              </button>
+            )}
             <button
               className="button light"
               disabled={busy}

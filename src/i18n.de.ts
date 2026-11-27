@@ -33,6 +33,11 @@ export const de: Record<string, string> = {
   'Apply change': 'Änderung übernehmen',
   'At most 200,000 notes per file.': 'Maximal 200.000 Noten pro Datei.',
   'At most 40 MB per file.': 'Maximal 40 MB pro Datei.',
+  'Download recognition models': 'Erkennungsmodelle herunterladen',
+  'Preparing download …': 'Download wird vorbereitet …',
+  'Recognition models ready.': 'Erkennungsmodelle bereit.',
+  'The recognition models (about {megabytes} MB) are downloaded once from the homr project and then work offline.':
+    'Die Erkennungsmodelle (etwa {megabytes} MB) werden einmalig vom homr-Projekt geladen und arbeiten danach offline.',
   'at most 40 MB per file.': 'maximal 40 MB pro Datei.',
   'At most eight clips per PDF.': 'Maximal acht Ausschnitte pro PDF.',
   'At most {pages} pages; extra pages were not taken over.':
@@ -108,8 +113,8 @@ export const de: Record<string, string> = {
   'Delete loop {name}': 'Loop {name} löschen',
   'Delete note': 'Note löschen',
   'Demo notes': 'Demo-Noten',
-  'Demo, playback, practice tools, score import with fingering and instrument sounds. Projects, analysis, tools and the external editor are not available here yet.':
-    'Demo, Wiedergabe, Übungsfunktionen, Notenimport mit Griffberechnung und Instrumentenklänge. Projekte, Analyse, Werkzeuge und externer Editor sind hier noch nicht verfügbar.',
+  'Demo, playback, practice tools, score import with fingering, instrument sounds and sheet music recognition from photos. Projects, analysis, the tab tools and the external editor are not available here yet.':
+    'Demo, Wiedergabe, Übungsfunktionen, Notenimport mit Griffberechnung, Instrumentenklänge und Notenerkennung aus Fotos. Projekte, Analyse, Tab-Werkzeuge und externer Editor sind hier noch nicht verfügbar.',
   'Demucs separates guitar, piano, bass, drums, vocals and other instruments. Basic Pitch estimates the pitches. Results are not error-free transcriptions; piano and quiet instruments in particular can be incomplete. Drums get no piano notes. Supported media formats depend on Windows/WebView2.':
     'Demucs trennt Gitarre, Piano, Bass, Schlagzeug, Gesang und weitere Instrumente. Basic Pitch schätzt die Tonhöhen. Ergebnisse sind keine fehlerfreien Transkriptionen; besonders Piano und leise Instrumente können unvollständig sein. Schlagzeug erhält keine Klaviernoten. Unterstützte Medienformate hängen von Windows/WebView2 ab.',
   'Detect number of strings': 'Saitenzahl automatisch',

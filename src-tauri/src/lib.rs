@@ -13,6 +13,8 @@ mod installer;
 mod jellyfin;
 mod loop_material;
 mod notes_ocr;
+#[cfg(any(target_os = "android", test))]
+mod notes_ocr_mobile;
 #[path = "../../shared/platform_paths.rs"]
 mod platform_paths;
 mod projects;
@@ -280,6 +282,8 @@ pub fn run() {
             jellyfin::jellyfin_cache_size,
             jellyfin::jellyfin_clear_cache,
             notes_ocr::notes_ocr_status,
+            #[cfg(target_os = "android")]
+            notes_ocr::install_notes_ocr_models,
             notes_ocr::run_notes_ocr,
             notes_ocr::cancel_notes_ocr,
             notes_ocr::save_notes_ocr_result,

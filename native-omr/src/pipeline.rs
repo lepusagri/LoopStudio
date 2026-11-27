@@ -157,16 +157,16 @@ pub fn transcribe(
     classes: &GrayImage,
     transformer: &mut Transformer,
     args: &musicxml::Arguments,
-    progress: &mut dyn FnMut(&str),
+    progress: &mut dyn FnMut(&str) -> Result<()>,
 ) -> Result<(crate::xml::Doc, crate::xml::Id)> {
     let page = read_page(&prepared.preprocessed, classes)?;
-    progress(&format!("Found {} staffs", page.staffs.len()));
+    progress(&format!("Found {} staffs", page.staffs.len()))?;
     let mut read = Vec::with_capacity(page.staffs.len());
     for (i, s) in page.staffs.iter().enumerate() {
-        progress(&format!("Running TrOmr inference on staff image {i}"));
+        progress(&format!("Running TrOmr inference on staff image {i}"))?;
         read.push(transformer.read_staff(&s.image.image, s.is_grandstaff)?);
     }
     let voices = voices_of(&page, read, &to_input(prepared));
-    progress("Writing XML");
+    progress("Writing XML")?;
     Ok(musicxml::generate_doc(args, &voices, ""))
 }

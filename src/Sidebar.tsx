@@ -61,7 +61,6 @@ export function Sidebar({
       <button
         className={area === 'tools' ? 'nav-active' : 'nav-button'}
         title={t('Tab and notation tools')}
-        disabled={androidPreview}
         onClick={onTools}
       >
         <Music2 size={17} /> {t('Tools')} {area === 'tools' && <span className="nav-dot" />}

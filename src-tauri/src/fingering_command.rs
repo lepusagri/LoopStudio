@@ -13,11 +13,31 @@ use tauri::Manager;
 // Model downloads and inference are bounded and serialized across both players.
 static JOB: Mutex<()> = Mutex::new(());
 // ort permits exactly one Environment during the process lifetime, even after Drop.
+// Fingering and (on Android) sheet music recognition share it.
 static ENVIRONMENT: Mutex<Option<ort::environment::Environment>> = Mutex::new(None);
 
+/// The process-wide ONNX Runtime environment, created from `library` on first use.
+pub(crate) fn onnx_environment(library: &Path) -> anyhow::Result<ort::environment::Environment> {
+    let mut shared = ENVIRONMENT.lock().map_err(|_| {
+        anyhow::anyhow!(crate::tr!(
+            "ONNX environment not available",
+            "ONNX-Umgebung nicht verfügbar"
+        ))
+    })?;
+    if shared.is_none() {
+        *shared = Some(
+            ort::init_from(library)?
+                .with_name("loopstudio")
+                .with_telemetry(false)
+                .build()?,
+        );
+    }
+    Ok(shared.as_ref().unwrap().clone())
+}
+
 /// Where ONNX Runtime and optionally bundled models come from on this platform.
-struct OnnxRuntime {
-    library: PathBuf,
+pub(crate) struct OnnxRuntime {
+    pub(crate) library: PathBuf,
     models: Option<PathBuf>,
 }
 
@@ -36,7 +56,7 @@ impl OnnxRuntime {
     /// Android: `libonnxruntime.so` comes from the onnxruntime-android package in the APK
     /// and is found by name in the app's library directory. The model is downloaded on demand.
     #[cfg(target_os = "android")]
-    fn locate() -> Result<Self, String> {
+    pub(crate) fn locate() -> Result<Self, String> {
         Ok(Self {
             library: PathBuf::from("libonnxruntime.so"),
             models: None,
@@ -48,7 +68,7 @@ impl OnnxRuntime {
         analysis::runtime_dir().map(|runtime| Self::desktop(&runtime))
     }
 
-    fn check(&self) -> anyhow::Result<()> {
+    pub(crate) fn check(&self) -> anyhow::Result<()> {
         // A bare library name is resolved by the system loader (Android); paths must exist.
         anyhow::ensure!(
             self.library
@@ -111,20 +131,7 @@ fn calculate(
             return Ok(result);
         }
     }
-    let mut shared = ENVIRONMENT.lock().map_err(|_| {
-        anyhow::anyhow!(crate::tr!(
-            "ONNX environment not available",
-            "ONNX-Umgebung nicht verfügbar"
-        ))
-    })?;
-    if shared.is_none() {
-        *shared = Some(
-            ort::init_from(&runtime.library)?
-                .with_name("loopstudio-fingering")
-                .with_telemetry(false)
-                .build()?,
-        );
-    }
+    let environment = onnx_environment(&runtime.library)?;
     let cached_model = cache.join("models").join(fingering::MODEL);
     if let Some(bundled_model) = runtime.models.as_ref().map(|m| m.join(fingering::MODEL)) {
         if !cached_model.exists() && bundled_model.is_file() {
@@ -132,13 +139,7 @@ fn calculate(
             std::fs::copy(bundled_model, &cached_model)?;
         }
     }
-    let result = fingering::run(
-        notes,
-        Tuning::Standard,
-        Engine::V3,
-        cache,
-        shared.as_ref().unwrap(),
-    )?;
+    let result = fingering::run(notes, Tuning::Standard, Engine::V3, cache, &environment)?;
     let mut temporary = tempfile::NamedTempFile::new_in(&results)?;
     std::io::Write::write_all(&mut temporary, &serde_json::to_vec(&result)?)?;
     temporary.persist(&path).map_err(|e| e.error)?;

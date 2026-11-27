@@ -1,7 +1,10 @@
 //! Notenerkennung aus Fotos, Scans und PDFs mit homr (AGPL-3.0). Gelesen wird mit der
 //! Rust-Portierung `loopstudio-omr` (native-omr, ohne Python); homr in einer Python-Umgebung
 //! bleibt als Ausweichweg. Beide sind eigene Programme und werden als Prozess gestartet.
+//! Auf Android läuft `loopstudio-omr` im App-Prozess (siehe `notes_ocr_mobile`).
 //! Ergebnis ist MusicXML; die Umwandlung in eine Partitur passiert im Frontend.
+// Android uses only the in-process path; the program runner stays for the desktop.
+#![cfg_attr(target_os = "android", allow(dead_code, unused_imports))]
 use serde_json::{json, Value};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -120,6 +123,32 @@ fn jobs_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .join("notes-ocr/jobs"))
 }
 
+/// Android: where the downloaded homr models live.
+#[cfg(target_os = "android")]
+fn mobile_models(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("notes-ocr/models"))
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub fn notes_ocr_status(app: tauri::AppHandle) -> Value {
+    use crate::notes_ocr_mobile::{download_megabytes, ready, MODELS};
+    let ready = mobile_models(&app).is_ok_and(|dir| ready(&dir, &MODELS));
+    json!({
+        "ready": ready,
+        "engine": "native",
+        "pdf": true,
+        "supported": true,
+        "download": { "megabytes": download_megabytes(&MODELS) },
+        "setupScript": "",
+    })
+}
+
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub fn notes_ocr_status() -> Value {
     let native = native_runtime();
@@ -128,7 +157,7 @@ pub fn notes_ocr_status() -> Value {
         "ready": native.is_some() || python,
         "engine": if native.is_some() { "native" } else if python { "python" } else { "" },
         "pdf": native.as_deref().is_some_and(|h| native_pdfium(h).is_file()) || python,
-        "supported": cfg!(not(any(target_os = "android", target_os = "ios"))),
+        "supported": cfg!(not(target_os = "ios")),
         "setupScript": "setup-notes-ocr.ps1",
     })
 }
@@ -270,6 +299,72 @@ impl Progress {
     }
 }
 
+/// Android: downloads and verifies the homr models once (about 140 MB).
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn install_notes_ocr_models(app: tauri::AppHandle, job_id: String) -> Result<(), String> {
+    use crate::notes_ocr_mobile::{install, url, Model, MODELS};
+    if !valid_id(&job_id) {
+        return Err(crate::tr!("Invalid recognition job", "Ungültiger Erkennungsauftrag").into());
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let state = app.state::<NotesState>();
+        let mut active = state.active.lock().map_err(|e| e.to_string())?;
+        if active.is_some() {
+            return Err(crate::tr!(
+                "A recognition is already running.",
+                "Eine Notenerkennung läuft bereits."
+            )
+            .into());
+        }
+        *active = Some((job_id.clone(), cancel.clone()));
+    }
+    let task_app = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let dir = mobile_models(&task_app)?;
+        let client = reqwest::blocking::Client::builder()
+            .connect_timeout(Duration::from_secs(20))
+            .timeout(Duration::from_secs(1800))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let fetch = |model: &Model| -> anyhow::Result<Box<dyn std::io::Read>> {
+            Ok(Box::new(client.get(url(model)).send()?.error_for_status()?))
+        };
+        let mut last = Instant::now() - Duration::from_secs(1);
+        install(&dir, &MODELS, &fetch, &mut |done, total| {
+            if cancel.load(Ordering::Relaxed) {
+                anyhow::bail!(crate::tr!("Download cancelled", "Download abgebrochen"));
+            }
+            if last.elapsed() > Duration::from_millis(250) || done == total {
+                last = Instant::now();
+                let _ = task_app.emit(
+                    "notes-ocr-progress",
+                    json!({"jobId": job_id, "message": crate::trf!(
+                        "Downloading recognition models: {} of {} MB …",
+                        "Erkennungsmodelle werden geladen: {} von {} MB …",
+                        done / 1_000_000, total / 1_000_000
+                    ), "percent": (done * 100 / total.max(1)) as u32}),
+                );
+            }
+            Ok(())
+        })
+        .map_err(|e| {
+            crate::trf!(
+                "The recognition models could not be downloaded: {e:#}",
+                "Die Erkennungsmodelle konnten nicht geladen werden: {e:#}"
+            )
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|v| v);
+    if let Ok(mut active) = app.state::<NotesState>().active.lock() {
+        *active = None;
+    }
+    result
+}
+
 #[tauri::command]
 pub fn cancel_notes_ocr(state: tauri::State<NotesState>, job_id: String) {
     if let Ok(active) = state.active.lock() {
@@ -323,6 +418,92 @@ pub async fn run_notes_ocr(
     result
 }
 
+#[cfg(target_os = "android")]
+fn run(
+    app: &tauri::AppHandle,
+    sources: &[String],
+    job_id: &str,
+    cancel: Arc<AtomicBool>,
+) -> Result<Value, String> {
+    use crate::notes_ocr_mobile::{ready, transcribe, MODELS};
+    let staged = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("tab-tools/inputs");
+    let inputs = validate_inputs(&staged, sources)?;
+    let models = mobile_models(app)?;
+    if !ready(&models, &MODELS) {
+        return Err(crate::tr!(
+            "The recognition models are not downloaded yet.",
+            "Die Erkennungsmodelle sind noch nicht geladen."
+        )
+        .into());
+    }
+    let runtime = crate::fingering_command::OnnxRuntime::locate()?;
+    let dir = jobs_dir(app)?.join(job_id);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let pages: Vec<PathBuf> = inputs.iter().map(|(path, _)| path.clone()).collect();
+    // Bei PDFs ist die Seitenzahl vorab unbekannt; der Fortschritt zählt dann Notensysteme.
+    let page_count = if inputs[0].1 == "pdf" { 1 } else { pages.len() };
+    let _ = app.emit(
+        "notes-ocr-progress",
+        json!({"jobId": job_id, "message": crate::tr!("Starting recognition …", "Erkennung wird gestartet …"), "percent": 2}),
+    );
+    let began = Instant::now();
+    let mut progress = Progress::new(page_count);
+    let mut log = String::new();
+    let result = transcribe(
+        &pages,
+        &models,
+        &runtime.library,
+        Some(Path::new("libpdfium.so")),
+        &mut |line| {
+            anyhow::ensure!(
+                !cancel.load(Ordering::Relaxed) && began.elapsed() <= TIME_LIMIT,
+                "cancelled"
+            );
+            if let Some((message, percent)) = progress.update(line) {
+                let _ = app.emit(
+                    "notes-ocr-progress",
+                    json!({"jobId": job_id, "message": message, "percent": percent}),
+                );
+            }
+            log.push_str(line);
+            log.push('\n');
+            Ok(())
+        },
+    );
+    let _ = fs::write(dir.join("homr.log"), &log);
+    if cancel.load(Ordering::Relaxed) || began.elapsed() > TIME_LIMIT {
+        return Err(crate::tr!(
+            "Recognition cancelled or time limit (10 minutes) reached.",
+            "Notenerkennung abgebrochen oder Zeitlimit (10 Minuten) erreicht."
+        )
+        .into());
+    }
+    let musicxml = result.map_err(|e| {
+        let reason = format!("{e:#}");
+        crate::trf!("No notes recognised. Please use a sharper image taken straight on. ({reason})", "Keine Noten erkannt. Bitte ein schärferes, gerade aufgenommenes Bild verwenden. ({reason})")
+    })?;
+    if musicxml.len() as u64 > MAX_RESULT {
+        return Err(crate::tr!(
+            "The recognition result is too large.",
+            "Das Erkennungsergebnis ist zu groß."
+        )
+        .into());
+    }
+    Ok(json!({
+        "jobId": job_id,
+        "musicxml": musicxml,
+        "title": Value::Null,
+        "pages": page_count,
+        "staves": progress.staffs_total,
+        "seconds": began.elapsed().as_secs_f64(),
+    }))
+}
+
+#[cfg(not(target_os = "android"))]
 fn run(
     app: &tauri::AppHandle,
     sources: &[String],

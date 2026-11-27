@@ -15,6 +15,13 @@ python-tab-tools = []
 # Android exposes no system CA bundle to rustls-native-certs; ship Mozilla's roots there.
 [target.'cfg(target_os = "android")'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-webpki-roots"] }
+# Sheet music recognition runs in-process there (no helper programs on Android).
+loopstudio-omr = { path = "../native-omr" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+loopstudio-omr = { path = "../native-omr" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

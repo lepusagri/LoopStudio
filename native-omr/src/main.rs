@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use loopstudio_omr::{cv, musicxml, pdf, pipeline, preprocess, segmentation, transformer};
+use loopstudio_omr::{cv, musicxml, pipeline, preprocess, segmentation};
 use std::{path::PathBuf, time::Instant};
 
 /// Optical music recognition (Rust port of homr). During the port, single stages can be run.
@@ -116,61 +116,23 @@ fn main() -> Result<()> {
             pdfium,
         } => {
             let started = Instant::now();
-            // homr renders the pages of a PDF first and reads them like several images
-            let mut inputs: Vec<(String, cv::BgrImage)> = Vec::new();
-            for image in &images {
-                let is_pdf = image
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-                if is_pdf {
-                    let library = pdfium.as_ref().context("--pdfium")?;
-                    for (i, page) in pdf::render_pages(library, image, 300.)?
-                        .into_iter()
-                        .enumerate()
-                    {
-                        inputs.push((format!("{} ({})", image.display(), i + 1), page));
-                    }
-                } else {
-                    inputs.push((
-                        image.display().to_string(),
-                        cv::read_bgr(image).context("image")?,
-                    ));
-                }
-            }
-            anyhow::ensure!(!inputs.is_empty(), "No pages");
             let environment = loopstudio_omr::environment(&onnxruntime)?;
-            let mut segnet = segmentation::Segnet::new(
-                &environment,
-                &models.join(segmentation::MODEL),
-                threads,
-            )?;
-            let mut transformer = transformer::Transformer::new(&environment, &models, threads)?;
             let args = musicxml::Arguments {
                 metronome,
                 ..Default::default()
             };
-            let mut pages = Vec::new();
-            for (name, image) in &inputs {
-                eprintln!("Processing {name}");
-                let prepared = preprocess::prepare(image);
-                eprintln!("Starting Inference");
-                let classes = segnet.classify(&prepared.preprocessed)?;
-                let mut log = |line: &str| eprintln!("{line}");
-                pages.push(pipeline::transcribe(
-                    &prepared,
-                    &classes,
-                    &mut transformer,
-                    &args,
-                    &mut log,
-                )?);
-                eprintln!("Finished {name}");
-            }
-            let xml = if pages.len() == 1 {
-                pages[0].0.to_string(pages[0].1)
-            } else {
-                eprintln!("Starting with {}", inputs[0].0);
-                musicxml::concat(&pages)
-            };
+            let xml = loopstudio_omr::transcribe_files(
+                &images,
+                &models,
+                &environment,
+                pdfium.as_deref(),
+                threads,
+                &args,
+                &mut |line| {
+                    eprintln!("{line}");
+                    Ok(())
+                },
+            )?;
             std::fs::write(&out, xml)?;
             eprintln!("Done in {:.1} s", started.elapsed().as_secs_f64());
         }

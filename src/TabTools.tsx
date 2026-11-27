@@ -7,6 +7,7 @@ import { TabStringSelection } from './TabStringSelection';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { SheetMusicTool } from './SheetMusicTool';
 import { t } from './i18n';
+import { androidPreview } from './platform';
 
 type Crop = { x: number; y: number; width: number; height: number };
 type Result = {
@@ -29,7 +30,8 @@ type Clip = { id: string; path: string; time: number };
 type Tool = 'pdf' | 'omr' | 'notes';
 const full: Crop = { x: 0, y: 0, width: 1, height: 1 };
 export function TabTools({ onImport, active }: { active: boolean; onImport: (doc: ScoreDocument) => void }) {
-  const [tool, setTool] = useState<Tool>('pdf'),
+  // Android: only the sheet music recognition runs inside the app so far.
+  const [tool, setTool] = useState<Tool>(androidPreview ? 'notes' : 'pdf'),
     engine: 'pdf' | 'omr' = tool === 'omr' ? 'omr' : 'pdf',
     [work, setWork] = useState<Partial<Record<'pdf' | 'omr', Work>>>({});
   const [status, setStatus] = useState({
@@ -298,7 +300,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
         <div className="tool-cards">
           <button
             className={tool === 'pdf' ? 'tool-card active' : 'tool-card'}
-            disabled={busy}
+            disabled={busy || androidPreview}
             onClick={() => changeEngine('pdf')}
           >
             <strong>PDF-to-GP5</strong>
@@ -307,7 +309,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
           </button>
           <button
             className={tool === 'omr' ? 'tool-card active' : 'tool-card'}
-            disabled={busy}
+            disabled={busy || androidPreview}
             onClick={() => changeEngine('omr')}
           >
             <strong>Guitar Tab OMR</strong>

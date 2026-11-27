@@ -36,7 +36,9 @@ try {
         if($gradleText -notmatch 'onnxruntime-android'){throw 'ONNX Runtime could not be added to the Android Gradle project'}
         [IO.File]::WriteAllText($gradle,$gradleText)
     }
-    $mapping=@{aarch64=@{abi='arm64-v8a';flavor='Arm64';arch='arm64'};x86_64=@{abi='x86_64';flavor='X86_64';arch='x86_64'}}
+    $mapping=@{aarch64=@{abi='arm64-v8a';flavor='Arm64';arch='arm64';pdfium='arm64';pdfiumHash='e74f8d3deb968dcf7e09a15152f19393df932ffc4e519149e61e8e0ee15c9753'};x86_64=@{abi='x86_64';flavor='X86_64';arch='x86_64';pdfium='x64';pdfiumHash='fd7f3afdae094549e77b44a95e88ff00cb59e84ba5eb5fc79470ccf10c85ccf9'}}
+    # PDFium (BSD-3-Clause/Apache-2.0) renders PDFs for the sheet music recognition, like pypdfium2 on the desktop.
+    $pdfiumRelease='https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8179'
     $output=Join-Path $root 'installers/android-preview'
     New-Item -ItemType Directory -Force $output | Out-Null
     foreach($target in $Targets){
@@ -56,6 +58,17 @@ try {
         Copy-Item -LiteralPath $library -Destination $destination
         & "$env:NDK_HOME/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe" --strip-debug $destination
         if($LASTEXITCODE -ne 0){throw 'Stripping debug symbols failed'}
+        $pdfiumDir=Join-Path $root ".installer/android/pdfium-$($info.pdfium)"
+        $pdfiumLib=Join-Path $pdfiumDir 'lib/libpdfium.so'
+        if(-not(Test-Path -LiteralPath $pdfiumLib)){
+            $archive=Join-Path $root ".installer/android/pdfium-android-$($info.pdfium).tgz"
+            Invoke-WebRequest -Uri "$pdfiumRelease/pdfium-android-$($info.pdfium).tgz" -OutFile $archive
+            if((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant() -ne $info.pdfiumHash){throw "PDFium archive for $target has an unexpected checksum"}
+            New-Item -ItemType Directory -Force $pdfiumDir | Out-Null
+            & tar.exe -xzf $archive -C $pdfiumDir
+            if($LASTEXITCODE -ne 0 -or -not(Test-Path -LiteralPath $pdfiumLib)){throw "PDFium could not be unpacked for $target"}
+        }
+        Copy-Item -LiteralPath $pdfiumLib -Destination (Join-Path $jni 'libpdfium.so') -Force
         $apk=Join-Path $root "src-tauri/gen/android/app/build/outputs/apk/$($info.flavor.ToLowerInvariant())/debug/app-$($info.flavor.ToLowerInvariant())-debug.apk"
         # Removing this generated output forces a complete APK rewrite. Incremental
         # packaging can otherwise retain large obsolete native-library ZIP blocks.
@@ -66,7 +79,7 @@ try {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $zip=[IO.Compression.ZipFile]::OpenRead($apk)
         try{$entries=$zip.Entries.FullName}finally{$zip.Dispose()}
-        foreach($lib in @('libloopstudio_lib.so','libonnxruntime.so')){
+        foreach($lib in @('libloopstudio_lib.so','libonnxruntime.so','libpdfium.so')){
             if($entries -notcontains "lib/$($info.abi)/$lib"){throw "APK is missing lib/$($info.abi)/$lib"}
         }
         Copy-Item -LiteralPath $apk -Destination "$output/LoopStudio-0.8.1-Android-$target-Preview.apk"
