@@ -1,13 +1,13 @@
 /** Colours that tell saved loops apart in the loop list and on the waveform. */
 export const LOOP_COLORS = [
-  '#baf285',
-  '#f2b880',
-  '#8cc8f2',
-  '#e7a3d6',
-  '#f2e27a',
-  '#9fe0c8',
-  '#c3a6f2',
-  '#f29a8c',
+  '#4cc9f0',
+  '#f5a524',
+  '#b388ff',
+  '#5ee6a8',
+  '#ff8a65',
+  '#f472b6',
+  '#ffd166',
+  '#7dd3fc',
 ];
 
 export function loopColor(index: number): string {

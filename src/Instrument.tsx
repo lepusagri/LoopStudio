@@ -18,7 +18,7 @@ export function Waterfall({ notes, time, playing }: { notes: Note[]; time: numbe
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       ctx.scale(dpr, dpr);
-      ctx.fillStyle = '#141a18';
+      ctx.fillStyle = '#14161a';
       ctx.fillRect(0, 0, width, height);
       const strike = height - 68;
       const range = notes.reduce(([lo, hi], n) => [Math.min(lo, n.midi), Math.max(hi, n.midi)], [36, 96]);
@@ -34,7 +34,7 @@ export function Waterfall({ notes, time, playing }: { notes: Note[]; time: numbe
       ctx.font = '10px system-ui';
       whites.forEach((m) => {
         const x = xOf(m);
-        ctx.strokeStyle = m % 12 === 0 ? '#344039' : '#202a25';
+        ctx.strokeStyle = m % 12 === 0 ? '#333941' : '#1f242b';
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, strike);
@@ -42,7 +42,7 @@ export function Waterfall({ notes, time, playing }: { notes: Note[]; time: numbe
       });
       for (let s = 0; s < 6; s++) {
         const y = strike - (s - (time % 1)) * (strike / 5);
-        ctx.strokeStyle = '#26322b';
+        ctx.strokeStyle = '#252b33';
         ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(width, y);
@@ -56,7 +56,7 @@ export function Waterfall({ notes, time, playing }: { notes: Note[]; time: numbe
         const top = Math.max(0, y),
           h = end - top;
         if (h <= 0) return;
-        ctx.fillStyle = isActive(note, time) ? '#d6ffaf' : white(note.midi) ? '#99cc72' : '#69aa80';
+        ctx.fillStyle = isActive(note, time) ? '#fce1b2' : white(note.midi) ? '#ceac70' : '#6d84a6';
         ctx.beginPath();
         ctx.roundRect(
           xOf(note.midi) + 2,
@@ -69,23 +69,23 @@ export function Waterfall({ notes, time, playing }: { notes: Note[]; time: numbe
       });
       whites.forEach((m) => {
         const x = xOf(m);
-        ctx.fillStyle = active.has(m) ? '#bcf782' : '#e5e8df';
+        ctx.fillStyle = active.has(m) ? '#f5a524' : '#dee2e9';
         ctx.fillRect(x + 1, strike, w - 2, 66);
         if (m % 12 === 0) {
-          ctx.fillStyle = '#556053';
+          ctx.fillStyle = '#525861';
           ctx.fillText(noteName(m, true), x + 3, height - 8);
         }
       });
       keys
         .filter((m) => !white(m))
         .forEach((m) => {
-          ctx.fillStyle = active.has(m) ? '#83c94b' : '#28312b';
+          ctx.fillStyle = active.has(m) ? '#cc9c48' : '#272b32';
           ctx.fillRect(xOf(m), strike, w * 0.6, 40);
         });
-      ctx.fillStyle = '#bcf782';
+      ctx.fillStyle = '#f5a524';
       ctx.fillRect(0, strike - 2, width, 2);
       if (!notes.length) {
-        ctx.fillStyle = '#a0afa4';
+        ctx.fillStyle = '#9fa6b0';
         ctx.font = '14px system-ui';
         ctx.textAlign = 'center';
         ctx.fillText(t('No notes in this track · run an analysis or load MIDI / GP5'), width / 2, strike / 2);

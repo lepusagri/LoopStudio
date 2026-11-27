@@ -121,11 +121,11 @@ export function Fretboard({
               },
             )}
           >
-            <rect x="63" y="32" width="1006" height="170" rx="8" fill="#252b28" />
+            <rect x="63" y="32" width="1006" height="170" rx="8" fill="#25272b" />
             {[3, 5, 7, 9, 12, 15, 17, 19, 21, 24, 27, 29, 31, 33, 36]
               .filter((f) => f <= frets)
               .map((f) => (
-                <circle key={f} cx={pos(f)} cy="117" r="4" fill="#455048" />
+                <circle key={f} cx={pos(f)} cy="117" r="4" fill="#444951" />
               ))}
             {Array.from({ length: frets + 1 }, (_, f) => (
               <g key={f}>
@@ -134,17 +134,17 @@ export function Fretboard({
                   x2={pos(f) + ((leftHanded ? -1 : 1) * 946) / frets / 2}
                   y1="33"
                   y2="202"
-                  stroke={f === 0 ? '#d0cbb9' : '#555e56'}
+                  stroke={f === 0 ? '#d0cbb9' : '#525861'}
                   strokeWidth={f === 0 ? 4 : 1}
                 />
-                <text x={pos(f)} y="230" textAnchor="middle" fill="#86938b" fontSize="12">
+                <text x={pos(f)} y="230" textAnchor="middle" fill="#838b96" fontSize="12">
                   {f === 0 ? '0' : f}
                 </text>
               </g>
             ))}
             {strings.map((open, string) => (
               <g key={string}>
-                <text x="20" y={y(string) + 5} fill="#bdc7bf" fontSize="15">
+                <text x="20" y={y(string) + 5} fill="#bcc1c8" fontSize="15">
                   {noteName(open + capo)}
                 </text>
                 <line
@@ -152,7 +152,7 @@ export function Fretboard({
                   x2="1069"
                   y1={y(string)}
                   y2={y(string)}
-                  stroke="#8c9182"
+                  stroke="#808893"
                   strokeWidth={0.7 + string * 0.3}
                 />
               </g>
@@ -164,11 +164,11 @@ export function Fretboard({
                   <title>
                     {noteName(n.midi, true)} · Saite {n.position!.string + 1} · Bund {n.position!.fret}
                   </title>
-                  <circle cx={pos(n.position!.fret)} cy={y(n.position!.string)} r="12" fill="#bcf782" />
+                  <circle cx={pos(n.position!.fret)} cy={y(n.position!.string)} r="12" fill="#f5a524" />
                   <text
                     x={pos(n.position!.fret)}
                     y={y(n.position!.string) + 4}
-                    fill="#142410"
+                    fill="#1b1203"
                     textAnchor="middle"
                     fontSize="11"
                     fontWeight="700"
