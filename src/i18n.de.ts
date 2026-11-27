@@ -100,8 +100,8 @@ export const de: Record<string, string> = {
   'Count-in': 'Einzähler',
   'Counting in …': 'Einzählen …',
   CPU: 'CPU',
-  'Create a project from a local recording or open an existing project file.':
-    'Lege ein Projekt mit einer lokalen Aufnahme an oder öffne eine vorhandene Projektdatei.',
+  'Create a project from a recording on this computer or from Jellyfin, or open an existing project file.':
+    'Lege ein Projekt mit einer Aufnahme von diesem Computer oder aus Jellyfin an oder öffne eine vorhandene Projektdatei.',
   'Create project': 'Projekt anlegen',
   'Cut out the current frame': 'Aktuelles Standbild ausschneiden',
   'Cut tablature from a local video': 'Tabulatur aus einem lokalen Video ausschneiden',
@@ -334,8 +334,12 @@ export const de: Record<string, string> = {
   'Play (space)': 'Abspielen (Leertaste)',
   'Play / pause': 'Abspielen / Pause',
   'Play notes': 'Noten abspielen',
-  'Play the video above or move the slider to the tablature. Cut out whole bars with all six strings; avoid duplicate bars. The clips are arranged one below the other on a PDF page.':
-    'Video oben abspielen oder mit dem Schieber zur Tabulatur gehen. Ganze Takte mit allen sechs Saiten ausschneiden; doppelte Takte vermeiden. Die Ausschnitte werden auf einer PDF-Seite untereinander angeordnet.',
+  'Play the video above or move the slider to the tablature. Cut out whole bars with all six strings. Each clip is recognised on its own and the results are joined in order; bars repeated at the joins are left out.':
+    'Video oben abspielen oder mit dem Schieber zur Tabulatur gehen. Ganze Takte mit allen sechs Saiten ausschneiden. Jeder Ausschnitt wird einzeln erkannt, die Ergebnisse werden der Reihe nach verbunden; an den Übergängen wiederholte Takte werden weggelassen.',
+  'Clip {n} of {total}': 'Ausschnitt {n} von {total}',
+  '{skipped} repeated bars between the clips were left out.':
+    '{skipped} wiederholte Takte zwischen den Ausschnitten wurden weggelassen.',
+  'Native recognition reads 6-string tablature.': 'Die native Erkennung liest 6-saitige Tabulaturen.',
   'Play, choose a sound and correct single notes in the editor. The MusicXML can also be opened in MuseScore or Guitar Pro.':
     'Abspielen, Klang wählen und einzelne Noten im Editor korrigieren. Das MusicXML lässt sich auch in MuseScore oder Guitar Pro öffnen.',
   'Playback speed': 'Wiedergabegeschwindigkeit',
@@ -527,6 +531,23 @@ export const de: Record<string, string> = {
   'TABS AND NOTES FROM IMAGES': 'TABS UND NOTEN AUS BILDERN',
   'Take frame': 'Standbild übernehmen',
   'Take over and link with the loop': 'Übernehmen und mit Loop verknüpfen',
+  'Append to the score': 'An Score anhängen',
+  'Append anyway ({changes})': 'Trotzdem anhängen ({changes})',
+  'time signature {meter}': 'Taktart {meter}',
+  'tempo {bpm} BPM': 'Tempo {bpm} BPM',
+  Extend: 'Verlängern',
+  'Adds the recognised bars after the last bar of the current loop score.':
+    'Hängt die erkannten Takte hinter den letzten Takt des aktuellen Loop-Scores.',
+  'Current score: {bars} bars': 'Aktueller Score: {bars} Takte',
+  '{added} bars appended to the score.': '{added} Takte an den Score angehängt.',
+  '{added} bars appended; {skipped} bars at the seam were already in the score.':
+    '{added} Takte angehängt; {skipped} Takte an der Nahtstelle waren schon im Score.',
+  'Cut out the next passage to continue.': 'Für die Fortsetzung die nächste Stelle ausschneiden.',
+  'The recognised score has no bars.': 'Die erkannte Partitur enthält keine Takte.',
+  'All recognised bars are already at the end of the score.':
+    'Alle erkannten Takte stehen schon am Ende des Scores.',
+  '{track} has {own} strings, the recognised tabs have {other}. Please choose the matching track.':
+    '{track} hat {own} Saiten, die erkannten Tabs haben {other}. Bitte die passende Spur wählen.',
   'Take over as loop score': 'Als Loop-Partitur übernehmen',
   'Take over changes from Guitar Pro': 'Änderungen aus Guitar Pro übernehmen',
   'Take over earlier practice sessions': 'Bisherige Übungen übernehmen',
@@ -901,4 +922,8 @@ export const de: Record<string, string> = {
     'Geholte Dateien auf diesem Gerät: {size}. Projekte behalten ihre eigene Kopie.',
   'Delete fetched files': 'Geholte Dateien löschen',
   'Open a video or song from your Jellyfin server': 'Video oder Song von deinem Jellyfin-Server öffnen',
+  'From Jellyfin': 'Von Jellyfin',
+  'Choose a video or song from your Jellyfin server': 'Video oder Song von deinem Jellyfin-Server wählen',
+  'From Jellyfin · copied into the project': 'Aus Jellyfin · wird ins Projekt kopiert',
+  'Recording from Jellyfin': 'Aufnahme aus Jellyfin',
 };

@@ -55,6 +55,7 @@ import {
   type OpenProject,
   type RecentProject,
   type NewProject,
+  mediaFileName,
 } from './projects';
 import {
   demoNotes,
@@ -1276,7 +1277,8 @@ function App() {
       const completed = new Map(
         await Promise.all(pending.map(async ([id, promise]) => [id, await promise] as const)),
       );
-      let initial: Session = { key: input.source, loops: [], speed: 1, offset: 0 },
+      const sessionKey = input.sessionKey ?? input.source;
+      let initial: Session = { key: sessionKey, loops: [], speed: 1, offset: 0 },
         workspace = emptyWorkspace();
       if (input.inheritCurrent) {
         if (project || !media) throw new Error(t('Please open a recording without a project first.'));
@@ -1312,7 +1314,11 @@ function App() {
           } else source = await invoke<string>('stage_media', await media.blob.arrayBuffer());
         }
         if (!source) throw new Error(t('The recording is missing.'));
-        input = { ...input, source, mediaName: media.demo ? media.name + '.wav' : media.name };
+        input = {
+          ...input,
+          source,
+          mediaName: media.demo ? media.name + '.wav' : mediaFileName(media.name, source),
+        };
         initial = {
           key: media.key,
           loops: loopsRef.current.map((l) => ({ ...l, materialId: completed.get(l.id) ?? l.materialId })),
@@ -1345,8 +1351,7 @@ function App() {
         };
       } else {
         const previous = store.current.find(
-          (s) =>
-            s.key.replaceAll('\\', '/').toLowerCase() === input.source.replaceAll('\\', '/').toLowerCase(),
+          (s) => s.key.replaceAll('\\', '/').toLowerCase() === sessionKey.replaceAll('\\', '/').toLowerCase(),
         );
         if (previous)
           initial = {

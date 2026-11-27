@@ -33,7 +33,43 @@ export type NewProject = {
   source: string;
   inheritCurrent: boolean;
   mediaName?: string;
+  /** Practice-session key of the recording when it is not the source path (e.g. a Jellyfin item). */
+  sessionKey?: string;
 };
+
+const MEDIA_EXTENSIONS = [
+  'mp3',
+  'wav',
+  'flac',
+  'ogg',
+  'm4a',
+  'aac',
+  'opus',
+  'mp4',
+  'mkv',
+  'webm',
+  'mov',
+  'm4v',
+];
+
+/**
+ * File name for the recording inside a project: the display name (e.g. a Jellyfin title) made safe
+ * for Windows file names, with the source file's extension added when the name has none.
+ */
+export function mediaFileName(name: string, sourcePath: string): string {
+  const ext = sourcePath.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? '';
+  let base = [...name]
+    .filter((c) => c >= ' ')
+    .join('')
+    .replace(/[<>:"/\\|?*]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '');
+  if (!base) base = 'recording';
+  const own = base.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
+  if (own && MEDIA_EXTENSIONS.includes(own)) return base;
+  return ext ? `${base.slice(0, 120)}.${ext}` : base.slice(0, 120);
+}
 export const emptyWorkspace = (): ProjectWorkspace => ({
   materialId: null,
   selectedLoopId: null,

@@ -86,3 +86,133 @@ export async function replaceScoreTrack(
   score.finish(settings);
   return updatedGp7(existing, exportGp7(score, settings).slice().buffer);
 }
+
+type AlphaTab = typeof import('@coderline/alphatab');
+type AtScore = InstanceType<AlphaTab['model']['Score']>;
+type AtBar = InstanceType<AlphaTab['model']['Bar']>;
+
+/** Compact description of a bar's first voice, used to spot bars that were recognised twice. */
+function barSignature(bar: AtBar): string | null {
+  const voice = bar.voices[0];
+  if (!voice || voice.isEmpty || voice.beats.every((b) => b.isRest || b.isEmpty)) return null;
+  return voice.beats
+    .map(
+      (beat) =>
+        `${beat.duration}.${beat.dots}.${beat.tupletNumerator}/${beat.tupletDenominator}:` +
+        (beat.isRest
+          ? 'r'
+          : beat.notes
+              .map((n) => (n.isStringed ? `${n.string}-${n.fret}` : `p${n.realValue}`))
+              .sort()
+              .join(',')),
+    )
+    .join(' ');
+}
+
+function renumber(score: AtScore) {
+  let barId = 0,
+    voiceId = 0,
+    beatId = 0,
+    noteId = 0;
+  for (const track of score.tracks)
+    for (const staff of track.staves)
+      for (const bar of staff.bars) {
+        bar.id = barId++;
+        for (const voice of bar.voices) {
+          voice.id = voiceId++;
+          for (const beat of voice.beats) {
+            beat.id = beatId++;
+            for (const note of beat.notes) note.id = noteId++;
+          }
+        }
+      }
+}
+
+export type AppendResult = { document: ScoreDocument; added: number; skipped: number };
+
+/**
+ * Appends the bars of a recognised single-track score to one track of the existing score.
+ * Other tracks get empty bars so that all instruments stay aligned. Bars at the seam that
+ * repeat the end of the existing score (overlapping video frames) are left out.
+ */
+export async function appendScoreBars(
+  document: ScoreDocument,
+  candidate: ScoreDocument,
+  target: number,
+): Promise<AppendResult> {
+  const at = await import('@coderline/alphatab');
+  const existing = await ensureGp7(document),
+    incoming = await ensureGp7(candidate),
+    settings = new at.Settings();
+  const score = at.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(existing.gp!), settings),
+    source = at.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(incoming.gp!), settings);
+  const track = score.tracks[target],
+    from = source.tracks[0];
+  if (!track || !from || source.tracks.length !== 1)
+    throw new Error(t('Please use a single detected track and a valid target track.'));
+  const staff = track.staves[0],
+    fromStaff = from.staves[0];
+  if (!staff || !fromStaff || !fromStaff.bars.length) throw new Error(t('The recognised score has no bars.'));
+  if (
+    staff.stringTuning.tunings.length &&
+    fromStaff.stringTuning.tunings.length &&
+    staff.stringTuning.tunings.length !== fromStaff.stringTuning.tunings.length
+  )
+    throw new Error(
+      t('{track} has {own} strings, the recognised tabs have {other}. Please choose the matching track.', {
+        track: track.name,
+        own: staff.stringTuning.tunings.length,
+        other: fromStaff.stringTuning.tunings.length,
+      }),
+    );
+  // Overlap at the seam: the longest run (up to 4 bars) that ends the score and starts the new part.
+  let skipped = 0;
+  const tail = staff.bars.map(barSignature),
+    head = fromStaff.bars.map(barSignature);
+  for (let k = Math.min(4, tail.length, head.length - 1); k > 0; k--) {
+    const a = tail.slice(-k),
+      b = head.slice(0, k);
+    if (a.every((sig, i) => sig !== null && sig === b[i])) {
+      skipped = k;
+      break;
+    }
+  }
+  if (skipped >= fromStaff.bars.length)
+    throw new Error(t('All recognised bars are already at the end of the score.'));
+  for (let i = skipped; i < source.masterBars.length; i++) {
+    const masterBar = source.masterBars[i];
+    masterBar.isAnacrusis = false;
+    masterBar.nextMasterBar = null;
+    masterBar.previousMasterBar = null;
+    score.addMasterBar(masterBar);
+    for (const other of score.tracks)
+      for (const otherStaff of other.staves) {
+        const previous = otherStaff.bars[otherStaff.bars.length - 1];
+        let bar: AtBar;
+        if (otherStaff === staff) {
+          bar = fromStaff.bars[i];
+          bar.nextBar = null;
+          bar.previousBar = null;
+        } else {
+          bar = new at.model.Bar();
+          if (previous) bar.clef = previous.clef;
+          const count = Math.max(1, previous?.voices.length ?? 1);
+          for (let v = 0; v < count; v++) {
+            const voice = new at.model.Voice(),
+              beat = new at.model.Beat();
+            beat.isEmpty = true;
+            voice.addBeat(beat);
+            bar.addVoice(voice);
+          }
+        }
+        otherStaff.addBar(bar);
+      }
+  }
+  renumber(score);
+  score.finish(settings);
+  return {
+    document: await updatedGp7(existing, exportGp7(score, settings).slice().buffer),
+    added: source.masterBars.length - skipped,
+    skipped,
+  };
+}

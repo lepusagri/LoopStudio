@@ -9,7 +9,7 @@ import { parseGuitarPro } from './guitarPro';
 import { ensureGp7 } from './gp7Document';
 import { serializeScore, restoreScore } from './loopMaterials';
 import { FretworkEditor } from './FretworkEditor';
-import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
+import { appendScoreBars, loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
 import type { Loop } from './music';
 import type { ScoreDocument } from './ScoreStudio';
 import { t } from './i18n';
@@ -62,10 +62,13 @@ export function LoopTabTool({
     [editing, setEditing] = useState(false);
   const alive = useRef(true),
     job = useRef<string | null>(null),
+    cancelled = useRef(false),
     drag = useRef<{ x: number; y: number } | null>(null);
   const [target, setTarget] = useState('all'),
     [useFirstBeat, setUseFirstBeat] = useState(false);
-  const [strings, setStrings] = useState(6);
+  const [strings, setStrings] = useState(6),
+    [backend, setBackend] = useState('');
+  const [appendTrack, setAppendTrack] = useState(0);
   const candidate = draft.candidate ? restoreScore(draft.candidate) : null;
   const fit = candidate ? loopScoreFit(candidate, loop) : null;
   let resized: Loop | null = null,
@@ -93,9 +96,11 @@ export function LoopTabTool({
 
   useEffect(() => {
     alive.current = true;
-    void invoke<{ pdf: boolean }>('tab_tools_status')
+    void invoke<{ pdf: boolean; backend?: string }>('tab_tools_status')
       .then((v) => {
-        if (alive.current) setReady(v.pdf);
+        if (!alive.current) return;
+        setReady(v.pdf);
+        setBackend(v.backend ?? '');
       })
       .catch(() => {});
     return () => {
@@ -194,49 +199,129 @@ export function LoopTabTool({
       if (alive.current) setBusy(false);
     }
   }
-  async function recognize() {
+  /** Recognises one clip image on its own (no PDF in between) and returns it as a GP7 score. */
+  async function recognizeClip(clip: TabDraft['clips'][number]) {
     const id = crypto.randomUUID();
     job.current = id;
+    const staged = await invoke<{ path: string }>('stage_tab_input', buffer(clip.image));
+    const result = await invoke<{ gp5: string; report: { warnings?: string[] } }>('run_tab_tool', {
+      source: staged.path,
+      engine: 'pdf',
+      strings,
+      bpm: Math.round(loop.rhythm!.bpm!),
+      numerator: loop.rhythm!.beatsPerBar,
+      denominator: loop.rhythm!.beatUnit,
+      jobId: id,
+    });
+    const bytes = buffer(result.gp5),
+      parsed = await parseGuitarPro(bytes);
+    const doc = await ensureGp7({
+      ...parsed,
+      id: crypto.randomUUID(),
+      name: `${loop.name} · ${t('detected tabs')}.gp`,
+      gp: bytes,
+    });
+    return { doc, warnings: result.report.warnings ?? [] };
+  }
+  /** Each clip is recognised separately; the results are joined in clip order like “Append to the score”. */
+  async function recognize() {
+    cancelled.current = false;
     setBusy(true);
     setError('');
     let unlisten: (() => void) | undefined;
     try {
       unlisten = await listen<{ jobId: string; message: string }>('tab-tool-progress', (event) => {
-        if (alive.current && event.payload.jobId === id) setMessage(event.payload.message);
+        if (alive.current && event.payload.jobId === job.current) setMessage(event.payload.message);
       });
-      const source = await compose();
-      if (!alive.current) return;
-      const pdf = await imageData(source);
-      const result = await invoke<{ gp5: string; report: { warnings?: string[] } }>('run_tab_tool', {
-        source,
-        engine: 'pdf',
-        strings,
-        bpm: Math.round(loop.rhythm!.bpm!),
-        numerator: loop.rhythm!.beatsPerBar,
-        denominator: loop.rhythm!.beatUnit,
-        jobId: id,
-      });
-      if (!alive.current) return;
-      const bytes = buffer(result.gp5),
-        parsed = await parseGuitarPro(bytes);
-      const doc = await ensureGp7({
-        ...parsed,
-        id: crypto.randomUUID(),
-        name: `${loop.name} · ${t('detected tabs')}.gp`,
-        gp: bytes,
-      });
-      if (alive.current) {
-        onDraft({ ...draft, pdf, warnings: result.report.warnings, candidate: serializeScore(doc) });
-        setMessage(t('Result saved. Compare the bars and check before taking it over.'));
+      const total = draft.clips.length,
+        warnings: string[] = [];
+      let combined: ScoreDocument | null = null,
+        skipped = 0;
+      for (const [index, clip] of draft.clips.entries()) {
+        if (cancelled.current || !alive.current) return;
+        const label = t('Clip {n} of {total}', { n: index + 1, total });
+        if (total > 1) setMessage(`${label} …`);
+        try {
+          const result = await recognizeClip(clip);
+          warnings.push(...result.warnings.map((w) => (total > 1 ? `${label}: ${w}` : w)));
+          if (!combined) combined = result.doc;
+          else {
+            const joined = await appendScoreBars(combined, result.doc, 0);
+            combined = joined.document;
+            skipped += joined.skipped;
+          }
+        } catch (e) {
+          throw new Error(total > 1 ? `${label}: ${String(e)}` : String(e), { cause: e });
+        }
       }
+      if (!combined || !alive.current) return;
+      if (skipped) warnings.push(t('{skipped} repeated bars between the clips were left out.', { skipped }));
+      onDraft({
+        ...draft,
+        pdf: undefined,
+        warnings,
+        candidate: serializeScore(combined),
+      });
+      setMessage(t('Result saved. Compare the bars and check before taking it over.'));
     } catch (e) {
       if (alive.current) {
         setMessage('');
-        setError(String(e));
+        setError(cancelled.current ? t('Recognition cancelled.') : String(e));
       }
     } finally {
       unlisten?.();
       job.current = null;
+      if (alive.current) setBusy(false);
+    }
+  }
+  /** Differences that change the music when bars are appended: shown on the button, never fixed silently. */
+  const appendChanges =
+    candidate && activeDocument
+      ? [
+          candidate.meter &&
+          activeDocument.meter &&
+          (candidate.meter.numerator !== activeDocument.meter.numerator ||
+            candidate.meter.denominator !== activeDocument.meter.denominator)
+            ? t('time signature {meter}', {
+                meter: `${candidate.meter.numerator}/${candidate.meter.denominator}`,
+              })
+            : '',
+          Math.abs(candidate.bpm - activeDocument.bpm) > 0.5
+            ? t('tempo {bpm} BPM', { bpm: Math.round(candidate.bpm) })
+            : '',
+        ].filter(Boolean)
+      : [];
+  async function append() {
+    if (!candidate || !activeDocument) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await appendScoreBars(activeDocument, candidate, appendTrack);
+      await onApply(result.document, false);
+      if (!alive.current) return;
+      // Ready for the next passage: the used clips and the result are cleared, the old score stays restorable.
+      onDraft({
+        ...draft,
+        clips: [],
+        pdf: undefined,
+        warnings: undefined,
+        candidate: undefined,
+        previousScore: serializeScore(activeDocument),
+      });
+      setFrame('');
+      setMessage(
+        (result.skipped
+          ? t('{added} bars appended; {skipped} bars at the seam were already in the score.', {
+              added: result.added,
+              skipped: result.skipped,
+            })
+          : t('{added} bars appended to the score.', { added: result.added })) +
+          ' ' +
+          t('Cut out the next passage to continue.'),
+      );
+    } catch (e) {
+      if (alive.current) setError(String(e));
+    } finally {
       if (alive.current) setBusy(false);
     }
   }
@@ -274,7 +359,7 @@ export function LoopTabTool({
         <>
           <p className="analysis-hint score-description">
             {t(
-              'Play the video above or move the slider to the tablature. Cut out whole bars with all six strings; avoid duplicate bars. The clips are arranged one below the other on a PDF page.',
+              'Play the video above or move the slider to the tablature. Cut out whole bars with all six strings. Each clip is recognised on its own and the results are joined in order; bars repeated at the joins are left out.',
             )}
           </p>
           <div className="score-controls">
@@ -295,17 +380,24 @@ export function LoopTabTool({
             >
               {busy ? t('Processing …') : t('Recognise tabs')}
             </button>
-            {busy && job.current && (
+            {busy && (
               <button
                 className="button subtle"
-                onClick={() => void invoke('cancel_tab_tool', { jobId: job.current })}
+                onClick={() => {
+                  cancelled.current = true;
+                  if (job.current) void invoke('cancel_tab_tool', { jobId: job.current });
+                }}
               >
                 {t('Cancel')}
               </button>
             )}
           </div>
           <div className="score-controls">
-            <TabStringSelection value={strings} onChange={setStrings} disabled={busy} />
+            {backend === 'Python' ? (
+              <TabStringSelection value={strings} onChange={setStrings} disabled={busy} />
+            ) : (
+              <span className="analysis-hint">{t('Native recognition reads 6-string tablature.')}</span>
+            )}
           </div>
           {!loop.rhythm?.bpm && (
             <p className="analysis-hint score-description">
@@ -446,6 +538,37 @@ export function LoopTabTool({
                   {t('Duration difference: {seconds} s', { seconds: fit.durationDifference.toFixed(2) })}
                 </span>
               </div>
+              {activeDocument && (
+                <div className="score-controls">
+                  {activeDocument.tracks.length > 1 && (
+                    <label>
+                      {t('Extend')}{' '}
+                      <select
+                        disabled={busy}
+                        value={appendTrack}
+                        onChange={(e) => setAppendTrack(+e.target.value)}
+                      >
+                        {activeDocument.tracks.map((track, index) => (
+                          <option key={track.id} value={index}>
+                            {track.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <button
+                    className={appendChanges.length ? 'button subtle' : 'button light'}
+                    disabled={busy}
+                    title={t('Adds the recognised bars after the last bar of the current loop score.')}
+                    onClick={() => void append()}
+                  >
+                    {appendChanges.length
+                      ? t('Append anyway ({changes})', { changes: appendChanges.join(', ') })
+                      : t('Append to the score')}
+                  </button>
+                  <span>{t('Current score: {bars} bars', { bars: activeDocument.barCount ?? '?' })}</span>
+                </div>
+              )}
             </>
           )}
           {candidate && (

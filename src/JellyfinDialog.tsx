@@ -33,9 +33,12 @@ export function formatSize(bytes: number): string {
 export function JellyfinDialog({
   onOpen,
   onClose,
+  title,
 }: {
   onOpen: (media: JellyfinFetched) => void;
   onClose: () => void;
+  /** Heading when the dialog picks a recording for something else, e.g. a new project. */
+  title?: string;
 }) {
   const [status, setStatus] = useState<Status | null | undefined>(undefined);
   const [server, setServer] = useState('');
@@ -148,12 +151,12 @@ export function JellyfinDialog({
         className="jellyfin-modal"
         role="dialog"
         aria-modal="true"
-        aria-label={t('Open from Jellyfin')}
+        aria-label={title ?? t('Open from Jellyfin')}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="jellyfin-head">
           <div>
-            <h2>{t('Open from Jellyfin')}</h2>
+            <h2>{title ?? t('Open from Jellyfin')}</h2>
             {status && (
               <small>
                 {status.userName} · {status.server}
