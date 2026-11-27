@@ -4424,3 +4424,48 @@ input[type='range'] {
   color: var(--muted);
   font-size: 11.5px;
 }
+
+/* Midnight Studio on narrow windows and phones: restore the collapsed sidebar layouts above,
+   which the desktop sizes of the theme block would otherwise override. */
+.tab-tools-host {
+  margin-left: 248px;
+}
+@media (max-width: 900px) {
+  .sidebar {
+    width: 64px;
+    flex-basis: 64px;
+    padding: 24px 10px;
+  }
+  main,
+  .tab-tools-host {
+    margin-left: 64px;
+  }
+  .workspace {
+    padding: 18px 16px 20px;
+  }
+  .studio-header,
+  .topbar {
+    padding: 12px 16px;
+  }
+  .transport {
+    padding: 12px 15px;
+  }
+  .volume input {
+    width: 70px;
+  }
+  .nav-active::before {
+    left: -10px;
+  }
+}
+@media (max-width: 600px) {
+  .sidebar {
+    display: none;
+  }
+  main,
+  .tab-tools-host {
+    margin-left: 0;
+  }
+  .workspace {
+    padding: 16px 12px;
+  }
+}
