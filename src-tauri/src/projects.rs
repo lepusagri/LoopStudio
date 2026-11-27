@@ -574,7 +574,11 @@ pub fn list_projects(
 pub fn default_project_dir(app: tauri::AppHandle) -> Result<String, String> {
     // Android offers no freely writable shared folder; projects live in the app's own storage there.
     #[cfg(target_os = "android")]
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?.join("projects");
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("projects");
     #[cfg(not(target_os = "android"))]
     let base = app
         .path()

@@ -1515,7 +1515,6 @@ function App() {
         <button onClick={showProjects}>{t('Projects')}</button>
         <button onClick={() => setArea('studio')}>{t('Practice room')}</button>
         <button
-          disabled={androidPreview}
           onClick={() => {
             player.pause();
             setArea('tools');
@@ -1523,9 +1522,7 @@ function App() {
         >
           {t('Tools')}
         </button>
-        <button disabled={androidPreview} onClick={showSettings}>
-          {t('Settings')}
-        </button>
+        <button onClick={showSettings}>{t('Settings')}</button>
       </nav>
       <Sidebar
         area={area}
@@ -1999,25 +1996,23 @@ function App() {
               a={a}
               b={b}
               onLoad={() => midiInput.current?.click()}
-              onRemove={androidPreview ? undefined : () => void removeScore()}
+              onRemove={() => void removeScore()}
             />
           ) : (
             <section className="instrument-card score-empty">
               <div className="instrument-toolbar">
                 <strong>{t('Score')}</strong>
                 <div className="score-empty-actions">
-                  {!androidPreview && (
-                    <button
-                      className="button light"
-                      disabled={!media || restoring || !!projectBusy}
-                      title={t(
-                        'An empty guitar score with notation and tablature, matching the loop length and rhythm.',
-                      )}
-                      onClick={() => void startEmptyScore()}
-                    >
-                      {t('Start with an empty score')}
-                    </button>
-                  )}
+                  <button
+                    className="button light"
+                    disabled={!media || restoring || !!projectBusy}
+                    title={t(
+                      'An empty guitar score with notation and tablature, matching the loop length and rhythm.',
+                    )}
+                    onClick={() => void startEmptyScore()}
+                  >
+                    {t('Start with an empty score')}
+                  </button>
                   <button className="button subtle" onClick={() => midiInput.current?.click()}>
                     {t('Load MIDI / Guitar Pro')}
                   </button>

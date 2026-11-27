@@ -255,6 +255,7 @@ pub fn run() {
             global_settings::load_global_settings,
             global_settings::save_global_settings,
             rhythm_analysis::analyze_loop_rhythm,
+            rhythm_analysis::estimate_rhythm_samples,
             load_sessions,
             save_sessions,
             projects::list_projects,

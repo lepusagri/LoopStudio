@@ -35,6 +35,8 @@ Die Dateitests verwenden DevTools zum Setzen des Dateiinputs und ausschließlich
 
 - **Projekte**: „Neues Projekt“ und „Aktuelle Sitzung als Projekt speichern“ sind freigeschaltet. Die Aufnahme kommt aus der Android-Dateiauswahl (bis 512 MB) oder aus Jellyfin und wird ins Projekt kopiert. Projekte liegen im privaten App-Speicher (`app_data_dir/projects`), weil Android keinen frei beschreibbaren gemeinsamen Ordner bietet; eine Ordnerwahl gibt es dort nicht. Geöffnet werden sie über „Zuletzt verwendet“. „Projekt öffnen“ für beliebige `.loopstudio`-Dateien bleibt dem Desktop vorbehalten (Content-URIs des Storage Access Framework werden noch nicht unterstützt).
 - **Jellyfin**: Anmelden, Bibliotheken durchsuchen und Videos/Songs holen funktioniert wie am Desktop, im Übungsraum und bei „Neues Projekt“.
+- **Weitere Funktionen ohne KI**: Globale Einstellungen (Sprache; die Analyse-Modelle sind auf Android ausgeblendet), Werkzeuge in der Handy-Navigation, „Mit leerer Partitur beginnen“, Partitur entfernen und die Tempo-/Takterkennung. Diese dekodiert den Loop auf Android im WebView (mono, 22050 Hz) statt mit ffmpeg und verwendet dieselbe Schätzung (`estimate_rhythm_samples`).
+- Weiterhin gesperrt: KI-gestützte Analyse (Spurtrennung, Notenerkennung) und die Tab-Erkennung (PDF-to-GP5, Guitar Tab OMR, Video-Ausschnitte). Exporte in gemeinsame Ordner (z. B. „MusicXML speichern“) brauchen noch den Storage Access Framework.
 - Noch auf Geräten zu prüfen: Wiedergabe großer Projekt- und Jellyfin-Videos über das Asset-Protokoll, Speicherbedarf beim Kopieren großer Aufnahmen.
 
 ## Noch nicht portierte Funktionen

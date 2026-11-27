@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { androidPreview } from './platform';
 import { Drum, Gauge, Hand, X } from 'lucide-react';
 import type { Loop, LoopRhythm } from './music';
 import {
@@ -131,6 +132,25 @@ export function TempoPanel(props: Props) {
       apply({ bpm });
     }
   }
+  /** Android has no ffmpeg: decode the loop in the WebView as mono 22050 Hz samples for the same estimate. */
+  async function loopSamples(start: number, end: number) {
+    const data = props.blob
+      ? await props.blob.arrayBuffer()
+      : props.source
+        ? await (await fetch(convertFileSrc(props.source))).arrayBuffer()
+        : null;
+    if (!data) throw new Error(t('The local recording is missing.'));
+    const rate = 22050;
+    const decoded = await new OfflineAudioContext(1, 1, rate).decodeAudioData(data);
+    const from = Math.max(0, Math.floor(start * rate)),
+      to = Math.min(decoded.length, Math.ceil(end * rate));
+    const mono = new Float32Array(Math.max(0, to - from));
+    for (let c = 0; c < decoded.numberOfChannels; c++) {
+      const channel = decoded.getChannelData(c);
+      for (let i = 0; i < mono.length; i++) mono[i] += channel[from + i] / decoded.numberOfChannels;
+    }
+    return mono.buffer;
+  }
   async function estimate() {
     if (!props.valid || props.a === null || props.b === null) return;
     const token = ++request.current;
@@ -138,15 +158,20 @@ export function TempoPanel(props: Props) {
     setError('');
     setProposal(null);
     try {
-      const path =
-        props.source ??
-        (props.blob ? await invoke<string>('stage_media', await props.blob.arrayBuffer()) : null);
-      if (!path) throw new Error(t('The local recording is missing.'));
-      const result = await invoke<Proposal>('analyze_loop_rhythm', {
-        source: path,
-        start: props.a,
-        end: props.b,
-      });
+      let result: Proposal;
+      if (androidPreview) {
+        result = await invoke<Proposal>('estimate_rhythm_samples', await loopSamples(props.a, props.b));
+      } else {
+        const path =
+          props.source ??
+          (props.blob ? await invoke<string>('stage_media', await props.blob.arrayBuffer()) : null);
+        if (!path) throw new Error(t('The local recording is missing.'));
+        result = await invoke<Proposal>('analyze_loop_rhythm', {
+          source: path,
+          start: props.a,
+          end: props.b,
+        });
+      }
       if (token === request.current) setProposal(result);
     } catch (e) {
       if (token === request.current) setError(String(e));

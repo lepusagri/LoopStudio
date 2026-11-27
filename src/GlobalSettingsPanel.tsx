@@ -3,6 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { defaultSettings, models, devices, type GlobalSettings } from './globalSettings';
 import { LANGUAGES, setLanguage, t, useLanguage } from './i18n';
+import { androidPreview } from './platform';
 export function GlobalSettingsPanel({
   settings,
   onSave,
@@ -98,131 +99,136 @@ export function GlobalSettingsPanel({
           </div>
           <p>{t('Changes the whole app at once, including messages from analysis and tools.')}</p>
         </section>
-        <section className="instrument-card">
-          <div className="instrument-toolbar">
-            <strong>{t('Pick out instruments')}</strong>
-          </div>
-          <div className="settings-fields">
-            <label>
-              {t('Model for note detection')}
-              <select
-                disabled={busy}
-                value={draft.transcriber}
-                onChange={(e) => change({ transcriber: e.target.value })}
-              >
-                {Object.entries(models).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {t(label)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('Processing')}
-              <select
-                disabled={busy}
-                value={draft.device}
-                onChange={(e) => change({ device: e.target.value })}
-              >
-                {Object.entries(devices).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {t(label)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {draft.transcriber !== 'basic-pitch' && (
-              <>
+        {/* The analysis models (stems, note detection) are not part of the Android version. */}
+        {!androidPreview && (
+          <>
+            <section className="instrument-card">
+              <div className="instrument-toolbar">
+                <strong>{t('Pick out instruments')}</strong>
+              </div>
+              <div className="settings-fields">
                 <label>
-                  {t('Local model file for {model}', { model: t(models[draft.transcriber]) })}
+                  {t('Model for note detection')}
+                  <select
+                    disabled={busy}
+                    value={draft.transcriber}
+                    onChange={(e) => change({ transcriber: e.target.value })}
+                  >
+                    {Object.entries(models).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {t(label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t('Processing')}
+                  <select
+                    disabled={busy}
+                    value={draft.device}
+                    onChange={(e) => change({ device: e.target.value })}
+                  >
+                    {Object.entries(devices).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {t(label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {draft.transcriber !== 'basic-pitch' && (
+                  <>
+                    <label>
+                      {t('Local model file for {model}', { model: t(models[draft.transcriber]) })}
+                      <input
+                        readOnly
+                        value={draft.modelPaths[draft.transcriber] || ''}
+                        placeholder={t('Use the existing model cache')}
+                      />
+                    </label>
+                    <div className="score-controls">
+                      <button
+                        className="button subtle"
+                        disabled={busy || !isTauri()}
+                        onClick={() => void chooseModel()}
+                      >
+                        {t('Choose file')}
+                      </button>
+                      <button
+                        className="button subtle"
+                        disabled={busy || !draft.modelPaths[draft.transcriber]}
+                        onClick={() => {
+                          const paths = { ...draft.modelPaths };
+                          delete paths[draft.transcriber];
+                          change({ modelPaths: paths });
+                        }}
+                      >
+                        {t('Use model cache')}
+                      </button>
+                    </div>
+                    <p>
+                      {t(
+                        'Without a local file the existing model cache is used, or the model is downloaded on first use. MuScriptor needs approved model access on Hugging Face (CC BY-NC 4.0).',
+                      )}
+                    </p>
+                  </>
+                )}
+                <label>
+                  {t('Hugging Face token')}
                   <input
-                    readOnly
-                    value={draft.modelPaths[draft.transcriber] || ''}
-                    placeholder={t('Use the existing model cache')}
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={busy}
+                    value={draft.hfToken}
+                    onChange={(e) => change({ hfToken: e.target.value })}
+                    placeholder={t('Optional access token')}
                   />
                 </label>
-                <div className="score-controls">
-                  <button
-                    className="button subtle"
-                    disabled={busy || !isTauri()}
-                    onClick={() => void chooseModel()}
-                  >
-                    {t('Choose file')}
-                  </button>
-                  <button
-                    className="button subtle"
-                    disabled={busy || !draft.modelPaths[draft.transcriber]}
-                    onClick={() => {
-                      const paths = { ...draft.modelPaths };
-                      delete paths[draft.transcriber];
-                      change({ modelPaths: paths });
-                    }}
-                  >
-                    {t('Use model cache')}
-                  </button>
-                </div>
-                <p>
+                <small>
                   {t(
-                    'Without a local file the existing model cache is used, or the model is downloaded on first use. MuScriptor needs approved model access on Hugging Face (CC BY-NC 4.0).',
+                    'Stored encrypted for your Windows user account in the Windows app. To remove it, clear the field and save.',
                   )}
+                </small>
+              </div>
+              <div className="score-controls">
+                <button className="button light" disabled={busy} onClick={() => void save()}>
+                  {busy ? t('Saving …') : t('Save settings')}
+                </button>
+                <button
+                  className="button subtle"
+                  disabled={busy}
+                  onClick={() => change({ ...defaultSettings, modelPaths: {} })}
+                >
+                  {t('Restore defaults')}
+                </button>
+                <span role="status">{saved ? t('Saved. Used for the next analysis.') : ''}</span>
+              </div>
+              {error && (
+                <p className="analysis-error" role="alert">
+                  {error}
                 </p>
-              </>
-            )}
-            <label>
-              {t('Hugging Face token')}
-              <input
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={busy}
-                value={draft.hfToken}
-                onChange={(e) => change({ hfToken: e.target.value })}
-                placeholder={t('Optional access token')}
-              />
-            </label>
-            <small>
-              {t(
-                'Stored encrypted for your Windows user account in the Windows app. To remove it, clear the field and save.',
               )}
-            </small>
-          </div>
-          <div className="score-controls">
-            <button className="button light" disabled={busy} onClick={() => void save()}>
-              {busy ? t('Saving …') : t('Save settings')}
-            </button>
-            <button
-              className="button subtle"
-              disabled={busy}
-              onClick={() => change({ ...defaultSettings, modelPaths: {} })}
-            >
-              {t('Restore defaults')}
-            </button>
-            <span role="status">{saved ? t('Saved. Used for the next analysis.') : ''}</span>
-          </div>
-          {error && (
-            <p className="analysis-error" role="alert">
-              {error}
-            </p>
-          )}
-        </section>
-        <section className="instrument-card">
-          <div className="instrument-toolbar">
-            <strong>{t('Set up standard models')}</strong>
-          </div>
-          <p>
-            {t(
-              'For the light installation: download stem separation, tab OMR and fingering (about 450 MB). The offline installation already contains these models. MuScriptor stays separate.',
-            )}
-          </p>
-          <button
-            className="button subtle"
-            disabled={!isTauri() || installing}
-            onClick={() => void installModels()}
-          >
-            {installing ? t('Setting up models …') : t('Download / check standard models')}
-          </button>
-          {installMessage && <p role="status">{installMessage}</p>}
-        </section>
+            </section>
+            <section className="instrument-card">
+              <div className="instrument-toolbar">
+                <strong>{t('Set up standard models')}</strong>
+              </div>
+              <p>
+                {t(
+                  'For the light installation: download stem separation, tab OMR and fingering (about 450 MB). The offline installation already contains these models. MuScriptor stays separate.',
+                )}
+              </p>
+              <button
+                className="button subtle"
+                disabled={!isTauri() || installing}
+                onClick={() => void installModels()}
+              >
+                {installing ? t('Setting up models …') : t('Download / check standard models')}
+              </button>
+              {installMessage && <p role="status">{installMessage}</p>}
+            </section>
+          </>
+        )}
       </div>
     </main>
   );

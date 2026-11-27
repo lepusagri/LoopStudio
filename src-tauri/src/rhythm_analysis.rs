@@ -107,6 +107,34 @@ pub fn estimate(samples: &[f32]) -> Result<RhythmResult, String> {
     })
 }
 
+/// Sample rate of the mono samples passed to `estimate`.
+pub const SAMPLE_RATE: usize = 22050;
+
+/// Rhythm estimate from mono f32 little-endian samples at 22050 Hz, decoded by the caller.
+/// Used where ffmpeg cannot run (Android): the WebView decodes the loop itself.
+#[tauri::command]
+pub fn estimate_rhythm_samples(request: tauri::ipc::Request<'_>) -> Result<RhythmResult, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(crate::tr!("Binary audio data expected", "Binäre Audiodaten erwartet").into());
+    };
+    let seconds = bytes.len() as f64 / 4.0 / SAMPLE_RATE as f64;
+    if bytes.len() % 4 != 0 || !(3.9..=180.5).contains(&seconds) {
+        return Err(crate::tr!(
+            "Please choose a loop between 4 seconds and 3 minutes.",
+            "Bitte einen Loop zwischen 4 Sekunden und 3 Minuten wählen."
+        )
+        .into());
+    }
+    let samples: Vec<f32> = bytes
+        .chunks_exact(4)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    if samples.iter().any(|v| !v.is_finite()) {
+        return Err(crate::tr!("Invalid audio data", "Ungültige Audiodaten").into());
+    }
+    estimate(&samples)
+}
+
 #[tauri::command]
 pub async fn analyze_loop_rhythm(
     source: String,

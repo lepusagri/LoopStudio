@@ -4,7 +4,6 @@ import { formatTime, type Loop } from './music';
 import { practiceSummary } from './loopPractice';
 import { loopColor } from './loopColors';
 import { LANGUAGES, setLanguage, t, useLanguage, type Language } from './i18n';
-import { androidPreview } from './platform';
 import { BrandLogo } from './BrandLogo';
 
 export type Area = 'projects' | 'studio' | 'tools' | 'settings';
@@ -72,7 +71,6 @@ export function Sidebar({
       <button
         className={area === 'settings' ? 'nav-active' : 'nav-button'}
         title={t('Global settings')}
-        disabled={androidPreview}
         onClick={onSettings}
       >
         <Settings size={18} /> {t('Global settings')} {area === 'settings' && <span className="nav-dot" />}
