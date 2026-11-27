@@ -345,8 +345,13 @@ mod tests {
         assert_eq!(restored.loops[0].material_id, Some("a".repeat(64)));
     }
     #[test]
-    fn standard_build_uses_pdf_to_gp5_backend() {
-        assert_eq!(tab_tools::tab_tools_status()["backend"], "Python");
+    fn standard_build_uses_native_tab_tools() {
+        let expected = if cfg!(feature = "python-tab-tools") {
+            "Python"
+        } else {
+            "Rust"
+        };
+        assert_eq!(tab_tools::tab_tools_status()["backend"], expected);
     }
     #[test]
     fn invalid_loop_is_rejected() {
