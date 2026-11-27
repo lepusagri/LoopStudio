@@ -176,22 +176,36 @@ fn run(args: Args) -> Result<()> {
         );
         let images = document::pages(&args.runtime, source)?;
         let mut ocr = recognition::Ocr::new(&environment, &args.runtime)?;
-        let score = loopstudio_tab_tools::raster::recognize(
-            &images,
-            &mut ocr,
-            title,
-            args.bpm,
-            meter,
-            |p| {
+        let reading = |p: u32| {
+            progress(
+                loopstudio_tab_tools::tr!(
+                    "Reading tab numbers …",
+                    "Tabulaturzahlen werden gelesen …"
+                ),
+                p,
+            )
+        };
+        let score = match loopstudio_tab_tools::raster::recognize(
+            &images, &mut ocr, title, args.bpm, meter, reading,
+        ) {
+            Ok(score) => score,
+            // Tight video crops can cut off the white margin needed to find the string lines.
+            Err(first) if !bytes.starts_with(b"%PDF-") && images.len() == 1 => {
                 progress(
                     loopstudio_tab_tools::tr!(
-                        "Reading tab numbers …",
-                        "Tabulaturzahlen werden gelesen …"
+                        "Reading the tablature again with an image margin …",
+                        "Tabulatur mit Bildrand erneut lesen …"
                     ),
-                    p,
+                    45,
+                );
+                let padded = [document::with_margin(&images[0])];
+                loopstudio_tab_tools::raster::recognize(
+                    &padded, &mut ocr, title, args.bpm, meter, reading,
                 )
-            },
-        )?;
+                .map_err(|_| first)?
+            }
+            Err(error) => return Err(error),
+        };
         let report = score.report();
         (score, report)
     };

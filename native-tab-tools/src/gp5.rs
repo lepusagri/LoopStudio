@@ -58,7 +58,13 @@ impl Writer {
         for string in 1..=6 {
             if let Some(n) = b.notes.iter().find(|n| n.string == string) {
                 self.byte(0x30);
-                self.byte(if n.dead { 3 } else { 1 });
+                self.byte(if n.dead {
+                    3
+                } else if n.tied {
+                    2
+                } else {
+                    1
+                });
                 self.byte(6);
                 self.byte(n.fret);
                 self.byte(0);
