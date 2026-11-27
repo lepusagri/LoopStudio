@@ -4,6 +4,17 @@ use pdfium_render::prelude::*;
 use std::path::{Path, PathBuf};
 
 pub const MAX_PIXELS: u64 = 20_000_000;
+/// White border above and below an image, so string lines at the crop edge can be found.
+pub fn with_margin(image: &DynamicImage) -> DynamicImage {
+    let margin = (image.height() / 8).clamp(24, 64);
+    let mut canvas = RgbImage::from_pixel(
+        image.width(),
+        image.height() + 2 * margin,
+        Rgb([255, 255, 255]),
+    );
+    image::imageops::overlay(&mut canvas, &image.to_rgb8(), 0, i64::from(margin));
+    DynamicImage::ImageRgb8(canvas)
+}
 pub fn load_image(path: &Path) -> Result<DynamicImage> {
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
     let mut limits = image::Limits::default();

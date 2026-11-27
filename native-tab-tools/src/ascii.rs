@@ -75,6 +75,7 @@ pub fn parse(text: &str, title: &str, bpm: u16, meter: Option<(u8, u8)>) -> Resu
                             string: string as u8 + 1,
                             fret,
                             dead: false,
+                            tied: false,
                         });
                     } else {
                         if c == 'x' || c == 'X' {
@@ -82,6 +83,7 @@ pub fn parse(text: &str, title: &str, bpm: u16, meter: Option<(u8, u8)>) -> Resu
                                 string: string as u8 + 1,
                                 fret: 0,
                                 dead: true,
+                                tied: false,
                             });
                         }
                         x += 1;

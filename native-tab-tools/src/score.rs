@@ -7,6 +7,9 @@ pub struct Note {
     pub string: u8,
     pub fret: u8,
     pub dead: bool,
+    /// Continues the same note from the previous beat (tie destination), e.g. "(13)".
+    #[serde(default)]
+    pub tied: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Beat {
@@ -308,6 +311,7 @@ pub fn tokens_to_score(tokens: &[String], bpm: u16, title: &str) -> Result<Score
                         string: 7 - string,
                         fret: if fret == "X" { 0 } else { fret.parse()? },
                         dead: fret == "X",
+                        tied: false,
                     });
                 } else {
                     unknown.insert(token.clone());
@@ -350,17 +354,20 @@ mod tests {
                 Note {
                     string: 6,
                     fret: 3,
-                    dead: false
+                    dead: false,
+                    tied: false
                 },
                 Note {
                     string: 5,
                     fret: 0,
-                    dead: true
+                    dead: true,
+                    tied: false
                 },
                 Note {
                     string: 1,
                     fret: 2,
-                    dead: false
+                    dead: false,
+                    tied: false
                 }
             ]
         );
