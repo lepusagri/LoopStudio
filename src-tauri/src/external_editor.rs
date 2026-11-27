@@ -285,7 +285,9 @@ fn read_changes(
 }
 
 fn executable(path: &Path) -> Result<PathBuf, String> {
-    let path = fs::canonicalize(path).map_err(|_| {
+    // dunce: never a verbatim \\?\ path. Guitar Pro started from such a path opens without
+    // the file passed to it, and the stored setting would keep that form.
+    let path = dunce::canonicalize(path).map_err(|_| {
         crate::tr!(
             "Guitar Pro was not found. Please choose GuitarPro.exe.",
             "Guitar Pro wurde nicht gefunden. Bitte GuitarPro.exe auswählen."
@@ -458,10 +460,15 @@ pub fn launch_external_score(
     let path = contained(&root, &directory.join(WORKING_FILE))?;
     let program = guitar_pro_path(app)?
         .ok_or("Guitar Pro wurde nicht gefunden. Bitte GuitarPro.exe auswählen.")?;
+    let program = dunce::simplified(Path::new(&program)).to_path_buf();
     // Direct argument passing; never a command shell or file association.
     let mut command = if cfg!(windows) {
         let mut command = Command::new(&program);
         command.arg(dunce::simplified(&path));
+        // Like the Start menu entry: Guitar Pro starts in its installation folder.
+        if let Some(folder) = program.parent() {
+            command.current_dir(folder);
+        }
         command
     } else {
         let converted = Command::new("winepath")
@@ -495,6 +502,16 @@ pub fn launch_external_score(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn guitar_pro_paths_are_plain_paths() {
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("GuitarPro.exe");
+        fs::write(&program, b"").unwrap();
+        let found = executable(&program).unwrap();
+        assert!(!found.to_string_lossy().starts_with(r"\\?\"), "{found:?}");
+        assert!(found.is_absolute());
+        assert!(executable(&folder.path().join("other.exe")).is_err());
+    }
     fn encoded(value: &str) -> String {
         STANDARD.encode(format!("PK\x03\x04{value}"))
     }
