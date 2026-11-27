@@ -61,7 +61,7 @@ Die Ausgangsfassung und jede vor einer Übernahme bestehende Fassung werden unte
 
 Aufnahme und A/B-Grenzen bleiben erhalten. Ändern sich Rhythmus oder Dauer, wird die bisherige Synchronisierung gelöst und muss neu zugeordnet werden. Änderungen werden bewusst nur per Knopfdruck eingelesen; es gibt keine automatische Übernahme beim Fensterwechsel oder Schließen der App.
 
-Der ursprüngliche PDF-to-GP5-Konverter ist über das standardmäßig aktive Cargo-Feature `python-tab-tools` bei `cargo build`, `npm run tauri build` und `build-local.ps1` eingeschaltet. Ein zusätzliches Feature-Flag ist nicht nötig. `build-local.ps1` prüft die vorhandene Python-Laufzeit mit einer tatsächlichen PDF-Konvertierung und bricht bei fehlender oder defekter Laufzeit vor dem Paketbau ab. Die Installer bauen ebenfalls ausdrücklich mit `python-tab-tools` und prüfen ihre mitgelieferte OCR-Laufzeit.
+Die Tab-Erkennung läuft standardmäßig in den nativen Rust-Werkzeugen (`native-tab-tools`, Programm `loopstudio-tab-tools` in `LoopStudio-tools-runtime`), auch unter Windows; Python wird dafür nicht benötigt. `build-local.ps1` baut sie mit. Videoausschnitte werden einzeln als Bild erkannt, ohne PDF-Zwischenschritt. Die native Erkennung liest derzeit 6-saitige Tabulaturen. Der ursprüngliche Python-PDF-to-GP5-Konverter bleibt über das Cargo-Feature `python-tab-tools` verfügbar (`build-local.ps1 -PythonTabTools`, `npm run tauri dev -- --features python-tab-tools`); die Installer-Workflows bauen weiterhin ausdrücklich damit.
 
 ```powershell
 # Bisherigen PDF-/OMR-Konverter separat einrichten (Python 3.12):
