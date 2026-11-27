@@ -9,7 +9,9 @@ name = "loopstudio_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-default = ["python-tab-tools"]
+# Tab recognition runs in the native Rust tools (loopstudio-tab-tools) by default.
+# The original Python PDF-to-GP5 converter stays available with --features python-tab-tools.
+default = []
 python-tab-tools = []
 
 [build-dependencies]
