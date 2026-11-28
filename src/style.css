@@ -4803,3 +4803,24 @@ input[type='range'] {
   border-color: #ff8a80;
   color: #ff8a80;
 }
+
+/* Score tracks and separated tracks */
+.track-stem-map table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.track-stem-map td,
+.track-stem-map th {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.track-stem-map select {
+  width: 100%;
+}
+.band-my-track {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}

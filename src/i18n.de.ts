@@ -1065,4 +1065,20 @@ export const de: Record<string, string> = {
     'Die Band-Session braucht Zugriff auf das lokale Netzwerk. Bitte in den Android-Einstellungen für LoopStudio „Geräte in der Nähe“ erlauben (Apps → LoopStudio → Berechtigungen).',
   'In the band session the master controls playback.':
     'In der Band-Session steuert der Master die Wiedergabe.',
+  'Score tracks and separated tracks': 'Notenspuren und getrennte Spuren',
+  '{count} set by hand': '{count} von Hand gesetzt',
+  'Which separated track sounds for each score track, e.g. when a track is soloed. Several tracks can share one, such as rhythm and lead guitar.':
+    'Welche getrennte Spur zu jeder Notenspur gehört, z. B. wenn eine Spur solo gespielt wird. Mehrere Notenspuren können sich eine teilen, etwa Rhythmus- und Leadgitarre.',
+  'Separated track': 'Getrennte Spur',
+  'Separated track for {name}': 'Getrennte Spur für {name}',
+  'Automatic ({name})': 'Automatisch ({name})',
+  none: 'keine',
+  'as the master saved it': 'wie vom Master gespeichert',
+  Bass: 'Bass',
+  Vocals: 'Gesang',
+  Drums: 'Schlagzeug',
+  'Other instruments': 'Sonstige Instrumente',
+  'My score track': 'Meine Notenspur',
+  'Track name contains (optional)': 'Spurname enthält (optional)',
+  'e.g. Lead': 'z. B. Lead',
 };

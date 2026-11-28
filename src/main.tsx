@@ -122,6 +122,8 @@ import { MidiSettings } from './MidiSettings';
 import { BandBar } from './BandBar';
 import { setProjectOpener, shareProject, useBandSession } from './bandSession';
 import { useBandTransport } from './useBandTransport';
+import { TrackStemMap } from './TrackStemMap';
+import { loadMyTrack, preferredTrack } from './myTrack';
 import { useMidiInput } from './useMidiInput';
 import {
   actionFor,
@@ -1244,6 +1246,16 @@ function App() {
     });
     await storageFlushRef.current();
   }
+  /** Assigns a separated track to a score track by hand (undefined: automatic again). */
+  async function changeStemMap(track: number, stem: number | null | undefined) {
+    if (!scoreDocument) return;
+    const stemMap = { ...scoreDocument.stemMap };
+    if (stem === undefined) delete stemMap[track];
+    else stemMap[track] = stem;
+    const next = { ...scoreDocument, stemMap: Object.keys(stemMap).length ? stemMap : undefined };
+    flushSync(() => setScoreDocument(next));
+    await storageFlushRef.current();
+  }
   async function commitScore(next: ScoreDocument) {
     const state = scoreDocument ? reconcileScoreState(scoreDocument, next, scoreState) : scoreState;
     flushSync(() => {
@@ -1628,6 +1640,17 @@ function App() {
     });
     return () => setProjectOpener(null);
   });
+  // Band session, slave: each song from the master opens on this musician's own track.
+  const followedSong = band.role === 'slave' && band.follow?.state === 'ready' ? band.follow.key : null;
+  const scoreId = scoreDocument?.id;
+  useEffect(() => {
+    if (!followedSong || !scoreDocument) return;
+    const mine = preferredTrack(scoreDocument.tracks, loadMyTrack());
+    // Once per song and score: switching tracks by hand afterwards stays possible.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (mine !== null) setTrack(mine);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followedSong, scoreId]);
   // Band session, master: every project opened here is shared with the band.
   const projectPath = project?.path;
   useEffect(() => {
@@ -2173,6 +2196,18 @@ function App() {
               onReviewNotes={() => setNotesReview('pending')}
             />
           )}
+          {analysis &&
+            scoreDocument &&
+            scoreDocument.origin?.kind !== 'analysis' &&
+            scoreDocument.tracks.length > 0 &&
+            !practiceMode && (
+              <TrackStemMap
+                document={scoreDocument}
+                analysis={analysis}
+                disabled={restoring || !!projectBusy}
+                onChange={(track, stem) => void changeStemMap(track, stem)}
+              />
+            )}
           {analysis && !androidPreview && !practiceMode && notesPending(analysis, !!scoreDocument) && (
             <DetectedNotesReview
               key={`${analysis.start}:${analysis.end}`}

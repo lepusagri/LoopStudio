@@ -12,6 +12,8 @@ import {
   type BandPeer,
 } from './bandSession';
 import { t } from './i18n';
+import { loadMyTrack, saveMyTrack, type MyTrack } from './myTrack';
+import type { StemKind } from './analysisTrack';
 
 const NAME_KEY = 'loopstudio.band.deviceName';
 
@@ -51,6 +53,21 @@ export function BandSyncLab() {
   const [flash, setFlash] = useState(false);
   const [click, setClick] = useState(false);
   const [outputLatency, setOutputLatency] = useState<number | null>(null);
+  const [myTrack, setMyTrack] = useState<MyTrack>(loadMyTrack);
+  function changeMyTrack(patch: Partial<MyTrack>) {
+    const next = { ...myTrack, ...patch };
+    setMyTrack(next);
+    saveMyTrack(next);
+  }
+  const kinds: [StemKind | '', string][] = [
+    ['', t('as the master saved it')],
+    ['guitar', t('Guitar')],
+    ['bass', t('Bass')],
+    ['vocals', t('Vocals')],
+    ['drums', t('Drums')],
+    ['piano', t('Piano')],
+    ['other', t('Other instruments')],
+  ];
   const { role, host, stats, follow, localAudio, error } = band;
 
   useEffect(() => {
@@ -196,6 +213,32 @@ export function BandSyncLab() {
               </>
             )}
           </dl>
+        )}
+        {role !== 'master' && (
+          <div className="band-my-track">
+            <label>
+              {t('My score track')}
+              <select
+                value={myTrack.kind}
+                onChange={(e) => changeMyTrack({ kind: e.target.value as StemKind | '' })}
+              >
+                {kinds.map(([kind, label]) => (
+                  <option key={kind} value={kind}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t('Track name contains (optional)')}
+              <input
+                value={myTrack.name}
+                maxLength={40}
+                placeholder={t('e.g. Lead')}
+                onChange={(e) => changeMyTrack({ name: e.target.value })}
+              />
+            </label>
+          </div>
         )}
         {role === 'slave' && (
           <label className="check">
