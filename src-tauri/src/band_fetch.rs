@@ -73,6 +73,7 @@ pub(crate) fn fetch(
     root: &Path,
     project_file: &str,
     files: &[RemoteFile],
+    force: bool,
     cancel: &AtomicBool,
     progress: &dyn Fn(u64, u64),
 ) -> Result<PathBuf, String> {
@@ -98,7 +99,7 @@ pub(crate) fn fetch(
             .map(|m| m.len() == file.size)
             .unwrap_or(false);
         let present = size_ok
-            && if file.size <= RECHECK_MAX {
+            && if force || file.size <= RECHECK_MAX {
                 sha256_file(&target)
                     .map(|sha| sha == file.sha256)
                     .unwrap_or(false)
@@ -218,6 +219,7 @@ pub async fn band_fetch_project(
     key: String,
     project_file: String,
     files: Vec<RemoteFile>,
+    force: Option<bool>,
 ) -> Result<String, String> {
     let invalid = || -> String {
         crate::tr!(
@@ -260,7 +262,15 @@ pub async fn band_fetch_project(
                 },
             );
         };
-        fetch(&base, &root, &project_file, &files, &cancel, &emit)
+        fetch(
+            &base,
+            &root,
+            &project_file,
+            &files,
+            force.unwrap_or(false),
+            &cancel,
+            &emit,
+        )
             .map(|path| path.to_string_lossy().into_owned())
     })
     .await
@@ -304,6 +314,7 @@ mod tests {
             &root,
             "project.loopstudio",
             &files,
+            false,
             &never,
             &|done: u64, total: u64| {
                 assert!(done <= total);
@@ -325,6 +336,7 @@ mod tests {
             &root,
             "project.loopstudio",
             &files,
+            false,
             &never,
             &|_: u64, total: u64| assert_eq!(total, 0),
         )
@@ -342,6 +354,7 @@ mod tests {
             &root,
             "project.loopstudio",
             &files,
+            false,
             &never,
             &|_: u64, total: u64| assert_eq!(total, small),
         )
@@ -366,6 +379,7 @@ mod tests {
             slave.path(),
             "project.loopstudio",
             &evil,
+            false,
             &never,
             &|_: u64, _: u64| {}
         )

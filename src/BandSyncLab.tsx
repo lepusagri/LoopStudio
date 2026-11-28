@@ -2,6 +2,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import {
   bandClock,
+  commandPeer,
   joinMaster,
   leaveSession,
   resumeMaster,
@@ -165,6 +166,7 @@ export function BandSyncLab() {
                   <th>{t('Song')}</th>
                   <th>{t('Shortest round trip')}</th>
                   <th>{t('Uncertainty')}</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -180,6 +182,34 @@ export function BandSyncLab() {
                     </td>
                     <td>{ms(peer.rtt)}</td>
                     <td>{ms(peer.spread)}</td>
+                    <td className="band-peer-actions">
+                      {peer.address !== '127.0.0.1' && (
+                        <>
+                          <button
+                            className="button subtle small"
+                            title={t('Check the song on this device and open it again')}
+                            onClick={() => void commandPeer(peer.id, 'reload')}
+                          >
+                            {t('Reload')}
+                          </button>
+                          <button
+                            className="button subtle small"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  t('Remove {name} from the band session?', {
+                                    name: peer.name || t('unnamed'),
+                                  }),
+                                )
+                              )
+                                void commandPeer(peer.id, 'kick');
+                            }}
+                          >
+                            {t('Remove')}
+                          </button>
+                        </>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

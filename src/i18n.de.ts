@@ -1040,7 +1040,6 @@ export const de: Record<string, string> = {
   'Clock test': 'Uhr-Test',
   'Master · {ready} of {count} devices ready': 'Master · {ready} von {count} Geräten bereit',
   'Master · {count} devices connected': 'Master · {count} Geräte verbunden',
-  'Band session: connection lost': 'Band-Session: Verbindung verloren',
   'Following the master': 'Folgt dem Master',
   'Loading {name} …': '{name} wird geladen …',
   'Band session: {name} could not be loaded': 'Band-Session: {name} konnte nicht geladen werden',
@@ -1069,4 +1068,10 @@ export const de: Record<string, string> = {
   'My score track': 'Meine Notenspur',
   'Track name contains (optional)': 'Spurname enthält (optional)',
   'e.g. Lead': 'z. B. Lead',
+  'Band session: connection lost, reconnecting …': 'Band-Session: Verbindung verloren, verbinde neu …',
+  'The master has removed this device from the band session.':
+    'Der Master hat dieses Gerät aus der Band-Session entfernt.',
+  'Check the song on this device and open it again': 'Den Song auf diesem Gerät prüfen und neu öffnen',
+  Reload: 'Neu laden',
+  'Remove {name} from the band session?': '{name} aus der Band-Session entfernen?',
 };
