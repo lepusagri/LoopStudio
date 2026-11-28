@@ -18,7 +18,7 @@ import { alignmentForPractice } from './scoreTransport';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { ensureGp7, reconcileScoreState } from './gp7Document';
@@ -87,7 +87,7 @@ import {
 import { TabTools } from './TabTools';
 import { Sidebar } from './Sidebar';
 import { EmptyStageIllustration } from './BrandLogo';
-import { PracticeControls, semitoneLabel } from './PracticeControls';
+import { PracticeControls, semitoneLabel, stepSpeed } from './PracticeControls';
 import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
 import { defaultSpeedTrainer, speedAfterPass, type SpeedTrainer } from './speedTrainer';
 import {
@@ -114,6 +114,24 @@ import './style.css';
 import { androidPreview } from './platform';
 import { useMediaPlayer } from './useMediaPlayer';
 import { t, useLanguage } from './i18n';
+import { parseLyrics, summarizeLyrics, timeLyrics } from './lyrics';
+import { LyricsOverlay, loadLyricsDisplay, saveLyricsDisplay, type LyricsDisplay } from './LyricsOverlay';
+import { LyricsPanel } from './LyricsPanel';
+import type { AlignSource } from './lyricsAlign';
+import { MidiSettings } from './MidiSettings';
+import { BandBar } from './BandBar';
+import { setProjectOpener, shareProject, useBandSession } from './bandSession';
+import { useBandTransport } from './useBandTransport';
+import { useMidiInput } from './useMidiInput';
+import {
+  actionFor,
+  bind,
+  loadMidiPrefs,
+  saveMidiPrefs,
+  type MidiAction,
+  type MidiPrefs,
+  type MidiTrigger,
+} from './midiControl';
 
 const AUTOSAVE_DELAY_MS = 600;
 const ENGINE_SETTING = 'loopstudio.audioEngine';
@@ -179,7 +197,10 @@ function App() {
   const [createCurrent, setCreateCurrent] = useState(0),
     [saveAttempt, setSaveAttempt] = useState(0);
   const projectTransition = useRef(false),
-    projectLoading = useRef(false);
+    projectLoading = useRef(false),
+    /** Counts opened projects, so the band session can tell whether a followed song opened. */
+    projectsApplied = useRef(0);
+  const band = useBandSession();
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -240,10 +261,16 @@ function App() {
     setEngineEnabled(enabled);
     writeEngineSetting(enabled);
   }
+  // Band session: a slave plays muted unless sound on this device is switched on, and may play
+  // a little faster or slower for a moment to stay with the master.
+  const [bandNudge, setBandNudge] = useState(1);
+  const bandSilent = band.role === 'slave' && !band.localAudio;
   const player = useMediaPlayer({
     source: media,
     audio: media?.blob ?? media?.url ?? null,
-    engineEnabled,
+    engineEnabled: engineEnabled && !bandSilent,
+    muted: bandSilent,
+    rateNudge: bandNudge,
     semitones,
     speed,
     volume,
@@ -257,6 +284,19 @@ function App() {
       setTrainerPasses(passes);
       setSpeed((current) => speedAfterPass(trainer, current, passes));
     },
+  });
+  useBandTransport({
+    player,
+    speed,
+    a,
+    b,
+    looping,
+    loopValid: player.loopValid,
+    setSpeed,
+    setA,
+    setB,
+    setLooping,
+    setNudge: setBandNudge,
   });
   const [countIn, setCountIn] = useState<CountInSettings>(defaultCountIn),
     [counting, setCounting] = useState(false);
@@ -317,6 +357,18 @@ function App() {
     }),
   );
   const [songTempo, setSongTempo] = useState<SongTempo>(defaultSongTempo);
+  /** Song lyrics as LRC text; see lyrics.ts. */
+  const [lyrics, setLyrics] = useState('');
+  const [lyricsDisplay, setLyricsDisplay] = useState<LyricsDisplay>(loadLyricsDisplay);
+  function changeLyricsDisplay(next: LyricsDisplay) {
+    setLyricsDisplay(next);
+    saveLyricsDisplay(next);
+  }
+  const lyricLines = useMemo(() => parseLyrics(lyrics), [lyrics]);
+  const lyricsSummary = summarizeLyrics(lyricLines);
+  const timedLyrics = useMemo(() => timeLyrics(lyricLines, duration || Infinity), [lyricLines, duration]);
+  /** Places the next lyrics marker while syncing (M key, MIDI). */
+  const lyricsTap = useRef<(() => void) | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null),
     [noteSource, setNoteSource] = useState<'score' | 'analysis'>('score');
   const [sourceVersion, setSourceVersion] = useState(0);
@@ -459,6 +511,7 @@ function App() {
     setSpeed(session?.speed || 1);
     setOffset(session?.offset || 0);
     setSongTempo(normalizeSongTempo(session?.tempo ?? (source.demo ? { bpm: 100 } : undefined)));
+    setLyrics(session?.lyrics ?? '');
     setNotes([]);
     setTracks([]);
     setTrack(-1);
@@ -542,7 +595,14 @@ function App() {
   );
   useEffect(() => {
     if (!ready || !legacyLoaded.current || !media || project || projectTransition.current) return;
-    const session: Session = { key: media.key, loops, speed, offset, tempo: songTempo };
+    const session: Session = {
+      key: media.key,
+      loops,
+      speed,
+      offset,
+      tempo: songTempo,
+      lyrics: lyrics || undefined,
+    };
     store.current = [session, ...store.current.filter((item) => item.key !== media.key)].slice(0, 100);
     const snapshot = [...store.current];
     saveQueue.current = saveQueue.current
@@ -551,12 +611,27 @@ function App() {
       .catch(() =>
         setMessage(t('Practice sessions could not be saved. Please check disk space and permissions.')),
       );
-  }, [ready, media?.key, loops, speed, offset, songTempo, project?.path]);
+  }, [ready, media?.key, loops, speed, offset, songTempo, lyrics, project?.path]);
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       if (event.code === 'Escape') {
         if (help) setHelp(false);
         else setPracticeMode(false);
+        return;
+      }
+      const typing =
+        event.target instanceof HTMLElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName);
+      // The sync marker also works right after clicking a sync button (buttons ignore M).
+      if (
+        event.code === 'KeyM' &&
+        !typing &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        lyricsTap.current
+      ) {
+        event.preventDefault();
+        lyricsTap.current();
         return;
       }
       if (
@@ -585,6 +660,54 @@ function App() {
     }
     window.addEventListener('keydown', keyboard);
     return () => window.removeEventListener('keydown', keyboard);
+  });
+  const [midiPrefs, setMidiPrefs] = useState<MidiPrefs>(loadMidiPrefs),
+    [midiLearn, setMidiLearn] = useState<MidiAction | null>(null),
+    [midiLast, setMidiLast] = useState<MidiTrigger | null>(null);
+  function changeMidiPrefs(next: MidiPrefs) {
+    setMidiPrefs(next);
+    saveMidiPrefs(next);
+  }
+  /** Jumps to the previous or next saved loop, by start time. */
+  function stepLoop(direction: 1 | -1) {
+    const sorted = [...loops].sort((x, y) => x.start - y.start);
+    if (!sorted.length) return;
+    const index = selectedLoop ? sorted.findIndex((l) => l.id === selectedLoop.id) : -1;
+    const now = clock.get();
+    const target =
+      index >= 0
+        ? sorted[Math.max(0, Math.min(sorted.length - 1, index + direction))]
+        : direction > 0
+          ? (sorted.find((l) => l.start > now + 0.05) ?? sorted[sorted.length - 1])
+          : ([...sorted].reverse().find((l) => l.start < now - 0.05) ?? sorted[0]);
+    if (target.id !== selectedLoop?.id) void chooseLoop(target);
+  }
+  function runMidiAction(action: MidiAction) {
+    if (action === 'lyricsMark') return lyricsTap.current?.();
+    if (!media) return;
+    if (action === 'playPause') void playPause();
+    else if (action === 'markA') markA();
+    else if (action === 'markB') markB();
+    else if (action === 'toggleLoop') {
+      if (loopValid) setLooping((value) => !value);
+    } else if (action === 'loopStart') seek(a ?? 0);
+    else if (action === 'seekBack') seek(clock.get() - 5);
+    else if (action === 'seekForward') seek(clock.get() + 5);
+    else if (action === 'previousLoop') stepLoop(-1);
+    else if (action === 'nextLoop') stepLoop(1);
+    else if (action === 'slower') setSpeed((value) => stepSpeed(value, -1));
+    else if (action === 'faster') setSpeed((value) => stepSpeed(value, 1));
+    else if (action === 'practiceView') setPracticeMode((value) => !value);
+  }
+  const midi = useMidiInput(midiPrefs.enabled, (trigger) => {
+    setMidiLast(trigger);
+    if (midiLearn) {
+      changeMidiPrefs({ ...midiPrefs, bindings: bind(midiPrefs.bindings, midiLearn, trigger) });
+      setMidiLearn(null);
+      return;
+    }
+    const action = actionFor(midiPrefs.bindings, trigger);
+    if (action && area === 'studio' && !help && !projectBusy) runMidiAction(action);
   });
   function deleteLoop(id: string) {
     if (selectedLoopId === id || loops.length === 1) {
@@ -1195,6 +1318,7 @@ function App() {
     void refreshProjects();
   }
   async function applyProject(loaded: OpenProject) {
+    projectsApplied.current++;
     projectLoading.current = true;
     fileGeneration.current++;
     projectSaver.heads.clear();
@@ -1327,6 +1451,7 @@ function App() {
           speed,
           offset,
           tempo: songTempo,
+          lyrics: lyrics || undefined,
         };
         const projectScore =
           scoreDocument ??
@@ -1398,6 +1523,7 @@ function App() {
       offset,
       speed,
       tempo: songTempo,
+      lyrics: lyrics || undefined,
       loops,
       workspace: { selectedLoopId, a, b, looping, view, volume },
     });
@@ -1418,6 +1544,7 @@ function App() {
     loops,
     speed,
     songTempo,
+    lyrics,
     offset,
     a,
     b,
@@ -1460,6 +1587,35 @@ function App() {
       unlisten?.();
     };
   }, []);
+
+  // Automatic lyrics sync listens to the separated vocals when they cover the whole song.
+  const playerDuration = player.duration;
+  const lyricsAlignSource = useMemo<AlignSource | null>(() => {
+    if (!media || !isTauri()) return null;
+    const vocals = analysis?.stems.find((stem) => stem.path && (stem.id === 3 || /vocal/i.test(stem.name)));
+    if (vocals && analysis && analysis.start <= 0.5 && playerDuration && analysis.end >= playerDuration - 0.5)
+      return {
+        url: convertFileSrc(vocals.path),
+        vocals: true,
+        offset: analysis.start - (vocals.audioOffset ?? 0),
+      };
+    return { url: media.url, vocals: false, offset: 0 };
+  }, [media, analysis, playerDuration]);
+  // Band session, slave: the master's song is opened like a project chosen by hand.
+  useEffect(() => {
+    setProjectOpener(async (path) => {
+      const before = projectsApplied.current;
+      await selectProject(path);
+      if (projectsApplied.current === before)
+        throw new Error(t('The song could not be opened on this device.'));
+    });
+    return () => setProjectOpener(null);
+  });
+  // Band session, master: every project opened here is shared with the band.
+  const projectPath = project?.path;
+  useEffect(() => {
+    if (band.role === 'master' && projectPath) void shareProject(projectPath);
+  }, [band.role, projectPath]);
 
   return (
     <div
@@ -1511,6 +1667,7 @@ function App() {
           event.target.value = '';
         }}
       />
+      <BandBar onOpen={showSettings} />
       <nav className="area-mobile" aria-label={t('Work area')}>
         <button onClick={showProjects}>{t('Projects')}</button>
         <button onClick={() => setArea('studio')}>{t('Practice room')}</button>
@@ -1574,6 +1731,20 @@ function App() {
           <GlobalSettingsPanel
             settings={globalSettings}
             loadError={globalSettingsError}
+            midi={
+              <MidiSettings
+                prefs={midiPrefs}
+                onPrefs={changeMidiPrefs}
+                status={midi.status}
+                devices={midi.devices}
+                backend={midi.backend}
+                error={midi.error}
+                raw={midi.raw}
+                learning={midiLearn}
+                onLearn={setMidiLearn}
+                last={midiLast}
+              />
+            }
             onSave={async (settings) => {
               await saveGlobalSettings(settings);
               setGlobalSettings(settings);
@@ -1718,6 +1889,9 @@ function App() {
                     );
                 }}
               />
+              {media?.kind === 'video' && (
+                <LyricsOverlay lines={timedLyrics} clock={clock} display={lyricsDisplay} placement="video" />
+              )}
               {!media && (
                 <div className="empty-stage">
                   <EmptyStageIllustration />
@@ -1734,6 +1908,9 @@ function App() {
                 </div>
               )}
             </div>
+            {media?.kind === 'audio' && (
+              <LyricsOverlay lines={timedLyrics} clock={clock} display={lyricsDisplay} placement="band" />
+            )}
             <Timeline
               key={sourceVersion}
               peaks={peaks}
@@ -1919,6 +2096,35 @@ function App() {
               onCountIn={setCountIn}
             />
           </Fold>
+          {media && (
+            <Fold
+              id="lyrics"
+              className="lyrics-fold"
+              defaultOpen={false}
+              title={t('Lyrics')}
+              meta={
+                lyricsSummary.lines
+                  ? t('{synced} of {lines} lines synced', {
+                      synced: lyricsSummary.synced,
+                      lines: lyricsSummary.lines,
+                    })
+                  : t('No lyrics yet')
+              }
+            >
+              <LyricsPanel
+                key={sourceVersion}
+                lyrics={lyrics}
+                onLyrics={setLyrics}
+                display={lyricsDisplay}
+                onDisplay={changeLyricsDisplay}
+                now={() => clock.get()}
+                onSeek={seek}
+                tapRef={lyricsTap}
+                disabled={restoring || !!projectBusy}
+                alignSource={lyricsAlignSource}
+              />
+            </Fold>
+          )}
           {media && !androidPreview && (
             <AnalysisPanel
               practiceMode={practiceMode}

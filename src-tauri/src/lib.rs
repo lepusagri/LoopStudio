@@ -4,6 +4,8 @@ use tauri::Manager;
 #[macro_use]
 mod i18n;
 mod analysis;
+mod band_fetch;
+mod band_sync;
 mod dev_paths;
 mod external_editor;
 mod fingering;
@@ -12,6 +14,8 @@ mod global_settings;
 mod installer;
 mod jellyfin;
 mod loop_material;
+mod lyrics_align;
+mod midi;
 mod notes_ocr;
 #[cfg(any(target_os = "android", test))]
 mod notes_ocr_mobile;
@@ -105,7 +109,13 @@ struct PracticeSession {
     offset: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tempo: Option<SongTempo>,
+    /// Lyrics with sync markers as LRC text (see src/lyrics.ts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lyrics: Option<String>,
 }
+
+/// Upper bound for stored lyrics; the editor allows 100 000 characters.
+const MAX_LYRICS_BYTES: usize = 400_000;
 
 /// Tempo of the recording at original speed; loops follow it unless they set their own BPM.
 #[derive(Clone, Serialize, Deserialize)]
@@ -141,6 +151,10 @@ fn validate_session(session: &PracticeSession) -> Result<(), String> {
         || !session.offset.is_finite()
         || session.offset.abs() > 86400.0
         || session.tempo.as_ref().is_some_and(|t| !t.valid())
+        || session
+            .lyrics
+            .as_ref()
+            .is_some_and(|l| l.len() > MAX_LYRICS_BYTES)
     {
         return Err(
             crate::tr!("Invalid practice settings", "Ungültige Übungseinstellungen").into(),
@@ -236,11 +250,15 @@ pub fn run() {
         .manage(tab_tools::ToolsState::default())
         .manage(notes_ocr::NotesState::default())
         .manage(jellyfin::JellyfinState::default())
+        .manage(midi::MidiState::default())
+        .manage(band_sync::BandState::default())
+        .manage(band_fetch::FetchState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
                 tab_tools::stop(window.state::<tab_tools::ToolsState>());
                 notes_ocr::stop(window.state::<notes_ocr::NotesState>());
+                band_sync::stop(window.state::<band_sync::BandState>());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -274,6 +292,16 @@ pub fn run() {
             tab_tools::cancel_tab_tool,
             tab_tools::save_tab_artifact,
             i18n::set_language,
+            midi::midi_start,
+            midi::midi_stop,
+            lyrics_align::lyrics_model_status,
+            lyrics_align::lyrics_model_download,
+            lyrics_align::lyrics_align,
+            band_sync::band_host_start,
+            band_sync::band_host_stop,
+            band_sync::band_host_status,
+            band_sync::band_share_project,
+            band_fetch::band_fetch_project,
             jellyfin::jellyfin_status,
             jellyfin::jellyfin_login,
             jellyfin::jellyfin_logout,
@@ -350,6 +378,20 @@ mod tests {
         assert_eq!(restored.loops[0].material_id, Some("a".repeat(64)));
     }
     #[test]
+    fn lyrics_are_optional_and_survive_roundtrip() {
+        let old = r#"{"key":"song.mp4","loops":[],"speed":1,"offset":0}"#;
+        let mut session: PracticeSession = serde_json::from_str(old).unwrap();
+        assert!(session.lyrics.is_none());
+        assert!(!serde_json::to_string(&session).unwrap().contains("lyrics"));
+        session.lyrics = Some("[00:01.00]Erste Zeile".into());
+        let restored: PracticeSession =
+            serde_json::from_slice(&serde_json::to_vec(&session).unwrap()).unwrap();
+        assert_eq!(restored.lyrics.as_deref(), Some("[00:01.00]Erste Zeile"));
+        assert!(validate_session(&restored).is_ok());
+        session.lyrics = Some("a".repeat(MAX_LYRICS_BYTES + 1));
+        assert!(validate_session(&session).is_err());
+    }
+    #[test]
     fn standard_build_uses_native_tab_tools() {
         let expected = if cfg!(feature = "python-tab-tools") {
             "Python"
@@ -365,6 +407,7 @@ mod tests {
             speed: 1.0,
             offset: 0.0,
             tempo: None,
+            lyrics: None,
             loops: vec![PracticeLoop {
                 id: "1".into(),
                 name: "Intro".into(),

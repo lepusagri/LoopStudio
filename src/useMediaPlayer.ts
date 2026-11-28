@@ -18,6 +18,10 @@ type Options = {
   b: number | null;
   looping: boolean;
   onPlaybackError: () => void;
+  /** Band session: factor on the tempo while a slave evens out a small deviation (1 = none). */
+  rateNudge?: number;
+  /** Band session: a slave without local sound plays muted. */
+  muted?: boolean;
   /** Called each time the loop returns from B to A during playback (one completed pass). */
   onLoopWrap?: () => void;
 };
@@ -46,6 +50,8 @@ export function useMediaPlayer({
   looping,
   onPlaybackError,
   onLoopWrap,
+  rateNudge = 1,
+  muted = false,
 }: Options) {
   const ref = useRef<HTMLVideoElement>(null);
   const [clock] = useState(() => createPlaybackClock());
@@ -77,7 +83,7 @@ export function useMediaPlayer({
       active = engineActive ? engine.current : null;
     if (video) {
       video.volume = volume;
-      video.muted = !!active || originalMuted.current;
+      video.muted = muted || !!active || originalMuted.current;
     }
     active?.setVolume(originalMuted.current ? 0 : volume);
   }
@@ -115,17 +121,18 @@ export function useMediaPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engineActive, source]);
 
+  const rate = speed * rateNudge;
   useEffect(() => {
     if (ref.current) {
-      ref.current.playbackRate = speed;
+      ref.current.playbackRate = rate;
       ref.current.preservesPitch = true;
     }
-    if (engineActive) engine.current?.setRate(speed);
-  }, [speed, source, engineActive]);
+    if (engineActive) engine.current?.setRate(rate);
+  }, [rate, source, engineActive]);
   useEffect(() => {
     applyOutput();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [volume, source, engineActive]);
+  }, [volume, muted, source, engineActive]);
   useEffect(() => {
     if (engineActive) engine.current?.setSemitones(semitones);
   }, [semitones, engineActive]);
@@ -198,7 +205,7 @@ export function useMediaPlayer({
     const d = video.duration;
     if (!Number.isFinite(d) || d <= 0) return;
     setDuration(d);
-    video.playbackRate = speed;
+    video.playbackRate = rate;
     video.preservesPitch = true;
     applyOutput();
     if (pendingSeek.current !== null && video.readyState >= 1) {
@@ -218,6 +225,26 @@ export function useMediaPlayer({
         onPlaybackError();
       }
     } else video.pause();
+  }
+  /** Start playback (no-op while playing); used by the band session. */
+  async function play() {
+    const video = ref.current;
+    if (!video || !source || !video.paused) return;
+    try {
+      await video.play();
+    } catch {
+      onPlaybackError();
+    }
+  }
+  /** Precise current position in s (the engine's when it produces the sound). */
+  function position(): number {
+    const active = engineActive ? engine.current : null;
+    const video = ref.current;
+    if (active && video && !video.paused) return active.time;
+    return video?.currentTime ?? 0;
+  }
+  function isPlaying(): boolean {
+    return !!ref.current && !ref.current.paused;
   }
   /** The stem mixer replaces the original sound inside the analysed passage. */
   function setOriginalMuted(muted: boolean) {
@@ -271,6 +298,9 @@ export function useMediaPlayer({
     seekWhenReady,
     syncMetadata,
     togglePlay,
+    play,
+    position,
+    isPlaying,
     setOriginalMuted,
     mediaProps,
   };

@@ -131,7 +131,7 @@ fn inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
     Ok(resolved)
 }
 // Verify every parent before creating project assets, including on junction-based filesystems.
-fn destination(root: &Path, relative: &str) -> Result<PathBuf, String> {
+pub(crate) fn destination(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let path = Path::new(relative);
     if !path.components().all(|c| matches!(c, Component::Normal(_)))
         || relative.contains('\\')
@@ -892,6 +892,7 @@ mod tests {
             speed: 0.75,
             offset: 8.0,
             tempo: None,
+            lyrics: None,
         }
     }
     fn legacy_material(dir: &Path, value: Value) -> String {

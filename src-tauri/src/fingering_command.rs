@@ -35,6 +35,15 @@ pub(crate) fn onnx_environment(library: &Path) -> anyhow::Result<ort::environmen
     Ok(shared.as_ref().unwrap().clone())
 }
 
+/// The shared environment for other models (e.g. lyrics alignment), located for this platform:
+/// the analysis runtime on the desktop, the library in the APK on Android. Callers use it as
+/// `environment.as_ref().unwrap()`, as with the guard returned on the desktop-only main branch.
+pub(crate) fn shared_environment() -> anyhow::Result<Option<ort::environment::Environment>> {
+    let runtime = OnnxRuntime::locate().map_err(anyhow::Error::msg)?;
+    runtime.check()?;
+    onnx_environment(&runtime.library).map(Some)
+}
+
 /// Where ONNX Runtime and optionally bundled models come from on this platform.
 pub(crate) struct OnnxRuntime {
     pub(crate) library: PathBuf,
