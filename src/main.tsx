@@ -305,6 +305,7 @@ function App() {
   useEffect(() => () => countInAbort.current?.abort(), [media]);
   /** Play/pause; with the count-in enabled, a looped start first clicks in at the loop tempo. */
   async function playPause() {
+    if (masterControls()) return;
     if (countInAbort.current) {
       countInAbort.current.abort();
       countInAbort.current = null;
@@ -337,7 +338,17 @@ function App() {
     }
     setTrainer(next);
   }
-  const { clock, duration, playing, loopValid, seek } = player;
+  const { clock, duration, playing, loopValid } = player;
+  // Band session: while this device follows the master's song, only the master steers playback
+  // (the band session itself moves the player through player.seek and the raw setters).
+  const followingMaster = band.role === 'slave' && band.follow?.state === 'ready';
+  function masterControls(): boolean {
+    if (followingMaster) setMessage(t('In the band session the master controls playback.'));
+    return followingMaster;
+  }
+  function seek(time: number) {
+    if (!masterControls()) player.seek(time);
+  }
   const [projectSaver] = useState(() =>
     createProjectSaver({
       onSaving: () => setProjectSaveState(t('Saving …')),
@@ -461,6 +472,7 @@ function App() {
    * selected saved loop changes along with its link to the score instead of being dropped.
    */
   function changeRange(next: Range, moved: 'a' | 'b' | 'both' | null) {
+    if (masterControls()) return;
     let range = next;
     if (songTempo.snap && (moved === 'a' || moved === 'b') && validLoop(range.a, range.b, duration))
       range = snapRange(range, moved, rhythm, duration);
@@ -646,7 +658,7 @@ function App() {
       }
       if (event.code === 'KeyA') markA();
       if (event.code === 'KeyB') markB();
-      if (event.code === 'KeyL' && loopValid) setLooping((value) => !value);
+      if (event.code === 'KeyL' && loopValid && !masterControls()) setLooping((value) => !value);
       if (event.code === 'KeyF' && media) setPracticeMode((value) => !value);
       if (event.code === 'KeyZ' && media) setZoomRequest((value) => value + 1);
       if (event.code === 'ArrowLeft') {
@@ -689,15 +701,17 @@ function App() {
     else if (action === 'markA') markA();
     else if (action === 'markB') markB();
     else if (action === 'toggleLoop') {
-      if (loopValid) setLooping((value) => !value);
+      if (loopValid && !masterControls()) setLooping((value) => !value);
     } else if (action === 'loopStart') seek(a ?? 0);
     else if (action === 'seekBack') seek(clock.get() - 5);
     else if (action === 'seekForward') seek(clock.get() + 5);
     else if (action === 'previousLoop') stepLoop(-1);
     else if (action === 'nextLoop') stepLoop(1);
-    else if (action === 'slower') setSpeed((value) => stepSpeed(value, -1));
-    else if (action === 'faster') setSpeed((value) => stepSpeed(value, 1));
-    else if (action === 'practiceView') setPracticeMode((value) => !value);
+    else if (action === 'slower') {
+      if (!masterControls()) setSpeed((value) => stepSpeed(value, -1));
+    } else if (action === 'faster') {
+      if (!masterControls()) setSpeed((value) => stepSpeed(value, 1));
+    } else if (action === 'practiceView') setPracticeMode((value) => !value);
   }
   const midi = useMidiInput(midiPrefs.enabled, (trigger) => {
     setMidiLast(trigger);
@@ -723,6 +737,7 @@ function App() {
     player.syncMetadata();
   }
   function markA() {
+    if (masterControls()) return;
     const time = clock.get();
     if (b !== null && b <= time + 0.1) {
       changeRange({ a: time, b: null }, 'a');
@@ -730,6 +745,7 @@ function App() {
     } else changeRange({ a: time, b }, 'a');
   }
   function markB() {
+    if (masterControls()) return;
     const time = clock.get();
     const start = a ?? 0;
     if (time - start < 0.1) {
@@ -833,6 +849,7 @@ function App() {
   }, [selectedLoopId, restoring, a, b, analysis, scoreDocument, scoreState, tabDraft, track, offset]);
 
   async function chooseLoop(loop: Loop) {
+    if (masterControls()) return;
     const request = ++restoreGeneration.current;
     materialEditable.current = false;
     midiGeneration.current++;
@@ -1962,7 +1979,7 @@ function App() {
                   className={`icon-button ${looping ? 'selected' : ''}`}
                   title={t('Toggle loop (L)')}
                   disabled={!loopValid}
-                  onClick={() => setLooping(!looping)}
+                  onClick={() => !masterControls() && setLooping(!looping)}
                 >
                   <Repeat2 size={20} />
                 </button>
@@ -2004,6 +2021,7 @@ function App() {
                 title={t('Reset loop')}
                 disabled={a === null && b === null}
                 onClick={() => {
+                  if (masterControls()) return;
                   setA(null);
                   setB(null);
                   setLooping(false);
@@ -2079,7 +2097,7 @@ function App() {
           >
             <PracticeControls
               speed={speed}
-              onSpeed={setSpeed}
+              onSpeed={(value) => !masterControls() && setSpeed(value)}
               trainer={trainer}
               passes={trainerPasses}
               loopValid={loopValid}

@@ -1063,4 +1063,6 @@ export const de: Record<string, string> = {
     'Ton auch auf diesem Gerät (sonst folgen nur Bild, Noten und Songtext dem Master)',
   'The band session needs access to the local network. Please allow "Nearby devices" for LoopStudio in the Android settings (Apps → LoopStudio → Permissions).':
     'Die Band-Session braucht Zugriff auf das lokale Netzwerk. Bitte in den Android-Einstellungen für LoopStudio „Geräte in der Nähe“ erlauben (Apps → LoopStudio → Berechtigungen).',
+  'In the band session the master controls playback.':
+    'In der Band-Session steuert der Master die Wiedergabe.',
 };
