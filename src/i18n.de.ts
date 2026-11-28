@@ -986,4 +986,21 @@ export const de: Record<string, string> = {
   'Faster (+5 %)': 'Schneller (+5 %)',
   'system MIDI': 'System-MIDI',
   'Last message: {bytes}': 'Letzte Nachricht: {bytes}',
+  'Replace the existing sync markers?': 'Die vorhandenen Synchronisationsmarker ersetzen?',
+  'Checking the model …': 'Modell wird geprüft …',
+  'Downloading the model …': 'Modell wird geladen …',
+  'Listening to the singing …': 'Gesang wird ausgewertet …',
+  'Reading the audio …': 'Audio wird gelesen …',
+  'Automatic sync needs a speech model ({size} MB), downloaded once. Its licence (CC BY-NC 4.0) allows non-commercial use only. Download now?':
+    'Die automatische Synchronisation braucht ein Sprachmodell ({size} MB), das einmalig geladen wird. Seine Lizenz (CC BY-NC 4.0) erlaubt nur nicht-kommerzielle Nutzung. Jetzt laden?',
+  '{placed} of {lines} lines synced automatically.':
+    '{placed} von {lines} Zeilen automatisch synchronisiert.',
+  'The app listens to the singing and sets the markers itself.':
+    'Die App hört den Gesang ab und setzt die Marker selbst.',
+  'Sync automatically': 'Automatisch synchronisieren',
+  'Automatic sync listens to the separated vocals.':
+    'Die automatische Synchronisation hört den getrennten Gesang ab.',
+  'Automatic sync listens to the whole recording. It is more reliable when the tracks of the whole song have been separated first.':
+    'Die automatische Synchronisation hört die ganze Aufnahme ab. Zuverlässiger wird sie, wenn vorher die Spuren des ganzen Songs getrennt wurden.',
+  'Please check these lines, the model was unsure:': 'Bitte diese Zeilen prüfen, das Modell war unsicher:',
 };

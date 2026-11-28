@@ -117,6 +117,7 @@ import { t, useLanguage } from './i18n';
 import { parseLyrics, summarizeLyrics, timeLyrics } from './lyrics';
 import { LyricsOverlay, loadLyricsDisplay, saveLyricsDisplay, type LyricsDisplay } from './LyricsOverlay';
 import { LyricsPanel } from './LyricsPanel';
+import type { AlignSource } from './lyricsAlign';
 import { MidiSettings } from './MidiSettings';
 import { useMidiInput } from './useMidiInput';
 import {
@@ -1559,6 +1560,20 @@ function App() {
     };
   }, []);
 
+  // Automatic lyrics sync listens to the separated vocals when they cover the whole song.
+  const playerDuration = player.duration;
+  const lyricsAlignSource = useMemo<AlignSource | null>(() => {
+    if (!media || !isTauri()) return null;
+    const vocals = analysis?.stems.find((stem) => stem.path && (stem.id === 3 || /vocal/i.test(stem.name)));
+    if (vocals && analysis && analysis.start <= 0.5 && playerDuration && analysis.end >= playerDuration - 0.5)
+      return {
+        url: convertFileSrc(vocals.path),
+        vocals: true,
+        offset: analysis.start - (vocals.audioOffset ?? 0),
+      };
+    return { url: media.url, vocals: false, offset: 0 };
+  }, [media, analysis, playerDuration]);
+
   return (
     <div
       className={`app ${androidPreview ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''}`}
@@ -2065,6 +2080,7 @@ function App() {
                 onSeek={seek}
                 tapRef={lyricsTap}
                 disabled={restoring || !!projectBusy}
+                alignSource={lyricsAlignSource}
               />
             </Fold>
           )}

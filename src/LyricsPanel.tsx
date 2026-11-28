@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { FileText, Flag, Undo2 } from 'lucide-react';
+import { FileText, Flag, Sparkles, Undo2 } from 'lucide-react';
+import { isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import {
   clearSync,
   lineText,
@@ -13,6 +15,15 @@ import {
   type SyncCursor,
 } from './lyrics';
 import type { LyricsDisplay } from './LyricsOverlay';
+import {
+  alignAudio,
+  alignWords,
+  applyWordTimes,
+  decodeMono16k,
+  downloadModel,
+  modelStatus,
+  type AlignSource,
+} from './lyricsAlign';
 import { t } from './i18n';
 
 type Props = {
@@ -26,17 +37,106 @@ type Props = {
   /** Set while syncing: the M key and the MIDI action place the next marker through it. */
   tapRef: RefObject<(() => void) | null>;
   disabled?: boolean;
+  /** Audio for automatic sync (the separated vocals if available), or null when not possible. */
+  alignSource?: AlignSource | null;
+};
+
+type AutoSync = {
+  busy: string;
+  progress: number | null;
+  message: string;
+  uncertain: string[];
+  error: boolean;
 };
 
 type Sync = { mode: 'line' | 'word'; cursor: SyncCursor | null };
 
 /** Lyrics text, display options and tap sync for the karaoke overlay. */
-export function LyricsPanel({ lyrics, onLyrics, display, onDisplay, now, onSeek, tapRef, disabled }: Props) {
+export function LyricsPanel({
+  lyrics,
+  onLyrics,
+  display,
+  onDisplay,
+  now,
+  onSeek,
+  tapRef,
+  disabled,
+  alignSource,
+}: Props) {
   const lines = useMemo(() => parseLyrics(lyrics), [lyrics]);
   const [granularity, setGranularity] = useState<'line' | 'word'>('line');
   const [sync, setSync] = useState<Sync | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const summary = summarizeLyrics(lines);
+  const [auto, setAuto] = useState<AutoSync | null>(null);
+  const autoBusy = !!auto?.busy;
+
+  /** Lets the alignment model listen to the singing and sets the markers it finds. */
+  async function autoSync() {
+    if (!alignSource || autoBusy) return;
+    if (summary.synced && !window.confirm(t('Replace the existing sync markers?'))) return;
+    const show = (patch: Partial<AutoSync>) =>
+      setAuto((current) => ({
+        busy: '',
+        progress: null,
+        message: '',
+        uncertain: [],
+        error: false,
+        ...current,
+        ...patch,
+      }));
+    setAuto(null);
+    show({ busy: t('Checking the model …') });
+    const unlisten = await listen<{ stage: string; done: number; total: number }>(
+      'lyrics-align-progress',
+      (event) =>
+        show({
+          busy:
+            event.payload.stage === 'download'
+              ? t('Downloading the model …')
+              : t('Listening to the singing …'),
+          progress: event.payload.total ? event.payload.done / event.payload.total : null,
+        }),
+    );
+    try {
+      const status = await modelStatus();
+      if (!status.installed) {
+        const size = Math.round(status.size / 1e6);
+        if (
+          !window.confirm(
+            t(
+              'Automatic sync needs a speech model ({size} MB), downloaded once. Its licence (CC BY-NC 4.0) allows non-commercial use only. Download now?',
+              { size },
+            ),
+          )
+        ) {
+          setAuto(null);
+          return;
+        }
+        show({ busy: t('Downloading the model …'), progress: 0 });
+        await downloadModel();
+      }
+      show({ busy: t('Reading the audio …'), progress: null });
+      const samples = await decodeMono16k(alignSource.url);
+      show({ busy: t('Listening to the singing …'), progress: 0 });
+      const times = await alignAudio(alignWords(lines), samples);
+      const outcome = applyWordTimes(lines, times, granularity, alignSource.offset);
+      onLyrics(serializeLyrics(outcome.lines));
+      show({
+        busy: '',
+        progress: null,
+        message: t('{placed} of {lines} lines synced automatically.', {
+          placed: outcome.placed,
+          lines: summary.lines,
+        }),
+        uncertain: outcome.uncertain.map((index) => lineText(outcome.lines[index])),
+      });
+    } catch (e) {
+      show({ busy: '', progress: null, message: String(e), error: true });
+    } finally {
+      unlisten();
+    }
+  }
 
   function tap() {
     if (!sync?.cursor) return;
@@ -176,13 +276,55 @@ export function LyricsPanel({ lyrics, onLyrics, display, onDisplay, now, onSeek,
           ) : (
             <button
               className="button light small"
-              disabled={disabled || !summary.lines}
+              disabled={disabled || !summary.lines || autoBusy}
               onClick={() => setSync({ mode: granularity, cursor: syncStart(lines, granularity, now()) })}
             >
               {t('Start sync')}
             </button>
           )}
+          {!sync && isTauri() && (
+            <button
+              className="button subtle small"
+              disabled={disabled || !summary.lines || !alignSource || autoBusy}
+              title={t('The app listens to the singing and sets the markers itself.')}
+              onClick={() => void autoSync()}
+            >
+              <Sparkles size={14} /> {t('Sync automatically')}
+            </button>
+          )}
         </div>
+        {!sync && alignSource && !auto && summary.lines > 0 && (
+          <small>
+            {alignSource.vocals
+              ? t('Automatic sync listens to the separated vocals.')
+              : t(
+                  'Automatic sync listens to the whole recording. It is more reliable when the tracks of the whole song have been separated first.',
+                )}
+          </small>
+        )}
+        {auto && (
+          <div className={`lyrics-auto${auto.error ? ' error' : ''}`} role="status">
+            {auto.busy ? (
+              <p>
+                {auto.busy}
+                {auto.progress !== null && ` ${Math.floor(auto.progress * 100)} %`}
+              </p>
+            ) : (
+              <p>{auto.message}</p>
+            )}
+            {auto.uncertain.length > 0 && (
+              <>
+                <p>{t('Please check these lines, the model was unsure:')}</p>
+                <ul>
+                  {auto.uncertain.slice(0, 8).map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                  {auto.uncertain.length > 8 && <li>…</li>}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
         {sync ? (
           <div className="lyrics-sync-box">
             {next && sync.cursor ? (

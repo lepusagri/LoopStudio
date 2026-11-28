@@ -4697,3 +4697,24 @@ input[type='range'] {
   background: var(--lime);
   opacity: 0.7;
 }
+
+/* Automatic lyrics sync */
+.lyrics-auto {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.lyrics-auto p {
+  margin: 0 0 4px;
+}
+.lyrics-auto ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+.lyrics-auto.error {
+  border-color: #ff8a80;
+  color: #ff8a80;
+}

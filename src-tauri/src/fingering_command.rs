@@ -11,6 +11,39 @@ static JOB: Mutex<()> = Mutex::new(());
 // ort permits exactly one Environment during the process lifetime, even after Drop.
 static ENVIRONMENT: Mutex<Option<ort::environment::Environment>> = Mutex::new(None);
 
+/// The process-wide ONNX Runtime environment, created on first use from the analysis runtime.
+/// Other models (e.g. lyrics alignment) share it, because ort allows only one per process.
+pub(crate) fn shared_environment(
+) -> anyhow::Result<std::sync::MutexGuard<'static, Option<ort::environment::Environment>>> {
+    let runtime = analysis::runtime_dir().map_err(anyhow::Error::msg)?;
+    let library = runtime
+        .join("runtime")
+        .join(crate::platform_paths::library("onnxruntime"));
+    anyhow::ensure!(
+        library.is_file(),
+        "{}",
+        crate::trf!(
+            "ONNX Runtime missing. Please run setup-analysis.ps1.",
+            "ONNX Runtime fehlt. Bitte setup-analysis.ps1 ausführen."
+        )
+    );
+    let mut shared = ENVIRONMENT.lock().map_err(|_| {
+        anyhow::anyhow!(crate::tr!(
+            "ONNX environment not available",
+            "ONNX-Umgebung nicht verfügbar"
+        ))
+    })?;
+    if shared.is_none() {
+        *shared = Some(
+            ort::init_from(library)?
+                .with_name("loopstudio-fingering")
+                .with_telemetry(false)
+                .build()?,
+        );
+    }
+    Ok(shared)
+}
+
 fn calculate(notes: &[NoteEvent], runtime: &Path, cache: &Path) -> anyhow::Result<Arrangement> {
     anyhow::ensure!(
         notes.len() <= 20000,

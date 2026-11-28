@@ -12,6 +12,7 @@ mod global_settings;
 mod installer;
 mod jellyfin;
 mod loop_material;
+mod lyrics_align;
 mod midi;
 mod notes_ocr;
 #[path = "../../shared/platform_paths.rs"]
@@ -285,6 +286,9 @@ pub fn run() {
             i18n::set_language,
             midi::midi_start,
             midi::midi_stop,
+            lyrics_align::lyrics_model_status,
+            lyrics_align::lyrics_model_download,
+            lyrics_align::lyrics_align,
             jellyfin::jellyfin_status,
             jellyfin::jellyfin_login,
             jellyfin::jellyfin_logout,
