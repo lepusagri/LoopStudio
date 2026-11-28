@@ -29,6 +29,15 @@ try {
         $text=[IO.File]::ReadAllText($theme).Replace('<!-- Customize your theme here. -->','<item name="android:windowLightStatusBar">false</item><item name="android:windowLightNavigationBar">false</item><item name="android:windowBackground">#111615</item><item name="android:statusBarColor">#111615</item>')
         [IO.File]::WriteAllText($theme,$text)
     }
+    # Band session: the app targets SDK 37, so Android 17 blocks the local network unless
+    # ACCESS_LOCAL_NETWORK is declared and granted (Nearby devices permission group).
+    $manifest=Join-Path $root 'src-tauri/gen/android/app/src/main/AndroidManifest.xml'
+    $manifestText=[IO.File]::ReadAllText($manifest)
+    if($manifestText -notmatch 'ACCESS_LOCAL_NETWORK'){
+        $manifestText=$manifestText.Replace('<uses-permission android:name="android.permission.INTERNET" />','<uses-permission android:name="android.permission.INTERNET" /><uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />')
+        if($manifestText -notmatch 'ACCESS_LOCAL_NETWORK'){throw 'The local network permission could not be added to the Android manifest'}
+        [IO.File]::WriteAllText($manifest,$manifestText)
+    }
     # ONNX Runtime for Android (MIT) supplies libonnxruntime.so for the fingering model.
     # Keep the version in step with setup-analysis.ps1 (desktop runtime).
     $gradle=Join-Path $root 'src-tauri/gen/android/app/build.gradle.kts'
