@@ -43,8 +43,12 @@ try {
     New-Item -ItemType Directory -Force $output | Out-Null
     foreach($target in $Targets){
         $log=Join-Path $root ".installer/android-preview-$target.log"
+        # Windows PowerShell 5.1 turns every redirected stderr line (also Tauri's "Info" lines)
+        # into an error record; with 'Stop' the first one would end the script. Exit codes decide.
+        $ErrorActionPreference='Continue'
         & npm.cmd run tauri android build -- --debug --target $target --apk > $log 2>&1
         $cliExit=$LASTEXITCODE
+        $ErrorActionPreference='Stop'
         $info=$mapping[$target]
         $library=Join-Path $root "src-tauri/target/$target-linux-android/debug/libloopstudio_lib.so"
         if($cliExit -ne 0 -and ((Get-Content $log -Raw) -notmatch 'Creation symbolic link is not allowed')){Get-Content $log -Tail 30;throw "Android Rust build failed for $target"}
@@ -74,8 +78,11 @@ try {
         # packaging can otherwise retain large obsolete native-library ZIP blocks.
         if(Test-Path -LiteralPath $apk){Remove-Item -LiteralPath $apk}
         $gradleLog=Join-Path $root ".installer/android-gradle-$target.log"
+        $ErrorActionPreference='Continue'
         & ./src-tauri/gen/android/gradlew.bat -p src-tauri/gen/android --no-daemon ":app:assemble$($info.flavor)Debug" -x "rustBuild$($info.flavor)Debug" "-PtargetList=$target" "-ParchList=$($info.arch)" "-PabiList=$($info.abi)" > $gradleLog 2>&1
-        if($LASTEXITCODE -ne 0){Get-Content $gradleLog -Tail 35;throw 'Android APK packaging failed'}
+        $gradleExit=$LASTEXITCODE
+        $ErrorActionPreference='Stop'
+        if($gradleExit -ne 0){Get-Content $gradleLog -Tail 35;throw 'Android APK packaging failed'}
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $zip=[IO.Compression.ZipFile]::OpenRead($apk)
         try{$entries=$zip.Entries.FullName}finally{$zip.Dispose()}
