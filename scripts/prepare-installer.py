@@ -99,20 +99,21 @@ def prepare(models):
     }
     for name, sha in scripts.items():
         download(f"https://huggingface.co/spaces/kk9293/guitar-tab-omr/resolve/db9d40b3c5a686f875cbc0e4e48af63f4ac75187/scripts/{name}", TOOLS / "omr/scripts" / name, sha)
+    # ONNX Runtime 1.23.2 from the official NuGet package: Microsoft removed the GitHub release
+    # archives. The native libraries are identical (onnxruntime.dll checked byte for byte).
     system = "win-x64" if WINDOWS else "linux-x64"
-    ort_hash = "0b38df9af21834e41e73d602d90db5cb06dbd1ca618948b8f1d66d607ac9f3cd" if WINDOWS else "1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b"
-    extension = "zip" if WINDOWS else "tgz"
-    ort_archive = download(f"https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-{system}-1.23.2.{extension}", CACHE / f"ort.{extension}", ort_hash)
-    extract(ort_archive, CACHE / "ort")
-    ort = CACHE / "ort" / f"onnxruntime-{system}-1.23.2"
+    ort_archive = download("https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.23.2/microsoft.ml.onnxruntime.1.23.2.nupkg", CACHE / "ort-1.23.2.nupkg", "25fe172f7fcdf34f2b5b02c8b997f6b88abc282956849d4af4335af23d0c4e4a")
+    ort = CACHE / "ort-nuget"
+    with zipfile.ZipFile(ort_archive) as source:
+        for name in source.namelist():
+            if name.startswith(f"runtimes/{system}/native/") or name in ("LICENSE", "ThirdPartyNotices.txt"):
+                source.extract(name, ort)
     for directory in (ANALYSIS, TOOLS):
-        for file in (ort / "lib").iterdir():
+        for file in (ort / "runtimes" / system / "native").iterdir():
             if (WINDOWS and file.suffix == ".dll") or (not WINDOWS and ".so" in file.name):
                 copy(file, directory / "runtime" / file.name)
-        for file in ort.glob("*LICENSE*"):
-            copy(file, directory / "runtime/licenses/onnxruntime" / file.name)
-        for file in ort.glob("*Notices*"):
-            copy(file, directory / "runtime/licenses/onnxruntime" / file.name)
+        for name in ("LICENSE", "ThirdPartyNotices.txt"):
+            copy(ort / name, directory / "runtime/licenses/onnxruntime" / name)
     pdfium_sha = "8d48973e3eb472dda0f5f2435e595ac043f9f2219dd71883392f549445afa8a5" if WINDOWS else "d6b1e28950a0392590d79bbdbb7eb19686872b688f8a36f170acb19e41473113"
     archive = download(f"https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8138/pdfium-{system}.tgz", CACHE / "pdfium.tgz", pdfium_sha)
     extract(archive, CACHE / "pdfium")
