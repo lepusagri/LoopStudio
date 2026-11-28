@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scoreTrackForStem, stemForScoreTrack, trackKind } from './analysisTrack';
+import { automaticStemForScoreTrack, scoreTrackForStem, stemForScoreTrack, trackKind } from './analysisTrack';
 import type { ScoreDocument } from './ScoreStudio';
 import type { AnalysisResult } from './analysis';
 const result: AnalysisResult = {
@@ -121,5 +121,41 @@ describe('imported Guitar Pro tracks', () => {
     expect(trackKind({ id: 0, name: 'Lead Vocals', count: 1 })).toBe('vocals');
     expect(trackKind({ id: 0, name: 'Bass Drum', count: 1 })).toBe('drums');
     expect(trackKind({ id: 0, name: 'Flute', count: 1, program: 73 })).toBe('other');
+  });
+});
+
+describe('stems chosen by hand', () => {
+  const stems: AnalysisResult = {
+    version: 2,
+    start: 0,
+    end: 200,
+    stems: (['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'] as const).map((source, id) => ({
+      id,
+      source,
+      name: source,
+      path: `${source}.wav`,
+      notes: [],
+      rms: 0.1,
+      warning: null,
+    })),
+  };
+  const score: ScoreDocument = {
+    ...doc,
+    origin: { kind: 'import' },
+    tracks: [
+      { id: 0, name: 'Gitarre', count: 1 },
+      { id: 1, name: 'Synth Lead', count: 1 },
+      { id: 2, name: 'Flöte', count: 1 },
+    ],
+    stemMap: { 1: 4, 2: null },
+  };
+  it('take precedence over the automatic choice, also with no stem at all', () => {
+    expect(stemForScoreTrack(score, stems, 1)).toBe(4);
+    expect(stemForScoreTrack(score, stems, 2)).toBeNull();
+    expect(automaticStemForScoreTrack(score, stems, 1)).toBeNull();
+  });
+  it('make a hand-assigned track stand for its stem, ahead of automatic ones', () => {
+    expect(scoreTrackForStem(score, stems, 4)).toBe(1);
+    expect(scoreTrackForStem({ ...score, stemMap: { 0: 5 } }, stems, 4)).toBeNull();
   });
 });

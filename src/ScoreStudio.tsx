@@ -40,6 +40,11 @@ export type ScoreDocument = {
   source?: ScoreSource;
   origin?: ScoreOrigin;
   conversionNote?: string;
+  /**
+   * Separated track (stem ID) chosen by hand for a score track; null = none. Tracks without an
+   * entry are matched automatically (analysisTrack.ts). Saved with the score, so slaves get it.
+   */
+  stemMap?: Record<number, number | null>;
 };
 export function ScoreStudio({
   document: doc,

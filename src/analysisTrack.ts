@@ -38,6 +38,10 @@ export function stemKind(stem: Stem): StemKind | null {
 export function scoreTrackForStem(doc: ScoreDocument, result: AnalysisResult, id: number): number | null {
   const stem = result.stems.find((s) => s.id === id);
   if (!stem) return null;
+  const chosen = doc.tracks.find((t) => doc.stemMap?.[t.id] === id);
+  if (chosen) return chosen.id;
+  // Tracks assigned by hand elsewhere do not stand for this stem automatically.
+  doc = { ...doc, tracks: doc.tracks.filter((t) => doc.stemMap?.[t.id] === undefined) };
   if (doc.origin?.kind === 'analysis') {
     if (!samePassage(result.start, result.end, doc.origin.start ?? -1, doc.origin.end ?? -1)) return null;
     const mapped = doc.origin.trackIds?.indexOf(id);
@@ -56,6 +60,9 @@ export function scoreTrackForStem(doc: ScoreDocument, result: AnalysisResult, id
 }
 export function stemForScoreTrack(doc: ScoreDocument, result: AnalysisResult, track: number): number | null {
   if (track < 0 || !doc.tracks.some((t) => t.id === track)) return null;
+  const chosen = doc.stemMap?.[track];
+  if (chosen !== undefined)
+    return chosen !== null && result.stems.some((s) => s.id === chosen) ? chosen : null;
   if (doc.origin?.kind === 'analysis' && doc.origin.trackIds) {
     if (!samePassage(result.start, result.end, doc.origin.start ?? -1, doc.origin.end ?? -1)) return null;
     const id = doc.origin.trackIds[track];
@@ -65,4 +72,13 @@ export function stemForScoreTrack(doc: ScoreDocument, result: AnalysisResult, tr
   const sameKind = kind ? result.stems.find((stem) => stemKind(stem) === kind) : undefined;
   if (sameKind) return sameKind.id;
   return result.stems.find((stem) => scoreTrackForStem(doc, result, stem.id) === track)?.id ?? null;
+}
+
+/** The stem a track would get without a choice by hand (shown as "automatic"). */
+export function automaticStemForScoreTrack(
+  doc: ScoreDocument,
+  result: AnalysisResult,
+  track: number,
+): number | null {
+  return stemForScoreTrack({ ...doc, stemMap: undefined }, result, track);
 }
