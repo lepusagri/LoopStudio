@@ -4,6 +4,7 @@ use tauri::Manager;
 #[macro_use]
 mod i18n;
 mod analysis;
+mod band_sync;
 mod dev_paths;
 mod external_editor;
 mod fingering;
@@ -247,11 +248,13 @@ pub fn run() {
         .manage(notes_ocr::NotesState::default())
         .manage(jellyfin::JellyfinState::default())
         .manage(midi::MidiState::default())
+        .manage(band_sync::BandState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
                 tab_tools::stop(window.state::<tab_tools::ToolsState>());
                 notes_ocr::stop(window.state::<notes_ocr::NotesState>());
+                band_sync::stop(window.state::<band_sync::BandState>());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -289,6 +292,9 @@ pub fn run() {
             lyrics_align::lyrics_model_status,
             lyrics_align::lyrics_model_download,
             lyrics_align::lyrics_align,
+            band_sync::band_host_start,
+            band_sync::band_host_stop,
+            band_sync::band_host_status,
             jellyfin::jellyfin_status,
             jellyfin::jellyfin_login,
             jellyfin::jellyfin_logout,

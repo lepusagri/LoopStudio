@@ -4717,4 +4717,63 @@ input[type='range'] {
 .lyrics-auto.error {
   border-color: #ff8a80;
   color: #ff8a80;
+/* Band session prototype */
+.band-host {
+  display: grid;
+  gap: 12px;
+}
+.band-peers {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.band-peers th,
+.band-peers td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.band-peers th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.band-peers tr.stale td {
+  color: var(--muted);
+}
+.band-stats {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.band-stats dt {
+  color: var(--muted);
+}
+.band-stats dd {
+  margin: 0;
+}
+.band-lab .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.band-lab .check input {
+  width: auto;
+}
+.band-signal {
+  display: grid;
+  place-items: center;
+  height: 180px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #181d25;
+  color: var(--muted);
+  font-size: 72px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.band-signal[data-on='true'] {
+  background: #f5f7fa;
+  color: #0d1015;
 }

@@ -3,6 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { defaultSettings, models, devices, type GlobalSettings } from './globalSettings';
 import { LANGUAGES, setLanguage, t, useLanguage } from './i18n';
+import { BandSyncLab } from './BandSyncLab';
 export function GlobalSettingsPanel({
   settings,
   onSave,
@@ -102,6 +103,7 @@ export function GlobalSettingsPanel({
           <p>{t('Changes the whole app at once, including messages from analysis and tools.')}</p>
         </section>
         {midi}
+        <BandSyncLab />
         <section className="instrument-card">
           <div className="instrument-toolbar">
             <strong>{t('Pick out instruments')}</strong>
