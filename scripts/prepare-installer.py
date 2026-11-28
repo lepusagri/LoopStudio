@@ -143,13 +143,26 @@ def prepare(models):
         extract(archive, CACHE / "ffmpeg")
         ffmpeg = next((CACHE / "ffmpeg").rglob("ffmpeg.exe"))
     else:
-        archive = download("https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-07-12-47/ffmpeg-N-128560-g967f0ffb10-linux64-gpl.tar.xz", CACHE / "ffmpeg.tar.xz", "650f1b00378c218681be952108a57df23ffc7f397c4a048c22ff1e0587ac8020")
+        # BtbN deletes its dated autobuilds after a while. PyPI keeps files permanently:
+        # imageio-ffmpeg 0.8.2 ships a static BtbN FFmpeg 9.0.2 build (GPL v3), the same
+        # version as the Windows package.
+        archive = download("https://files.pythonhosted.org/packages/5d/14/3b70aad546d18016d41ab45f41046ea0ab857a9b353fdf12f3f07a7a6f15/imageio_ffmpeg-0.8.2-py3-none-manylinux_2_28_x86_64.whl", CACHE / "imageio_ffmpeg-0.8.2-linux64.whl", "4749aa8d7c46c0c194373e97d0dba0b8cee66cd1c4fcea84a91ac37d46f79dc1")
         extract(archive, CACHE / "ffmpeg")
-        ffmpeg = next(p for p in (CACHE / "ffmpeg").rglob("ffmpeg") if p.is_file())
+        ffmpeg = CACHE / "ffmpeg/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v9.0.2"
     copy(ffmpeg, ANALYSIS / "runtime" / f"ffmpeg{suffix}")
-    for license_file in ffmpeg.parent.parent.rglob("*LICENSE*"):
-        if license_file.is_file():
-            copy(license_file, ANALYSIS / "runtime/licenses/ffmpeg" / license_file.name)
+    if WINDOWS:
+        for license_file in ffmpeg.parent.parent.rglob("*LICENSE*"):
+            if license_file.is_file():
+                copy(license_file, ANALYSIS / "runtime/licenses/ffmpeg" / license_file.name)
+    else:
+        (ANALYSIS / "runtime" / "ffmpeg").chmod(0o755)
+        licenses = ANALYSIS / "runtime/licenses/ffmpeg"
+        licenses.mkdir(parents=True, exist_ok=True)
+        (licenses / "README.txt").write_text("FFmpeg 9.0.2, static build from BtbN/FFmpeg-Builds (https://github.com/BtbN/FFmpeg-Builds),\ntaken from imageio-ffmpeg 0.8.2 on PyPI. Configured with --enable-gpl --enable-version3,\nso it is licensed under the GNU General Public License version 3.\nSource code: https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz\n", encoding="utf-8")
+        gpl = Path("/usr/share/common-licenses/GPL-3")
+        if gpl.is_file():
+            copy(gpl, licenses / "COPYING.GPLv3")
+        copy(CACHE / "ffmpeg/imageio_ffmpeg-0.8.2.dist-info/licenses/LICENSE", licenses / "imageio-ffmpeg-LICENSE.txt")
     # A standard-library-only downloader is also shipped for the light package.
     copy(ROOT / "scripts/install-models.py", RES / "install-models.py")
     (RES / "MODELS.txt").write_text("Standard models: Demucs htdemucs_6s, Guitar Tab OMR, tab-labeler.\nMuScriptor models remain an optional separate download.\nGuitar Tab OMR model license: other; see https://huggingface.co/kk9293/guitar-tab-omr\n", encoding="utf-8")
