@@ -984,4 +984,6 @@ export const de: Record<string, string> = {
   'Next saved loop': 'Nächster gespeicherter Loop',
   'Slower (−5 %)': 'Langsamer (−5 %)',
   'Faster (+5 %)': 'Schneller (+5 %)',
+  'system MIDI': 'System-MIDI',
+  'Last message: {bytes}': 'Letzte Nachricht: {bytes}',
 };

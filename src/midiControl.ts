@@ -161,15 +161,28 @@ type DevicesListener = (names: string[]) => void;
  * system's MIDI through Rust (no permission prompt in the web view); elsewhere, or if that fails,
  * the web view's Web MIDI. Returns a function that stops listening.
  */
-export async function listenToMidi(onMessage: Listener, onDevices: DevicesListener): Promise<() => void> {
+export type MidiConnection = { stop: () => void; backend: 'system' | 'web'; note?: string };
+
+export async function listenToMidi(onMessage: Listener, onDevices: DevicesListener): Promise<MidiConnection> {
+  let note: string | undefined;
   if (isTauri() && !androidPreview) {
     try {
-      return await listenNative(onMessage, onDevices);
-    } catch {
-      // Fall back to Web MIDI below.
+      return { stop: await listenNative(onMessage, onDevices), backend: 'system' };
+    } catch (error) {
+      // Fall back to Web MIDI below; keep the reason for the settings page.
+      note = String(error);
     }
   }
-  return listenWeb(onMessage, onDevices);
+  try {
+    return { stop: await listenWeb(onMessage, onDevices), backend: 'web', note };
+  } catch (error) {
+    throw new Error(note ? `${String(error)} · ${note}` : String(error), { cause: error });
+  }
+}
+
+/** Raw bytes as hex, e.g. “B0 40 7F”. */
+export function formatMidiBytes(data: ArrayLike<number>): string {
+  return Array.from(data, (b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
 }
 
 async function listenNative(onMessage: Listener, onDevices: DevicesListener): Promise<() => void> {
@@ -191,7 +204,11 @@ async function listenNative(onMessage: Listener, onDevices: DevicesListener): Pr
 
 async function listenWeb(onMessage: Listener, onDevices: DevicesListener): Promise<() => void> {
   if (typeof navigator === 'undefined' || !('requestMIDIAccess' in navigator)) throw new Error('unsupported');
-  const access = await navigator.requestMIDIAccess({ sysex: false });
+  // An embedded web view may never answer the permission request.
+  const access = await Promise.race([
+    navigator.requestMIDIAccess({ sysex: false }),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Web MIDI: no answer')), 8000)),
+  ]);
   const handler = (event: MIDIMessageEvent) => {
     if (event.data) onMessage(event.data);
   };

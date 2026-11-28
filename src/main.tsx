@@ -1681,6 +1681,9 @@ function App() {
                 onPrefs={changeMidiPrefs}
                 status={midi.status}
                 devices={midi.devices}
+                backend={midi.backend}
+                error={midi.error}
+                raw={midi.raw}
                 learning={midiLearn}
                 onLearn={setMidiLearn}
                 last={midiLast}

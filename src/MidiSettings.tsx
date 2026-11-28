@@ -14,13 +14,27 @@ type Props = {
   onPrefs: (prefs: MidiPrefs) => void;
   status: MidiStatus;
   devices: string[];
+  backend?: 'system' | 'web';
+  error?: string;
+  raw?: string;
   learning: MidiAction | null;
   onLearn: (action: MidiAction | null) => void;
   last: MidiTrigger | null;
 };
 
 /** MIDI on/off, connected devices and “MIDI learn” for each action. */
-export function MidiSettings({ prefs, onPrefs, status, devices, learning, onLearn, last }: Props) {
+export function MidiSettings({
+  prefs,
+  onPrefs,
+  status,
+  devices,
+  backend,
+  error,
+  raw,
+  learning,
+  onLearn,
+  last,
+}: Props) {
   const statusText =
     status === 'unsupported'
       ? t('MIDI is not available in this version of the app.')
@@ -49,7 +63,13 @@ export function MidiSettings({ prefs, onPrefs, status, devices, learning, onLear
         />
         {t('Control LoopStudio with a MIDI device (foot switch, pad, keyboard)')}
       </label>
-      {statusText && <p role="status">{statusText}</p>}
+      {statusText && (
+        <p role="status">
+          {statusText}
+          {backend && ` (${backend === 'system' ? t('system MIDI') : 'Web MIDI'})`}
+        </p>
+      )}
+      {error && prefs.enabled && <p className="analysis-error">{error}</p>}
       {prefs.enabled && (
         <>
           <p>
@@ -87,9 +107,8 @@ export function MidiSettings({ prefs, onPrefs, status, devices, learning, onLear
             })}
           </div>
           <small>
-            {last
-              ? t('Last received: {control}', { control: describeTrigger(last) })
-              : t('Nothing received yet.')}{' '}
+            {raw ? t('Last message: {bytes}', { bytes: raw }) : t('Nothing received yet.')}
+            {last ? ` · ${t('Last received: {control}', { control: describeTrigger(last) })}` : ''}{' '}
             {t('Controls show as note, CC (controller) or PC (program change) with the MIDI channel.')}
           </small>
         </>
