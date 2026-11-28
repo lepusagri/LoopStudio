@@ -355,9 +355,6 @@ export const de: Record<string, string> = {
   'Play, choose a sound and correct single notes in the editor. The MusicXML can also be opened in MuseScore or Guitar Pro.':
     'Abspielen, Klang wählen und einzelne Noten im Editor korrigieren. Das MusicXML lässt sich auch in MuseScore oder Guitar Pro öffnen.',
   'Playback speed': 'Wiedergabegeschwindigkeit',
-  'Please choose a passage of up to 3 minutes. 10–30 seconds is a good start.':
-    'Bitte eine Passage bis 3 Minuten wählen. Zum Einstieg sind 10–30 Sekunden sinnvoll.',
-  'Please choose a passage of up to three minutes.': 'Bitte eine Passage bis drei Minuten wählen.',
   'Please choose a single track for the fretboard.':
     'Bitte eine einzelne Notenspur für das Griffbrett auswählen.',
   'Please choose a single track for the notation.':
@@ -1086,4 +1083,10 @@ export const de: Record<string, string> = {
   'Check the song on this device and open it again': 'Den Song auf diesem Gerät prüfen und neu öffnen',
   Reload: 'Neu laden',
   'Remove {name} from the band session?': '{name} aus der Band-Session entfernen?',
+  'Please choose a passage of up to 10 minutes.': 'Bitte eine Passage von höchstens 10 Minuten wählen.',
+  'Notes can be detected in passages of up to 3 minutes. Separating tracks works for the whole song.':
+    'Noten lassen sich in Passagen bis 3 Minuten erkennen. Spuren trennen geht auch für den ganzen Song.',
+  'Choose the whole song': 'Ganzen Song wählen',
+  'Tracks can be separated for the whole song. Notes can be detected in passages of up to 3 minutes; 10–30 seconds is a good start.':
+    'Spuren lassen sich für den ganzen Song trennen. Noten lassen sich in Passagen bis 3 Minuten erkennen; 10–30 Sekunden sind ein guter Anfang.',
 };

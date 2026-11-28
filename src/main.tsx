@@ -2180,6 +2180,11 @@ function App() {
               start={a}
               end={b}
               valid={loopValid}
+              duration={duration}
+              onWholeSong={() => {
+                changeRange({ a: 0, b: duration }, 'both');
+                setLooping(false);
+              }}
               volume={volume}
               result={analysis}
               selected={

@@ -167,16 +167,32 @@ fn note_json(n: &NoteEvent, duration: f64, track: usize) -> Option<Value> {
     }))
 }
 
+/// Separating the tracks works on whole songs (Demucs runs in chunks; only the six output tracks
+/// grow with the length, about 1.3 GB for 10 minutes). Note detection stays limited to passages.
+const SEPARATE_MAX_SECONDS: f64 = 600.;
+const DETECT_MAX_SECONDS: f64 = 180.;
+
+fn max_seconds(instruments: &InstrumentSelection) -> f64 {
+    if matches!(instruments, InstrumentSelection::None) {
+        SEPARATE_MAX_SECONDS
+    } else {
+        DETECT_MAX_SECONDS
+    }
+}
+
 fn run(args: Args) -> Result<()> {
+    let limit = max_seconds(&args.instruments);
     ensure!(
         args.start.is_finite()
             && args.end.is_finite()
             && args.start >= 0.
-            && (0.1..=180.).contains(&(args.end - args.start)),
+            && args.end - args.start >= 0.1
+            && args.end - args.start <= limit,
         "{}",
         crate::trf!(
-            "The passage must be between 0.1 and 180 seconds",
-            "Passage muss zwischen 0,1 und 180 Sekunden liegen"
+            "The passage must be between 0.1 seconds and {} minutes",
+            "Passage muss zwischen 0,1 Sekunden und {} Minuten liegen",
+            limit / 60.
         )
     );
     ensure!(
@@ -229,7 +245,7 @@ fn run(args: Args) -> Result<()> {
     let mix = crop(&args, &ffmpeg)?;
     let duration = mix.len() as f64 / 88200.;
     ensure!(
-        duration >= 0.05 && duration <= 180.1,
+        duration >= 0.05 && duration <= limit + 0.1,
         "{}",
         crate::trf!("Invalid audio duration", "Ungültige Audiodauer")
     );

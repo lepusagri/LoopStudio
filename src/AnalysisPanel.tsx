@@ -15,6 +15,8 @@ import {
   type InstrumentSelection,
   type AnalysisResult,
   type StemLevel,
+  SEPARATE_MAX_SECONDS,
+  DETECT_MAX_SECONDS,
 } from './analysis';
 import { t } from './i18n';
 
@@ -27,6 +29,9 @@ type Props = {
   start: number | null;
   end: number | null;
   valid: boolean;
+  /** Length of the recording; with onWholeSong the whole song can be chosen as the passage. */
+  duration?: number;
+  onWholeSong?: () => void;
   volume: number;
   practiceMode?: boolean;
   settings: GlobalSettings;
@@ -234,7 +239,17 @@ export function AnalysisPanel(props: Props) {
       [id]: { ...(previous[id] || { muted: false, solo: false, volume: 1 }), ...patch },
     }));
   }
-  const tooLong = props.start !== null && props.end !== null && props.end - props.start > 180;
+  const length = props.start !== null && props.end !== null ? props.end - props.start : 0;
+  const tooLongToSeparate = length > SEPARATE_MAX_SECONDS;
+  const tooLongForNotes = length > DETECT_MAX_SECONDS;
+  const wholeSong =
+    !!props.duration &&
+    props.start !== null &&
+    props.end !== null &&
+    props.start < 0.05 &&
+    props.end > props.duration - 0.1;
+  const canChooseWholeSong =
+    !!props.onWholeSong && !!props.duration && props.duration <= SEPARATE_MAX_SECONDS && !wholeSong && !busy;
   const samePassage =
     !!result &&
     props.start !== null &&
@@ -251,11 +266,16 @@ export function AnalysisPanel(props: Props) {
       ? t('The local analysis environment is not ready yet.')
       : !props.valid
         ? t('Please choose a valid passage with A and B.')
-        : tooLong
-          ? t('Please choose a passage of up to three minutes.')
-          : busy
-            ? t('An analysis is already running.')
-            : '';
+        : busy
+          ? t('An analysis is already running.')
+          : '';
+  const separateDisabled =
+    disabledReason || (tooLongToSeparate ? t('Please choose a passage of up to 10 minutes.') : '');
+  const detectDisabled =
+    disabledReason ||
+    (tooLongForNotes
+      ? t('Notes can be detected in passages of up to 3 minutes. Separating tracks works for the whole song.')
+      : '');
   const mixer = result ? (
     <StemMixer
       result={result}
@@ -300,6 +320,11 @@ export function AnalysisPanel(props: Props) {
                 ? `${formatTime(props.start!)} – ${formatTime(props.end!)} · ${t('{length} selected', { length: formatTime(props.end! - props.start!) })}`
                 : t('Set A and B in the player to analyse a passage.')}
             </span>
+            {canChooseWholeSong && (
+              <button className="link-button" onClick={props.onWholeSong}>
+                {t('Choose the whole song')}
+              </button>
+            )}
           </div>
           <div className="analysis-steps">
             <div className="analysis-step">
@@ -310,9 +335,9 @@ export function AnalysisPanel(props: Props) {
               <button
                 className={separatedHere ? 'button subtle' : 'button light'}
                 title={
-                  disabledReason || t('Separate drums, bass, guitar, piano, vocals and other instruments.')
+                  separateDisabled || t('Separate drums, bass, guitar, piano, vocals and other instruments.')
                 }
-                disabled={!!disabledReason}
+                disabled={!!separateDisabled}
                 onClick={() => void analyze('separate')}
               >
                 {busy && step === 'separate' ? (
@@ -356,12 +381,12 @@ export function AnalysisPanel(props: Props) {
               <button
                 className={separatedHere && !notesHere ? 'button light' : 'button subtle'}
                 title={
-                  disabledReason ||
+                  detectDisabled ||
                   (separatedHere
                     ? t('Detects notes in the separated tracks.')
                     : t('Separates the tracks first, then detects notes.'))
                 }
-                disabled={!!disabledReason}
+                disabled={!!detectDisabled}
                 onClick={() => void analyze('detect')}
               >
                 {busy && step === 'detect' ? (
@@ -420,9 +445,13 @@ export function AnalysisPanel(props: Props) {
                 </button>
               )}
             </p>
-          ) : tooLong ? (
+          ) : tooLongToSeparate ? (
+            <p className="analysis-hint">{t('Please choose a passage of up to 10 minutes.')}</p>
+          ) : tooLongForNotes ? (
             <p className="analysis-hint">
-              {t('Please choose a passage of up to 3 minutes. 10–30 seconds is a good start.')}
+              {t(
+                'Tracks can be separated for the whole song. Notes can be detected in passages of up to 3 minutes; 10–30 seconds is a good start.',
+              )}
             </p>
           ) : null}
         </div>
