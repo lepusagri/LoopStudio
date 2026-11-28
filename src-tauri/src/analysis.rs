@@ -187,7 +187,12 @@ pub async fn analyze_passage(
     options: AnalysisOptions,
     force: Option<bool>,
 ) -> Result<Value, String> {
-    validate_range(start, end)?;
+    let max_seconds = if options.instruments == "none" {
+        SEPARATE_MAX_SECONDS
+    } else {
+        DETECT_MAX_SECONDS
+    };
+    validate_range(start, end, max_seconds)?;
     options.validate()?;
     if job_id.is_empty()
         || job_id.len() > 100
@@ -232,17 +237,22 @@ pub async fn analyze_passage(
     result
 }
 
-fn validate_range(start: f64, end: f64) -> Result<(), String> {
+/// Separating tracks works on whole songs; detecting notes stays limited to passages.
+pub(crate) const SEPARATE_MAX_SECONDS: f64 = 600.;
+pub(crate) const DETECT_MAX_SECONDS: f64 = 180.;
+
+fn validate_range(start: f64, end: f64, max_seconds: f64) -> Result<(), String> {
     if !start.is_finite()
         || !end.is_finite()
         || start < 0.
-        || !(0.1..=180.).contains(&(end - start))
+        || end - start < 0.1
+        || end - start > max_seconds
     {
-        return Err(crate::tr!(
-            "Please choose a passage between 0.1 seconds and 3 minutes.",
-            "Bitte eine Passage zwischen 0,1 Sekunden und 3 Minuten wählen."
-        )
-        .into());
+        return Err(crate::trf!(
+            "Please choose a passage between 0.1 seconds and {} minutes.",
+            "Bitte eine Passage zwischen 0,1 Sekunden und {} Minuten wählen.",
+            max_seconds / 60.
+        ));
     }
     Ok(())
 }
@@ -297,7 +307,7 @@ pub async fn find_cached_analysis(
     start: f64,
     end: f64,
 ) -> Result<Option<Value>, String> {
-    validate_range(start, end)?;
+    validate_range(start, end, SEPARATE_MAX_SECONDS)?;
     tauri::async_runtime::spawn_blocking(move || {
         let runtime = runtime_dir()?;
         let source = fs::canonicalize(source).map_err(|e| e.to_string())?;
@@ -634,7 +644,11 @@ mod tests {
     }
     #[test]
     fn selected_region_is_bounded() {
-        assert!(validate_range(5., 10.).is_ok());
+        assert!(validate_range(5., 10., DETECT_MAX_SECONDS).is_ok());
+        // A whole song can be separated, but notes only for up to three minutes.
+        assert!(validate_range(0., 240., SEPARATE_MAX_SECONDS).is_ok());
+        assert!(validate_range(0., 240., DETECT_MAX_SECONDS).is_err());
+        assert!(validate_range(0., 601., SEPARATE_MAX_SECONDS).is_err());
         for (a, b) in [
             (0., 181.),
             (-1., 1.),
@@ -642,7 +656,7 @@ mod tests {
             (0., f64::NAN),
             (0., f64::INFINITY),
         ] {
-            assert!(validate_range(a, b).is_err());
+            assert!(validate_range(a, b, DETECT_MAX_SECONDS).is_err());
         }
     }
 }

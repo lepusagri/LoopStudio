@@ -42,8 +42,13 @@ Im Arbeitsordner (ohne eigene `node_modules` über die des Hauptordners, `../../
 - `tsc -p tsconfig.json --noEmit`
 - `vitest run` (enthält den Übersetzungstest)
 - `prettier --check src`
-- `eslint` für geänderte Dateien. In `src/main.tsx` gibt es 7 bekannte ältere Warnungen; neue
-  dürfen nicht dazukommen.
+- `eslint` für geänderte Dateien. Bekannte ältere Warnungen: 7 in `src/main.tsx`, 2 in
+  `src/AnalysisPanel.tsx`; neue dürfen nicht dazukommen.
+- Sind die `node_modules` des Hauptordners unter Windows installiert, fehlen die Linux-Binärdateien
+  (rollup, esbuild). Dann eine eigene Testumgebung außerhalb des Repos anlegen: `package.json`
+  und `package-lock.json` in einen Ordner unter `$HOME` kopieren, dort `npm ci --ignore-scripts`,
+  `src/`, `vendor/`, `src-tauri/capabilities`, `src-tauri/*.json` und die Konfigurationsdateien
+  hineinkopieren und die Prüfungen dort laufen lassen.
 - Rust: In der Linux-Umgebung gibt es kein `cargo`. Der Nutzer führt `cargo fmt`,
   `cargo check` und `cargo test <modul>` aus; die Ausgabe auswerten und Formatierungsänderungen
   mit committen.

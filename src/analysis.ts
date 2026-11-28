@@ -31,6 +31,9 @@ export type AnalysisResult = {
   end: number;
   stems: Stem[];
 };
+/** Separating tracks works on whole songs (up to 10 minutes); detecting notes on passages up to 3 minutes. */
+export const SEPARATE_MAX_SECONDS = 600;
+export const DETECT_MAX_SECONDS = 180;
 export type StemLevel = { muted: boolean; solo: boolean; volume: number };
 export function stemVolume(level: StemLevel, anySolo: boolean, master: number) {
   return level.muted || (anySolo && !level.solo) ? 0 : Math.max(0, Math.min(1, level.volume * master));
