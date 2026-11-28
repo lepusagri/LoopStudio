@@ -1,0 +1,222 @@
+/**
+ * The band session of this device, shared by the whole app: whether it is the master or follows
+ * one, the clock connection, and the project a slave mirrors from the master.
+ *
+ * The master's interface joins its own hub like every other device. When it opens a project, the
+ * app calls `shareProject`; the hub tells every slave, and each slave fetches what it lacks into
+ * its band cache and opens the project through the opener the app registered.
+ */
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { useSyncExternalStore } from 'react';
+import { BAND_PORT, BandClient, hubUrl, type BandMessage, type BandStats } from './bandSync';
+import { t } from './i18n';
+
+export type BandPeer = {
+  id: number;
+  name: string;
+  address: string;
+  rtt: number | null;
+  spread: number | null;
+  samples: number;
+  seenMsAgo: number;
+  projectKey: string | null;
+  follow: 'loading' | 'ready' | 'error' | null;
+  progress: number | null;
+};
+export type HostInfo = { port: number; addresses: string[]; peers: BandPeer[]; projectKey: string | null };
+
+export type FollowState = {
+  key: string;
+  name: string;
+  state: 'loading' | 'opening' | 'ready' | 'error';
+  done: number;
+  total: number;
+  error: string;
+};
+
+export type BandSessionState = {
+  role: 'off' | 'master' | 'slave';
+  host: HostInfo | null;
+  stats: BandStats | null;
+  /** Slave only: the project the master shares and how far this device is with it. */
+  follow: FollowState | null;
+  error: string;
+};
+
+type ProjectOpen = {
+  key: string;
+  name: string;
+  projectFile: string;
+  files: { path: string; size: number; sha256: string }[];
+};
+
+const OFF: BandSessionState = { role: 'off', host: null, stats: null, follow: null, error: '' };
+let state: BandSessionState = OFF;
+const listeners = new Set<() => void>();
+let client: BandClient | null = null;
+let hostTimer: ReturnType<typeof setInterval> | null = null;
+let opener: ((path: string) => Promise<void>) | null = null;
+let followToken = 0;
+
+function set(patch: Partial<BandSessionState>) {
+  state = { ...state, ...patch };
+  for (const listener of [...listeners]) listener();
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+export function useBandSession(): BandSessionState {
+  return useSyncExternalStore(
+    subscribe,
+    () => state,
+    () => state,
+  );
+}
+export function bandState(): BandSessionState {
+  return state;
+}
+/** Current session time in ms, or null before the clock is known. */
+export function bandClock(): number | null {
+  return client?.sessionNow() ?? null;
+}
+
+/** The app opens followed projects through this, like a project chosen by hand. */
+export function setProjectOpener(open: ((path: string) => Promise<void>) | null): void {
+  opener = open;
+}
+
+function connect(url: string, name: string, role: 'master' | 'slave') {
+  client?.close();
+  const next = new BandClient(url, name.trim() || t('unnamed'), (stats) => {
+    if (client === next) set({ stats });
+  });
+  next.onMessage = (message) => {
+    if (client === next && state.role === 'slave' && message.type === 'project.open')
+      void follow(next, message as BandMessage & ProjectOpen);
+  };
+  client = next;
+  set({ role, stats: null, follow: null, error: '' });
+  next.connect();
+}
+
+function pollHost(on: boolean) {
+  if (hostTimer) clearInterval(hostTimer);
+  hostTimer = null;
+  if (!on) return;
+  hostTimer = setInterval(() => {
+    invoke<HostInfo | null>('band_host_status')
+      .then((host) => host && state.role === 'master' && set({ host }))
+      .catch(() => {});
+  }, 1000);
+}
+
+export async function startMaster(name: string): Promise<void> {
+  try {
+    const host = await invoke<HostInfo>('band_host_start', { port: BAND_PORT });
+    connect(`ws://127.0.0.1:${host.port}/session`, name, 'master');
+    set({ host });
+    pollHost(true);
+  } catch (e) {
+    set({ error: String(e) });
+  }
+}
+
+export async function stopMaster(): Promise<void> {
+  pollHost(false);
+  client?.close();
+  client = null;
+  try {
+    await invoke('band_host_stop');
+  } catch (e) {
+    set({ ...OFF, error: String(e) });
+    return;
+  }
+  set(OFF);
+}
+
+/** Joins a master by address; returns false when the address is not usable. */
+export function joinMaster(address: string, name: string): boolean {
+  const url = hubUrl(address);
+  if (!url) {
+    set({ error: t('Enter a valid address.') });
+    return false;
+  }
+  connect(url, name, 'slave');
+  return true;
+}
+
+export function leaveSession(): void {
+  followToken++;
+  client?.close();
+  client = null;
+  set(OFF);
+}
+
+/** After the app (re)starts or the settings reopen: show a hub that is still running. */
+export async function resumeMaster(name: string): Promise<void> {
+  if (!isTauri() || state.role !== 'off') return;
+  try {
+    const host = await invoke<HostInfo | null>('band_host_status');
+    if (!host || state.role !== 'off') return;
+    connect(`ws://127.0.0.1:${host.port}/session`, name, 'master');
+    set({ host });
+    pollHost(true);
+  } catch {
+    // No hub: nothing to resume.
+  }
+}
+
+/** Master: share the project that has just been opened with every device in the session. */
+export async function shareProject(path: string): Promise<void> {
+  if (state.role !== 'master') return;
+  try {
+    await invoke('band_share_project', { path });
+    set({ error: '' });
+  } catch (e) {
+    set({ error: t('The project could not be shared: {reason}', { reason: String(e) }) });
+  }
+}
+
+function report(current: BandClient, follow: FollowState) {
+  current.setReport({
+    projectKey: follow.key,
+    follow: follow.state === 'opening' ? 'loading' : follow.state,
+    progress: follow.total ? follow.done / follow.total : null,
+  });
+}
+
+async function follow(current: BandClient, message: ProjectOpen) {
+  const token = ++followToken;
+  const update = (patch: Partial<FollowState>) => {
+    if (token !== followToken || client !== current) return;
+    const next = { ...(state.follow as FollowState), ...patch };
+    set({ follow: next });
+    report(current, next);
+  };
+  set({ follow: null });
+  update({ key: message.key, name: message.name, state: 'loading', done: 0, total: 0, error: '' });
+  const unlisten = await listen<{ key: string; done: number; total: number }>(
+    'band-fetch-progress',
+    (event) => {
+      if (event.payload.key === message.key) update({ done: event.payload.done, total: event.payload.total });
+    },
+  );
+  try {
+    const path = await invoke<string>('band_fetch_project', {
+      base: current.httpBase(),
+      key: message.key,
+      projectFile: message.projectFile,
+      files: message.files,
+    });
+    if (token !== followToken) return;
+    update({ state: 'opening' });
+    if (opener) await opener(path);
+    update({ state: 'ready' });
+  } catch (e) {
+    update({ state: 'error', error: String(e) });
+  } finally {
+    unlisten();
+  }
+}

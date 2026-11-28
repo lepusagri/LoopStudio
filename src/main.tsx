@@ -119,6 +119,8 @@ import { LyricsOverlay, loadLyricsDisplay, saveLyricsDisplay, type LyricsDisplay
 import { LyricsPanel } from './LyricsPanel';
 import type { AlignSource } from './lyricsAlign';
 import { MidiSettings } from './MidiSettings';
+import { BandBar } from './BandBar';
+import { setProjectOpener, shareProject, useBandSession } from './bandSession';
 import { useMidiInput } from './useMidiInput';
 import {
   actionFor,
@@ -194,7 +196,10 @@ function App() {
   const [createCurrent, setCreateCurrent] = useState(0),
     [saveAttempt, setSaveAttempt] = useState(0);
   const projectTransition = useRef(false),
-    projectLoading = useRef(false);
+    projectLoading = useRef(false),
+    /** Counts opened projects, so the band session can tell whether a followed song opened. */
+    projectsApplied = useRef(0);
+  const band = useBandSession();
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -1293,6 +1298,7 @@ function App() {
     void refreshProjects();
   }
   async function applyProject(loaded: OpenProject) {
+    projectsApplied.current++;
     projectLoading.current = true;
     fileGeneration.current++;
     projectSaver.heads.clear();
@@ -1573,6 +1579,21 @@ function App() {
       };
     return { url: media.url, vocals: false, offset: 0 };
   }, [media, analysis, playerDuration]);
+  // Band session, slave: the master's song is opened like a project chosen by hand.
+  useEffect(() => {
+    setProjectOpener(async (path) => {
+      const before = projectsApplied.current;
+      await selectProject(path);
+      if (projectsApplied.current === before)
+        throw new Error(t('The song could not be opened on this device.'));
+    });
+    return () => setProjectOpener(null);
+  });
+  // Band session, master: every project opened here is shared with the band.
+  const projectPath = project?.path;
+  useEffect(() => {
+    if (band.role === 'master' && projectPath) void shareProject(projectPath);
+  }, [band.role, projectPath]);
 
   return (
     <div
@@ -1624,6 +1645,7 @@ function App() {
           event.target.value = '';
         }}
       />
+      <BandBar onOpen={showSettings} />
       <nav className="area-mobile" aria-label={t('Work area')}>
         <button onClick={showProjects}>{t('Projects')}</button>
         <button onClick={() => setArea('studio')}>{t('Practice room')}</button>

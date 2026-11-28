@@ -4,6 +4,7 @@ use tauri::Manager;
 #[macro_use]
 mod i18n;
 mod analysis;
+mod band_fetch;
 mod band_sync;
 mod dev_paths;
 mod external_editor;
@@ -249,6 +250,7 @@ pub fn run() {
         .manage(jellyfin::JellyfinState::default())
         .manage(midi::MidiState::default())
         .manage(band_sync::BandState::default())
+        .manage(band_fetch::FetchState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
@@ -295,6 +297,8 @@ pub fn run() {
             band_sync::band_host_start,
             band_sync::band_host_stop,
             band_sync::band_host_status,
+            band_sync::band_share_project,
+            band_fetch::band_fetch_project,
             jellyfin::jellyfin_status,
             jellyfin::jellyfin_login,
             jellyfin::jellyfin_logout,

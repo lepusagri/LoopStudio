@@ -64,3 +64,21 @@ describe('client', () => {
     client.receive('not json', 700);
   });
 });
+
+describe('client messages', () => {
+  it('passes project messages on and knows the hub file address', () => {
+    const client = new BandClient(
+      'ws://192.168.1.67:47800/session',
+      'Test',
+      () => {},
+      () => 0,
+    );
+    const seen: string[] = [];
+    client.onMessage = (message) => seen.push(message.type);
+    client.receive(JSON.stringify({ type: 'welcome', hubTime: 1 }), 0);
+    client.receive(JSON.stringify({ type: 'heartbeat', ts: 5 }), 0);
+    client.receive(JSON.stringify({ type: 'project.open', key: 'abc', files: [] }), 0);
+    expect(seen).toEqual(['project.open']);
+    expect(client.httpBase()).toBe('http://192.168.1.67:47800');
+  });
+});

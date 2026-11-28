@@ -4777,3 +4777,27 @@ input[type='range'] {
   background: #f5f7fa;
   color: #0d1015;
 }
+.band-error {
+  color: #ff8a80;
+}
+.band-bar {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #181d25;
+  color: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+}
+.band-bar.warn {
+  border-color: #ff8a80;
+  color: #ff8a80;
+}

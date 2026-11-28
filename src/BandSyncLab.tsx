@@ -1,18 +1,16 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { BAND_PORT, BandClient, hubUrl, type BandStats } from './bandSync';
+import { isTauri } from '@tauri-apps/api/core';
+import { useEffect, useState } from 'react';
+import {
+  bandClock,
+  joinMaster,
+  leaveSession,
+  resumeMaster,
+  startMaster,
+  stopMaster,
+  useBandSession,
+  type BandPeer,
+} from './bandSession';
 import { t } from './i18n';
-
-type Peer = {
-  id: number;
-  name: string;
-  address: string;
-  rtt: number | null;
-  spread: number | null;
-  samples: number;
-  seenMsAgo: number;
-};
-type HostInfo = { port: number; addresses: string[]; peers: Peer[] };
 
 const NAME_KEY = 'loopstudio.band.deviceName';
 
@@ -28,89 +26,35 @@ function ms(value: number | null | undefined): string {
   return value == null ? '–' : `${value.toFixed(1)} ms`;
 }
 
+function percent(done: number, total: number): string {
+  return total ? `${Math.floor((done / total) * 100)} %` : '';
+}
+
+function peerSong(peer: BandPeer, projectKey: string | null): string {
+  if (peer.address === '127.0.0.1') return '';
+  if (!projectKey) return '–';
+  if (peer.projectKey !== projectKey || !peer.follow) return t('waiting');
+  if (peer.follow === 'ready') return t('ready');
+  if (peer.follow === 'error') return t('error');
+  return `${t('loading')} ${peer.progress == null ? '' : `${Math.floor(peer.progress * 100)} %`}`.trim();
+}
+
 /**
- * Prototype of the band session: one device starts the hub, the others join, and every device
- * flashes or clicks on each full second of the shared session clock. Side by side (or filmed),
- * the flashes show how closely the devices follow each other.
+ * Band session settings: start this device as master or join one, see who is connected and how
+ * far each device is with the shared song, and check the shared clock with flashes or clicks.
  */
 export function BandSyncLab() {
+  const band = useBandSession();
   const [name, setName] = useState(storedName);
-  const [host, setHost] = useState<HostInfo | null>(null);
   const [address, setAddress] = useState('');
-  const [stats, setStats] = useState<BandStats | null>(null);
-  const [error, setError] = useState('');
-  const [flash, setFlash] = useState(true);
+  const [flash, setFlash] = useState(false);
   const [click, setClick] = useState(false);
   const [outputLatency, setOutputLatency] = useState<number | null>(null);
-  const client = useRef<BandClient | null>(null);
-  const hosting = host !== null;
+  const { role, host, stats, follow, error } = band;
 
-  function join(url: string) {
-    client.current?.close();
-    const next = new BandClient(url, name.trim() || t('unnamed'), setStats);
-    client.current = next;
-    next.connect();
-  }
-  function leave() {
-    client.current?.close();
-    client.current = null;
-    setStats(null);
-  }
-  async function startHost() {
-    setError('');
-    try {
-      const info = await invoke<HostInfo>('band_host_start', { port: BAND_PORT });
-      setHost(info);
-      // The master's own interface is a client of its hub like every other device.
-      join(`ws://127.0.0.1:${info.port}/session`);
-    } catch (e) {
-      setError(String(e));
-    }
-  }
-  async function stopHost() {
-    leave();
-    try {
-      await invoke('band_host_stop');
-    } catch (e) {
-      setError(String(e));
-    }
-    setHost(null);
-  }
-  function joinAddress() {
-    setError('');
-    const url = hubUrl(address);
-    if (!url) setError(t('Enter a valid address.'));
-    else join(url);
-  }
-
-  // A hub keeps running while the settings are closed; show it again when they reopen.
   useEffect(() => {
-    if (!isTauri()) return;
-    invoke<HostInfo | null>('band_host_status')
-      .then((info) => {
-        if (!info) return;
-        setHost(info);
-        if (!client.current) join(`ws://127.0.0.1:${info.port}/session`);
-      })
-      .catch(() => {});
-    return () => {
-      client.current?.close();
-      client.current = null;
-    };
-    // Only on opening the page.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void resumeMaster(storedName());
   }, []);
-
-  useEffect(() => {
-    if (!hosting) return;
-    const timer = setInterval(() => {
-      invoke<HostInfo | null>('band_host_status')
-        .then((info) => info && setHost(info))
-        .catch(() => {});
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [hosting]);
-
   useEffect(() => {
     try {
       localStorage.setItem(NAME_KEY, name);
@@ -120,16 +64,25 @@ export function BandSyncLab() {
   }, [name]);
 
   const states = { connecting: t('connecting'), connected: t('connected'), closed: t('disconnected') };
+  const followText = follow
+    ? follow.state === 'loading'
+      ? `${t('loading')} ${percent(follow.done, follow.total)}`.trim()
+      : follow.state === 'opening'
+        ? t('opening')
+        : follow.state === 'ready'
+          ? t('ready')
+          : `${t('error')}: ${follow.error}`
+    : t('waiting for the master to open a song');
 
   return (
     <section className="instrument-card band-lab">
       <div className="instrument-toolbar">
-        <strong>{t('Band session (prototype)')}</strong>
+        <strong>{t('Band session')}</strong>
       </div>
       <div className="settings-fields">
         <p>
           {t(
-            'Measures how closely this device follows the clock of a master device in the same WLAN. Start one device as master, join from the others, then compare the flashes or clicks side by side. Keep this page open during the test.',
+            'Connects the devices of a band in the same WLAN. The master chooses the song; every other device fetches it and opens it, too. Start one device as master and join from the others with the address it shows.',
           )}
         </p>
         <label>
@@ -138,10 +91,11 @@ export function BandSyncLab() {
             value={name}
             maxLength={60}
             placeholder={t('e.g. Guitar tablet')}
+            disabled={role !== 'off'}
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        {!hosting && !stats && (
+        {role === 'off' && (
           <label>
             {t('Address of the master')}
             <input
@@ -149,33 +103,33 @@ export function BandSyncLab() {
               inputMode="decimal"
               placeholder="192.168.1.20"
               onChange={(e) => setAddress(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && joinAddress()}
+              onKeyDown={(e) => e.key === 'Enter' && joinMaster(address, name)}
             />
           </label>
         )}
         <div className="score-controls">
-          {!hosting && !stats && (
+          {role === 'off' && (
             <>
-              <button className="button light" disabled={!isTauri()} onClick={() => void startHost()}>
+              <button className="button light" disabled={!isTauri()} onClick={() => void startMaster(name)}>
                 {t('Start as master')}
               </button>
-              <button className="button subtle" onClick={joinAddress}>
+              <button className="button subtle" onClick={() => joinMaster(address, name)}>
                 {t('Join')}
               </button>
             </>
           )}
-          {hosting && (
-            <button className="button subtle" onClick={() => void stopHost()}>
+          {role === 'master' && (
+            <button className="button subtle" onClick={() => void stopMaster()}>
               {t('Stop master')}
             </button>
           )}
-          {!hosting && stats && (
-            <button className="button subtle" onClick={leave}>
+          {role === 'slave' && (
+            <button className="button subtle" onClick={leaveSession}>
               {t('Leave')}
             </button>
           )}
         </div>
-        {host && (
+        {role === 'master' && host && (
           <div className="band-host">
             <strong>
               {host.addresses.length
@@ -184,14 +138,15 @@ export function BandSyncLab() {
                   })
                 : t('No network address found. Is the device in a WLAN?')}
             </strong>
+            {!host.projectKey && <p>{t('Open a project: every connected device follows.')}</p>}
             <table className="band-peers">
               <thead>
                 <tr>
                   <th>{t('Device name')}</th>
                   <th>{t('IP address')}</th>
+                  <th>{t('Song')}</th>
                   <th>{t('Shortest round trip')}</th>
                   <th>{t('Uncertainty')}</th>
-                  <th>{t('Clock samples')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -202,9 +157,11 @@ export function BandSyncLab() {
                       {peer.address === '127.0.0.1' ? ` (${t('this device')})` : ''}
                     </td>
                     <td>{peer.address}</td>
+                    <td className={peer.follow === 'error' ? 'band-error' : undefined}>
+                      {peerSong(peer, host.projectKey)}
+                    </td>
                     <td>{ms(peer.rtt)}</td>
                     <td>{ms(peer.spread)}</td>
-                    <td>{peer.samples}</td>
                   </tr>
                 ))}
               </tbody>
@@ -215,8 +172,14 @@ export function BandSyncLab() {
           <dl className="band-stats">
             <dt>{t('Connection')}</dt>
             <dd>{states[stats.state]}</dd>
-            <dt>{t('Clock samples')}</dt>
-            <dd>{stats.estimate?.samples ?? 0}</dd>
+            {role === 'slave' && (
+              <>
+                <dt>{t('Song')}</dt>
+                <dd className={follow?.state === 'error' ? 'band-error' : undefined}>
+                  {follow?.name ? `${follow.name} · ${followText}` : followText}
+                </dd>
+              </>
+            )}
             <dt>{t('Shortest round trip')}</dt>
             <dd>{ms(stats.estimate?.rtt)}</dd>
             <dt>{t('Uncertainty')}</dt>
@@ -235,6 +198,7 @@ export function BandSyncLab() {
         )}
         {stats && (
           <>
+            <strong>{t('Clock test')}</strong>
             <div className="score-controls">
               <label className="check">
                 <input type="checkbox" checked={flash} onChange={(e) => setFlash(e.target.checked)} />
@@ -245,7 +209,7 @@ export function BandSyncLab() {
                 {t('Click every second')}
               </label>
             </div>
-            <SyncSignal client={client} flash={flash} click={click} onLatency={setOutputLatency} />
+            <SyncSignal flash={flash} click={click} onLatency={setOutputLatency} />
           </>
         )}
         {error && (
@@ -260,34 +224,29 @@ export function BandSyncLab() {
 
 /** Flashes and/or clicks at every full second of session time; the number is the second (0–99). */
 function SyncSignal({
-  client,
   flash,
   click,
   onLatency,
 }: {
-  client: RefObject<BandClient | null>;
   flash: boolean;
   click: boolean;
   onLatency: (ms: number | null) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!flash) return;
+    if (!flash || !box) return;
     let frame = 0;
     const draw = () => {
-      const now = client.current?.sessionNow() ?? null;
-      const element = box.current;
-      if (element) {
-        const phase = now == null ? 1000 : ((now % 1000) + 1000) % 1000;
-        element.dataset.on = String(phase < 120);
-        element.textContent = now == null ? '–' : String(Math.floor(now / 1000) % 100);
-      }
+      const now = bandClock();
+      const phase = now == null ? 1000 : ((now % 1000) + 1000) % 1000;
+      box.dataset.on = String(phase < 120);
+      box.textContent = now == null ? '–' : String(Math.floor(now / 1000) % 100);
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [flash, client]);
+  }, [flash, box]);
 
   useEffect(() => {
     if (!click) return;
@@ -297,7 +256,7 @@ function SyncSignal({
     let scheduled = -1;
     // Each click is placed on the audio clock shortly before it is due.
     const timer = setInterval(() => {
-      const now = client.current?.sessionNow() ?? null;
+      const now = bandClock();
       if (now == null) return;
       const next = Math.ceil(now / 1000) * 1000;
       if (next === scheduled || next - now > 300) return;
@@ -317,7 +276,7 @@ function SyncSignal({
       void ctx.close();
       onLatency(null);
     };
-  }, [click, client, onLatency]);
+  }, [click, onLatency]);
 
-  return flash ? <div ref={box} className="band-signal" data-on="false" aria-hidden="true" /> : null;
+  return flash ? <div ref={setBox} className="band-signal" data-on="false" aria-hidden="true" /> : null;
 }

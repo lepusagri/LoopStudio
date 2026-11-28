@@ -74,6 +74,15 @@ export function hubUrl(address: string): string | null {
   return `ws://${withPort}/session`;
 }
 
+/** What a slave reports about the project the master shares. */
+export type FollowReport = {
+  projectKey: string;
+  follow: 'loading' | 'ready' | 'error';
+  progress: number | null;
+};
+
+export type BandMessage = { type: string; [key: string]: unknown };
+
 export type BandStats = {
   state: 'connecting' | 'connected' | 'closed';
   estimate: ClockEstimate | null;
@@ -93,6 +102,9 @@ export class BandClient {
   private readonly clock = new ClockEstimator();
   private timers: ReturnType<typeof setTimeout>[] = [];
   private delays: number[] = [];
+  private report: FollowReport | null = null;
+  /** Called for messages other than clock messages (e.g. `project.open`). */
+  onMessage: ((message: BandMessage) => void) | null = null;
   private stats: BandStats = {
     state: 'connecting',
     estimate: null,
@@ -141,6 +153,17 @@ export class BandClient {
     this.socket = null;
   }
 
+  /** Reported to the hub with the next status message. */
+  setReport(report: FollowReport | null): void {
+    this.report = report;
+  }
+
+  /** HTTP address of the hub, for fetching project files. */
+  httpBase(): string {
+    const url = new URL(this.url);
+    return `http://${url.host}`;
+  }
+
   /** Current session time in ms, or null before the first measurement. */
   sessionNow(): number | null {
     const estimate = this.stats.estimate;
@@ -149,7 +172,7 @@ export class BandClient {
 
   /** Handles one message from the hub; `arrived` is the local time it came in. */
   receive(data: string, arrived: number): void {
-    let message: { type?: string; t0?: number; ts?: number };
+    let message: { type?: string; t0?: number; ts?: number; [key: string]: unknown };
     try {
       message = JSON.parse(data);
     } catch {
@@ -171,7 +194,10 @@ export class BandClient {
         rtt: this.stats.estimate.rtt,
         spread: this.stats.estimate.spread,
         samples: this.stats.estimate.samples,
+        ...(this.report ?? {}),
       });
+    } else if (message.type && message.type !== 'welcome' && message.type !== 'heartbeat') {
+      this.onMessage?.(message as BandMessage);
     }
   }
 
