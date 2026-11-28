@@ -205,7 +205,8 @@ export class BandClient {
     this.send({ type: 'ping', v: 1, t0: this.now() });
   }
 
-  private send(message: object): void {
+  /** Sends a message to the hub if connected. */
+  send(message: object): void {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
 

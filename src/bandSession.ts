@@ -10,6 +10,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
 import { BAND_PORT, BandClient, hubUrl, type BandMessage, type BandStats } from './bandSync';
+import { parseAnchor, type Anchor } from './bandTransport';
 import { t } from './i18n';
 
 export type BandPeer = {
@@ -41,6 +42,8 @@ export type BandSessionState = {
   stats: BandStats | null;
   /** Slave only: the project the master shares and how far this device is with it. */
   follow: FollowState | null;
+  /** Slave only: play the sound on this device too (off: muted, picture and notes only). */
+  localAudio: boolean;
   error: string;
 };
 
@@ -51,13 +54,22 @@ type ProjectOpen = {
   files: { path: string; size: number; sha256: string }[];
 };
 
-const OFF: BandSessionState = { role: 'off', host: null, stats: null, follow: null, error: '' };
+const OFF: BandSessionState = {
+  role: 'off',
+  host: null,
+  stats: null,
+  follow: null,
+  localAudio: false,
+  error: '',
+};
 let state: BandSessionState = OFF;
 const listeners = new Set<() => void>();
 let client: BandClient | null = null;
 let hostTimer: ReturnType<typeof setInterval> | null = null;
 let opener: ((path: string) => Promise<void>) | null = null;
 let followToken = 0;
+/** The master's latest playback anchor (slave). Kept out of React state: it changes every 2 s. */
+let anchor: Anchor | null = null;
 
 function set(patch: Partial<BandSessionState>) {
   state = { ...state, ...patch };
@@ -82,6 +94,18 @@ export function bandClock(): number | null {
   return client?.sessionNow() ?? null;
 }
 
+/** Slave: the master's latest playback anchor. */
+export function currentAnchor(): Anchor | null {
+  return anchor;
+}
+/** Master: tell every slave how the song is playing. */
+export function sendAnchor(next: Anchor): void {
+  if (state.role === 'master') client?.send({ type: 'anchor', v: 1, ...next });
+}
+export function setLocalAudio(on: boolean): void {
+  set({ localAudio: on });
+}
+
 /** The app opens followed projects through this, like a project chosen by hand. */
 export function setProjectOpener(open: ((path: string) => Promise<void>) | null): void {
   opener = open;
@@ -93,11 +117,19 @@ function connect(url: string, name: string, role: 'master' | 'slave') {
     if (client === next) set({ stats });
   });
   next.onMessage = (message) => {
-    if (client === next && state.role === 'slave' && message.type === 'project.open')
+    if (client !== next || state.role !== 'slave') return;
+    if (message.type === 'project.open') {
+      anchor = null;
       void follow(next, message as BandMessage & ProjectOpen);
+    } else if (message.type === 'anchor') {
+      const parsed = parseAnchor(message);
+      if (parsed && (anchor?.seq === undefined || parsed.seq === undefined || parsed.seq > anchor.seq))
+        anchor = parsed;
+    }
   };
+  anchor = null;
   client = next;
-  set({ role, stats: null, follow: null, error: '' });
+  set({ role, stats: null, follow: null, localAudio: false, error: '' });
   next.connect();
 }
 

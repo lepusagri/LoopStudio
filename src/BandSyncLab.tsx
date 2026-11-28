@@ -5,6 +5,7 @@ import {
   joinMaster,
   leaveSession,
   resumeMaster,
+  setLocalAudio,
   startMaster,
   stopMaster,
   useBandSession,
@@ -50,7 +51,7 @@ export function BandSyncLab() {
   const [flash, setFlash] = useState(false);
   const [click, setClick] = useState(false);
   const [outputLatency, setOutputLatency] = useState<number | null>(null);
-  const { role, host, stats, follow, error } = band;
+  const { role, host, stats, follow, localAudio, error } = band;
 
   useEffect(() => {
     void resumeMaster(storedName());
@@ -195,6 +196,12 @@ export function BandSyncLab() {
               </>
             )}
           </dl>
+        )}
+        {role === 'slave' && (
+          <label className="check">
+            <input type="checkbox" checked={localAudio} onChange={(e) => setLocalAudio(e.target.checked)} />
+            {t('Sound on this device too (otherwise only picture, notes and lyrics follow the master)')}
+          </label>
         )}
         {stats && (
           <>

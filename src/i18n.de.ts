@@ -1047,4 +1047,6 @@ export const de: Record<string, string> = {
   'Following the master · {name}': 'Folgt dem Master · {name}',
   'The project could not be shared: {reason}': 'Das Projekt konnte nicht geteilt werden: {reason}',
   'The song could not be opened on this device.': 'Der Song konnte auf diesem Gerät nicht geöffnet werden.',
+  'Sound on this device too (otherwise only picture, notes and lyrics follow the master)':
+    'Ton auch auf diesem Gerät (sonst folgen nur Bild, Noten und Songtext dem Master)',
 };

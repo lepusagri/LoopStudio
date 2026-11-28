@@ -121,6 +121,7 @@ import type { AlignSource } from './lyricsAlign';
 import { MidiSettings } from './MidiSettings';
 import { BandBar } from './BandBar';
 import { setProjectOpener, shareProject, useBandSession } from './bandSession';
+import { useBandTransport } from './useBandTransport';
 import { useMidiInput } from './useMidiInput';
 import {
   actionFor,
@@ -260,10 +261,16 @@ function App() {
     setEngineEnabled(enabled);
     writeEngineSetting(enabled);
   }
+  // Band session: a slave plays muted unless sound on this device is switched on, and may play
+  // a little faster or slower for a moment to stay with the master.
+  const [bandNudge, setBandNudge] = useState(1);
+  const bandSilent = band.role === 'slave' && !band.localAudio;
   const player = useMediaPlayer({
     source: media,
     audio: media?.blob ?? media?.url ?? null,
-    engineEnabled,
+    engineEnabled: engineEnabled && !bandSilent,
+    muted: bandSilent,
+    rateNudge: bandNudge,
     semitones,
     speed,
     volume,
@@ -277,6 +284,19 @@ function App() {
       setTrainerPasses(passes);
       setSpeed((current) => speedAfterPass(trainer, current, passes));
     },
+  });
+  useBandTransport({
+    player,
+    speed,
+    a,
+    b,
+    looping,
+    loopValid: player.loopValid,
+    setSpeed,
+    setA,
+    setB,
+    setLooping,
+    setNudge: setBandNudge,
   });
   const [countIn, setCountIn] = useState<CountInSettings>(defaultCountIn),
     [counting, setCounting] = useState(false);

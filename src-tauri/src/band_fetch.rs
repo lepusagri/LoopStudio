@@ -94,10 +94,14 @@ pub(crate) fn fetch(
             size: file.size,
             sha256: file.sha256.clone(),
         };
-        let size_ok = fs::metadata(&target).map(|m| m.len() == file.size).unwrap_or(false);
+        let size_ok = fs::metadata(&target)
+            .map(|m| m.len() == file.size)
+            .unwrap_or(false);
         let present = size_ok
             && if file.size <= RECHECK_MAX {
-                sha256_file(&target).map(|sha| sha == file.sha256).unwrap_or(false)
+                sha256_file(&target)
+                    .map(|sha| sha == file.sha256)
+                    .unwrap_or(false)
             } else {
                 index.get(&file.path) == Some(&known)
             };
@@ -176,7 +180,9 @@ pub(crate) fn fetch(
             }
             out.sync_all().map_err(err)?;
         }
-        if fs::metadata(&part).map_err(err)?.len() != file.size || sha256_file(&part)? != file.sha256 {
+        if fs::metadata(&part).map_err(err)?.len() != file.size
+            || sha256_file(&part)? != file.sha256
+        {
             let _ = fs::remove_file(&part);
             return Err(crate::trf!(
                 "The download of {} is damaged. Please try again.",
@@ -286,33 +292,64 @@ mod tests {
         let wav = files.iter().find(|f| f.path == "song.wav").unwrap();
         fs::create_dir_all(root.join(".parts")).unwrap();
         let original = fs::read(master.path().join("song.wav")).unwrap();
-        fs::write(root.join(format!(".parts/{}.part", wav.sha256)), &original[..5000]).unwrap();
+        fs::write(
+            root.join(format!(".parts/{}.part", wav.sha256)),
+            &original[..5000],
+        )
+        .unwrap();
 
         let seen = AtomicU64::new(0);
-        let path = fetch(&base, &root, "project.loopstudio", &files, &never, &|done: u64, total: u64| {
-            assert!(done <= total);
-            seen.store(total, Ordering::SeqCst);
-        })
+        let path = fetch(
+            &base,
+            &root,
+            "project.loopstudio",
+            &files,
+            &never,
+            &|done: u64, total: u64| {
+                assert!(done <= total);
+                seen.store(total, Ordering::SeqCst);
+            },
+        )
         .unwrap();
         assert!(path.ends_with("project.loopstudio"));
         assert_eq!(fs::read(root.join("song.wav")).unwrap(), original);
-        assert_eq!(fs::read(root.join("materials/abc.json")).unwrap(), b"{\"version\":1}");
+        assert_eq!(
+            fs::read(root.join("materials/abc.json")).unwrap(),
+            b"{\"version\":1}"
+        );
         assert!(seen.load(Ordering::SeqCst) > 0);
 
         // Second time: everything is present, nothing to fetch.
-        fetch(&base, &root, "project.loopstudio", &files, &never, &|_: u64, total: u64| {
-            assert_eq!(total, 0)
-        })
+        fetch(
+            &base,
+            &root,
+            "project.loopstudio",
+            &files,
+            &never,
+            &|_: u64, total: u64| assert_eq!(total, 0),
+        )
         .unwrap();
 
         // The slave's own autosave changed the project file: only that file is fetched again.
         fs::write(root.join("project.loopstudio"), b"{\"name\":\"local\"}").unwrap();
-        let small = files.iter().find(|f| f.path == "project.loopstudio").unwrap().size;
-        fetch(&base, &root, "project.loopstudio", &files, &never, &|_: u64, total: u64| {
-            assert_eq!(total, small)
-        })
+        let small = files
+            .iter()
+            .find(|f| f.path == "project.loopstudio")
+            .unwrap()
+            .size;
+        fetch(
+            &base,
+            &root,
+            "project.loopstudio",
+            &files,
+            &never,
+            &|_: u64, total: u64| assert_eq!(total, small),
+        )
         .unwrap();
-        assert_eq!(fs::read(root.join("project.loopstudio")).unwrap(), br#"{"name":"Testsong"}"#);
+        assert_eq!(
+            fs::read(root.join("project.loopstudio")).unwrap(),
+            br#"{"name":"Testsong"}"#
+        );
     }
 
     #[test]
@@ -324,7 +361,15 @@ mod tests {
             sha256: "0".repeat(64),
         }];
         let never = AtomicBool::new(false);
-        assert!(fetch("http://127.0.0.1:1", slave.path(), "project.loopstudio", &evil, &never, &|_: u64, _: u64| {}).is_err());
+        assert!(fetch(
+            "http://127.0.0.1:1",
+            slave.path(),
+            "project.loopstudio",
+            &evil,
+            &never,
+            &|_: u64, _: u64| {}
+        )
+        .is_err());
         assert!(!slave.path().parent().unwrap().join("outside.txt").exists());
     }
 

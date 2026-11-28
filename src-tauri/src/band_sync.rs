@@ -24,7 +24,7 @@ use std::{
     net::{SocketAddr, TcpListener, TcpStream, UdpSocket},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc, Arc, Mutex,
     },
     thread,
@@ -65,6 +65,9 @@ struct Shared {
     peers: Mutex<HashMap<u64, PeerEntry>>,
     /// The last `project.open` message, sent again to every client that joins later.
     project: Mutex<Option<String>>,
+    /// The master's last playback anchor, likewise sent to clients that join later.
+    anchor: Mutex<Option<String>>,
+    anchor_seq: AtomicU64,
     /// Files of the shared project by SHA-256: the only files the hub hands out.
     files: Mutex<HashMap<String, Served>>,
     /// SHA-256 of large files already hashed, by path, size and modification time.
@@ -211,9 +214,15 @@ fn update(shared: &Shared, id: u64, change: impl FnOnce(&mut PeerEntry)) {
 }
 
 fn broadcast(shared: &Shared, text: &str) {
+    broadcast_except(shared, text, None);
+}
+
+fn broadcast_except(shared: &Shared, text: &str, sender: Option<u64>) {
     if let Ok(peers) = shared.peers.lock() {
-        for peer in peers.values() {
-            let _ = peer.outbox.send(text.to_owned());
+        for (id, peer) in peers.iter() {
+            if Some(*id) != sender {
+                let _ = peer.outbox.send(text.to_owned());
+            }
         }
     }
 }
@@ -272,11 +281,15 @@ fn serve_file(mut stream: TcpStream, shared: &Shared) -> Result<(), String> {
         .and_then(|path| path.strip_prefix("/files/"))
         .unwrap_or("")
         .to_owned();
-    let served = shared.files.lock().ok().and_then(|files| match files.get(&sha) {
-        Some(Served::Disk(path)) => Some(Served::Disk(path.clone())),
-        Some(Served::Memory(bytes)) => Some(Served::Memory(bytes.clone())),
-        None => None,
-    });
+    let served = shared
+        .files
+        .lock()
+        .ok()
+        .and_then(|files| match files.get(&sha) {
+            Some(Served::Disk(path)) => Some(Served::Disk(path.clone())),
+            Some(Served::Memory(bytes)) => Some(Served::Memory(bytes.clone())),
+            None => None,
+        });
     let Some(served) = served else {
         let body = "not shared";
         return stream
@@ -300,7 +313,9 @@ fn serve_file(mut stream: TcpStream, shared: &Shared) -> Result<(), String> {
             (Box::new(std::io::Cursor::new(bytes.as_ref().clone())), size)
         }
     };
-    let start = range_start(&head).filter(|start| *start < size).unwrap_or(0);
+    let start = range_start(&head)
+        .filter(|start| *start < size)
+        .unwrap_or(0);
     let status = if start > 0 {
         // Box<dyn Read> cannot seek; skip the bytes the client already has.
         std::io::copy(&mut (&mut reader).take(start), &mut std::io::sink()).map_err(err)?;
@@ -364,10 +379,18 @@ fn serve(
         );
     }
     let now = || epoch.elapsed().as_secs_f64() * 1000.0;
-    send(&mut ws, json!({ "type": "welcome", "v": PROTOCOL, "hubTime": now() }))?;
+    send(
+        &mut ws,
+        json!({ "type": "welcome", "v": PROTOCOL, "hubTime": now() }),
+    )?;
     if let Some(project) = shared.project.lock().ok().and_then(|p| p.clone()) {
         ws.send(Message::text(project)).map_err(|e| e.to_string())?;
     }
+    if let Some(anchor) = shared.anchor.lock().ok().and_then(|a| a.clone()) {
+        ws.send(Message::text(anchor)).map_err(|e| e.to_string())?;
+    }
+    // Only the master's own interface (on this device) may steer playback.
+    let master = address.ip().is_loopback();
     let mut seq = 0u64;
     let mut next_beat = Instant::now();
     while !stop.load(Ordering::SeqCst) {
@@ -375,7 +398,7 @@ fn serve(
             Ok(Message::Text(text)) => {
                 // Stamped on arrival; the reply leaves right after.
                 let ts = now();
-                handle(&mut ws, text.as_str(), ts, id, shared)?;
+                handle(&mut ws, text.as_str(), ts, id, master, shared)?;
             }
             Ok(Message::Close(_)) => break,
             Ok(_) => {}
@@ -405,6 +428,7 @@ fn handle(
     text: &str,
     ts: f64,
     id: u64,
+    master: bool,
     shared: &Shared,
 ) -> Result<(), String> {
     let Ok(message) = serde_json::from_str::<Value>(text) else {
@@ -413,7 +437,10 @@ fn handle(
     match message.get("type").and_then(Value::as_str) {
         Some("ping") => {
             let t0 = message.get("t0").cloned().unwrap_or(Value::Null);
-            send(ws, json!({ "type": "pong", "v": PROTOCOL, "t0": t0, "ts": ts }))?;
+            send(
+                ws,
+                json!({ "type": "pong", "v": PROTOCOL, "t0": t0, "ts": ts }),
+            )?;
         }
         Some("hello") => {
             let name: String = message
@@ -439,6 +466,15 @@ fn handle(
             peer.follow = text("follow");
             peer.progress = message.get("progress").and_then(Value::as_f64);
         }),
+        Some("anchor") if master => {
+            let mut anchor = message.clone();
+            anchor["seq"] = json!(shared.anchor_seq.fetch_add(1, Ordering::SeqCst) + 1);
+            let text = anchor.to_string();
+            if let Ok(mut last) = shared.anchor.lock() {
+                *last = Some(text.clone());
+            }
+            broadcast_except(shared, &text, Some(id));
+        }
         _ => update(shared, id, |_| {}),
     }
     Ok(())
@@ -450,7 +486,12 @@ fn hex_sha256(bytes: &[u8]) -> String {
 
 /// Regular files below `root` with paths relative to it ('/' separated). Hidden entries (temporary
 /// files of the autosave, the band cache index) and links are left out.
-fn collect(root: &Path, dir: &Path, depth: usize, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
+fn collect(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), String> {
     if depth > 8 {
         return Ok(());
     }
@@ -466,7 +507,9 @@ fn collect(root: &Path, dir: &Path, depth: usize, out: &mut Vec<(String, PathBuf
             continue;
         }
         let path = entry.path();
-        let kind = fs::symlink_metadata(&path).map_err(|e| e.to_string())?.file_type();
+        let kind = fs::symlink_metadata(&path)
+            .map_err(|e| e.to_string())?
+            .file_type();
         if kind.is_dir() {
             collect(root, &path, depth + 1, out)?;
         } else if kind.is_file() {
@@ -490,7 +533,12 @@ fn collect(root: &Path, dir: &Path, depth: usize, out: &mut Vec<(String, PathBuf
     Ok(())
 }
 
-fn hash_large(shared: &Shared, path: &Path, size: u64, modified: SystemTime) -> Result<String, String> {
+fn hash_large(
+    shared: &Shared,
+    path: &Path,
+    size: u64,
+    modified: SystemTime,
+) -> Result<String, String> {
     let key = (path.to_path_buf(), size, modified);
     if let Some(sha) = shared.hashes.lock().ok().and_then(|h| h.get(&key).cloned()) {
         return Ok(sha);
@@ -537,7 +585,11 @@ fn share(shared: &Shared, project_file: &Path) -> Result<Value, String> {
                     .and_then(|v| v["name"].as_str().map(String::from))
                     .unwrap_or_default();
             }
-            (hex_sha256(&bytes), bytes.len() as u64, Served::Memory(Arc::new(bytes)))
+            (
+                hex_sha256(&bytes),
+                bytes.len() as u64,
+                Served::Memory(Arc::new(bytes)),
+            )
         } else {
             let modified = metadata.modified().map_err(|e| e.to_string())?;
             let sha = hash_large(shared, &path, metadata.len(), modified)?;
@@ -562,6 +614,10 @@ fn share(shared: &Shared, project_file: &Path) -> Result<Value, String> {
     }
     if let Ok(mut project) = shared.project.lock() {
         *project = Some(message.clone());
+    }
+    // An anchor of the previous song must not steer the new one.
+    if let Ok(mut anchor) = shared.anchor.lock() {
+        *anchor = None;
     }
     broadcast(shared, &message);
     Ok(json!({ "key": key, "files": list.len(), "bytes": total }))
@@ -674,8 +730,10 @@ pub(crate) mod tests {
             json!({ "type": "hello", "deviceName": "Bass" }).to_string(),
         ))
         .unwrap();
-        ws.send(Message::text(json!({ "type": "ping", "t0": 12.5 }).to_string()))
-            .unwrap();
+        ws.send(Message::text(
+            json!({ "type": "ping", "t0": 12.5 }).to_string(),
+        ))
+        .unwrap();
         let (mut pong, mut beats) = (false, 0);
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline && !(pong && beats >= 2) {
@@ -700,8 +758,14 @@ pub(crate) mod tests {
 
     #[test]
     fn range_header_is_read() {
-        assert_eq!(range_start("GET /files/x HTTP/1.1\r\nRange: bytes=100-\r\n\r\n"), Some(100));
-        assert_eq!(range_start("GET /files/x HTTP/1.1\r\nHost: a\r\n\r\n"), None);
+        assert_eq!(
+            range_start("GET /files/x HTTP/1.1\r\nRange: bytes=100-\r\n\r\n"),
+            Some(100)
+        );
+        assert_eq!(
+            range_start("GET /files/x HTTP/1.1\r\nHost: a\r\n\r\n"),
+            None
+        );
     }
 
     /// Writes a small project: manifest, a "recording" larger than the snapshot limit, a note file.
@@ -709,7 +773,9 @@ pub(crate) mod tests {
         fs::create_dir_all(dir.join("materials")).unwrap();
         let manifest = dir.join("project.loopstudio");
         fs::write(&manifest, br#"{"name":"Testsong"}"#).unwrap();
-        let recording: Vec<u8> = (0..(SNAPSHOT_MAX as usize + 1000)).map(|i| (i % 251) as u8).collect();
+        let recording: Vec<u8> = (0..(SNAPSHOT_MAX as usize + 1000))
+            .map(|i| (i % 251) as u8)
+            .collect();
         fs::write(dir.join("song.wav"), recording).unwrap();
         fs::write(dir.join("materials/abc.json"), b"{\"version\":1}").unwrap();
         fs::write(dir.join(".tmp123"), b"autosave in flight").unwrap();
@@ -737,7 +803,10 @@ pub(crate) mod tests {
 
         // The master keeps saving; the snapshot still serves the shared version.
         fs::write(&manifest, br#"{"name":"changed"}"#).unwrap();
-        let small = files.iter().find(|f| f["path"] == "project.loopstudio").unwrap();
+        let small = files
+            .iter()
+            .find(|f| f["path"] == "project.loopstudio")
+            .unwrap();
         let body = http_get(host.port, small["sha256"].as_str().unwrap(), None);
         assert_eq!(body, br#"{"name":"Testsong"}"#);
 
@@ -761,10 +830,40 @@ pub(crate) mod tests {
         (port, serde_json::from_str(&message).unwrap())
     }
 
+    #[test]
+    fn anchors_from_the_master_reach_slaves_and_late_joiners() {
+        let host = Host::start(0).unwrap();
+        let url = format!("ws://127.0.0.1:{}/session", host.port);
+        let (mut slave, _) = tungstenite::connect(url.as_str()).unwrap();
+        let (mut master, _) = tungstenite::connect(url.as_str()).unwrap();
+        assert_eq!(read_json(&mut slave)["type"], "welcome");
+        assert_eq!(read_json(&mut master)["type"], "welcome");
+        let anchor = json!({ "type": "anchor", "key": "k", "T": 1.0, "P": 2.0, "rate": 1, "playing": true, "loop": null });
+        master.send(Message::text(anchor.to_string())).unwrap();
+        let next_anchor = |ws: &mut WebSocket<_>| loop {
+            let message = read_json(ws);
+            if message["type"] == "anchor" {
+                break message;
+            }
+        };
+        let received = next_anchor(&mut slave);
+        assert_eq!(received["P"], 2.0);
+        assert_eq!(received["seq"], 1);
+        let (mut late, _) = tungstenite::connect(url.as_str()).unwrap();
+        assert_eq!(next_anchor(&mut late)["seq"], 1);
+        host.stop();
+    }
+
     pub(crate) fn http_get(port: u16, sha: &str, from: Option<u64>) -> Vec<u8> {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let range = from.map(|f| format!("Range: bytes={f}-\r\n")).unwrap_or_default();
-        write!(stream, "GET /files/{sha} HTTP/1.1\r\nHost: x\r\n{range}\r\n").unwrap();
+        let range = from
+            .map(|f| format!("Range: bytes={f}-\r\n"))
+            .unwrap_or_default();
+        write!(
+            stream,
+            "GET /files/{sha} HTTP/1.1\r\nHost: x\r\n{range}\r\n"
+        )
+        .unwrap();
         let mut response = Vec::new();
         stream.read_to_end(&mut response).unwrap();
         let split = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
