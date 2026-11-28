@@ -51,14 +51,37 @@ export function notesPending(result: AnalysisResult | null | undefined, hasScore
   if (!hasDetectedNotes(result)) return false;
   return (result!.notesReview ?? (hasScore ? 'taken' : 'pending')) === 'pending';
 }
-/** Stem files ordered by track id (drums, bass, other, vocals, guitar, piano), for detecting notes without separating again. */
+/** Stem files ordered by track id and where the passage starts inside them. */
+export type ReusableStems = { paths: string[]; offset: number };
+/**
+ * Stem files ordered by track id (drums, bass, other, vocals, guitar, piano), for detecting notes
+ * without separating again. Stems of a longer separation (for example the whole song) are reused
+ * for every passage inside it; `offset` says where the passage starts in the files.
+ */
 export function reusableStems(
   result: AnalysisResult | null | undefined,
   start: number,
   end: number,
-): string[] | null {
-  if (!result || Math.abs(result.start - start) > 0.01 || Math.abs(result.end - end) > 0.06) return null;
+): ReusableStems | null {
+  if (!result || end <= start || start < result.start - 0.01 || end > result.end + 0.06) return null;
   const stems = [...result.stems].sort((a, b) => a.id - b.id);
   if (stems.length !== 6 || stems.some((stem, index) => stem.id !== index || !stem.path)) return null;
-  return stems.map((stem) => stem.path);
+  const offsets = stems.map((stem) => stem.audioOffset ?? 0);
+  if (offsets.some((offset) => Math.abs(offset - offsets[0]) > 0.001)) return null;
+  return {
+    paths: stems.map((stem) => stem.path),
+    offset: Math.max(0, offsets[0] + start - result.start),
+  };
+}
+/**
+ * Whether a result holds the separated tracks of the whole song, uncropped. Every loop can then
+ * take its tracks from it instead of separating again.
+ */
+export function isSongStems(result: AnalysisResult | null | undefined, duration: number): boolean {
+  if (!result || !(duration > 0) || result.start > 0.5 || result.end < duration - 0.5) return false;
+  const stems = [...result.stems].sort((a, b) => a.id - b.id);
+  return (
+    stems.length === 6 &&
+    stems.every((stem, index) => stem.id === index && !!stem.path && !(stem.audioOffset ?? 0))
+  );
 }

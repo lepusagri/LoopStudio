@@ -47,6 +47,10 @@ struct Args {
     /// notes in, instead of running Demucs again.
     #[arg(long, num_args = 6)]
     reuse_stems: Option<Vec<PathBuf>>,
+    /// Where the passage starts inside the reused stems, in seconds. Stems of a whole song are
+    /// reused for every loop in it.
+    #[arg(long, default_value_t = 0.)]
+    stems_offset: f64,
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -134,8 +138,9 @@ fn crop(args: &Args, ffmpeg: &Path) -> Result<Vec<f32>> {
     audio::decode(ffmpeg, &args.output.join("passage.wav"), 44100, 2)
 }
 
-/// Reads a stem written by `audio::write_stereo` (44.1 kHz, interleaved stereo float).
-fn read_stem(path: &Path) -> Result<Vec<f32>> {
+/// Reads `frames` frames from frame `first` of a stem written by `audio::write_stereo`
+/// (44.1 kHz, interleaved stereo float). A stem shorter than the passage is padded with silence.
+fn read_stem(path: &Path, first: u32, frames: usize) -> Result<Vec<f32>> {
     let mut reader = hound::WavReader::open(path).with_context(|| {
         crate::trf!(
             "Separated track missing: {}",
@@ -156,7 +161,32 @@ fn read_stem(path: &Path) -> Result<Vec<f32>> {
             path.display()
         )
     );
-    Ok(reader.samples::<f32>().collect::<Result<Vec<_>, _>>()?)
+    ensure!(
+        first <= reader.duration(),
+        "{}",
+        crate::trf!(
+            "The separated track {} is shorter than the passage",
+            "Die getrennte Spur {} ist kürzer als die Passage",
+            path.display()
+        )
+    );
+    reader.seek(first)?;
+    let mut samples = reader
+        .samples::<f32>()
+        .take(frames * 2)
+        .collect::<Result<Vec<_>, _>>()?;
+    // Rounding of the passage boundaries may leave a few missing frames at the end.
+    ensure!(
+        samples.len() + 4410 >= frames * 2,
+        "{}",
+        crate::trf!(
+            "The separated track {} is shorter than the passage",
+            "Die getrennte Spur {} ist kürzer als die Passage",
+            path.display()
+        )
+    );
+    samples.resize(frames * 2, 0.);
+    Ok(samples)
 }
 
 fn note_json(n: &NoteEvent, duration: f64, track: usize) -> Option<Value> {
@@ -262,9 +292,16 @@ fn run(args: Args) -> Result<()> {
                 ),
                 10,
             );
+            ensure!(
+                args.stems_offset.is_finite() && args.stems_offset >= 0.,
+                "{}",
+                crate::tr!("Invalid track offset", "Ungültiger Spurversatz")
+            );
+            let first = (args.stems_offset * 44_100.).round() as u32;
+            let frames = mix.len() / 2;
             paths
                 .iter()
-                .map(|path| read_stem(path))
+                .map(|path| read_stem(path, first, frames))
                 .collect::<Result<Vec<_>>>()?
         }
         None => {
@@ -463,6 +500,10 @@ mod tests {
         ];
         let args = Args::try_parse_from(base.iter().chain(&six)).unwrap();
         assert_eq!(args.reuse_stems.unwrap().len(), 6);
+        assert_eq!(args.stems_offset, 0.);
+        let args = Args::try_parse_from(base.iter().chain(&six).chain(&["--stems-offset", "42.5"]))
+            .unwrap();
+        assert_eq!(args.stems_offset, 42.5);
         assert!(Args::try_parse_from(base.iter().chain(&six[..4])).is_err());
     }
     #[test]
@@ -471,7 +512,12 @@ mod tests {
         let path = dir.join("guitar.wav");
         let samples = vec![0.25f32, -0.5, 0.125, 0.0];
         audio::write_stereo(&path, &samples).unwrap();
-        assert_eq!(read_stem(&path).unwrap(), samples);
+        assert_eq!(read_stem(&path, 0, 2).unwrap(), samples);
+        // A loop inside a whole-song stem starts later in the file.
+        assert_eq!(read_stem(&path, 1, 1).unwrap(), vec![0.125, 0.0]);
+        // A few frames missing at the end are filled with silence.
+        assert_eq!(read_stem(&path, 1, 2).unwrap(), vec![0.125, 0.0, 0.0, 0.0]);
+        assert!(read_stem(&path, 3, 1).is_err());
         let _ = fs::remove_dir_all(dir);
     }
     fn tempfile_dir() -> PathBuf {

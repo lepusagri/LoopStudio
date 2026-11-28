@@ -71,6 +71,20 @@ describe('ProjectSaver', () => {
     expect(written[1].workspace).toMatchObject({ volume: 0.3, view: 'guitar' });
   });
 
+  it('saves the whole-song separation as its own material once', async () => {
+    const { saver, written, saveMaterial } = setup();
+    await saver.save(request());
+    expect(written[0].workspace.songMaterialId).toBeNull();
+    const songStems = { version: 1, instruments: 'none' as const, start: 0, end: 240, stems: [] };
+    await saver.save(request({ songStems }));
+    await saver.save(request({ songStems, workspace: { ...request().workspace, volume: 0.2 } }));
+    expect(written.slice(1).map((w) => w.workspace.songMaterialId)).toEqual([
+      'material-0--1',
+      'material-0--1',
+    ]);
+    expect(saveMaterial.mock.calls.filter(([value]) => value.analysis === songStems)).toHaveLength(1);
+  });
+
   it('attaches the material to the selected saved loop and clears the pending entry', async () => {
     const { saver, written } = setup();
     const workspace = {

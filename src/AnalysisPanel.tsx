@@ -193,7 +193,8 @@ export function AnalysisPanel(props: Props) {
           instruments: mode === 'separate' ? 'none' : instruments,
           modelPath: modelPath || null,
           hfToken: hfToken || null,
-          reuseStems: stems,
+          reuseStems: stems?.paths ?? null,
+          reuseStemsOffset: stems?.offset ?? null,
         },
       });
       if (disposed.current || job.current !== id) return;

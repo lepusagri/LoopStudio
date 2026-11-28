@@ -46,6 +46,9 @@ pub struct AnalysisOptions {
     /// Already separated stems (drums, bass, other, vocals, guitar, piano) to detect notes in.
     #[serde(default)]
     pub reuse_stems: Option<Vec<String>>,
+    /// Where the passage starts inside the reused stems (stems of a whole song), in seconds.
+    #[serde(default)]
+    pub reuse_stems_offset: Option<f64>,
 }
 fn all_instruments() -> String {
     "all".into()
@@ -63,6 +66,12 @@ impl AnalysisOptions {
             || !["all", "guitar", "piano", "none"].contains(&self.instruments.as_str())
         {
             return Err(crate::tr!("Invalid model choice", "Ungültige Modellauswahl").into());
+        }
+        if self
+            .reuse_stems_offset
+            .is_some_and(|offset| !offset.is_finite() || offset < 0.)
+        {
+            return Err(crate::tr!("Invalid track offset", "Ungültiger Spurversatz").into());
         }
         if let Some(stems) = &self.reuse_stems {
             if stems.len() != 6
@@ -318,38 +327,43 @@ pub async fn find_cached_analysis(
             .map_err(|e| e.to_string())?
             .join("analysis");
         let mut matches = Vec::new();
-        // Recover pre-existing native cache entries whose loop had only time bounds.
-        for transcriber in [
-            "basic-pitch",
-            "muscriptor-small",
-            "muscriptor-medium",
-            "muscriptor-large",
-        ] {
-            for device in ["auto", "cpu", "openvino"] {
-                let options = AnalysisOptions {
-                    transcriber: transcriber.into(),
-                    device: device.into(),
-                    instruments: all_instruments(),
-                    model_path: None,
-                    hf_token: None,
-                    reuse_stems: None,
-                };
-                let path = root
-                    .join(analysis_key(
-                        &source, &metadata, start, end, &options, &runtime,
-                    ))
-                    .join("result.json");
-                if let Ok(bytes) = fs::read(&path) {
-                    if let Ok(value) = serde_json::from_slice::<Value>(&bytes) {
-                        if value["stems"]
-                            .as_array()
-                            .is_some_and(|stems| stems.len() == 6)
-                        {
-                            matches.push((
-                                path.metadata().ok().and_then(|m| m.modified().ok()),
-                                value,
-                            ));
-                        }
+        let mut seen = std::collections::HashSet::new();
+        // Recover pre-existing native cache entries whose loop had only time bounds, with notes
+        // or (for example a whole song) with separated tracks only.
+        for (instruments, transcriber, device) in ["all", "none"].into_iter().flat_map(|i| {
+            [
+                "basic-pitch",
+                "muscriptor-small",
+                "muscriptor-medium",
+                "muscriptor-large",
+            ]
+            .into_iter()
+            .flat_map(move |t| ["auto", "cpu", "openvino"].map(|d| (i, t, d)))
+        }) {
+            let options = AnalysisOptions {
+                transcriber: transcriber.into(),
+                device: device.into(),
+                instruments: instruments.into(),
+                model_path: None,
+                hf_token: None,
+                reuse_stems: None,
+                reuse_stems_offset: None,
+            };
+            let path = root
+                .join(analysis_key(
+                    &source, &metadata, start, end, &options, &runtime,
+                ))
+                .join("result.json");
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            if let Ok(bytes) = fs::read(&path) {
+                if let Ok(value) = serde_json::from_slice::<Value>(&bytes) {
+                    if value["stems"]
+                        .as_array()
+                        .is_some_and(|stems| stems.len() == 6)
+                    {
+                        matches.push((path.metadata().ok().and_then(|m| m.modified().ok()), value));
                     }
                 }
             }
@@ -472,6 +486,9 @@ fn run_job(
         }
         if let Some(stems) = &options.reuse_stems {
             command.arg("--reuse-stems").args(stems);
+            if let Some(offset) = options.reuse_stems_offset.filter(|o| *o > 0.) {
+                command.arg("--stems-offset").arg(offset.to_string());
+            }
         }
         if let Some(token) = options.hf_token.as_ref().filter(|s| !s.trim().is_empty()) {
             command.env("HF_TOKEN", token);
@@ -611,6 +628,7 @@ mod tests {
             model_path: None,
             hf_token: None,
             reuse_stems: None,
+            reuse_stems_offset: None,
         };
         assert!(options.validate().is_ok());
         // Reusing stems only makes sense when notes are detected.
@@ -624,6 +642,13 @@ mod tests {
         missing[2] = dir.path().join("gone.wav").to_string_lossy().into_owned();
         options.reuse_stems = Some(missing);
         assert!(options.validate().is_err());
+        options.reuse_stems = Some(stems.clone());
+        options.reuse_stems_offset = Some(12.5);
+        assert!(options.validate().is_ok());
+        options.reuse_stems_offset = Some(-1.);
+        assert!(options.validate().is_err());
+        options.reuse_stems_offset = Some(f64::NAN);
+        assert!(options.validate().is_err());
     }
     #[test]
     fn model_selection_rejects_unknown_backends() {
@@ -634,6 +659,7 @@ mod tests {
             model_path: None,
             hf_token: None,
             reuse_stems: None,
+            reuse_stems_offset: None,
         };
         assert!(options.validate().is_ok());
         options.transcriber = "unknown".into();

@@ -3,6 +3,8 @@ import type { Session } from './music';
 
 export type ProjectWorkspace = {
   materialId: string | null;
+  /** Separated tracks of the whole song; every loop takes its tracks from them. */
+  songMaterialId?: string | null;
   selectedLoopId: string | null;
   a: number | null;
   b: number | null;
