@@ -104,7 +104,7 @@ export function BandSyncLab() {
               inputMode="decimal"
               placeholder="192.168.1.20"
               onChange={(e) => setAddress(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && joinMaster(address, name)}
+              onKeyDown={(e) => e.key === 'Enter' && void joinMaster(address, name)}
             />
           </label>
         )}
@@ -114,7 +114,7 @@ export function BandSyncLab() {
               <button className="button light" disabled={!isTauri()} onClick={() => void startMaster(name)}>
                 {t('Start as master')}
               </button>
-              <button className="button subtle" onClick={() => joinMaster(address, name)}>
+              <button className="button subtle" onClick={() => void joinMaster(address, name)}>
                 {t('Join')}
               </button>
             </>
