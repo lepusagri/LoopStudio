@@ -145,7 +145,10 @@ fn validate_session(session: &PracticeSession) -> Result<(), String> {
         || !session.offset.is_finite()
         || session.offset.abs() > 86400.0
         || session.tempo.as_ref().is_some_and(|t| !t.valid())
-        || session.lyrics.as_ref().is_some_and(|l| l.len() > MAX_LYRICS_BYTES)
+        || session
+            .lyrics
+            .as_ref()
+            .is_some_and(|l| l.len() > MAX_LYRICS_BYTES)
     {
         return Err(
             crate::tr!("Invalid practice settings", "Ungültige Übungseinstellungen").into(),
