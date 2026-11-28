@@ -46,12 +46,16 @@ export type MidiPrefs = { enabled: boolean; bindings: MidiBindings };
 
 export const defaultMidiPrefs = (): MidiPrefs => ({ enabled: false, bindings: {} });
 
+/** A controller that sends no new value for this long counts as released. */
+const CC_RELEASE_MS = 300;
+
 /**
- * Turns raw MIDI messages into presses. Notes count on note-on, controllers when they rise to 64
- * or more (a foot switch sends 127 on press and 0 on release), program changes always.
+ * Turns raw MIDI messages into presses. Notes count on note-on, program changes always.
+ * Controllers count when they go from 0 to any other value (foot switches send 127 or 1 on press
+ * and 0 on release); a button that never sends 0 counts again after a short pause.
  */
-export function createMidiDecoder() {
-  const held = new Map<string, boolean>();
+export function createMidiDecoder(now: () => number = () => Date.now()) {
+  const held = new Map<string, { down: boolean; at: number }>();
   return (data: ArrayLike<number>): MidiTrigger | null => {
     if (data.length < 2) return null;
     const status = data[0] & 0xf0,
@@ -62,10 +66,12 @@ export function createMidiDecoder() {
     if (status === 0xc0) return { kind: 'program', channel, number };
     if (status === 0xb0) {
       const key = `${channel}:${number}`,
-        down = value >= 64,
-        was = held.get(key) ?? false;
-      held.set(key, down);
-      return down && !was ? { kind: 'cc', channel, number } : null;
+        time = now(),
+        down = value > 0,
+        was = held.get(key);
+      held.set(key, { down, at: time });
+      const released = !was || !was.down || time - was.at > CC_RELEASE_MS;
+      return down && released ? { kind: 'cc', channel, number } : null;
     }
     return null;
   };
