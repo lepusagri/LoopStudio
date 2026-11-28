@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { scoreTrackForStem, stemForScoreTrack } from './analysisTrack';
+import { describe, expect, it } from 'vitest';
+import { scoreTrackForStem, stemForScoreTrack, trackKind } from './analysisTrack';
 import type { ScoreDocument } from './ScoreStudio';
 import type { AnalysisResult } from './analysis';
 const result: AnalysisResult = {
@@ -62,4 +62,64 @@ it('highlights the guitar mixer channel for an additional guitar voice in the sc
       2,
     ),
   ).toBe(4);
+});
+
+describe('imported Guitar Pro tracks', () => {
+  const six: AnalysisResult = {
+    version: 2,
+    start: 0,
+    end: 200,
+    stems: (['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'] as const).map((source, id) => ({
+      id,
+      source,
+      name: source,
+      path: `${source}.wav`,
+      notes: [],
+      rms: 0.1,
+      warning: null,
+    })),
+  };
+  const song = (tracks: ScoreDocument['tracks']): ScoreDocument => ({
+    ...doc,
+    tracks,
+    origin: { kind: 'import' },
+  });
+
+  it('lets rhythm and lead guitar share the guitar stem', () => {
+    const score = song([
+      { id: 0, name: 'Rhythm Guitar', count: 10 },
+      { id: 1, name: 'Lead Guitar', count: 10 },
+    ]);
+    expect(stemForScoreTrack(score, six, 0)).toBe(4);
+    expect(stemForScoreTrack(score, six, 1)).toBe(4);
+    expect(scoreTrackForStem(score, six, 4)).toBe(0);
+  });
+
+  it('understands German names and does not take a voice number for singing', () => {
+    const score = song([
+      { id: 0, name: 'Schlagzeug', count: 10 },
+      { id: 1, name: 'Bassgitarre', count: 10 },
+      { id: 2, name: 'Gitarre · Stimme 2', count: 10 },
+      { id: 3, name: 'Gesang', count: 10 },
+      { id: 4, name: 'Klavier', count: 10 },
+    ]);
+    expect([0, 1, 2, 3, 4].map((t) => stemForScoreTrack(score, six, t))).toEqual([0, 1, 4, 3, 5]);
+  });
+
+  it('falls back to the drum staff and the instrument of unnamed tracks', () => {
+    const score = song([
+      { id: 0, name: 'Track 1', count: 10, percussion: true },
+      { id: 1, name: 'Track 2', count: 10, program: 33 },
+      { id: 2, name: 'Track 3', count: 10, program: 29 },
+      { id: 3, name: 'Track 4', count: 10, program: 48 },
+      { id: 4, name: 'Track 5', count: 10 },
+    ]);
+    expect([0, 1, 2, 3, 4].map((t) => stemForScoreTrack(score, six, t))).toEqual([0, 1, 4, 2, null]);
+  });
+
+  it('classifies tracks', () => {
+    expect(trackKind({ id: 0, name: 'Lead Vocals', count: 1 })).toBe('vocals');
+    expect(trackKind({ id: 0, name: 'Bass Drum', count: 1 })).toBe('drums');
+    expect(trackKind({ id: 0, name: 'Flute', count: 1, program: 73 })).toBe('other');
+  });
 });
