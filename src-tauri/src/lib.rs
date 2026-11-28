@@ -12,6 +12,7 @@ mod global_settings;
 mod installer;
 mod jellyfin;
 mod loop_material;
+mod midi;
 mod notes_ocr;
 #[path = "../../shared/platform_paths.rs"]
 mod platform_paths;
@@ -244,6 +245,7 @@ pub fn run() {
         .manage(tab_tools::ToolsState::default())
         .manage(notes_ocr::NotesState::default())
         .manage(jellyfin::JellyfinState::default())
+        .manage(midi::MidiState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
@@ -281,6 +283,8 @@ pub fn run() {
             tab_tools::cancel_tab_tool,
             tab_tools::save_tab_artifact,
             i18n::set_language,
+            midi::midi_start,
+            midi::midi_stop,
             jellyfin::jellyfin_status,
             jellyfin::jellyfin_login,
             jellyfin::jellyfin_logout,

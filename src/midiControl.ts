@@ -1,4 +1,7 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { noteName } from './music';
+import { androidPreview } from './platform';
 
 /**
  * Control from MIDI devices (foot switches, pads, keyboards). A binding maps one control to one
@@ -150,14 +153,43 @@ export function saveMidiPrefs(prefs: MidiPrefs) {
 
 export type MidiStatus = 'off' | 'connecting' | 'ready' | 'unsupported' | 'denied';
 
+type Listener = (data: Uint8Array) => void;
+type DevicesListener = (names: string[]) => void;
+
 /**
- * Listens to every MIDI input (also devices plugged in later) through the Web MIDI interface of
- * the web view. Returns a function that stops listening.
+ * Listens to every MIDI input, also devices plugged in later. The desktop app uses the operating
+ * system's MIDI through Rust (no permission prompt in the web view); elsewhere, or if that fails,
+ * the web view's Web MIDI. Returns a function that stops listening.
  */
-export async function listenToMidi(
-  onMessage: (data: Uint8Array) => void,
-  onDevices: (names: string[]) => void,
-): Promise<() => void> {
+export async function listenToMidi(onMessage: Listener, onDevices: DevicesListener): Promise<() => void> {
+  if (isTauri() && !androidPreview) {
+    try {
+      return await listenNative(onMessage, onDevices);
+    } catch {
+      // Fall back to Web MIDI below.
+    }
+  }
+  return listenWeb(onMessage, onDevices);
+}
+
+async function listenNative(onMessage: Listener, onDevices: DevicesListener): Promise<() => void> {
+  const stopMessages = await listen<number[]>('midi-message', (e) => onMessage(Uint8Array.from(e.payload)));
+  const stopDevices = await listen<string[]>('midi-devices', (e) => onDevices(e.payload));
+  try {
+    await invoke('midi_start');
+  } catch (error) {
+    stopMessages();
+    stopDevices();
+    throw error;
+  }
+  return () => {
+    stopMessages();
+    stopDevices();
+    void invoke('midi_stop').catch(() => {});
+  };
+}
+
+async function listenWeb(onMessage: Listener, onDevices: DevicesListener): Promise<() => void> {
   if (typeof navigator === 'undefined' || !('requestMIDIAccess' in navigator)) throw new Error('unsupported');
   const access = await navigator.requestMIDIAccess({ sysex: false });
   const handler = (event: MIDIMessageEvent) => {
