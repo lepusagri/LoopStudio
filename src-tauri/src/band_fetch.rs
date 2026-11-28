@@ -271,7 +271,7 @@ pub async fn band_fetch_project(
             &cancel,
             &emit,
         )
-            .map(|path| path.to_string_lossy().into_owned())
+        .map(|path| path.to_string_lossy().into_owned())
     })
     .await
     .map_err(|e| e.to_string())?
