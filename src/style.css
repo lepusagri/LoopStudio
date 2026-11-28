@@ -4824,3 +4824,10 @@ input[type='range'] {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+.band-peer-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.band-peer-actions .button + .button {
+  margin-left: 6px;
+}

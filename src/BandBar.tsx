@@ -15,7 +15,7 @@ export function BandBar({ onOpen }: { onOpen: () => void }) {
       ? t('Master · {ready} of {count} devices ready', { ready: ready.length, count: others.length })
       : t('Master · {count} devices connected', { count: others.length });
   } else if (stats?.state !== 'connected') {
-    text = t('Band session: connection lost');
+    text = t('Band session: connection lost, reconnecting …');
   } else if (!follow) {
     text = t('Following the master');
   } else if (follow.state === 'loading') {

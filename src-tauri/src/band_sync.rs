@@ -53,6 +53,8 @@ struct PeerEntry {
     project_key: Option<String>,
     follow: Option<String>,
     progress: Option<f64>,
+    /// Set by the master: the client gets `kicked`, then the connection closes.
+    kicked: bool,
 }
 
 enum Served {
@@ -375,6 +377,7 @@ fn serve(
                 project_key: None,
                 follow: None,
                 progress: None,
+                kicked: false,
             },
         );
     }
@@ -408,6 +411,14 @@ fn serve(
         }
         while let Ok(text) = inbox.try_recv() {
             ws.send(Message::text(text)).map_err(|e| e.to_string())?;
+        }
+        let kicked = shared
+            .peers
+            .lock()
+            .map(|peers| peers.get(&id).is_some_and(|p| p.kicked))
+            .unwrap_or(false);
+        if kicked {
+            break;
         }
         if Instant::now() >= next_beat {
             seq += 1;
@@ -686,6 +697,39 @@ pub fn band_host_status(state: tauri::State<BandState>) -> Result<Option<HostInf
         .map(Host::info))
 }
 
+/// Master: ask one device to check and reopen the song (`reload`) or remove it (`kick`).
+#[tauri::command]
+pub fn band_peer_command(
+    state: tauri::State<BandState>,
+    id: u64,
+    action: String,
+) -> Result<(), String> {
+    let host = state.host.lock().map_err(|e| e.to_string())?;
+    let shared = host.as_ref().map(|h| h.shared.clone()).ok_or(crate::tr!(
+        "No band session is running.",
+        "Es läuft keine Band-Session."
+    ))?;
+    peer_command(&shared, id, &action)
+}
+
+fn peer_command(shared: &Shared, id: u64, action: &str) -> Result<(), String> {
+    let mut peers = shared.peers.lock().map_err(|e| e.to_string())?;
+    let peer = peers.get_mut(&id).ok_or(crate::tr!(
+        "This device is no longer connected.",
+        "Dieses Gerät ist nicht mehr verbunden."
+    ))?;
+    let message = match action {
+        "reload" => json!({ "type": "reload", "v": PROTOCOL }),
+        "kick" => {
+            peer.kicked = true;
+            json!({ "type": "kicked", "v": PROTOCOL })
+        }
+        _ => return Err("unknown action".into()),
+    };
+    let _ = peer.outbox.send(message.to_string());
+    Ok(())
+}
+
 /// Shares the project the master has just opened with every device in the session.
 #[tauri::command]
 pub async fn band_share_project(app: tauri::AppHandle, path: String) -> Result<Value, String> {
@@ -851,6 +895,33 @@ pub(crate) mod tests {
         assert_eq!(received["seq"], 1);
         let (mut late, _) = tungstenite::connect(url.as_str()).unwrap();
         assert_eq!(next_anchor(&mut late)["seq"], 1);
+        host.stop();
+    }
+
+    #[test]
+    fn the_master_can_reload_and_remove_a_device() {
+        let host = Host::start(0).unwrap();
+        let url = format!("ws://127.0.0.1:{}/session", host.port);
+        let (mut ws, _) = tungstenite::connect(url.as_str()).unwrap();
+        assert_eq!(read_json(&mut ws)["type"], "welcome");
+        let id = *host.shared.peers.lock().unwrap().keys().next().unwrap();
+        peer_command(&host.shared, id, "reload").unwrap();
+        peer_command(&host.shared, id, "kick").unwrap();
+        let mut seen = Vec::new();
+        loop {
+            match ws.read() {
+                Ok(Message::Text(text)) => {
+                    let message: Value = serde_json::from_str(text.as_str()).unwrap();
+                    if message["type"] != "heartbeat" {
+                        seen.push(message["type"].as_str().unwrap().to_owned());
+                    }
+                }
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+        assert_eq!(seen, ["reload", "kicked"]);
+        assert!(peer_command(&host.shared, 999, "reload").is_err());
         host.stop();
     }
 

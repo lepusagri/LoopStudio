@@ -68,6 +68,12 @@ let client: BandClient | null = null;
 let hostTimer: ReturnType<typeof setInterval> | null = null;
 let opener: ((path: string) => Promise<void>) | null = null;
 let followToken = 0;
+/** The session this device wants to be in; kept while the connection is lost, for reconnecting. */
+let wanted: { url: string; name: string; role: 'master' | 'slave' } | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retries = 0;
+/** The master's last `project.open`, for `reload`. */
+let lastProject: ProjectOpen | null = null;
 /** The master's latest playback anchor (slave). Kept out of React state: it changes every 2 s. */
 let anchor: Anchor | null = null;
 
@@ -111,16 +117,46 @@ export function setProjectOpener(open: ((path: string) => Promise<void>) | null)
   opener = open;
 }
 
-function connect(url: string, name: string, role: 'master' | 'slave') {
+function stopRetrying() {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  retries = 0;
+}
+
+/** After a lost connection: try again after 1, 2, 4, 8, then every 10 seconds. */
+function scheduleReconnect() {
+  if (retryTimer || !wanted) return;
+  const delay = Math.min(10_000, 1000 * 2 ** retries);
+  retries++;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (wanted) connect(wanted.url, wanted.name, wanted.role, true);
+  }, delay);
+}
+
+/** `resume`: reconnecting after a loss; the followed song and the sound setting stay. */
+function connect(url: string, name: string, role: 'master' | 'slave', resume = false) {
   client?.close();
+  wanted = { url, name, role };
   const next = new BandClient(url, name.trim() || t('unnamed'), (stats) => {
-    if (client === next) set({ stats });
+    if (client !== next) return;
+    if (stats.state === 'connected') retries = 0;
+    set({ stats });
   });
+  next.onClosed = () => {
+    if (client === next && wanted) scheduleReconnect();
+  };
   next.onMessage = (message) => {
     if (client !== next || state.role !== 'slave') return;
     if (message.type === 'project.open') {
       anchor = null;
-      void follow(next, message as BandMessage & ProjectOpen);
+      lastProject = message as BandMessage & ProjectOpen;
+      void follow(next, lastProject);
+    } else if (message.type === 'reload') {
+      if (lastProject) void follow(next, lastProject, true);
+    } else if (message.type === 'kicked') {
+      leaveSession();
+      set({ error: t('The master has removed this device from the band session.') });
     } else if (message.type === 'anchor') {
       const parsed = parseAnchor(message);
       if (parsed && (anchor?.seq === undefined || parsed.seq === undefined || parsed.seq > anchor.seq))
@@ -129,7 +165,11 @@ function connect(url: string, name: string, role: 'master' | 'slave') {
   };
   anchor = null;
   client = next;
-  set({ role, stats: null, follow: null, localAudio: false, error: '' });
+  set(
+    resume
+      ? { role, stats: null, error: '' }
+      : { role, stats: null, follow: null, localAudio: false, error: '' },
+  );
   next.connect();
 }
 
@@ -183,6 +223,8 @@ export async function startMaster(name: string): Promise<void> {
 }
 
 export async function stopMaster(): Promise<void> {
+  wanted = null;
+  stopRetrying();
   pollHost(false);
   client?.close();
   client = null;
@@ -208,6 +250,9 @@ export async function joinMaster(address: string, name: string): Promise<boolean
 }
 
 export function leaveSession(): void {
+  wanted = null;
+  lastProject = null;
+  stopRetrying();
   followToken++;
   client?.close();
   client = null;
@@ -247,7 +292,22 @@ function report(current: BandClient, follow: FollowState) {
   });
 }
 
-async function follow(current: BandClient, message: ProjectOpen) {
+/** Master: ask one device to check and reopen the song, or remove it from the session. */
+export async function commandPeer(id: number, action: 'reload' | 'kick'): Promise<void> {
+  try {
+    await invoke('band_peer_command', { id, action });
+  } catch (e) {
+    set({ error: String(e) });
+  }
+}
+
+/** `force` (the master's reload): check every file again and reopen even the song already open. */
+async function follow(current: BandClient, message: ProjectOpen, force = false) {
+  // After reconnecting, the master sends its song again; one that is open stays as it is.
+  if (!force && state.follow?.key === message.key && state.follow.state === 'ready') {
+    report(current, state.follow);
+    return;
+  }
   const token = ++followToken;
   const update = (patch: Partial<FollowState>) => {
     if (token !== followToken || client !== current) return;
@@ -269,6 +329,7 @@ async function follow(current: BandClient, message: ProjectOpen) {
       key: message.key,
       projectFile: message.projectFile,
       files: message.files,
+      force,
     });
     if (token !== followToken) return;
     update({ state: 'opening' });

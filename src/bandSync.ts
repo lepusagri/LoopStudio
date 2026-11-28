@@ -105,6 +105,8 @@ export class BandClient {
   private report: FollowReport | null = null;
   /** Called for messages other than clock messages (e.g. `project.open`). */
   onMessage: ((message: BandMessage) => void) | null = null;
+  /** Called when the connection ends or could not be opened. */
+  onClosed: (() => void) | null = null;
   private stats: BandStats = {
     state: 'connecting',
     estimate: null,
@@ -144,6 +146,7 @@ export class BandClient {
     socket.onclose = () => {
       this.clearTimers();
       this.update({ state: 'closed' });
+      this.onClosed?.();
     };
   }
 
