@@ -1,0 +1,182 @@
+import { noteName } from './music';
+
+/**
+ * Control from MIDI devices (foot switches, pads, keyboards). A binding maps one control to one
+ * action; actions are the same as the keyboard shortcuts in the practice room.
+ */
+export type MidiAction =
+  | 'playPause'
+  | 'markA'
+  | 'markB'
+  | 'toggleLoop'
+  | 'loopStart'
+  | 'seekBack'
+  | 'seekForward'
+  | 'previousLoop'
+  | 'nextLoop'
+  | 'slower'
+  | 'faster'
+  | 'practiceView'
+  | 'lyricsMark';
+
+/** Labels are English source texts for t(). */
+export const MIDI_ACTIONS: { id: MidiAction; label: string }[] = [
+  { id: 'playPause', label: 'Play / pause' },
+  { id: 'markA', label: 'Set loop start (A)' },
+  { id: 'markB', label: 'Set loop end (B)' },
+  { id: 'toggleLoop', label: 'Loop on / off' },
+  { id: 'loopStart', label: 'Back to loop start' },
+  { id: 'seekBack', label: 'Back 5 seconds' },
+  { id: 'seekForward', label: 'Forward 5 seconds' },
+  { id: 'previousLoop', label: 'Previous saved loop' },
+  { id: 'nextLoop', label: 'Next saved loop' },
+  { id: 'slower', label: 'Slower (−5 %)' },
+  { id: 'faster', label: 'Faster (+5 %)' },
+  { id: 'practiceView', label: 'Practice view on / off' },
+  { id: 'lyricsMark', label: 'Set lyrics sync marker' },
+];
+
+/** A note, a controller (CC) or a program change, on a channel from 1 to 16. */
+export type MidiTrigger = { kind: 'note' | 'cc' | 'program'; channel: number; number: number };
+export type MidiBindings = Partial<Record<MidiAction, MidiTrigger>>;
+export type MidiPrefs = { enabled: boolean; bindings: MidiBindings };
+
+export const defaultMidiPrefs = (): MidiPrefs => ({ enabled: false, bindings: {} });
+
+/**
+ * Turns raw MIDI messages into presses. Notes count on note-on, controllers when they rise to 64
+ * or more (a foot switch sends 127 on press and 0 on release), program changes always.
+ */
+export function createMidiDecoder() {
+  const held = new Map<string, boolean>();
+  return (data: ArrayLike<number>): MidiTrigger | null => {
+    if (data.length < 2) return null;
+    const status = data[0] & 0xf0,
+      channel = (data[0] & 0x0f) + 1,
+      number = data[1] & 0x7f,
+      value = data.length > 2 ? data[2] & 0x7f : 0;
+    if (status === 0x90 && value > 0) return { kind: 'note', channel, number };
+    if (status === 0xc0) return { kind: 'program', channel, number };
+    if (status === 0xb0) {
+      const key = `${channel}:${number}`,
+        down = value >= 64,
+        was = held.get(key) ?? false;
+      held.set(key, down);
+      return down && !was ? { kind: 'cc', channel, number } : null;
+    }
+    return null;
+  };
+}
+
+export function sameTrigger(x: MidiTrigger | undefined, y: MidiTrigger | undefined) {
+  return !!x && !!y && x.kind === y.kind && x.channel === y.channel && x.number === y.number;
+}
+
+export function actionFor(bindings: MidiBindings, trigger: MidiTrigger): MidiAction | null {
+  for (const { id } of MIDI_ACTIONS) if (sameTrigger(bindings[id], trigger)) return id;
+  return null;
+}
+
+/** Assigns a control to an action; a control can only trigger one action. */
+export function bind(bindings: MidiBindings, action: MidiAction, trigger: MidiTrigger): MidiBindings {
+  const next: MidiBindings = {};
+  for (const { id } of MIDI_ACTIONS) {
+    const current = bindings[id];
+    if (id !== action && current && !sameTrigger(current, trigger)) next[id] = current;
+  }
+  next[action] = trigger;
+  return next;
+}
+
+export function unbind(bindings: MidiBindings, action: MidiAction): MidiBindings {
+  const next = { ...bindings };
+  delete next[action];
+  return next;
+}
+
+/** Short label such as “Note C4 · ch 1”, “CC 64 · ch 1” or “PC 3 · ch 10”. */
+export function describeTrigger(trigger: MidiTrigger): string {
+  const what =
+    trigger.kind === 'note'
+      ? `${noteName(trigger.number, true)}`
+      : trigger.kind === 'cc'
+        ? `CC ${trigger.number}`
+        : `PC ${trigger.number + 1}`;
+  return `${what} · ${trigger.channel}`;
+}
+
+const KEY = 'loopstudio.midi.v1';
+
+function validTrigger(value: unknown): value is MidiTrigger {
+  const v = value as MidiTrigger;
+  return (
+    !!v &&
+    ['note', 'cc', 'program'].includes(v.kind) &&
+    Number.isInteger(v.channel) &&
+    v.channel >= 1 &&
+    v.channel <= 16 &&
+    Number.isInteger(v.number) &&
+    v.number >= 0 &&
+    v.number <= 127
+  );
+}
+
+export function normalizeMidiPrefs(value: unknown): MidiPrefs {
+  const raw = (value ?? {}) as Partial<MidiPrefs>;
+  const bindings: MidiBindings = {};
+  for (const { id } of MIDI_ACTIONS) {
+    const trigger = raw.bindings?.[id];
+    if (validTrigger(trigger))
+      bindings[id] = { kind: trigger.kind, channel: trigger.channel, number: trigger.number };
+  }
+  return { enabled: raw.enabled === true, bindings };
+}
+
+export function loadMidiPrefs(): MidiPrefs {
+  try {
+    return normalizeMidiPrefs(JSON.parse(localStorage.getItem(KEY) || '{}'));
+  } catch {
+    return defaultMidiPrefs();
+  }
+}
+
+export function saveMidiPrefs(prefs: MidiPrefs) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(prefs));
+  } catch {
+    // Without storage the bindings last for this session.
+  }
+}
+
+export type MidiStatus = 'off' | 'connecting' | 'ready' | 'unsupported' | 'denied';
+
+/**
+ * Listens to every MIDI input (also devices plugged in later) through the Web MIDI interface of
+ * the web view. Returns a function that stops listening.
+ */
+export async function listenToMidi(
+  onMessage: (data: Uint8Array) => void,
+  onDevices: (names: string[]) => void,
+): Promise<() => void> {
+  if (typeof navigator === 'undefined' || !('requestMIDIAccess' in navigator)) throw new Error('unsupported');
+  const access = await navigator.requestMIDIAccess({ sysex: false });
+  const handler = (event: MIDIMessageEvent) => {
+    if (event.data) onMessage(event.data);
+  };
+  const attach = () => {
+    const names: string[] = [];
+    access.inputs.forEach((input) => {
+      input.onmidimessage = handler;
+      if (input.state === 'connected') names.push(input.name || input.manufacturer || 'MIDI');
+    });
+    onDevices(names);
+  };
+  attach();
+  access.onstatechange = attach;
+  return () => {
+    access.onstatechange = null;
+    access.inputs.forEach((input) => {
+      input.onmidimessage = null;
+    });
+  };
+}

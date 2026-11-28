@@ -43,6 +43,8 @@ export type Session = {
   offset: number;
   /** Tempo of the recording at original speed; see tempo.ts. */
   tempo?: import('./tempo').SongTempo;
+  /** Lyrics with sync markers as LRC text; see lyrics.ts. */
+  lyrics?: string;
 };
 export const tuning = [64, 59, 55, 50, 45, 40];
 // German note names call B “H” (and B♭ “B”, written here as A♯).

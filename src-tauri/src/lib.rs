@@ -103,7 +103,13 @@ struct PracticeSession {
     offset: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tempo: Option<SongTempo>,
+    /// Lyrics with sync markers as LRC text (see src/lyrics.ts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lyrics: Option<String>,
 }
+
+/// Upper bound for stored lyrics; the editor allows 100 000 characters.
+const MAX_LYRICS_BYTES: usize = 400_000;
 
 /// Tempo of the recording at original speed; loops follow it unless they set their own BPM.
 #[derive(Clone, Serialize, Deserialize)]
@@ -139,6 +145,7 @@ fn validate_session(session: &PracticeSession) -> Result<(), String> {
         || !session.offset.is_finite()
         || session.offset.abs() > 86400.0
         || session.tempo.as_ref().is_some_and(|t| !t.valid())
+        || session.lyrics.as_ref().is_some_and(|l| l.len() > MAX_LYRICS_BYTES)
     {
         return Err(
             crate::tr!("Invalid practice settings", "Ungültige Übungseinstellungen").into(),
@@ -345,6 +352,20 @@ mod tests {
         assert_eq!(restored.loops[0].material_id, Some("a".repeat(64)));
     }
     #[test]
+    fn lyrics_are_optional_and_survive_roundtrip() {
+        let old = r#"{"key":"song.mp4","loops":[],"speed":1,"offset":0}"#;
+        let mut session: PracticeSession = serde_json::from_str(old).unwrap();
+        assert!(session.lyrics.is_none());
+        assert!(!serde_json::to_string(&session).unwrap().contains("lyrics"));
+        session.lyrics = Some("[00:01.00]Erste Zeile".into());
+        let restored: PracticeSession =
+            serde_json::from_slice(&serde_json::to_vec(&session).unwrap()).unwrap();
+        assert_eq!(restored.lyrics.as_deref(), Some("[00:01.00]Erste Zeile"));
+        assert!(validate_session(&restored).is_ok());
+        session.lyrics = Some("a".repeat(MAX_LYRICS_BYTES + 1));
+        assert!(validate_session(&session).is_err());
+    }
+    #[test]
     fn standard_build_uses_native_tab_tools() {
         let expected = if cfg!(feature = "python-tab-tools") {
             "Python"
@@ -360,6 +381,7 @@ mod tests {
             speed: 1.0,
             offset: 0.0,
             tempo: None,
+            lyrics: None,
             loops: vec![PracticeLoop {
                 id: "1".into(),
                 name: "Intro".into(),

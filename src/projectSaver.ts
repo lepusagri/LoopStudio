@@ -21,6 +21,8 @@ export type ProjectSaveRequest = {
   offset: number;
   speed: number;
   tempo?: SongTempo;
+  /** LRC text of the lyrics; see lyrics.ts. */
+  lyrics?: string;
   loops: Loop[];
   workspace: Omit<ProjectWorkspace, 'materialId'>;
 };
@@ -101,7 +103,14 @@ export class ProjectSaver {
         const [materialId, snapshotLoops] = await prepared;
         await this.deps.saveProject(
           path,
-          { key: 'project', loops: snapshotLoops, speed: request.speed, offset, tempo: request.tempo },
+          {
+            key: 'project',
+            loops: snapshotLoops,
+            speed: request.speed,
+            offset,
+            tempo: request.tempo,
+            lyrics: request.lyrics,
+          },
           {
             ...workspace,
             materialId,

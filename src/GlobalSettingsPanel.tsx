@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { defaultSettings, models, devices, type GlobalSettings } from './globalSettings';
@@ -7,10 +7,13 @@ export function GlobalSettingsPanel({
   settings,
   onSave,
   loadError,
+  midi,
 }: {
   settings: GlobalSettings;
   onSave: (settings: GlobalSettings) => Promise<void>;
   loadError: string;
+  /** MIDI control section, owned by the app because the inputs stay connected everywhere. */
+  midi?: ReactNode;
 }) {
   const language = useLanguage();
   const [installing, setInstalling] = useState(false),
@@ -98,6 +101,7 @@ export function GlobalSettingsPanel({
           </div>
           <p>{t('Changes the whole app at once, including messages from analysis and tools.')}</p>
         </section>
+        {midi}
         <section className="instrument-card">
           <div className="instrument-toolbar">
             <strong>{t('Pick out instruments')}</strong>
