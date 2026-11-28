@@ -26,6 +26,9 @@ React/TypeScript-Oberfläche (`src/`). Läuft auf Windows, Linux und als Android
   `git merge --ff-only <branch>`; dafür den Feature-Branch vorher auf den aktuellen `main`
   bringen.
 - Arbeitsordner, die Claude nicht selbst angelegt hat, nicht verändern.
+- Von Claude angelegte Arbeitsordner tragen Linux-Pfade. Windows-Git hält sie für verwaist:
+  `git worktree prune` unter Windows meldet sie alle ab (die Branches bleiben). Deshalb unter
+  Windows kein `prune`; Builds aus diesen Ordnern brauchen kein Git und funktionieren trotzdem.
 - Git braucht in der Linux-Umgebung die Erlaubnis, seine `.lock`-Dateien zu löschen
   (`device_request_delete_permission`). Liegengebliebene Sperrdateien nur entfernen, wenn sie
   nachweislich von einem eigenen, abgebrochenen Befehl stammen.
