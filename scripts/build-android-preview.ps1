@@ -19,6 +19,8 @@ try {
     $env:CARGO_TARGET_DIR=Join-Path $root 'src-tauri/target'
     $env:ANDROID_USER_HOME=Join-Path $root '.installer/android/user'
     if(-not(Test-Path "$env:JAVA_HOME/bin/java.exe") -or -not(Test-Path "$env:NDK_HOME/source.properties")){throw 'Java 17+ and Android NDK 28.2.13676358 are required. See ANDROID.md.'}
+    # Build logs, Gradle and Android user data live here; a fresh checkout or worktree has none yet.
+    New-Item -ItemType Directory -Force (Join-Path $root '.installer') | Out-Null
     & npm.cmd run tauri android init -- --ci
     if($LASTEXITCODE -ne 0){throw 'Android project initialization failed'}
     # Use light status-bar icons over the application's dark background.
