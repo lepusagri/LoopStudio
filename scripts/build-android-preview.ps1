@@ -46,46 +46,8 @@ try {
     if($activityText -notmatch 'LoopStudioAndroid'){
         $package=([regex]'(?m)^package\s+[\w.]+').Match($activityText).Value
         if(-not $package){throw 'MainActivity.kt has no package line'}
-        $body=@'
-
-import android.content.pm.PackageManager
-import android.os.Build
-import android.os.Bundle
-import android.webkit.JavascriptInterface
-import android.webkit.WebView
-import androidx.activity.enableEdgeToEdge
-
-class MainActivity : TauriActivity() {
-  override fun onCreate(savedInstanceState: Bundle?) {
-    enableEdgeToEdge()
-    super.onCreate(savedInstanceState)
-  }
-
-  // Band session: Android 17 requires the "Nearby devices" permission for connections into the
-  // local network (apps targeting SDK 37). The interface checks and requests it through this.
-  override fun onWebViewCreate(webView: WebView) {
-    super.onWebViewCreate(webView)
-    webView.addJavascriptInterface(LocalNetwork(), "LoopStudioAndroid")
-  }
-
-  inner class LocalNetwork {
-    @JavascriptInterface
-    fun hasLocalNetwork(): Boolean =
-      Build.VERSION.SDK_INT < 37 ||
-        checkSelfPermission(LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
-
-    @JavascriptInterface
-    fun requestLocalNetwork() {
-      if (!hasLocalNetwork()) runOnUiThread { requestPermissions(arrayOf(LOCAL_NETWORK), 4780) }
-    }
-  }
-
-  companion object {
-    const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
-  }
-}
-'@
-        [IO.File]::WriteAllText($activity.FullName,$package+"`n"+$body)
+        $body=[IO.File]::ReadAllText((Join-Path $root 'scripts/android/MainActivity.kt'))
+        [IO.File]::WriteAllText($activity.FullName,$package+"`n`n"+$body)
     }
     # ONNX Runtime for Android (MIT) supplies libonnxruntime.so for the fingering model.
     # Keep the version in step with setup-analysis.ps1 (desktop runtime).

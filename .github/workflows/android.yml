@@ -16,6 +16,8 @@ jobs:
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
       PDFIUM_RELEASE: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8179
       PDFIUM_ARM64_SHA256: e74f8d3deb968dcf7e09a15152f19393df932ffc4e519149e61e8e0ee15c9753
+      # Optional: the developer's debug keystore (base64), so APKs from here install over local builds.
+      ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,6 +51,16 @@ jobs:
           gradle=src-tauri/gen/android/app/build.gradle.kts
           sed -i '0,/^dependencies {/s//dependencies {\n    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")/' "$gradle"
           grep -q onnxruntime-android "$gradle"
+          # Band session: Android 17 blocks the local network for apps targeting SDK 37 unless
+          # ACCESS_LOCAL_NETWORK is declared and granted; MainActivity lets the interface ask for it.
+          manifest=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          grep -q ACCESS_LOCAL_NETWORK "$manifest" || sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|&<uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />|' "$manifest"
+          grep -q ACCESS_LOCAL_NETWORK "$manifest"
+          activity=$(find src-tauri/gen/android/app/src/main/java -name MainActivity.kt | head -n 1)
+          test -n "$activity"
+          { grep -m1 '^package ' "$activity"; echo; cat scripts/android/MainActivity.kt; } > MainActivity.kt.new
+          mv MainActivity.kt.new "$activity"
+          grep -q LoopStudioAndroid "$activity"
       - name: PDFium for Android
         run: |
           curl -fsSL -o pdfium.tgz "$PDFIUM_RELEASE/pdfium-android-arm64.tgz"
@@ -58,6 +70,11 @@ jobs:
           cp pdfium/lib/libpdfium.so src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a/
       # Keeps Gradle's downloads between runs, so fewer requests reach Maven Central.
       - uses: gradle/actions/setup-gradle@v4
+      - name: Shared debug key
+        if: env.ANDROID_DEBUG_KEYSTORE != ''
+        run: |
+          mkdir -p ~/.android
+          echo "$ANDROID_DEBUG_KEYSTORE" | base64 -d > ~/.android/debug.keystore
       - name: Build APK
         run: |
           # Maven Central sometimes answers runner downloads with 429 Too Many Requests; retry before giving up.
