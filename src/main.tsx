@@ -73,7 +73,14 @@ import {
 import { loadSessions, saveSessions } from './storage';
 import { parseGuitarPro } from './guitarPro';
 import { AnalysisPanel } from './AnalysisPanel';
-import { hasDetectedNotes, notesPending, type AnalysisResult, type NotesReview } from './analysis';
+import {
+  hasDetectedNotes,
+  isSongStems,
+  notesPending,
+  SEPARATE_MAX_SECONDS,
+  type AnalysisResult,
+  type NotesReview,
+} from './analysis';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import {
   findCachedAnalysis,
@@ -384,6 +391,8 @@ function App() {
   const lyricsTap = useRef<(() => void) | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null),
     [noteSource, setNoteSource] = useState<'score' | 'analysis'>('score');
+  /** Separated tracks of the whole song: every loop takes its tracks from them without separating again. */
+  const [songStems, setSongStems] = useState<AnalysisResult | null>(null);
   const [sourceVersion, setSourceVersion] = useState(0);
   loopsRef.current = loops;
   const currentRange = useRef({ a, b });
@@ -501,7 +510,10 @@ function App() {
         : state,
     );
     if (a !== null) setOffset((value) => (Math.abs(value - a) < 0.01 ? start : value));
-    setAnalysis((current) => analysisForRange(current, start, end) ?? current);
+    setAnalysis(
+      (current) =>
+        analysisForRange(current, start, end) ?? analysisForRange(songStems, start, end) ?? current,
+    );
   }
   // The focus view only follows the score when it is linked with the current loop.
   const scoreFollowsLoop = !!scoreDocument && !!alignmentForPractice(scoreState?.alignment ?? null, a, b);
@@ -536,6 +548,7 @@ function App() {
     setBusy(false);
     midiGeneration.current++;
     setAnalysis(null);
+    setSongStems(null);
     setTabDraft({ clips: [] });
     setScoreDocument(null);
     setScoreState(null);
@@ -923,6 +936,7 @@ function App() {
     const range = currentRange.current;
     if (!samePassage(range.a, range.b, result.start, result.end)) return;
     materialEditable.current = true;
+    if (isSongStems(result, duration)) setSongStems(result);
     const saved =
       loopsRef.current.find(
         (l) => l.id === selectedLoopId && samePassage(range.a, range.b, l.start, l.end),
@@ -1375,6 +1389,10 @@ function App() {
     setRestoring(true);
     let restored = true;
     try {
+      if (w.songMaterialId) {
+        const song = await loadMaterial(w.songMaterialId, loaded.path);
+        setSongStems(song.analysis);
+      }
       if (w.materialId) {
         materialEditable.current = false;
         const material = await loadMaterial(w.materialId, loaded.path);
@@ -1496,6 +1514,16 @@ function App() {
         });
         workspace = {
           materialId,
+          songMaterialId: songStems
+            ? await saveMaterial({
+                version: 1,
+                analysis: songStems,
+                score: null,
+                scoreState: null,
+                analysisTrack: -1,
+                offset: songStems.start,
+              })
+            : null,
           selectedLoopId: initial.loops.some((l) => l.id === selectedLoopId) ? selectedLoopId : null,
           a,
           b,
@@ -1552,6 +1580,7 @@ function App() {
       tempo: songTempo,
       lyrics: lyrics || undefined,
       loops,
+      songStems,
       workspace: { selectedLoopId, a, b, looping, view, volume },
     });
   }
@@ -1580,6 +1609,7 @@ function App() {
     volume,
     selectedLoopId,
     analysis,
+    songStems,
     scoreDocument,
     scoreState,
     tabDraft,
@@ -1615,19 +1645,43 @@ function App() {
     };
   }, []);
 
+  // Every loop inside the song takes its tracks from the separation of the whole song, also a saved
+  // loop that has no tracks of its own yet.
+  useEffect(() => {
+    if (restoring || a === null || b === null || !songStems) return;
+    if (analysis && samePassage(a, b, analysis.start, analysis.end)) return;
+    const derived = analysisForRange(songStems, a, b);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (derived) setAnalysis(derived);
+  }, [restoring, a, b, songStems, analysis]);
+  // A whole-song separation from an earlier session is still in the analysis cache.
+  const songSource = media?.nativePath ?? null;
+  useEffect(() => {
+    if (!songSource || !isTauri() || songStems || !(duration > 0) || duration > SEPARATE_MAX_SECONDS) return;
+    let cancelled = false;
+    findCachedAnalysis(songSource, 0, duration)
+      .then((cached) => {
+        if (!cancelled && isSongStems(cached, duration)) setSongStems(cached);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [songSource, duration, songStems]);
   // Automatic lyrics sync listens to the separated vocals when they cover the whole song.
   const playerDuration = player.duration;
   const lyricsAlignSource = useMemo<AlignSource | null>(() => {
     if (!media || !isTauri()) return null;
-    const vocals = analysis?.stems.find((stem) => stem.path && (stem.id === 3 || /vocal/i.test(stem.name)));
-    if (vocals && analysis && analysis.start <= 0.5 && playerDuration && analysis.end >= playerDuration - 0.5)
+    const song = songStems ?? analysis;
+    const vocals = song?.stems.find((stem) => stem.path && (stem.id === 3 || /vocal/i.test(stem.name)));
+    if (vocals && song && song.start <= 0.5 && playerDuration && song.end >= playerDuration - 0.5)
       return {
         url: convertFileSrc(vocals.path),
         vocals: true,
-        offset: analysis.start - (vocals.audioOffset ?? 0),
+        offset: song.start - (vocals.audioOffset ?? 0),
       };
     return { url: media.url, vocals: false, offset: 0 };
-  }, [media, analysis, playerDuration]);
+  }, [media, analysis, songStems, playerDuration]);
   // Band session, slave: the master's song is opened like a project chosen by hand.
   useEffect(() => {
     setProjectOpener(async (path) => {

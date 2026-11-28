@@ -32,6 +32,9 @@ pub struct ProjectMedia {
 #[serde(rename_all = "camelCase")]
 pub struct Workspace {
     pub material_id: Option<String>,
+    /// Separated tracks of the whole song; every loop takes its tracks from them.
+    #[serde(default)]
+    pub song_material_id: Option<String>,
     pub selected_loop_id: Option<String>,
     pub a: Option<f64>,
     pub b: Option<f64>,
@@ -43,6 +46,7 @@ impl Default for Workspace {
     fn default() -> Self {
         Self {
             material_id: None,
+            song_material_id: None,
             selected_loop_id: None,
             a: None,
             b: None,
@@ -188,7 +192,10 @@ fn validate(project: &Project) -> Result<(), String> {
     }
     crate::validate_session(&project.session)?;
     let w = &project.workspace;
-    if w.material_id.as_ref().is_some_and(|id| !id_ok(id))
+    if [&w.material_id, &w.song_material_id]
+        .into_iter()
+        .flatten()
+        .any(|id| !id_ok(id))
         || !w.volume.is_finite()
         || !(0.0..=1.0).contains(&w.volume)
         || !["guitar", "piano", "notation", "edit"].contains(&w.view.as_str())
@@ -414,6 +421,7 @@ fn refs(project: &Project) -> impl Iterator<Item = &str> {
         .iter()
         .filter_map(|l| l.material_id.as_deref())
         .chain(project.workspace.material_id.as_deref())
+        .chain(project.workspace.song_material_id.as_deref())
 }
 /// Material snapshots are content-addressed and never overwritten, so every edit leaves the
 /// previous snapshot (and replaced stem copies) behind. Remove `materials/*.json` and
@@ -796,6 +804,7 @@ fn create_on_disk(
         .iter()
         .filter_map(|l| l.material_id.as_ref())
         .chain(workspace.material_id.as_ref())
+        .chain(workspace.song_material_id.as_ref())
     {
         if mapping.contains_key(old) {
             continue;
@@ -831,6 +840,9 @@ fn create_on_disk(
     }
     workspace.material_id = workspace
         .material_id
+        .and_then(|id| mapping.get(&id).cloned());
+    workspace.song_material_id = workspace
+        .song_material_id
         .and_then(|id| mapping.get(&id).cloned());
     session.key = "project".into();
     let project = Project {
@@ -939,6 +951,7 @@ mod tests {
         ];
         let workspace = Workspace {
             material_id: Some(gp_id.clone()),
+            song_material_id: Some(gp_id.clone()),
             selected_loop_id: Some("guitar".into()),
             a: Some(8.),
             b: Some(10.),
@@ -965,6 +978,10 @@ mod tests {
         );
         assert_eq!(project.session.speed, 0.75);
         assert_ne!(project.workspace.material_id.as_ref().unwrap(), &gp_id);
+        assert_eq!(
+            project.workspace.song_material_id,
+            project.workspace.material_id
+        );
         assert!(!fs::read_to_string(&path)
             .unwrap()
             .contains(&base.to_string_lossy().to_string()));

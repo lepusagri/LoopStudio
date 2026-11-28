@@ -24,7 +24,9 @@ export type ProjectSaveRequest = {
   /** LRC text of the lyrics; see lyrics.ts. */
   lyrics?: string;
   loops: Loop[];
-  workspace: Omit<ProjectWorkspace, 'materialId'>;
+  /** Separated tracks of the whole song, saved as their own material. */
+  songStems?: AnalysisResult | null;
+  workspace: Omit<ProjectWorkspace, 'materialId' | 'songMaterialId'>;
 };
 
 type Dependencies = {
@@ -48,9 +50,11 @@ export class ProjectSaver {
   private queue: Promise<void> = Promise.resolve();
   private revision = 0;
   private readonly materials: ReturnType<typeof createMaterialSaver>;
+  private readonly songMaterials: ReturnType<typeof createMaterialSaver>;
 
   constructor(private readonly deps: Dependencies) {
     this.materials = createMaterialSaver(deps.saveMaterial);
+    this.songMaterials = createMaterialSaver(deps.saveMaterial, 1);
   }
 
   /** The newest queued save; rejects if that save failed. */
@@ -90,17 +94,33 @@ export class ProjectSaver {
       pending.set(saved.id, attachment);
       this.heads.stage(saved.id, attached.value, attachment);
     }
+    const songStems = request.songStems ?? null;
+    const song = songStems
+      ? this.songMaterials(
+          [songStems],
+          () => ({
+            version: 1,
+            analysis: songStems,
+            score: null,
+            scoreState: null,
+            analysisTrack: -1,
+            offset: songStems.start,
+          }),
+          path,
+        ).id
+      : null;
     // Attach rejection handlers immediately, even while an earlier disk write is queued.
     const prepared = Promise.all([
       draft,
       this.heads.resolve(loops, (data) => this.deps.saveMaterial(data, path)),
+      song,
     ]);
     void prepared.catch(() => {});
     this.deps.onSaving();
     const task = this.queue
       .catch(() => {})
       .then(async () => {
-        const [materialId, snapshotLoops] = await prepared;
+        const [materialId, snapshotLoops, songMaterialId] = await prepared;
         await this.deps.saveProject(
           path,
           {
@@ -114,6 +134,7 @@ export class ProjectSaver {
           {
             ...workspace,
             materialId,
+            songMaterialId,
             selectedLoopId: snapshotLoops.some((l) => l.id === selectedLoopId) ? selectedLoopId : null,
           },
         );
