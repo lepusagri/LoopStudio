@@ -144,7 +144,34 @@ function pollHost(on: boolean) {
   }, 1000);
 }
 
+/** Android: the bridge the app's main activity adds to the web view (absent elsewhere). */
+type AndroidBridge = { hasLocalNetwork(): boolean; requestLocalNetwork(): void };
+function androidBridge(): AndroidBridge | undefined {
+  return (globalThis as { LoopStudioAndroid?: AndroidBridge }).LoopStudioAndroid;
+}
+
+/**
+ * Android 17 blocks connections into the local network until the app may use it ("Nearby
+ * devices"). Asks for the permission if needed and waits up to 30 s for the answer.
+ */
+export async function ensureLocalNetwork(): Promise<boolean> {
+  const bridge = androidBridge();
+  if (!bridge || bridge.hasLocalNetwork()) return true;
+  bridge.requestLocalNetwork();
+  for (let waited = 0; waited < 30_000; waited += 250) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (bridge.hasLocalNetwork()) return true;
+  }
+  set({
+    error: t(
+      'The band session needs access to the local network. Please allow "Nearby devices" for LoopStudio in the Android settings (Apps → LoopStudio → Permissions).',
+    ),
+  });
+  return false;
+}
+
 export async function startMaster(name: string): Promise<void> {
+  if (!(await ensureLocalNetwork())) return;
   try {
     const host = await invoke<HostInfo>('band_host_start', { port: BAND_PORT });
     connect(`ws://127.0.0.1:${host.port}/session`, name, 'master');
@@ -169,12 +196,13 @@ export async function stopMaster(): Promise<void> {
 }
 
 /** Joins a master by address; returns false when the address is not usable. */
-export function joinMaster(address: string, name: string): boolean {
+export async function joinMaster(address: string, name: string): Promise<boolean> {
   const url = hubUrl(address);
   if (!url) {
     set({ error: t('Enter a valid address.') });
     return false;
   }
+  if (!(await ensureLocalNetwork())) return false;
   connect(url, name, 'slave');
   return true;
 }

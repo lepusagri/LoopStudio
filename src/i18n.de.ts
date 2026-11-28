@@ -1061,4 +1061,6 @@ export const de: Record<string, string> = {
   'The song could not be opened on this device.': 'Der Song konnte auf diesem Gerät nicht geöffnet werden.',
   'Sound on this device too (otherwise only picture, notes and lyrics follow the master)':
     'Ton auch auf diesem Gerät (sonst folgen nur Bild, Noten und Songtext dem Master)',
+  'The band session needs access to the local network. Please allow "Nearby devices" for LoopStudio in the Android settings (Apps → LoopStudio → Permissions).':
+    'Die Band-Session braucht Zugriff auf das lokale Netzwerk. Bitte in den Android-Einstellungen für LoopStudio „Geräte in der Nähe“ erlauben (Apps → LoopStudio → Berechtigungen).',
 };
