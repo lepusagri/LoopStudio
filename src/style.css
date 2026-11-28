@@ -4717,6 +4717,8 @@ input[type='range'] {
 .lyrics-auto.error {
   border-color: #ff8a80;
   color: #ff8a80;
+}
+
 /* Band session prototype */
 .band-host {
   display: grid;
