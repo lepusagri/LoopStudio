@@ -17,7 +17,15 @@ export type Note = {
   track: number;
   position?: FretPosition;
 };
-export type NoteTrack = { id: number; name: string; count: number };
+export type NoteTrack = {
+  id: number;
+  name: string;
+  count: number;
+  /** General MIDI program of an imported track (0–127), if known. */
+  program?: number;
+  /** Drum track (percussion staff) of an imported file. */
+  percussion?: boolean;
+};
 export type LoopRhythm = {
   bpm: number | null;
   beatsPerBar: number;

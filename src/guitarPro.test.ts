@@ -8,6 +8,8 @@ describe('Guitar Pro 5 playback import', () => {
     const score = await parseGuitarPro(Uint8Array.from(bytes).buffer);
     expect(score.tracks.map((t) => t.name)).toEqual(['Leadgitarre', 'Piano']);
     expect(score.tracks.map((t) => t.count)).toEqual([16, 16]);
+    // Instrument and drum staff come along, so unnamed tracks still find their separated track.
+    expect(score.tracks.every((t) => typeof t.program === 'number' && t.percussion === false)).toBe(true);
     const guitar = score.notes.filter((n) => n.track === score.tracks[0].id);
     expect(guitar.map((n) => n.midi)).toEqual([
       64, 66, 68, 69, 64, 66, 68, 69, 64, 66, 68, 69, 64, 66, 68, 69,

@@ -71,7 +71,7 @@ it('keeps two guitar voices and unassigned pitches in one track through GP7 and 
     offset: 0,
   });
   const result = await ensureGp7(restoreScore((await loadMaterial(id)).score!));
-  expect(result.tracks).toEqual([{ id: 0, name: 'Gitarre', count: 5 }]);
+  expect(result.tracks).toMatchObject([{ id: 0, name: 'Gitarre', count: 5 }]);
   expect(result.notes.map((n) => n.midi).sort((a, b) => a - b)).toEqual([20, 64, 66, 68, 68]);
   expect(
     result.notes
@@ -126,7 +126,7 @@ it('folds legacy analysis voice tracks together without deleting overflow pitche
     ],
     origin: { kind: 'analysis', start: 0, end: 2, trackIds: [4, 4, 4] },
   });
-  expect(result.tracks).toEqual([{ id: 0, name: 'Gitarre', count: 3 }]);
+  expect(result.tracks).toMatchObject([{ id: 0, name: 'Gitarre', count: 3 }]);
   expect(result.notes.map((n) => n.midi)).toEqual([64, 66, 68]);
   expect(result.notes.map((n) => n.position?.voice)).toEqual([1, 2, undefined]);
   expect(result.source).toEqual(source);

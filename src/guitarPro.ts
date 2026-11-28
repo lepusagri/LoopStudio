@@ -119,6 +119,8 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
     id: t.index,
     name: t.name || translate('Track {n}', { n: t.index + 1 }),
     count: notes.filter((n) => n.track === t.index).length,
+    program: t.playbackInfo?.program,
+    percussion: t.staves.some((staff) => staff.isPercussion),
   }));
   if (!notes.length && !options.allowEmpty)
     throw new Error(translate('This Guitar Pro file contains no playable tracks.'));
