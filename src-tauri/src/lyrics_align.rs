@@ -81,7 +81,9 @@ fn sha256_file(path: &Path) -> Result<String, String> {
 pub fn lyrics_model_status(app: tauri::AppHandle) -> Result<ModelStatus, String> {
     let path = model_path(&app)?;
     Ok(ModelStatus {
-        installed: fs::metadata(path).map(|m| m.len() == MODEL_SIZE).unwrap_or(false),
+        installed: fs::metadata(path)
+            .map(|m| m.len() == MODEL_SIZE)
+            .unwrap_or(false),
         size: MODEL_SIZE,
     })
 }
@@ -165,7 +167,10 @@ pub async fn lyrics_model_download(app: tauri::AppHandle) -> Result<(), String> 
     let path = model_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = JOB.lock().map_err(|e| e.to_string())?;
-        if fs::metadata(&path).map(|m| m.len() == MODEL_SIZE).unwrap_or(false) {
+        if fs::metadata(&path)
+            .map(|m| m.len() == MODEL_SIZE)
+            .unwrap_or(false)
+        {
             return Ok(());
         }
         download(&path, &|done, total| {
@@ -190,7 +195,11 @@ fn normalize(samples: &mut [f32]) {
     }
     let n = samples.len() as f64;
     let mean = samples.iter().map(|&x| x as f64).sum::<f64>() / n;
-    let var = samples.iter().map(|&x| (x as f64 - mean).powi(2)).sum::<f64>() / n;
+    let var = samples
+        .iter()
+        .map(|&x| (x as f64 - mean).powi(2))
+        .sum::<f64>()
+        / n;
     let scale = 1.0 / (var + 1e-7).sqrt();
     for x in samples.iter_mut() {
         *x = ((*x as f64 - mean) * scale) as f32;
@@ -225,7 +234,8 @@ fn emissions(
             input.resize(4000, 0.0);
         }
         normalize(&mut input);
-        let tensor = ort::value::TensorRef::from_array_view(([1usize, input.len()], input.as_slice()))?;
+        let tensor =
+            ort::value::TensorRef::from_array_view(([1usize, input.len()], input.as_slice()))?;
         let outputs = session.run(ort::inputs![tensor])?;
         let (shape, data) = outputs[0].try_extract_tensor::<f32>()?;
         let dims: &[i64] = shape.as_ref();
@@ -236,7 +246,8 @@ fn emissions(
         );
         let frames = data.len() / width;
         let skip = ((start - from) as f64 / HOP as f64).round() as usize;
-        let keep = (((end - start) as f64 / HOP as f64).round() as usize).min(frames.saturating_sub(skip));
+        let keep =
+            (((end - start) as f64 / HOP as f64).round() as usize).min(frames.saturating_sub(skip));
         for frame in skip..skip + keep {
             // Columns beyond the letters (e.g. a star token) are not used.
             let mut row = data[frame * width..frame * width + classes].to_vec();
@@ -252,7 +263,11 @@ fn emissions(
 /// CTC forced alignment (Viterbi). `emissions` is frames × `classes` log probabilities with the
 /// blank in column 0; `tokens` are label indices (never 0). Returns for each token the first and
 /// last frame it occupies, or None when the audio is too short for the text.
-pub(crate) fn align(emissions: &[f32], classes: usize, tokens: &[usize]) -> Option<Vec<(usize, usize)>> {
+pub(crate) fn align(
+    emissions: &[f32],
+    classes: usize,
+    tokens: &[usize],
+) -> Option<Vec<(usize, usize)>> {
     let frames = emissions.len() / classes;
     let states = 2 * tokens.len() + 1;
     if tokens.is_empty() || frames == 0 || frames * states > MAX_TABLE {
@@ -320,7 +335,10 @@ pub(crate) fn align(emissions: &[f32], classes: usize, tokens: &[usize]) -> Opti
 
 /// Aligns words (each a string of `LABELS` letters; others are ignored) to the emissions.
 /// Words without any usable letter get None.
-pub(crate) fn word_times(emissions: &[f32], words: &[String]) -> Result<Vec<Option<WordTime>>, String> {
+pub(crate) fn word_times(
+    emissions: &[f32],
+    words: &[String],
+) -> Result<Vec<Option<WordTime>>, String> {
     let classes = LABELS.len();
     let mut tokens = Vec::new();
     let mut owner = Vec::new();
@@ -370,7 +388,13 @@ pub(crate) fn word_times(emissions: &[f32], words: &[String]) -> Result<Vec<Opti
 /// Body: u32 (little endian) length of a JSON array of words, the JSON, then the audio as
 /// 32-bit float samples (16 kHz mono, little endian).
 fn parse_body(bytes: &[u8]) -> Result<(Vec<String>, Vec<f32>), String> {
-    let invalid = || -> String { crate::tr!("Invalid alignment request", "Ungültige Anfrage zur Ausrichtung").into() };
+    let invalid = || -> String {
+        crate::tr!(
+            "Invalid alignment request",
+            "Ungültige Anfrage zur Ausrichtung"
+        )
+        .into()
+    };
     if bytes.len() < 4 {
         return Err(invalid());
     }
@@ -402,7 +426,10 @@ pub async fn lyrics_align(
     let model = model_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = JOB.lock().map_err(|e| e.to_string())?;
-        if !fs::metadata(&model).map(|m| m.len() == MODEL_SIZE).unwrap_or(false) {
+        if !fs::metadata(&model)
+            .map(|m| m.len() == MODEL_SIZE)
+            .unwrap_or(false)
+        {
             return Err(crate::tr!(
                 "The alignment model is not downloaded yet.",
                 "Das Modell zur Ausrichtung ist noch nicht geladen."
@@ -420,8 +447,12 @@ pub async fn lyrics_align(
             );
         };
         let emissions = {
-            let environment = crate::fingering_command::shared_environment().map_err(|e| e.to_string())?;
-            let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
+            let environment =
+                crate::fingering_command::shared_environment().map_err(|e| e.to_string())?;
+            let threads = std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(4)
+                .min(8);
             let mut session = ort::session::Session::builder(environment.as_ref().unwrap())
                 .map_err(|e| e.to_string())?
                 .with_intra_threads(threads)
@@ -460,7 +491,10 @@ mod tests {
         // blank, h h, blank, i, blank blank, y o, blank
         let e = emissions_for("-hh-i--yo-");
         let tokens = [id(b'h'), id(b'i'), id(b'y'), id(b'o')];
-        assert_eq!(align(&e, C, &tokens).unwrap(), vec![(1, 2), (4, 4), (7, 7), (8, 8)]);
+        assert_eq!(
+            align(&e, C, &tokens).unwrap(),
+            vec![(1, 2), (4, 4), (7, 7), (8, 8)]
+        );
     }
 
     #[test]
