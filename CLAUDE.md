@@ -1,0 +1,125 @@
+# LoopStudio – Hinweise für Claude
+
+LoopStudio ist eine Übungs-App für Gitarre und Band: Tauri 2 mit Rust-Kern (`src-tauri/`) und
+React/TypeScript-Oberfläche (`src/`). Läuft auf Windows, Linux und als Android-Vorschau.
+
+## Zusammenarbeit
+
+- Mit dem Nutzer immer auf Deutsch kommunizieren, auch in Zwischenmeldungen.
+- Änderungen an der Oberfläche zuerst als Entwurf zeigen, erst nach Zustimmung einbauen.
+- Nichts nach GitHub pushen, außer der Nutzer bittet ausdrücklich darum.
+- Neue Funktionen sollen auf Android machbar bleiben: Rust oder ONNX statt Python oder
+  externer Programme.
+- Lizenzen: AGPL- und CC-BY-NC-Abhängigkeiten sind akzeptiert (z. B. MuScriptor, MMS-Aligner).
+  Neue nicht-kommerzielle Modelle in der Oberfläche vor dem Download nennen.
+
+## Branches und Arbeitsordner
+
+- `main`: Desktop-Linie. `feature/android`: Android-Linie; `main` wird regelmäßig dorthin
+  gemergt. Design-Änderungen landen in beiden Linien.
+- Jede neue Funktion bekommt einen eigenen Branch in einem eigenen Arbeitsordner:
+  `git worktree add .wt/<name> -b feature/<name> main`.
+- Claude arbeitet über eine Linux-Umgebung auf dem Windows-Ordner. Dort erscheinen wegen der
+  Windows-Zeilenenden im Hauptordner rund 300 Dateien als geändert. Deshalb im Hauptordner
+  `C:\Repositories\LoopStudio` **kein** checkout, merge, reset oder `checkout -- .` ausführen.
+  Merges nach `main` macht der Nutzer in PowerShell, bevorzugt als
+  `git merge --ff-only <branch>`; dafür den Feature-Branch vorher auf den aktuellen `main`
+  bringen.
+- Arbeitsordner, die Claude nicht selbst angelegt hat, nicht verändern.
+- Von Claude angelegte Arbeitsordner tragen Linux-Pfade. Windows-Git hält sie für verwaist:
+  `git worktree prune` unter Windows meldet sie alle ab (die Branches bleiben). Deshalb unter
+  Windows kein `prune`; Builds aus diesen Ordnern brauchen kein Git und funktionieren trotzdem.
+- Git braucht in der Linux-Umgebung die Erlaubnis, seine `.lock`-Dateien zu löschen
+  (`device_request_delete_permission`). Liegengebliebene Sperrdateien nur entfernen, wenn sie
+  nachweislich von einem eigenen, abgebrochenen Befehl stammen.
+- Commits mit dem Autor des letzten `main`-Commits:
+  `git -c user.name="$(git log -1 --format=%an main)" -c user.email="$(git log -1 --format=%ae main)" commit …`
+
+## Prüfen vor jedem Commit
+
+Im Arbeitsordner (ohne eigene `node_modules` über die des Hauptordners, `../../node_modules`):
+
+- `tsc -p tsconfig.json --noEmit`
+- `vitest run` (enthält den Übersetzungstest)
+- `prettier --check src`
+- `eslint` für geänderte Dateien. In `src/main.tsx` gibt es 7 bekannte ältere Warnungen; neue
+  dürfen nicht dazukommen.
+- Rust: In der Linux-Umgebung gibt es kein `cargo`. Der Nutzer führt `cargo fmt`,
+  `cargo check` und `cargo test <modul>` aus; die Ausgabe auswerten und Formatierungsänderungen
+  mit committen.
+- `build-local.ps1` baut mit `--locked`: Nach neuen Rust-Abhängigkeiten muss `Cargo.lock`
+  (von `cargo check` geschrieben) mit committet werden.
+- Nach Konflikten, bei denen beide Seiten übernommen wurden: `prettier --check` und
+  `cargo check` laufen lassen. Dabei gingen schon schließende Klammern in CSS und ganze
+  `[[package]]`-Blöcke in `Cargo.lock` verloren.
+
+## Entwickeln in einem Arbeitsordner (Windows)
+
+```powershell
+cd C:\Repositories\LoopStudio\.wt\<name>
+npm ci
+$t = "C:\Repositories\LoopStudio\src-tauri\target\release"
+$env:LOOPSTUDIO_RUNTIME = "$t\LoopStudio-runtime"
+$env:LOOPSTUDIO_TOOLS_RUNTIME = "$t\LoopStudio-tools-runtime"
+npm run tauri dev
+```
+
+Die Analyse-Laufzeit (ONNX Runtime, Modelle) liegt nur im Hauptordner; ohne die Variablen
+meldet die App „Native Analyse noch nicht bereit“. Der Vite-Zwischenspeicher ist pro Ordner
+getrennt (`%TEMP%\loopstudio-vite-<hash>`); bei EPERM-Fehlern trotzdem den Ordner löschen,
+während kein Dev-Server läuft.
+
+## Android bauen und installieren
+
+```powershell
+$java = (Get-ChildItem C:\Repositories\LoopStudio\.installer\android\java -Directory | Select-Object -First 1).FullName
+.\scripts\build-android-preview.ps1 -Targets aarch64 -SdkPath C:\Repositories\LoopStudio\.installer\android\sdk -JavaPath $java
+C:\Repositories\LoopStudio\.installer\android\sdk\platform-tools\adb.exe install -r .\installers\android-preview\LoopStudio-0.8.1-Android-aarch64-Preview.apk
+```
+
+- In einem neuen Arbeitsordner vorher `.installer\android\user\debug.keystore` aus dem
+  Hauptordner kopieren, sonst scheitert `install -r` an der Signatur (Deinstallieren löscht die
+  App-Daten auf dem Tablet).
+- Die App zielt auf SDK 37. Ab Android 17 blockiert das System Verbindungen ins lokale Netz
+  ohne `ACCESS_LOCAL_NETWORK`. Das Build-Skript trägt die Berechtigung ins Manifest ein; erteilt
+  wird sie bisher von Hand:
+  `adb shell pm grant local.loopstudio.preview android.permission.ACCESS_LOCAL_NETWORK`.
+- `-Targets aarch64` reicht für echte Tablets; `x86_64` nur für den Emulator.
+
+## Regeln im Code
+
+- Oberflächentexte auf Englisch über `t('…')`, deutsche Übersetzung in `src/i18n.de.ts`. Ein
+  Test prüft, dass jeder Text übersetzt ist; doppelte Schlüssel (z. B. `Song`) brechen die
+  Typprüfung. Im Rust-Kern `crate::tr!` / `crate::trf!` mit englischem und deutschem Text.
+- ONNX Runtime erlaubt nur eine Umgebung pro Prozess: neue Modelle über
+  `fingering_command::shared_environment()` (Desktop: Analyse-Laufzeit; Android:
+  `libonnxruntime.so` aus der APK).
+- Projekte sind Ordner mit `project.loopstudio`, Aufnahme, `materials/*.json` (inhaltsadressiert)
+  und `assets/` (Stems). Pfade im Projekt immer relativ; zum Anlegen `projects::destination`
+  verwenden.
+- Songtexte als LRC mit `[mm:ss.xx]` pro Zeile und `<mm:ss.xx>` pro Wort (`src/lyrics.ts`).
+
+## Band-Session
+
+Konzept: https://claude.ai/artifact/YNxXdSd5W624SEPdpSSohF
+
+- Master betreibt einen Hub auf Port 47800 (WebSocket für Nachrichten, HTTP `GET /files/<sha256>`
+  für Projektdateien). Auch die Oberfläche des Masters verbindet sich über `127.0.0.1`; nur
+  Clients von dort dürfen `anchor` senden.
+- Uhrenabgleich: Offset aus Ping/Pong, Median der fünf schnellsten der letzten 30 Messungen.
+  Gemessen im WLAN: Laufzeit 4,2 ms, Unsicherheit 3,8 ms.
+- Song folgen: Master teilt jedes geöffnete Projekt (`project.open` mit Dateiliste und SHA-256),
+  Slaves spiegeln es nach `<App-Daten>/band-cache/<key>` und öffnen es normal.
+- Wiedergabe: Master sendet Anker (Zeit T, Position P, Tempo, läuft, A/B-Loop) bei jeder
+  Änderung und alle 2 s; Slaves gleichen unter 250 ms über ±3 % Tempo aus, darüber per Sprung.
+  Slaves sind standardmäßig stumm.
+- Dateien: `src-tauri/src/band_sync.rs`, `band_fetch.rs`, `src/bandSync.ts`, `bandSession.ts`,
+  `bandTransport.ts`, `useBandTransport.ts`, `BandSyncLab.tsx`, `BandBar.tsx`.
+- Offen: Bedienung am Slave sperren, Spurauswahl pro Musiker mit Zuordnung GP-Spur → Stem,
+  Komfort-Phase (Wiederverbinden, Setlist, mDNS), Karaoke-Vollbild, lokaler Ton am Slave.
+
+## Automatische Songtext-Synchronisation
+
+- `src-tauri/src/lyrics_align.rs`, `src/lyricsAlign.ts`: MMS-Forced-Aligner (int8-ONNX,
+  356 MB, CC BY-NC) wird beim ersten Gebrauch geladen und per SHA-256 geprüft; CTC-Viterbi
+  liefert Wortzeiten. Bevorzugt den Gesangs-Stem, wenn er den ganzen Song abdeckt.
