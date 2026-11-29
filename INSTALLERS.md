@@ -45,7 +45,7 @@ npm run tauri build -- --config .installer/tauri-offline.json --features python-
 
 Die Windows-Ausgabe liegt in `src-tauri/target/release/bundle/nsis/`. Beide Builds verwenden denselben Ausgabedateinamen.
 
-Linux: Den Workflow **Build installers** unter GitHub Actions manuell starten. Er erstellt portable AppImages und separat DEBs mit apt-Abhängigkeiten, jeweils als Light und Offline. Die genaue Systempaketliste steht in `.github/workflows/installers.yml` und `scripts/prepare-debian.py`.
+GitHub Actions: Den Workflow **Build installers** manuell starten. Der Windows-Job erstellt die beiden NSIS-Setups (Light und Offline) als Artifact `LoopStudio-Windows-x64-installers`. Der Linux-Job erstellt portable AppImages und separat DEBs mit apt-Abhängigkeiten, jeweils als Light und Offline. Die genaue Systempaketliste steht in `.github/workflows/installers.yml` und `scripts/prepare-debian.py`.
 
 Nach `python scripts/prepare-installer.py` baut `tauri-light.json` unter Linux nur das AppImage. Für das DEB anschließend `python scripts/prepare-debian.py` und `npm run tauri build -- --config .installer/debian/tauri-deb-light.json -- --locked` ausführen. Für die Modellvariante erst `prepare-installer.py --models`, danach `prepare-debian.py --models` und die entsprechende `tauri-deb-offline.json` verwenden. Auf dem Build-System müssen die in `DEPENDS` genannten Python-Module für `/usr/bin/python3` installiert sein; der Staging-Test prüft ihre Herkunft aus `/usr/lib/python3/dist-packages`.
 
