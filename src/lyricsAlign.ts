@@ -89,7 +89,7 @@ export function applyWordTimes(
       const sure = found.filter((time): time is WordTime => time !== null);
       if (!sure.length)
         return {
-          line: { time: line.time, words: line.words.map((w) => ({ ...w })) },
+          line: { ...line, words: line.words.map((w) => ({ ...w })) } as LyricLine,
           end: null,
           unsure: false,
         };
@@ -104,6 +104,7 @@ export function applyWordTimes(
         })),
       };
       if (mode === 'word') next.end = end;
+      if (line.voice === 2) next.voice = 2;
       return { line: next, end, unsure: score < UNCERTAIN_SCORE };
     });
   const result: LyricLine[] = [];

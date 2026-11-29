@@ -7,6 +7,9 @@
  *
  * Where singing stops: a `<mm:ss.xx>` after the last word marks the end of its line, and a time
  * tag without text (`[mm:ss.xx]` alone, a pause line) ends the line before it.
+ *
+ * Duets: `P2:` at the start of a line's text marks the second voice (`P1:` the first).
+ * The melody (from UltraStar files) is kept in one `[melody:…]` tag, which other players ignore.
  */
 export type LyricWord = { text: string; time: number | null };
 export type LyricLine = {
@@ -14,7 +17,12 @@ export type LyricLine = {
   words: LyricWord[];
   /** When the line has been sung, if marked; a timed line without words is a pause line. */
   end?: number;
+  /** 2 for the second voice of a duet; absent for the first. */
+  voice?: 2;
 };
+
+/** One sung note: start and length in seconds, pitch as MIDI number, voice 2 in duets. */
+export type MelodyNote = { time: number; duration: number; pitch: number; voice?: 2 };
 
 /** At most this many characters of LRC text are kept with a recording. */
 export const MAX_LYRICS_LENGTH = 100_000;
@@ -68,9 +76,14 @@ function parseWords(
 function lyricLine(
   time: number | null,
   { words, end }: { words: LyricWord[]; end: number | null },
+  voice: 1 | 2,
 ): LyricLine {
-  return end !== null ? { time, words, end } : { time, words };
+  const line: LyricLine = end !== null ? { time, words, end } : { time, words };
+  if (voice === 2) line.voice = 2;
+  return line;
 }
+
+const VOICE = /^P([12])\s*:\s*/i;
 
 /** Reads LRC or plain text. Plain lines become unsynced lines; empty plain lines are skipped. */
 export function parseLyrics(source: string): LyricLine[] {
@@ -89,11 +102,14 @@ export function parseLyrics(source: string): LyricLine[] {
       times.push(Math.max(0, seconds(tag[1], tag[2]) + offset));
       rest = rest.slice(tag[0].length).trimStart();
     }
+    const voiceTag = rest.match(VOICE);
+    const voice = voiceTag?.[1] === '2' ? 2 : 1;
+    if (voiceTag) rest = rest.slice(voiceTag[0].length);
     if (!times.length) {
-      if (rest) lines.push(lyricLine(null, parseWords(rest, null, offset)));
+      if (rest) lines.push(lyricLine(null, parseWords(rest, null, offset), voice));
       continue;
     }
-    for (const time of times) lines.push(lyricLine(time, parseWords(rest, time, offset)));
+    for (const time of times) lines.push(lyricLine(time, parseWords(rest, time, offset), voice));
   }
   // A line repeated with several time tags is listed once per time, in order.
   const timed = lines.every((line) => line.time !== null);
@@ -104,17 +120,53 @@ export function lineText(line: LyricLine): string {
   return line.words.map((w) => w.text).join(' ');
 }
 
-export function serializeLyrics(lines: LyricLine[]): string {
-  return lines
+export function serializeLyrics(lines: LyricLine[], melody: MelodyNote[] = []): string {
+  const text = lines
     .map((line) => {
       const marked = line.words.some((w) => w.time !== null);
       const words = line.words
         .map((w) => (marked && w.time !== null ? `<${formatLrcTime(w.time)}>${w.text}` : w.text))
         .join(' ');
       const ended = line.end !== undefined && line.words.length ? ` <${formatLrcTime(line.end)}>` : '';
-      return line.time === null ? words + ended : `[${formatLrcTime(line.time)}]${words}${ended}`;
+      const voiced = line.voice === 2 && line.words.length ? `P2: ${words}` : words;
+      return line.time === null ? voiced + ended : `[${formatLrcTime(line.time)}]${voiced}${ended}`;
     })
     .join('\n');
+  return melody.length ? `${serializeMelody(melody)}\n${text}` : text;
+}
+
+const MELODY_TAG = /^\[melody:([^\]]*)\]\s*$/im;
+
+/** Notes as `time/duration/pitch` in centiseconds and MIDI numbers, `2:` before second-voice notes. */
+function serializeMelody(melody: MelodyNote[]): string {
+  const centis = (value: number) => Math.max(0, Math.round(value * 100));
+  return `[melody:${melody
+    .map((n) => `${n.voice === 2 ? '2:' : ''}${centis(n.time)}/${Math.max(1, centis(n.duration))}/${n.pitch}`)
+    .join(' ')}]`;
+}
+
+/** The melody kept in the lyrics text, sorted by time; empty when there is none. */
+export function parseMelody(source: string): MelodyNote[] {
+  const tag = source.match(MELODY_TAG);
+  if (!tag) return [];
+  const notes: MelodyNote[] = [];
+  for (const entry of tag[1].trim().split(/\s+/)) {
+    const match = entry.match(/^(2:)?(\d+)\/(\d+)\/(\d{1,3})$/);
+    if (!match || Number(match[4]) > 127) continue;
+    const note: MelodyNote = {
+      time: Number(match[2]) / 100,
+      duration: Number(match[3]) / 100,
+      pitch: Number(match[4]),
+    };
+    if (match[1]) note.voice = 2;
+    notes.push(note);
+  }
+  return notes.sort((x, y) => x.time - y.time);
+}
+
+/** Whether a duet: some line belongs to the second voice. */
+export function hasSecondVoice(lines: LyricLine[]): boolean {
+  return lines.some((line) => line.voice === 2);
 }
 
 export type LyricsSummary = { lines: number; synced: number; words: number; wordsSynced: number };
@@ -338,7 +390,11 @@ export function previousCursor(
 
 /** Removes all markers and keeps the text. */
 export function clearSync(lines: LyricLine[]): LyricLine[] {
-  return lines.map((l) => ({ time: null, words: l.words.map((w) => ({ text: w.text, time: null })) }));
+  return lines.map((l) => ({
+    time: null,
+    words: l.words.map((w) => ({ text: w.text, time: null })),
+    ...(l.voice === 2 ? { voice: 2 as const } : {}),
+  }));
 }
 
 /**

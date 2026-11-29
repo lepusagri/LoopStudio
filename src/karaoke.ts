@@ -2,7 +2,7 @@
  * Karaoke full screen for the singer: which line to show, the countdown before an entry after a
  * pause and the sung sections for the timeline. Works on the timed lines from `timeLyrics`.
  */
-import { visibleUntil, type TimedLine } from './lyrics';
+import { visibleUntil, type LyricLine, type MelodyNote, type TimedLine } from './lyrics';
 
 /** A gap in the singing at least this long shows a countdown to the next entry. */
 export const COUNTDOWN_GAP = 3;
@@ -50,4 +50,16 @@ export function vocalSections(timed: TimedLine[]): Section[] {
     else sections.push({ start: line.start, end: line.end });
   }
   return sections;
+}
+
+/** The lines one voice sings; pause lines belong to both voices. */
+export function voiceLines(lines: LyricLine[], voice: 1 | 2): LyricLine[] {
+  return lines.filter((line) => !line.words.length || (line.voice ?? 1) === voice);
+}
+
+/** The notes of one voice that sound during a line, for the melody bars. */
+export function lineMelody(melody: MelodyNote[], voice: 1 | 2, line: TimedLine): MelodyNote[] {
+  return melody.filter(
+    (note) => (note.voice ?? 1) === voice && note.time < line.end && note.time + note.duration > line.start,
+  );
 }
