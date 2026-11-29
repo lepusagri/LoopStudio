@@ -1089,4 +1089,16 @@ export const de: Record<string, string> = {
   'Choose the whole song': 'Ganzen Song wählen',
   'Tracks can be separated for the whole song. Notes can be detected in passages of up to 3 minutes; 10–30 seconds is a good start.':
     'Spuren lassen sich für den ganzen Song trennen. Noten lassen sich in Passagen bis 3 Minuten erkennen; 10–30 Sekunden sind ein guter Anfang.',
+  'Karaoke full screen': 'Karaoke-Vollbild',
+  'Lyrics over the whole screen for the singer, with a countdown before each entry.':
+    'Songtext bildschirmfüllend für den Gesang, mit Countdown vor jedem Einsatz.',
+  'Entry in {seconds} s': 'Einsatz in {seconds} s',
+  'This song has no synced lyrics yet.': 'Für diesen Song gibt es noch keinen synchronisierten Text.',
+  'Smaller text': 'Kleinere Schrift',
+  'Larger text': 'Größere Schrift',
+  'Light background': 'Heller Hintergrund',
+  'Dark background': 'Dunkler Hintergrund',
+  'Line ends': 'Zeile zu Ende',
+  'Press when the singing stops, before a longer pause.':
+    'Drücken, wenn der Gesang aufhört, vor einer längeren Pause.',
 };

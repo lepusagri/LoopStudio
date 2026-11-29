@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { FileText, Flag, Sparkles, Undo2 } from 'lucide-react';
+import { FileText, Flag, Mic, Sparkles, Square, Undo2 } from 'lucide-react';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import {
   clearSync,
   lineText,
+  markLineEnd,
   markSync,
   MAX_LYRICS_LENGTH,
   parseLyrics,
@@ -39,6 +40,8 @@ type Props = {
   disabled?: boolean;
   /** Audio for automatic sync (the separated vocals if available), or null when not possible. */
   alignSource?: AlignSource | null;
+  /** Opens the karaoke full screen for the singer. */
+  onKaraoke?: () => void;
 };
 
 type AutoSync = {
@@ -62,6 +65,7 @@ export function LyricsPanel({
   tapRef,
   disabled,
   alignSource,
+  onKaraoke,
 }: Props) {
   const lines = useMemo(() => parseLyrics(lyrics), [lyrics]);
   const [granularity, setGranularity] = useState<'line' | 'word'>('line');
@@ -144,6 +148,11 @@ export function LyricsPanel({
     onLyrics(serializeLyrics(result.lines));
     setSync({ ...sync, cursor: result.next });
   }
+  /** Marks that the singing stops now, so the line disappears and a countdown can start. */
+  function lineEnd() {
+    const ended = markLineEnd(lines, now());
+    if (ended !== lines) onLyrics(serializeLyrics(ended));
+  }
   function stepBack() {
     if (!sync) return;
     const cursor = previousCursor(lines, sync.cursor, sync.mode);
@@ -204,6 +213,16 @@ export function LyricsPanel({
             <option value="l">{t('Large')}</option>
           </select>
         </label>
+        {onKaraoke && (
+          <button
+            className="button light small"
+            disabled={!summary.synced}
+            title={t('Lyrics over the whole screen for the singer, with a countdown before each entry.')}
+            onClick={onKaraoke}
+          >
+            <Mic size={14} /> {t('Karaoke full screen')}
+          </button>
+        )}
       </div>
       <textarea
         className="lyrics-text"
@@ -349,6 +368,13 @@ export function LyricsPanel({
             <div className="score-controls">
               <button className="button light" disabled={!sync.cursor} onClick={tap}>
                 <Flag size={16} /> {t('Set marker')} <kbd>M</kbd>
+              </button>
+              <button
+                className="button subtle"
+                title={t('Press when the singing stops, before a longer pause.')}
+                onClick={lineEnd}
+              >
+                <Square size={14} /> {t('Line ends')}
               </button>
               <button className="button subtle" onClick={stepBack}>
                 <Undo2 size={16} /> {t('One step back')}

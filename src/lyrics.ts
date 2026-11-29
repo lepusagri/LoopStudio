@@ -4,9 +4,17 @@
  * `[mm:ss.xx]` before a line marks when it starts; `<mm:ss.xx>` before a word marks when that
  * word starts (the “enhanced LRC” extension). Lines without a time are not synced yet. Times
  * refer to the recording, so lyrics follow loops and slowed-down playback by themselves.
+ *
+ * Where singing stops: a `<mm:ss.xx>` after the last word marks the end of its line, and a time
+ * tag without text (`[mm:ss.xx]` alone, a pause line) ends the line before it.
  */
 export type LyricWord = { text: string; time: number | null };
-export type LyricLine = { time: number | null; words: LyricWord[] };
+export type LyricLine = {
+  time: number | null;
+  words: LyricWord[];
+  /** When the line has been sung, if marked; a timed line without words is a pause line. */
+  end?: number;
+};
 
 /** At most this many characters of LRC text are kept with a recording. */
 export const MAX_LYRICS_LENGTH = 100_000;
@@ -26,25 +34,42 @@ export function formatLrcTime(time: number): string {
   return `${String(minutes).padStart(2, '0')}:${rest.toFixed(2).padStart(5, '0')}`;
 }
 
-function parseWords(text: string, lineTime: number | null, offset: number): LyricWord[] {
+function parseWords(
+  text: string,
+  lineTime: number | null,
+  offset: number,
+): { words: LyricWord[]; end: number | null } {
   const words: LyricWord[] = [];
   let pending: number | null = lineTime;
+  let tagged = false,
+    fromTag = false;
   let last = 0;
   const push = (chunk: string) => {
     for (const piece of chunk.split(/\s+/).filter(Boolean)) {
       words.push({ text: piece, time: pending });
+      if (fromTag) tagged = true;
       pending = null;
+      fromTag = false;
     }
   };
   for (const match of text.matchAll(WORD_TAG)) {
     push(text.slice(last, match.index));
     pending = seconds(match[1], match[2]) + offset;
+    fromTag = true;
     last = match.index! + match[0].length;
   }
   push(text.slice(last));
   // Only the line time was known: keep it on the line, not as a word time.
-  if (lineTime !== null && words.length && !text.includes('<')) words[0].time = null;
-  return words;
+  if (lineTime !== null && words.length && !tagged) words[0].time = null;
+  // A marker after the last word is where the line ends.
+  return { words, end: fromTag && words.length ? pending : null };
+}
+
+function lyricLine(
+  time: number | null,
+  { words, end }: { words: LyricWord[]; end: number | null },
+): LyricLine {
+  return end !== null ? { time, words, end } : { time, words };
 }
 
 /** Reads LRC or plain text. Plain lines become unsynced lines; empty plain lines are skipped. */
@@ -65,10 +90,10 @@ export function parseLyrics(source: string): LyricLine[] {
       rest = rest.slice(tag[0].length).trimStart();
     }
     if (!times.length) {
-      if (rest) lines.push({ time: null, words: parseWords(rest, null, offset) });
+      if (rest) lines.push(lyricLine(null, parseWords(rest, null, offset)));
       continue;
     }
-    for (const time of times) lines.push({ time, words: parseWords(rest, time, offset) });
+    for (const time of times) lines.push(lyricLine(time, parseWords(rest, time, offset)));
   }
   // A line repeated with several time tags is listed once per time, in order.
   const timed = lines.every((line) => line.time !== null);
@@ -86,7 +111,8 @@ export function serializeLyrics(lines: LyricLine[]): string {
       const words = line.words
         .map((w) => (marked && w.time !== null ? `<${formatLrcTime(w.time)}>${w.text}` : w.text))
         .join(' ');
-      return line.time === null ? words : `[${formatLrcTime(line.time)}]${words}`;
+      const ended = line.end !== undefined && line.words.length ? ` <${formatLrcTime(line.end)}>` : '';
+      return line.time === null ? words + ended : `[${formatLrcTime(line.time)}]${words}${ended}`;
     })
     .join('\n');
 }
@@ -104,13 +130,22 @@ export function summarizeLyrics(lines: LyricLine[]): LyricsSummary {
 
 /** Seconds per character used to estimate word times inside a line synced only at its start. */
 const SECONDS_PER_CHAR = 0.15;
-/** A line without word markers stays visible this long after it has been sung. */
+/** A line without a known end stays visible this long after its estimated end. */
 const LINGER = 3;
+/** A line with a marked end stays visible this long after it. */
+export const END_LINGER = 0.5;
 /** The next line is shown in advance when it starts within this time. */
 const PREVIEW = 5;
 
 export type TimedWord = { text: string; start: number; end: number };
-export type TimedLine = { start: number; end: number; words: TimedWord[]; text: string };
+export type TimedLine = {
+  start: number;
+  end: number;
+  words: TimedWord[];
+  text: string;
+  /** The end is marked (end marker or pause line), not estimated. */
+  ended: boolean;
+};
 
 /**
  * Lines with a start time, each word with an estimated or marked start and end.
@@ -118,9 +153,17 @@ export type TimedLine = { start: number; end: number; words: TimedWord[]; text: 
  */
 export function timeLyrics(lines: LyricLine[], duration = Infinity): TimedLine[] {
   const synced = lines.filter((l) => l.time !== null && l.words.length);
-  return synced.map((line, index) => {
+  // Every timed line bounds the one before it; pause lines also mark where singing ends.
+  const bounds = lines
+    .filter((l) => l.time !== null)
+    .map((l) => ({ time: l.time!, pause: !l.words.length }))
+    .sort((x, y) => x.time - y.time);
+  return synced.map((line) => {
     const start = line.time!;
-    const next = index + 1 < synced.length ? synced[index + 1].time! : Math.min(duration, start + 30);
+    const bound = bounds.find((b) => b.time > start);
+    const next = bound ? bound.time : Math.min(duration, start + 30);
+    const marked =
+      line.end !== undefined && line.end > start ? Math.min(next, line.end) : bound?.pause ? next : null;
     const marks = line.words.map((w, i) => (i === 0 ? (w.time ?? start) : w.time));
     const chars = line.words.map((w) => w.text.length + 1);
     // Fill gaps between marked words in proportion to word length.
@@ -132,7 +175,12 @@ export function timeLyrics(lines: LyricLine[], duration = Infinity): TimedLine[]
       const from = marks[i]!;
       const span = chars.slice(i, k).reduce((s, c) => s + c, 0);
       const natural = span * SECONDS_PER_CHAR;
-      const to = k < marks.length ? marks[k]! : Math.min(next, from + Math.max(1.5, natural));
+      const to =
+        k < marks.length
+          ? marks[k]!
+          : marked !== null && marked > from
+            ? marked
+            : Math.min(next, from + Math.max(1.5, natural));
       let at = from;
       for (let j = i; j < k; j++) {
         starts[j] = at;
@@ -141,18 +189,26 @@ export function timeLyrics(lines: LyricLine[], duration = Infinity): TimedLine[]
       i = k;
     }
     const lastEnd =
-      marks.length > 1 && marks[marks.length - 1] !== null
-        ? Math.min(
-            next,
-            starts[starts.length - 1] + Math.max(0.4, chars[chars.length - 1] * SECONDS_PER_CHAR),
-          )
-        : Math.min(next, starts[0] + Math.max(1.5, chars.reduce((s, c) => s + c, 0) * SECONDS_PER_CHAR));
+      marked !== null && marked > starts[starts.length - 1]
+        ? marked
+        : marks.length > 1 && marks[marks.length - 1] !== null
+          ? Math.min(
+              next,
+              starts[starts.length - 1] + Math.max(0.4, chars[chars.length - 1] * SECONDS_PER_CHAR),
+            )
+          : Math.min(next, starts[0] + Math.max(1.5, chars.reduce((s, c) => s + c, 0) * SECONDS_PER_CHAR));
     const words = line.words.map((w, j) => ({
       text: w.text,
       start: starts[j],
       end: j + 1 < starts.length ? starts[j + 1] : Math.max(starts[j], lastEnd),
     }));
-    return { start, end: words[words.length - 1].end, words, text: lineText(line) };
+    return {
+      start,
+      end: words[words.length - 1].end,
+      words,
+      text: lineText(line),
+      ended: marked !== null && marked > starts[starts.length - 1],
+    };
   });
 }
 
@@ -165,12 +221,17 @@ export type LyricsView = {
   following: TimedLine | null;
 };
 
+/** Until when a line stays on screen after it has been sung. */
+export function visibleUntil(line: TimedLine): number {
+  return line.end + (line.ended ? END_LINGER : LINGER);
+}
+
 export function lyricsAt(timed: TimedLine[], time: number): LyricsView {
   let index = -1;
   for (let i = 0; i < timed.length && timed[i].start <= time; i++) index = i;
   const current = index >= 0 ? timed[index] : null;
   const after = timed[index + 1] ?? null;
-  if (current && time < current.end + LINGER) return { line: current, upcoming: false, following: after };
+  if (current && time < visibleUntil(current)) return { line: current, upcoming: false, following: after };
   if (after && after.start - time <= PREVIEW)
     return { line: after, upcoming: true, following: timed[index + 2] ?? null };
   return {
@@ -219,13 +280,14 @@ export function markSync(
   mode: 'line' | 'word',
   time: number,
 ): { lines: LyricLine[]; next: SyncCursor | null } {
-  const result = lines.map((l) => ({ time: l.time, words: l.words.map((w) => ({ ...w })) }));
+  const result: LyricLine[] = lines.map((l) => ({ ...l, words: l.words.map((w) => ({ ...w })) }));
   const line = result[cursor.line];
   if (cursor.word === 0) {
     line.time = time;
     line.words[0].time = mode === 'word' ? time : null;
     if (mode === 'line') line.words.forEach((w) => (w.time = null));
   } else line.words[cursor.word].time = time;
+  if (line.end !== undefined && line.end <= time) delete line.end;
   // Drop later markers that are now out of order.
   for (let k = cursor.word + 1; k < line.words.length; k++)
     if (line.words[k].time !== null && line.words[k].time! <= time) line.words[k].time = null;
@@ -233,12 +295,16 @@ export function markSync(
     const later = result[i];
     if (later.time !== null && later.time <= time) {
       later.time = null;
+      delete later.end;
       later.words.forEach((w) => (w.time = null));
     }
     later.words.forEach((w, k) => {
       if (k > 0 && w.time !== null && w.time <= time) w.time = null;
     });
   }
+  // Pause lines that lost their time no longer mean anything.
+  for (let i = result.length - 1; i > cursor.line; i--)
+    if (!result[i].words.length && result[i].time === null) result.splice(i, 1);
   let next: SyncCursor | null = null;
   if (mode === 'word' && cursor.word + 1 < line.words.length)
     next = { line: cursor.line, word: cursor.word + 1 };
@@ -273,4 +339,25 @@ export function previousCursor(
 /** Removes all markers and keeps the text. */
 export function clearSync(lines: LyricLine[]): LyricLine[] {
   return lines.map((l) => ({ time: null, words: l.words.map((w) => ({ text: w.text, time: null })) }));
+}
+
+/**
+ * Marks that singing stops at `time`: a pause line after the last line that started before it
+ * (an existing pause line there moves). Returns the lines unchanged when no line started yet.
+ */
+export function markLineEnd(lines: LyricLine[], time: number): LyricLine[] {
+  let index = -1;
+  lines.forEach((line, i) => {
+    if (line.words.length && line.time !== null && line.time < time) index = i;
+  });
+  if (index < 0) return lines;
+  const result: LyricLine[] = lines.map((l) => ({ ...l, words: l.words.map((w) => ({ ...w })) }));
+  const words = result[index].words;
+  const lastWord = words[words.length - 1].time;
+  if (lastWord !== null && lastWord >= time) return lines;
+  delete result[index].end;
+  const after = result[index + 1];
+  if (after && !after.words.length) after.time = time;
+  else result.splice(index + 1, 0, { time, words: [] });
+  return result;
 }

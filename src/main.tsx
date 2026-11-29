@@ -18,7 +18,7 @@ import { alignmentForPractice } from './scoreTransport';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { ensureGp7, reconcileScoreState } from './gp7Document';
@@ -123,6 +123,7 @@ import { useMediaPlayer } from './useMediaPlayer';
 import { t, useLanguage } from './i18n';
 import { parseLyrics, summarizeLyrics, timeLyrics } from './lyrics';
 import { LyricsOverlay, loadLyricsDisplay, saveLyricsDisplay, type LyricsDisplay } from './LyricsOverlay';
+import { KaraokeView } from './KaraokeView';
 import { LyricsPanel } from './LyricsPanel';
 import type { AlignSource } from './lyricsAlign';
 import { MidiSettings } from './MidiSettings';
@@ -380,6 +381,8 @@ function App() {
   /** Song lyrics as LRC text; see lyrics.ts. */
   const [lyrics, setLyrics] = useState('');
   const [lyricsDisplay, setLyricsDisplay] = useState<LyricsDisplay>(loadLyricsDisplay);
+  const [karaoke, setKaraoke] = useState(false);
+  const closeKaraoke = useCallback(() => setKaraoke(false), []);
   function changeLyricsDisplay(next: LyricsDisplay) {
     setLyricsDisplay(next);
     saveLyricsDisplay(next);
@@ -1762,6 +1765,17 @@ function App() {
         }}
       />
       <BandBar onOpen={showSettings} />
+      {karaoke && media && (
+        <KaraokeView
+          lines={timedLyrics}
+          clock={clock}
+          duration={duration}
+          title={media.name}
+          bpm={songTempo.bpm}
+          loop={a !== null && b !== null ? { a, b } : null}
+          onClose={closeKaraoke}
+        />
+      )}
       <nav className="area-mobile" aria-label={t('Work area')}>
         <button onClick={showProjects}>{t('Projects')}</button>
         <button onClick={() => setArea('studio')}>{t('Practice room')}</button>
@@ -2217,6 +2231,7 @@ function App() {
                 tapRef={lyricsTap}
                 disabled={restoring || !!projectBusy}
                 alignSource={lyricsAlignSource}
+                onKaraoke={() => setKaraoke(true)}
               />
             </Fold>
           )}
