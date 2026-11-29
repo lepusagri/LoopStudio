@@ -7,6 +7,10 @@ React/TypeScript-Oberfläche (`src/`). Läuft auf Windows, Linux und als Android
 
 - Mit dem Nutzer immer auf Deutsch kommunizieren, auch in Zwischenmeldungen.
 - Änderungen an der Oberfläche zuerst als Entwurf zeigen, erst nach Zustimmung einbauen.
+- Übungsansicht und Vorbereitung (Bearbeiten) klar trennen: In der Übungsansicht nur, was man
+  beim Spielen braucht (Video, Noten mit Spurwahl, Waveform/Transport, Übungseinstellungen,
+  Spurmixer, Vollbild-Knöpfe). Alles zum Bearbeiten (Songtext, Tempo/Takt, Analyse, Noten
+  synchronisieren oder editieren, Taktraster) gehört nur in die Vorbereitung.
 - Nichts nach GitHub pushen, außer der Nutzer bittet ausdrücklich darum.
 - Neue Funktionen sollen auf Android machbar bleiben: Rust oder ONNX statt Python oder
   externer Programme.
