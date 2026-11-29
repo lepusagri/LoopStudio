@@ -8,6 +8,7 @@ import { androidPreview } from './platform';
 import { locale, t } from './i18n';
 import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
 import { mediaFileName } from './projects';
+import { SetlistPanel } from './SetlistPanel';
 
 type Props = {
   projects: RecentProject[];
@@ -325,6 +326,7 @@ export function ProjectHome({
             {error || localError}
           </p>
         )}
+        <SetlistPanel projects={projects} busy={!!busy} onOpen={onOpen} />
         <div className="project-list-heading">
           <h2>{t('Recently used')}</h2>
           <button className="button subtle" disabled={!!busy} onClick={onRefresh}>

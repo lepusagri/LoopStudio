@@ -1,0 +1,175 @@
+import { useState } from 'react';
+import { ArrowDown, ArrowUp, ListMusic, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import {
+  addSong,
+  createSetlist,
+  deleteSetlist,
+  moveSong,
+  removeSong,
+  renameSetlist,
+  startSetlist,
+  useSetlists,
+  MAX_SONGS,
+} from './setlist';
+import type { RecentProject } from './projects';
+import { t } from './i18n';
+
+type Props = {
+  projects: RecentProject[];
+  busy: boolean;
+  /** Opens a project, like choosing it in the list. */
+  onOpen: (path: string) => void;
+};
+
+/** Setlists on the projects page: create, fill, order and start them. */
+export function SetlistPanel({ projects, busy, onOpen }: Props) {
+  const { setlists, running } = useSetlists();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState('');
+
+  function start(id: string, index = 0) {
+    const path = startSetlist(id, index);
+    if (path) onOpen(path);
+  }
+
+  return (
+    <section className="setlists" aria-label={t('Setlists')}>
+      <div className="project-list-heading">
+        <h2>{t('Setlists')}</h2>
+        <button
+          className="button subtle"
+          onClick={() => {
+            const id = createSetlist(t('Rehearsal'));
+            setEditing(id);
+          }}
+        >
+          <Plus size={16} /> {t('New setlist')}
+        </button>
+      </div>
+      {!setlists.length && (
+        <p className="setlist-hint">
+          {t(
+            'A setlist is the order of songs for a rehearsal. “Next song” then opens them one after another.',
+          )}
+        </p>
+      )}
+      {setlists.map((setlist) => {
+        const open = editing === setlist.id;
+        const isRunning = running?.id === setlist.id;
+        const missing = projects.filter((p) => !setlist.songs.some((song) => song.path === p.path));
+        return (
+          <div key={setlist.id} className={`setlist-card${isRunning ? ' running' : ''}`}>
+            <div className="setlist-row">
+              <ListMusic size={20} />
+              <span className="setlist-name">
+                <strong>{setlist.name || t('Unnamed setlist')}</strong>
+                <small>
+                  {t('{count} songs', { count: setlist.songs.length })}
+                  {isRunning && ` · ${t('running, song {index}', { index: running!.index + 1 })}`}
+                </small>
+              </span>
+              <button
+                className="button light small"
+                disabled={busy || !setlist.songs.length}
+                onClick={() => start(setlist.id, isRunning ? running!.index : 0)}
+              >
+                <Play size={14} /> {isRunning ? t('Continue') : t('Start setlist')}
+              </button>
+              <button
+                className="button subtle small"
+                aria-label={open ? t('Close') : t('Edit')}
+                onClick={() => setEditing(open ? null : setlist.id)}
+              >
+                {open ? <X size={14} /> : <Pencil size={14} />}
+              </button>
+            </div>
+            {open && (
+              <div className="setlist-editor">
+                <label>
+                  {t('Name')}
+                  <input value={setlist.name} onChange={(e) => renameSetlist(setlist.id, e.target.value)} />
+                </label>
+                <ol className="setlist-songs">
+                  {setlist.songs.map((song, index) => (
+                    <li
+                      key={`${song.path}:${index}`}
+                      className={isRunning && running!.index === index ? 'current' : ''}
+                    >
+                      <button
+                        className="setlist-song"
+                        disabled={busy}
+                        title={t('Start the setlist here')}
+                        onClick={() => start(setlist.id, index)}
+                      >
+                        {index + 1} · {song.name}
+                      </button>
+                      <button
+                        className="button subtle small"
+                        aria-label={t('Move up')}
+                        disabled={index === 0}
+                        onClick={() => moveSong(setlist.id, index, index - 1)}
+                      >
+                        <ArrowUp size={14} />
+                      </button>
+                      <button
+                        className="button subtle small"
+                        aria-label={t('Move down')}
+                        disabled={index === setlist.songs.length - 1}
+                        onClick={() => moveSong(setlist.id, index, index + 1)}
+                      >
+                        <ArrowDown size={14} />
+                      </button>
+                      <button
+                        className="button subtle small"
+                        aria-label={t('Remove from the setlist')}
+                        onClick={() => removeSong(setlist.id, index)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+                <div className="setlist-add">
+                  <select value={adding} onChange={(e) => setAdding(e.target.value)} aria-label={t('Song')}>
+                    <option value="">{t('Choose a project …')}</option>
+                    {missing.map((p) => (
+                      <option key={p.path} value={p.path}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="button subtle small"
+                    disabled={!adding || setlist.songs.length >= MAX_SONGS}
+                    onClick={() => {
+                      const project = projects.find((p) => p.path === adding);
+                      if (project) addSong(setlist.id, { path: project.path, name: project.name });
+                      setAdding('');
+                    }}
+                  >
+                    <Plus size={14} /> {t('Add song')}
+                  </button>
+                  <button
+                    className="button subtle small danger"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          t('Delete the setlist “{name}”? The projects stay.', { name: setlist.name }),
+                        )
+                      ) {
+                        deleteSetlist(setlist.id);
+                        setEditing(null);
+                      }
+                    }}
+                  >
+                    <Trash2 size={14} /> {t('Delete setlist')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}

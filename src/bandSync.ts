@@ -76,9 +76,12 @@ export function hubUrl(address: string): string | null {
 
 /** What a slave reports about the project the master shares. */
 export type FollowReport = {
-  projectKey: string;
-  follow: 'loading' | 'ready' | 'error';
+  projectKey: string | null;
+  follow: 'loading' | 'ready' | 'error' | null;
   progress: number | null;
+  /** Songs of the setlist already on this device, and how many it has. */
+  setlistReady?: number;
+  setlistTotal?: number;
 };
 
 export type BandMessage = { type: string; [key: string]: unknown };

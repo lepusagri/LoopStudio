@@ -124,11 +124,13 @@ import { t, useLanguage } from './i18n';
 import { parseLyrics, parseMelody, summarizeLyrics, timeLyrics } from './lyrics';
 import { LyricsOverlay, loadLyricsDisplay, saveLyricsDisplay, type LyricsDisplay } from './LyricsOverlay';
 import { KaraokeView } from './KaraokeView';
+import { SetlistBar } from './SetlistBar';
+import { followOpened, runningSetlist, stepSetlist, useSetlists } from './setlist';
 import { LyricsPanel } from './LyricsPanel';
 import type { AlignSource } from './lyricsAlign';
 import { MidiSettings } from './MidiSettings';
 import { BandBar } from './BandBar';
-import { setProjectOpener, shareProject, useBandSession } from './bandSession';
+import { setProjectOpener, shareProject, shareSetlist, useBandSession } from './bandSession';
 import { useBandTransport } from './useBandTransport';
 import { TrackStemMap } from './TrackStemMap';
 import { loadMyTrack, preferredTrack } from './myTrack';
@@ -715,6 +717,13 @@ function App() {
   }
   function runMidiAction(action: MidiAction) {
     if (action === 'lyricsMark') return lyricsTap.current?.();
+    if (action === 'previousSong' || action === 'nextSong') {
+      // A device following the master moves with the master's songs.
+      if (band.role === 'slave') return;
+      const path = stepSetlist(action === 'nextSong' ? 1 : -1);
+      if (path) void selectProject(path);
+      return;
+    }
     if (!media) return;
     if (action === 'playPause') void playPause();
     else if (action === 'markA') markA();
@@ -1712,6 +1721,21 @@ function App() {
   useEffect(() => {
     if (band.role === 'master' && projectPath) void shareProject(projectPath);
   }, [band.role, projectPath]);
+  // A song of the running setlist opened by hand moves the setlist along.
+  useEffect(() => {
+    if (projectPath && band.role !== 'slave') followOpened(projectPath);
+  }, [projectPath, band.role]);
+  // Band session, master: the running setlist goes to every device so they load its songs ahead.
+  const setlists = useSetlists();
+  const running = runningSetlist(setlists);
+  const setlistShare = running
+    ? JSON.stringify([running.setlist.name, running.setlist.songs.map((song) => song.path)])
+    : '';
+  useEffect(() => {
+    if (band.role !== 'master') return;
+    const [name, paths] = setlistShare ? (JSON.parse(setlistShare) as [string, string[]]) : ['', []];
+    void shareSetlist(name, paths);
+  }, [band.role, setlistShare]);
 
   return (
     <div
@@ -1981,6 +2005,7 @@ function App() {
               </button>
             </div>
           )}
+          <SetlistBar onOpen={(path) => void selectProject(path)} busy={!!projectBusy || restoring} />
           <section className="player-card">
             <div
               className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
