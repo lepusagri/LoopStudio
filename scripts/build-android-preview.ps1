@@ -33,6 +33,12 @@ try {
     # ACCESS_LOCAL_NETWORK is declared and granted (Nearby devices permission group).
     $manifest=Join-Path $root 'src-tauri/gen/android/app/src/main/AndroidManifest.xml'
     $manifestText=[IO.File]::ReadAllText($manifest)
+    # CHANGE_WIFI_MULTICAST_STATE lets the band session find the master by mDNS.
+    if($manifestText -notmatch 'CHANGE_WIFI_MULTICAST_STATE'){
+        $manifestText=$manifestText.Replace('<uses-permission android:name="android.permission.INTERNET" />','<uses-permission android:name="android.permission.INTERNET" /><uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />')
+        if($manifestText -notmatch 'CHANGE_WIFI_MULTICAST_STATE'){throw 'The multicast permission could not be added to the Android manifest'}
+        [IO.File]::WriteAllText($manifest,$manifestText)
+    }
     if($manifestText -notmatch 'ACCESS_LOCAL_NETWORK'){
         $manifestText=$manifestText.Replace('<uses-permission android:name="android.permission.INTERNET" />','<uses-permission android:name="android.permission.INTERNET" /><uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />')
         if($manifestText -notmatch 'ACCESS_LOCAL_NETWORK'){throw 'The local network permission could not be added to the Android manifest'}

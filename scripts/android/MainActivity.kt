@@ -1,6 +1,8 @@
 // Body of the Android MainActivity (without its package line, which the build inserts).
 // Used by scripts/build-android-preview.ps1 and .github/workflows/android.yml.
+import android.content.Context
 import android.content.pm.PackageManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -8,6 +10,15 @@ import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 
 class MainActivity : TauriActivity() {
+  /** Lets the app receive multicast (mDNS) while it looks for or announces a band master. */
+  private var multicast: WifiManager.MulticastLock? = null
+
+  override fun onDestroy() {
+    multicast?.let { if (it.isHeld) it.release() }
+    multicast = null
+    super.onDestroy()
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -29,6 +40,19 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun requestLocalNetwork() {
       if (!hasLocalNetwork()) runOnUiThread { requestPermissions(arrayOf(LOCAL_NETWORK), 4780) }
+    }
+
+    /** Android drops multicast packets unless an app holds a multicast lock. */
+    @JavascriptInterface
+    fun setMulticast(on: Boolean) {
+      runOnUiThread {
+        val lock = multicast ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+          .createMulticastLock("loopstudio-band")
+          .apply { setReferenceCounted(false) }
+          .also { multicast = it }
+        if (on && !lock.isHeld) lock.acquire()
+        if (!on && lock.isHeld) lock.release()
+      }
     }
   }
 
