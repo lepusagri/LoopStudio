@@ -352,8 +352,27 @@ export function ScoreStudio({
     >
       {compact ? (
         <div className="practice-score-bar">
-          <span>
-            {doc.tracks.find((item) => item.id === track)?.name ?? doc.name} · {t('follows the video')}
+          <span className="practice-score-track">
+            {doc.tracks.length > 1 ? (
+              <select
+                aria-label={t('Track')}
+                value={track}
+                onChange={(e) => {
+                  const next = +e.target.value;
+                  setTrack(next);
+                  onTrackChange?.(next);
+                }}
+              >
+                {doc.tracks.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              (doc.tracks.find((item) => item.id === track)?.name ?? doc.name)
+            )}{' '}
+            · {t('follows the video')}
           </span>
           <button className="button subtle small" onClick={() => onCompactChange?.(false)}>
             {t('Prepare')}

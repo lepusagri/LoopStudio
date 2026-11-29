@@ -2111,6 +2111,7 @@ function App() {
               snap={songTempo.snap}
               onRange={changeRange}
               zoomRequest={zoomRequest}
+              practice={practiceMode}
             />
             <div className="transport">
               <div className="playback">

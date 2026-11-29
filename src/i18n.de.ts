@@ -1209,4 +1209,8 @@ export const de: Record<string, string> = {
   '{percent} % of the file tempo': '{percent} % des Dateitempos',
   '{seconds} s after the song ends': '{seconds} s nach Songende',
   '{seconds} s before the song ends': '{seconds} s vor Songende',
+  'Bar grid': 'Taktraster',
+  'Show or hide the bar grid in the waveform': 'Taktraster in der Waveform ein- oder ausblenden',
+  'The bar grid appears once the song tempo is known.':
+    'Das Taktraster erscheint, sobald das Songtempo bekannt ist.',
 };
