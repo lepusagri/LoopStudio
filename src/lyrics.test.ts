@@ -3,6 +3,7 @@ import {
   clearSync,
   formatLrcTime,
   lyricsAt,
+  markLineEnd,
   markSync,
   parseLyrics,
   previousCursor,
@@ -131,5 +132,50 @@ describe('tap sync', () => {
 
   it('clears all markers', () => {
     expect(serializeLyrics(clearSync(parseLyrics('[00:01.00]<00:01.00>a <00:02.00>b')))).toBe('a b');
+  });
+});
+
+describe('where singing stops', () => {
+  it('reads and writes end markers and pause lines', () => {
+    const text = '[00:01.00]<00:01.00>Hello <00:01.50>world <00:02.40>\n[00:05.00]Plain line\n[00:07.20]';
+    const lines = parseLyrics(text);
+    expect(lines[0].end).toBe(2.4);
+    expect(lines[0].words.map((w) => w.time)).toEqual([1, 1.5]);
+    expect(lines[2]).toEqual({ time: 7.2, words: [] });
+    expect(serializeLyrics(lines)).toBe(text);
+  });
+
+  it('keeps a line with only an end marker a line marker', () => {
+    const [line] = parseLyrics('[00:10.00]Hello world <00:13.40>');
+    expect(line.words.map((w) => w.time)).toEqual([null, null]);
+    expect(line.end).toBe(13.4);
+    expect(serializeLyrics([line])).toBe('[00:10.00]Hello world <00:13.40>');
+  });
+
+  it('ends lines at their marker or at a pause line and lets them go soon after', () => {
+    const timed = timeLyrics(
+      parseLyrics('[00:10.00]one two <00:14.00>\n[00:20.00]three\n[00:23.00]\n[00:40.00]four'),
+    );
+    expect(timed.map((l) => l.text)).toEqual(['one two', 'three', 'four']);
+    expect(timed[0]).toMatchObject({ end: 14, ended: true });
+    expect(timed[1]).toMatchObject({ end: 23, ended: true });
+    expect(timed[2].ended).toBe(false);
+    expect(lyricsAt(timed, 14.3).line?.text).toBe('one two');
+    expect(lyricsAt(timed, 14.6).line).toBeNull();
+    expect(lyricsAt(timed, 22.9).line?.text).toBe('three');
+  });
+
+  it('places a pause line after the line being sung', () => {
+    const lines = parseLyrics('[00:10.00]one\n[00:20.00]two');
+    const ended = markLineEnd(lines, 13);
+    expect(serializeLyrics(ended)).toBe('[00:10.00]one\n[00:13.00]\n[00:20.00]two');
+    expect(serializeLyrics(markLineEnd(ended, 14))).toBe('[00:10.00]one\n[00:14.00]\n[00:20.00]two');
+    expect(markLineEnd(lines, 5)).toBe(lines);
+  });
+
+  it('drops pause lines that a new marker makes meaningless', () => {
+    const lines = parseLyrics('[00:10.00]one\n[00:13.00]\n[00:20.00]two');
+    const { lines: marked } = markSync(lines, { line: 0, word: 0 }, 'line', 15);
+    expect(serializeLyrics(marked)).toBe('[00:15.00]one\n[00:20.00]two');
   });
 });

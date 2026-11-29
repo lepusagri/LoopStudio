@@ -43,14 +43,31 @@ describe('markers from word times', () => {
   ];
   it('sets line markers at the first placed word, with the song offset', () => {
     const outcome = applyWordTimes(lines, times, 'line', 10);
-    expect(serializeLyrics(outcome.lines)).toBe('[00:11.23]Hello world\n[00:15.00]Second line here');
+    // The last line ends with a pause line; the gap before line 2 is too short for one.
+    expect(serializeLyrics(outcome.lines)).toBe(
+      '[00:11.23]Hello world\n[00:15.00]Second line here\n[00:16.30]',
+    );
     expect(outcome.placed).toBe(2);
     expect(outcome.uncertain).toEqual([1]);
   });
   it('also sets word markers in word mode, none for words it could not place', () => {
     const outcome = applyWordTimes(lines, times, 'word');
     expect(serializeLyrics(outcome.lines)).toBe(
-      '[00:01.23]<00:01.23>Hello <00:01.70>world\n[00:05.00]<00:05.00>Second line <00:06.00>here',
+      '[00:01.23]<00:01.23>Hello <00:01.70>world <00:02.10>\n[00:05.00]<00:05.00>Second line <00:06.00>here <00:06.30>',
     );
+  });
+  it('writes a pause line where the singing stops for a while and replaces older ones', () => {
+    const song = parseLyrics('[00:00.50]One\n[00:01.00]\n[00:02.00]Two\n[00:09.00]Three');
+    const found = [
+      { start: 1, end: 1.5, score: 0.9 },
+      { start: 8, end: 8.4, score: 0.9 },
+      { start: 9, end: 9.5, score: 0.3 },
+    ];
+    const outcome = applyWordTimes(song, found, 'line');
+    expect(serializeLyrics(outcome.lines)).toBe(
+      '[00:01.00]One\n[00:01.50]\n[00:08.00]Two\n[00:09.00]Three\n[00:09.50]',
+    );
+    // Indices refer to the returned lines, pause lines included.
+    expect(outcome.uncertain).toEqual([3]);
   });
 });

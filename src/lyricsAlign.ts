@@ -62,10 +62,16 @@ export function alignBody(words: string[], samples: Float32Array): ArrayBuffer {
   return body;
 }
 
+/** A gap in the singing at least this long gets a pause line in line mode. */
+export const PAUSE_GAP = 3;
+
 /**
  * Writes the found times into the lyrics. `mode` 'line' sets only line markers, 'word' also a
  * marker per word. Words the model could not place keep no time; a line takes the time of its
- * first placed word. Lines with a low mean confidence are listed as uncertain (indices).
+ * first placed word. Where the singing stops is written too: in word mode as a marker after the
+ * last word, in line mode as a pause line when the next line follows only after `PAUSE_GAP`.
+ * Earlier pause lines are replaced. Lines with a low mean confidence are listed as uncertain
+ * (indices into the returned lines).
  */
 export function applyWordTimes(
   lines: LyricLine[],
@@ -75,22 +81,40 @@ export function applyWordTimes(
 ): AlignOutcome {
   let index = 0,
     placed = 0;
+  const round = (time: number) => Math.max(0, Math.round((time + offset) * 100) / 100);
+  const marked = lines
+    .filter((line) => line.words.length || line.time === null)
+    .map((line) => {
+      const found = line.words.map(() => times[index++] ?? null);
+      const sure = found.filter((time): time is WordTime => time !== null);
+      if (!sure.length)
+        return {
+          line: { time: line.time, words: line.words.map((w) => ({ ...w })) },
+          end: null,
+          unsure: false,
+        };
+      placed++;
+      const score = sure.reduce((a, b) => a + b.score, 0) / sure.length;
+      const end = round(sure[sure.length - 1].end);
+      const next: LyricLine = {
+        time: round(sure[0].start),
+        words: line.words.map((word, i) => ({
+          text: word.text,
+          time: mode === 'word' && found[i] ? round(found[i]!.start) : null,
+        })),
+      };
+      if (mode === 'word') next.end = end;
+      return { line: next, end, unsure: score < UNCERTAIN_SCORE };
+    });
+  const result: LyricLine[] = [];
   const uncertain: number[] = [];
-  const result = lines.map((line, lineIndex) => {
-    const found = line.words.map(() => times[index++] ?? null);
-    const first = found.find((time) => time !== null);
-    if (!line.words.length || !first) return { ...line, words: line.words.map((w) => ({ ...w })) };
-    placed++;
-    const scores = found.filter((time): time is WordTime => time !== null).map((time) => time.score);
-    if (scores.reduce((a, b) => a + b, 0) / scores.length < UNCERTAIN_SCORE) uncertain.push(lineIndex);
-    const round = (time: number) => Math.max(0, Math.round((time + offset) * 100) / 100);
-    return {
-      time: round(first.start),
-      words: line.words.map((word, i) => ({
-        text: word.text,
-        time: mode === 'word' && found[i] ? round(found[i]!.start) : null,
-      })),
-    };
+  marked.forEach((entry, i) => {
+    if (entry.unsure) uncertain.push(result.length);
+    result.push(entry.line);
+    if (mode !== 'line' || entry.end === null) return;
+    const following = marked.slice(i + 1).find((other) => other.end !== null);
+    if (!following || following.line.time! - entry.end >= PAUSE_GAP)
+      result.push({ time: entry.end, words: [] });
   });
   return { lines: result, placed, uncertain };
 }
