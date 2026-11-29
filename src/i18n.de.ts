@@ -1170,4 +1170,13 @@ export const de: Record<string, string> = {
   'Previous song': 'Voriger Song',
   'Next song': 'Nächster Song',
   'End the setlist': 'Setlist beenden',
+  'Full screen notes': 'Noten im Vollbild',
+  'Bar {bar}/{bars}': 'Takt {bar}/{bars}',
+  Tab: 'Tab',
+  Notes: 'Noten',
+  Both: 'Beides',
+  'Hide the lyrics line': 'Songtextzeile ausblenden',
+  'Show the lyrics line': 'Songtextzeile einblenden',
+  'Your track over the whole screen, page by page, following playback.':
+    'Die eigene Spur bildschirmfüllend, Seite für Seite, folgt der Wiedergabe.',
 };
