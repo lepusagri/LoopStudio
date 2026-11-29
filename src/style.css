@@ -3229,7 +3229,7 @@ input:disabled {
 .focus-mode .practice-status {
   display: none;
 }
-.focus-mode .studio-header .header-actions > :not(.focus-toggle) {
+.focus-mode .studio-header .header-actions > :not(.focus-toggle):not(.focus-keep) {
   display: none;
 }
 .focus-mode .media-stage.video-mode {
@@ -5457,4 +5457,23 @@ input[type='range'] {
   border-radius: 5px;
   padding: 4px 8px;
   min-height: 30px;
+}
+
+/* Practice view: notes between video and waveform, a flatter waveform below them. */
+.practice-session .player-card > .score-studio {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.workspace.practice-session .player-card .waveform {
+  height: 52px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+.workspace.practice-session .player-card .timeline-wrap {
+  padding-top: 8px;
+  padding-bottom: 6px;
 }

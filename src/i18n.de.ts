@@ -1213,4 +1213,6 @@ export const de: Record<string, string> = {
   'Show or hide the bar grid in the waveform': 'Taktraster in der Waveform ein- oder ausblenden',
   'The bar grid appears once the song tempo is known.':
     'Das Taktraster erscheint, sobald das Songtempo bekannt ist.',
+  'The lyrics over the whole screen, karaoke style, following playback.':
+    'Der Songtext bildschirmfüllend wie beim Karaoke, folgt der Wiedergabe.',
 };
