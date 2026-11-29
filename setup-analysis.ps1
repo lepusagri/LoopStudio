@@ -21,7 +21,7 @@ if ($AutoTabHome) {
 }
 function Get-File($Url, $Destination, $Sha256 = '') {
     $part = "$Destination.part"
-    & curl.exe -fL --retry 3 --connect-timeout 20 $Url -o $part
+    & curl.exe -fL --retry 3 --connect-timeout 20 --ssl-revoke-best-effort $Url -o $part
     if ($LASTEXITCODE -ne 0) { throw "Download failed: $Url" }
     if ($Sha256 -and (Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash -ne $Sha256) {
         throw "SHA256 mismatch: $Destination"
