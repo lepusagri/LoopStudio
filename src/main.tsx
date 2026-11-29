@@ -121,7 +121,7 @@ import './style.css';
 import { androidPreview } from './platform';
 import { useMediaPlayer } from './useMediaPlayer';
 import { t, useLanguage } from './i18n';
-import { parseLyrics, summarizeLyrics, timeLyrics } from './lyrics';
+import { parseLyrics, parseMelody, summarizeLyrics, timeLyrics } from './lyrics';
 import { LyricsOverlay, loadLyricsDisplay, saveLyricsDisplay, type LyricsDisplay } from './LyricsOverlay';
 import { KaraokeView } from './KaraokeView';
 import { LyricsPanel } from './LyricsPanel';
@@ -388,6 +388,7 @@ function App() {
     saveLyricsDisplay(next);
   }
   const lyricLines = useMemo(() => parseLyrics(lyrics), [lyrics]);
+  const lyricMelody = useMemo(() => parseMelody(lyrics), [lyrics]);
   const lyricsSummary = summarizeLyrics(lyricLines);
   const timedLyrics = useMemo(() => timeLyrics(lyricLines, duration || Infinity), [lyricLines, duration]);
   /** Places the next lyrics marker while syncing (M key, MIDI). */
@@ -1767,7 +1768,8 @@ function App() {
       <BandBar onOpen={showSettings} />
       {karaoke && media && (
         <KaraokeView
-          lines={timedLyrics}
+          lyrics={lyricLines}
+          melody={lyricMelody}
           clock={clock}
           duration={duration}
           title={media.name}

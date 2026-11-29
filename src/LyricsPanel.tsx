@@ -9,6 +9,7 @@ import {
   markSync,
   MAX_LYRICS_LENGTH,
   parseLyrics,
+  parseMelody,
   previousCursor,
   serializeLyrics,
   summarizeLyrics,
@@ -26,6 +27,7 @@ import {
   type AlignSource,
 } from './lyricsAlign';
 import { LrclibSearch } from './LrclibSearch';
+import { decodeSongFile, looksLikeUltraStar, parseUltraStar } from './ultrastar';
 import { t } from './i18n';
 
 type Props = {
@@ -74,6 +76,8 @@ export function LyricsPanel({
   recordingLength = 0,
 }: Props) {
   const lines = useMemo(() => parseLyrics(lyrics), [lyrics]);
+  // The melody from an UltraStar import stays when markers change.
+  const melody = useMemo(() => parseMelody(lyrics), [lyrics]);
   const [granularity, setGranularity] = useState<'line' | 'word'>('line');
   const [sync, setSync] = useState<Sync | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -133,7 +137,7 @@ export function LyricsPanel({
       show({ busy: t('Listening to the singing …'), progress: 0 });
       const times = await alignAudio(alignWords(lines), samples);
       const outcome = applyWordTimes(lines, times, granularity, alignSource.offset);
-      onLyrics(serializeLyrics(outcome.lines));
+      onLyrics(serializeLyrics(outcome.lines, melody));
       show({
         busy: '',
         progress: null,
@@ -153,13 +157,13 @@ export function LyricsPanel({
   function tap() {
     if (!sync?.cursor) return;
     const result = markSync(lines, sync.cursor, sync.mode, now());
-    onLyrics(serializeLyrics(result.lines));
+    onLyrics(serializeLyrics(result.lines, melody));
     setSync({ ...sync, cursor: result.next });
   }
   /** Marks that the singing stops now, so the line disappears and a countdown can start. */
   function lineEnd() {
     const ended = markLineEnd(lines, now());
-    if (ended !== lines) onLyrics(serializeLyrics(ended));
+    if (ended !== lines) onLyrics(serializeLyrics(ended, melody));
   }
   function stepBack() {
     if (!sync) return;
@@ -248,7 +252,7 @@ export function LyricsPanel({
           disabled={!!sync || disabled}
           onClick={() => file.current?.click()}
         >
-          <FileText size={14} /> {t('Load text or LRC file')}
+          <FileText size={14} /> {t('Load text, LRC or UltraStar file')}
         </button>
         <button
           className="button subtle small"
@@ -266,7 +270,7 @@ export function LyricsPanel({
           disabled={!!sync || disabled || !summary.synced}
           onClick={() => {
             if (window.confirm(t('Remove all sync markers? The text stays.')))
-              onLyrics(serializeLyrics(clearSync(lines)));
+              onLyrics(serializeLyrics(clearSync(lines), melody));
           }}
         >
           {t('Remove markers')}
@@ -281,7 +285,33 @@ export function LyricsPanel({
             e.target.value = '';
             if (!chosen) return;
             if (lyrics.trim() && !window.confirm(t('Replace the current lyrics?'))) return;
-            onLyrics((await chosen.text()).slice(0, MAX_LYRICS_LENGTH));
+            const text = decodeSongFile(await chosen.arrayBuffer());
+            setNotice('');
+            if (!looksLikeUltraStar(text)) {
+              onLyrics(text.slice(0, MAX_LYRICS_LENGTH));
+              return;
+            }
+            try {
+              const song = parseUltraStar(text);
+              onLyrics(serializeLyrics(song.lines, song.melody).slice(0, MAX_LYRICS_LENGTH));
+              setNotice(
+                (song.voices === 2
+                  ? t('UltraStar duet imported: {lines} lines, {notes} notes, two voices.', {
+                      lines: song.lines.length,
+                      notes: song.melody.length,
+                    })
+                  : t('UltraStar file imported: {lines} lines, {notes} notes.', {
+                      lines: song.lines.length,
+                      notes: song.melody.length,
+                    })) +
+                  ' ' +
+                  t(
+                    'Its times belong to the audio file it was made for; check that they fit this recording.',
+                  ),
+              );
+            } catch {
+              setNotice(t('This UltraStar file could not be read.'));
+            }
           }}
         />
       </div>

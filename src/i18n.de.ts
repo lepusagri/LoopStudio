@@ -946,7 +946,7 @@ export const de: Record<string, string> = {
   Large: 'Groß',
   'Paste the lyrics here, one sung line per row. Plain text or LRC with time markers.':
     'Songtext hier einfügen, eine gesungene Zeile pro Zeile. Reiner Text oder LRC mit Zeitmarken.',
-  'Load text or LRC file': 'Text- oder LRC-Datei laden',
+  'Load text, LRC or UltraStar file': 'Text-, LRC- oder UltraStar-Datei laden',
   'Remove all sync markers? The text stays.': 'Alle Sync-Marker entfernen? Der Text bleibt erhalten.',
   'Remove markers': 'Marker entfernen',
   'Replace the current lyrics?': 'Den aktuellen Songtext ersetzen?',
@@ -1130,4 +1130,12 @@ export const de: Record<string, string> = {
   'Lyrics with markers taken over from LRCLIB.': 'Text mit Zeitmarkern aus LRCLIB übernommen.',
   'Lyrics taken over. This version has a different length, so the markers may be off; check them or sync automatically.':
     'Text übernommen. Diese Fassung ist anders lang, die Zeitmarker können daneben liegen; bitte prüfen oder automatisch synchronisieren.',
+  'UltraStar duet imported: {lines} lines, {notes} notes, two voices.':
+    'UltraStar-Duett importiert: {lines} Zeilen, {notes} Töne, zwei Stimmen.',
+  'UltraStar file imported: {lines} lines, {notes} notes.':
+    'UltraStar-Datei importiert: {lines} Zeilen, {notes} Töne.',
+  'Its times belong to the audio file it was made for; check that they fit this recording.':
+    'Die Zeiten gehören zu der Audiodatei, für die sie erstellt wurde; bitte prüfen, ob sie zu dieser Aufnahme passen.',
+  'This UltraStar file could not be read.': 'Diese UltraStar-Datei konnte nicht gelesen werden.',
+  'Sing voice {voice}': 'Stimme {voice} singen',
 };

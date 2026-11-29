@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Minus, Moon, Plus, Sun, X } from 'lucide-react';
-import { karaokeAt, vocalSections } from './karaoke';
-import { wordProgress, type TimedLine } from './lyrics';
+import { karaokeAt, lineMelody, vocalSections, voiceLines } from './karaoke';
+import {
+  hasSecondVoice,
+  timeLyrics,
+  wordProgress,
+  type LyricLine,
+  type MelodyNote,
+  type TimedLine,
+} from './lyrics';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import { t } from './i18n';
 
-export type KaraokeSettings = { size: 0 | 1 | 2; theme: 'dark' | 'light' };
+export type KaraokeSettings = { size: 0 | 1 | 2; theme: 'dark' | 'light'; voice: 1 | 2 };
 const KEY = 'loopstudio.karaoke';
 
 export function loadKaraokeSettings(): KaraokeSettings {
@@ -14,9 +21,10 @@ export function loadKaraokeSettings(): KaraokeSettings {
     return {
       size: raw.size === 0 || raw.size === 2 ? raw.size : 1,
       theme: raw.theme === 'light' ? 'light' : 'dark',
+      voice: raw.voice === 2 ? 2 : 1,
     };
   } catch {
-    return { size: 1, theme: 'dark' };
+    return { size: 1, theme: 'dark', voice: 1 };
   }
 }
 
@@ -34,7 +42,9 @@ function clockTime(seconds: number) {
 }
 
 type Props = {
-  lines: TimedLine[];
+  lyrics: LyricLine[];
+  /** Notes of the sung melody (from an UltraStar import), shown as bars over the line. */
+  melody?: MelodyNote[];
   clock: PlaybackClock;
   duration: number;
   title: string;
@@ -49,13 +59,28 @@ type Props = {
  * filling up word by word, the next line, and a countdown before each entry after a pause.
  * Follows the playback clock, so on a band tablet it follows the master by itself.
  */
-export function KaraokeView({ lines, clock, duration, title, bpm, loop, onClose }: Props) {
+export function KaraokeView({ lyrics, melody = [], clock, duration, title, bpm, loop, onClose }: Props) {
   const time = usePlaybackTime(clock);
   const [settings, setSettings] = useState(loadKaraokeSettings);
   const [controls, setControls] = useState(true);
   const hide = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // In a duet each singer follows their own voice; the other one runs along small.
+  const duet = useMemo(() => hasSecondVoice(lyrics), [lyrics]);
+  const mine = duet ? settings.voice : 1;
+  const theirs = mine === 1 ? 2 : 1;
+  const lines = useMemo(
+    () => timeLyrics(voiceLines(lyrics, mine), duration || Infinity),
+    [lyrics, mine, duration],
+  );
+  const others = useMemo(
+    () => (duet ? timeLyrics(voiceLines(lyrics, theirs), duration || Infinity) : []),
+    [lyrics, duet, theirs, duration],
+  );
   const sections = useMemo(() => vocalSections(lines), [lines]);
+  const otherSections = useMemo(() => vocalSections(others), [others]);
   const frame = karaokeAt(lines, time);
+  const other = duet ? karaokeAt(others, time).line : null;
+  const notes = frame.line ? lineMelody(melody, mine, frame.line) : [];
   const progress = frame.line ? wordProgress(frame.line, time) : [];
   const length = duration > 0 ? duration : Math.max(1, ...lines.map((l) => l.end));
   const share = (value: number) => `${Math.max(0, Math.min(100, (value / length) * 100))}%`;
@@ -116,6 +141,13 @@ export function KaraokeView({ lines, clock, duration, title, bpm, loop, onClose 
         {loop && loop.b > loop.a && (
           <div className="karaoke-loop" style={{ left: share(loop.a), width: share(loop.b - loop.a) }} />
         )}
+        {otherSections.map((section, i) => (
+          <div
+            key={`o${i}`}
+            className="karaoke-section other"
+            style={{ left: share(section.start), width: share(section.end - section.start) }}
+          />
+        ))}
         {sections.map((section, i) => (
           <div
             key={i}
@@ -137,19 +169,29 @@ export function KaraokeView({ lines, clock, duration, title, bpm, loop, onClose 
             </div>
           </div>
         ) : (
-          <div className="karaoke-line">
-            {frame.line?.words.map((word, i) => (
-              <span
-                key={`${frame.line!.start}:${i}`}
-                className="karaoke-word"
-                style={{ '--sung': `${Math.round((progress[i] ?? 0) * 1000) / 10}%` } as React.CSSProperties}
-              >
-                {word.text}
-              </span>
-            ))}
-          </div>
+          <>
+            {notes.length > 0 && frame.line && <MelodyBars notes={notes} line={frame.line} time={time} />}
+            <div className="karaoke-line">
+              {frame.line?.words.map((word, i) => (
+                <span
+                  key={`${frame.line!.start}:${i}`}
+                  className="karaoke-word"
+                  style={
+                    { '--sung': `${Math.round((progress[i] ?? 0) * 1000) / 10}%` } as React.CSSProperties
+                  }
+                >
+                  {word.text}
+                </span>
+              ))}
+            </div>
+          </>
         )}
         <div className={`karaoke-next${frame.countdown ? ' entry' : ''}`}>{frame.next?.text ?? ''}</div>
+        {other && (
+          <div className="karaoke-other">
+            P{theirs} · {other.text}
+          </div>
+        )}
         {!lines.length && <p className="karaoke-empty">{t('This song has no synced lyrics yet.')}</p>}
       </div>
       <div
@@ -179,10 +221,69 @@ export function KaraokeView({ lines, clock, duration, title, bpm, loop, onClose 
         >
           {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
         </button>
+        {duet && (
+          <button
+            className="karaoke-button voice"
+            aria-label={t('Sing voice {voice}', { voice: theirs })}
+            onClick={() => change({ ...settings, voice: theirs })}
+          >
+            P{mine}
+          </button>
+        )}
         <button className="karaoke-button" aria-label={t('Close')} onClick={onClose}>
           <X size={20} />
         </button>
       </div>
     </div>
+  );
+}
+
+/** The notes of the current line as bars by pitch; sung parts fill in, a line marks the position. */
+function MelodyBars({ notes, line, time }: { notes: MelodyNote[]; line: TimedLine; time: number }) {
+  const width = 1000,
+    height = 120,
+    bar = 12;
+  const from = Math.min(line.start, ...notes.map((n) => n.time));
+  const to = Math.max(line.end, ...notes.map((n) => n.time + n.duration));
+  const low = Math.min(...notes.map((n) => n.pitch)) - 2,
+    high = Math.max(...notes.map((n) => n.pitch)) + 2;
+  const x = (seconds: number) => ((seconds - from) / Math.max(0.01, to - from)) * width;
+  const y = (pitch: number) => ((high - pitch) / Math.max(1, high - low)) * (height - bar);
+  return (
+    <svg
+      className="karaoke-melody"
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {notes.map((note, i) => {
+        const left = x(note.time),
+          length = Math.max(4, x(note.time + note.duration) - left - 3);
+        const sung = Math.max(0, Math.min(length, x(time) - left));
+        return (
+          <g key={i}>
+            <rect
+              x={left}
+              y={y(note.pitch)}
+              width={length}
+              height={bar}
+              rx={bar / 2}
+              className="karaoke-note"
+            />
+            {sung > 0 && (
+              <rect
+                x={left}
+                y={y(note.pitch)}
+                width={sung}
+                height={bar}
+                rx={bar / 2}
+                className="karaoke-note sung"
+              />
+            )}
+          </g>
+        );
+      })}
+      <line x1={x(time)} x2={x(time)} y1={0} y2={height} className="karaoke-playhead" />
+    </svg>
   );
 }
