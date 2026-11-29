@@ -2015,7 +2015,7 @@ function App() {
                 .filter(Boolean)
                 .join(' · ')}
             </span>
-            {media && (
+            {media && !practiceMode && (
               <TempoBadge
                 rhythm={rhythm}
                 speed={speed}
@@ -2098,7 +2098,7 @@ function App() {
           </div>
         </header>
         <div className={`workspace ${practiceMode ? 'practice-session' : ''}`}>
-          {tempoOpen && media && (
+          {tempoOpen && media && !practiceMode && (
             <TempoPanel
               song={songTempo}
               onSong={changeSongTempo}
