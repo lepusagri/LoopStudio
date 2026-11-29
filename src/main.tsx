@@ -2232,6 +2232,8 @@ function App() {
                 disabled={restoring || !!projectBusy}
                 alignSource={lyricsAlignSource}
                 onKaraoke={() => setKaraoke(true)}
+                recordingName={media?.name}
+                recordingLength={duration}
               />
             </Fold>
           )}
