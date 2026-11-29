@@ -5322,3 +5322,24 @@ input[type='range'] {
   border-color: var(--k-accent);
   color: var(--k-accent);
 }
+
+/* Band session: masters found in the WLAN */
+.band-found {
+  display: grid;
+  gap: 6px;
+}
+.band-found-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.band-found-row span {
+  flex: 1;
+  display: grid;
+}
+.band-found-row small,
+.band-found-hint {
+  color: var(--muted);
+}
