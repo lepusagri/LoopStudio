@@ -754,7 +754,6 @@ export const de: Record<string, string> = {
   Score: 'Noten',
   'The recording sets the tempo while the notes follow it.':
     'Die Aufnahme bestimmt das Tempo, solange die Noten ihr folgen.',
-  'Sync with the recording': 'Mit der Aufnahme synchronisieren',
   'Follows the recording': 'Folgt der Aufnahme',
   'Not linked': 'Nicht verknüpft',
   'Linked notes start with the big play button above.':
@@ -1169,4 +1168,45 @@ export const de: Record<string, string> = {
     'Die eigene Spur bildschirmfüllend, Seite für Seite, folgt der Wiedergabe.',
   'Masters in the WLAN': 'Master im WLAN',
   'Not listed? Enter the address by hand.': 'Nicht dabei? Adresse von Hand eingeben.',
+  Adjusted: 'Angepasst',
+  'Anchor:': 'Anker:',
+  'Bar for the anchor': 'Takt für den Anker',
+  'Bar {bar}': 'Takt {bar}',
+  'Bar {bar} ({n}. time)': 'Takt {bar} ({n}. Mal)',
+  'Calculated from the anchors.': 'Aus den Ankern berechnet.',
+  'First bar at {time}': 'Erster Takt bei {time}',
+  'First bar starts at': 'Erster Takt beginnt bei',
+  'Fit to song length': 'An Songlänge anpassen',
+  'Link a passage (A/B)': 'Abschnitt verknüpfen (A/B)',
+  'Not adjusted': 'Nicht angepasst',
+  'Notes (file)': 'Noten (Datei)',
+  'Notes at {time}': 'Noten bei {time}',
+  'Notes end in the recording at': 'Noten enden in der Aufnahme bei',
+  'Notes {percent} % longer than the song': 'Noten {percent} % länger als der Song',
+  'Notes {percent} % shorter than the song': 'Noten {percent} % kürzer als der Song',
+  'Pause the recording where the chosen bar begins, then set the anchor.':
+    'Die Aufnahme dort anhalten, wo der gewählte Takt beginnt, dann den Anker setzen.',
+  'Press while the recording plays, exactly when the first bar begins.':
+    'Während die Aufnahme läuft genau dann drücken, wenn der erste Takt beginnt.',
+  'Remove anchor': 'Anker entfernen',
+  Reset: 'Zurücksetzen',
+  'Set anchor at the recording position': 'Anker an der Aufnahmeposition setzen',
+  'Set here': 'Hier setzen',
+  'Sync with the whole song': 'Mit dem ganzen Song synchronisieren',
+  'Tempo of the notes': 'Tempo der Noten',
+  'Tempo of the notes in BPM': 'Tempo der Noten in BPM',
+  'Tempo of the notes in percent': 'Tempo der Noten in Prozent',
+  'The notes end exactly when the recording ends. Intro and outro make this approximate.':
+    'Die Noten enden genau mit der Aufnahme. Intro und Ausklang machen das ungenau.',
+  'The notes follow the whole recording. The score file stays unchanged.':
+    'Die Noten folgen der ganzen Aufnahme. Die Notendatei bleibt unverändert.',
+  'Use song tempo ({bpm} BPM)': 'Songtempo übernehmen ({bpm} BPM)',
+  'Use the {count} sync points from Guitar Pro':
+    'Die {count} Synchronisationspunkte aus Guitar Pro übernehmen',
+  'tempo changes': 'Tempowechsel',
+  '{bars} bars · {bpm} BPM': '{bars} Takte · {bpm} BPM',
+  '{bpm} BPM up to here': '{bpm} BPM bis hier',
+  '{percent} % of the file tempo': '{percent} % des Dateitempos',
+  '{seconds} s after the song ends': '{seconds} s nach Songende',
+  '{seconds} s before the song ends': '{seconds} s vor Songende',
 };

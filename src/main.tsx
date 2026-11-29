@@ -15,6 +15,7 @@ import {
 import type { Range } from './timelineRange';
 import { scoreTrackForStem, stemForScoreTrack } from './analysisTrack';
 import { alignmentForPractice, mappedTime, validAlignment } from './scoreTransport';
+import type { ScoreSync } from './scoreSync';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
@@ -526,7 +527,9 @@ function App() {
     );
   }
   // The focus view only follows the score when it is linked with the current loop.
-  const scoreFollowsLoop = !!scoreDocument && !!alignmentForPractice(scoreState?.alignment ?? null, a, b);
+  const scoreFollowsLoop =
+    !!scoreDocument &&
+    (!!alignmentForPractice(scoreState?.alignment ?? null, a, b) || !!scoreDocument.recordingSync);
   useEffect(() => {
     if (practiceMode && (!media || area !== 'studio')) setPracticeMode(false);
   }, [practiceMode, media, area]);
@@ -1285,6 +1288,11 @@ function App() {
     else stemMap[track] = stem;
     const next = { ...scoreDocument, stemMap: Object.keys(stemMap).length ? stemMap : undefined };
     flushSync(() => setScoreDocument(next));
+    await storageFlushRef.current();
+  }
+  async function changeRecordingSync(sync: ScoreSync | undefined) {
+    if (!scoreDocument) return;
+    flushSync(() => setScoreDocument({ ...scoreDocument, recordingSync: sync }));
     await storageFlushRef.current();
   }
   async function commitScore(next: ScoreDocument) {
@@ -2398,6 +2406,9 @@ function App() {
               b={b}
               onLoad={() => midiInput.current?.click()}
               onRemove={androidPreview ? undefined : () => void removeScore()}
+              songDuration={duration}
+              songBpm={songTempo.bpm}
+              onSyncChange={(sync) => void changeRecordingSync(sync)}
             />
           ) : (
             <section className="instrument-card score-empty">

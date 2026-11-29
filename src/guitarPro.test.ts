@@ -16,6 +16,11 @@ describe('Guitar Pro 5 playback import', () => {
     ]);
     expect(guitar.map((n) => n.time)).toEqual([0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 6.5, 7, 7.5, 8, 9, 10, 11]);
     expect(score.duration).toBeCloseTo(12);
+    // Played bars in playback order: repeated bars appear again with their own start time.
+    expect(score.bars.map((b) => b.time)).toEqual(score.bars.map((b) => b.time).sort((x, y) => x - y));
+    expect(score.bars[0]).toEqual({ time: 0, bar: 1 });
+    expect(score.bars.length).toBeGreaterThan(new Set(score.bars.map((b) => b.bar)).size);
+    expect(score.gpSyncPoints).toBeUndefined();
   });
   it('rejects malformed files', async () => {
     await expect(parseGuitarPro(new ArrayBuffer(20))).rejects.toThrow();

@@ -3007,6 +3007,52 @@ main {
 .score-sync .score-controls {
   padding: 10px 14px;
 }
+.song-sync-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 12px 14px 4px;
+}
+.song-sync-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #1b2027;
+}
+.song-sync-metrics span {
+  font-size: 11px;
+  color: #aeb8c6;
+}
+.song-sync-metrics strong {
+  font-size: 18px;
+  font-weight: 500;
+  color: #e0e5ec;
+}
+.song-sync-metrics .song-sync-warn {
+  color: #f5a524;
+}
+.song-sync-rate {
+  width: 160px;
+}
+.song-sync-anchors {
+  width: calc(100% - 28px);
+  margin: 0 14px 6px;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: #e0e5ec;
+}
+.song-sync-anchors td {
+  padding: 4px 6px;
+  border-top: 1px solid #2b3139;
+}
+.song-sync-anchors td:nth-child(3) {
+  color: #aeb8c6;
+}
+.song-sync-anchors td:last-child {
+  text-align: right;
+}
 .notation-viewport,
 .notation-sheet {
   background: #f4f1ea;
