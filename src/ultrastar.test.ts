@@ -55,6 +55,14 @@ describe('UltraStar import', () => {
     expect(serializeLyrics(lines, parseMelody(text))).toBe(text);
   });
 
+  it('ends words at trailing spaces, as many files write them', () => {
+    const song = parseUltraStar(
+      '#BPM:60\r\n: 0 1 0 Wir \r\n: 1 1 0 fah\r\n: 2 1 0 ren \r\n: 3 1 0 heim\r\n: 4 1 0  \r\n: 5 1 0 jetzt\r\nE',
+    );
+    expect(song.lines[0].words.map((w) => w.text)).toEqual(['Wir', 'fahren', 'heim', 'jetzt']);
+    expect(song.lines[0].words.map((w) => w.time)).toEqual([0, 0.25, 0.75, 1.25]);
+  });
+
   it('reads relative beats and Windows encoded files', () => {
     const song = parseUltraStar('#BPM:60\n#RELATIVE:yes\n: 0 4 0 a\n- 8 8\n: 0 4 0 b\nE');
     expect(song.lines.map((l) => l.time)).toEqual([0, 2]);
