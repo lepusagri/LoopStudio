@@ -2,6 +2,70 @@ name: Build installers
 on:
   workflow_dispatch:
 jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: |
+            src-tauri
+            native-analysis -> ../src-tauri/target
+            native-tab-tools -> ../src-tauri/target
+      - run: npm ci
+      - name: Build native workers
+        run: |
+          cargo build --manifest-path native-analysis/Cargo.toml --release --locked
+          cargo build --manifest-path native-tab-tools/Cargo.toml --release --locked
+      - name: Stage light runtime and test original OCR
+        run: python scripts/prepare-installer.py
+      - name: Build light Setup.exe
+        run: |
+          npm run tauri build -- --verbose --config .installer/tauri-light.json --features python-tab-tools -- --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force installers/light | Out-Null
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          Copy-Item $setup.FullName "installers/light/LoopStudio-$version-Windows-x64-Light-Setup.exe"
+          Remove-Item src-tauri/target/release/bundle/nsis/*.exe
+      - name: Add standard models
+        run: python scripts/prepare-installer.py --models
+      - name: Build offline Setup.exe
+        run: |
+          npm run tauri build -- --verbose --config .installer/tauri-offline.json --features python-tab-tools -- --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force installers/offline | Out-Null
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          Copy-Item $setup.FullName "installers/offline/LoopStudio-$version-Windows-x64-Offline-Setup.exe"
+      - name: Package checksums
+        run: |
+          Get-ChildItem installers -Recurse -File -Filter *.exe | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Directory.Name)/$($_.Name)"
+          } | Set-Content installers/SHA256SUMS.txt -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: LoopStudio-Windows-x64-installers
+          path: installers/
+          compression-level: 0
+          retention-days: 30
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
