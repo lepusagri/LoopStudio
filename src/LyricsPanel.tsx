@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { FileText, Flag, Mic, Sparkles, Square, Undo2 } from 'lucide-react';
+import { FileText, Flag, Mic, Search, Sparkles, Square, Undo2 } from 'lucide-react';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import {
@@ -25,6 +25,7 @@ import {
   modelStatus,
   type AlignSource,
 } from './lyricsAlign';
+import { LrclibSearch } from './LrclibSearch';
 import { t } from './i18n';
 
 type Props = {
@@ -42,6 +43,9 @@ type Props = {
   alignSource?: AlignSource | null;
   /** Opens the karaoke full screen for the singer. */
   onKaraoke?: () => void;
+  /** File name and length of the recording, for the LRCLIB search. */
+  recordingName?: string;
+  recordingLength?: number;
 };
 
 type AutoSync = {
@@ -66,6 +70,8 @@ export function LyricsPanel({
   disabled,
   alignSource,
   onKaraoke,
+  recordingName = '',
+  recordingLength = 0,
 }: Props) {
   const lines = useMemo(() => parseLyrics(lyrics), [lyrics]);
   const [granularity, setGranularity] = useState<'line' | 'word'>('line');
@@ -74,6 +80,8 @@ export function LyricsPanel({
   const summary = summarizeLyrics(lines);
   const [auto, setAuto] = useState<AutoSync | null>(null);
   const autoBusy = !!auto?.busy;
+  const [lrclib, setLrclib] = useState(false);
+  const [notice, setNotice] = useState('');
 
   /** Lets the alignment model listen to the singing and sets the markers it finds. */
   async function autoSync() {
@@ -244,6 +252,17 @@ export function LyricsPanel({
         </button>
         <button
           className="button subtle small"
+          disabled={!!sync || disabled || lrclib}
+          title={t('Find lyrics with sync markers in the free LRCLIB database.')}
+          onClick={() => {
+            setNotice('');
+            setLrclib(true);
+          }}
+        >
+          <Search size={14} /> {t('Search LRCLIB')}
+        </button>
+        <button
+          className="button subtle small"
           disabled={!!sync || disabled || !summary.synced}
           onClick={() => {
             if (window.confirm(t('Remove all sync markers? The text stays.')))
@@ -266,6 +285,28 @@ export function LyricsPanel({
           }}
         />
       </div>
+      {lrclib && (
+        <LrclibSearch
+          recordingName={recordingName}
+          recordingLength={recordingLength}
+          onClose={() => setLrclib(false)}
+          onTake={(text, hit) => {
+            if (lyrics.trim() && !window.confirm(t('Replace the current lyrics?'))) return;
+            onLyrics(text.slice(0, MAX_LYRICS_LENGTH));
+            setLrclib(false);
+            setNotice(
+              hit.kind !== 'synced'
+                ? t('Lyrics taken over without markers. Sync them by tapping or automatically.')
+                : hit.fits
+                  ? t('Lyrics with markers taken over from LRCLIB.')
+                  : t(
+                      'Lyrics taken over. This version has a different length, so the markers may be off; check them or sync automatically.',
+                    ),
+            );
+          }}
+        />
+      )}
+      {notice && <small className="lrclib-notice">{notice}</small>}
       <div className="lyrics-sync">
         <div className="score-controls">
           <strong>{t('Sync')}</strong>

@@ -1089,4 +1089,33 @@ export const de: Record<string, string> = {
   'Line ends': 'Zeile zu Ende',
   'Press when the singing stops, before a longer pause.':
     'Drücken, wenn der Gesang aufhört, vor einer längeren Pause.',
+  'Search LRCLIB': 'In LRCLIB suchen',
+  'Find lyrics with sync markers in the free LRCLIB database.':
+    'Songtexte mit Zeitmarkern in der freien Datenbank LRCLIB suchen.',
+  'Enter a title.': 'Bitte einen Titel eingeben.',
+  'LRCLIB is busy right now. Try again in a minute.':
+    'LRCLIB ist gerade ausgelastet. In einer Minute erneut versuchen.',
+  'LRCLIB could not be reached. Check the internet connection.':
+    'LRCLIB ist nicht erreichbar. Bitte die Internetverbindung prüfen.',
+  Title: 'Titel',
+  Artist: 'Künstler',
+  'Searching …': 'Suche läuft …',
+  Search: 'Suchen',
+  'Recording {length} · {count} hits': 'Aufnahme {length} · {count} Treffer',
+  'No lyrics found. Try a shorter title.': 'Kein Songtext gefunden. Einen kürzeren Titel versuchen.',
+  'Length fits': 'Länge passt',
+  Synced: 'Synchronisiert',
+  'Text only': 'Nur Text',
+  Instrumental: 'Instrumental',
+  'No text': 'Kein Text',
+  'The markers were set for a recording of a different length and will be off.':
+    'Die Marker wurden für eine Aufnahme anderer Länge gesetzt und liegen daneben.',
+  'Take over': 'Übernehmen',
+  'Needs the internet. Lyrics and markers come from the LRCLIB community.':
+    'Braucht Internet. Texte und Zeitmarker stammen von der LRCLIB-Community.',
+  'Lyrics taken over without markers. Sync them by tapping or automatically.':
+    'Text ohne Zeitmarker übernommen. Jetzt per Tippen oder automatisch synchronisieren.',
+  'Lyrics with markers taken over from LRCLIB.': 'Text mit Zeitmarkern aus LRCLIB übernommen.',
+  'Lyrics taken over. This version has a different length, so the markers may be off; check them or sync automatically.':
+    'Text übernommen. Diese Fassung ist anders lang, die Zeitmarker können daneben liegen; bitte prüfen oder automatisch synchronisieren.',
 };
