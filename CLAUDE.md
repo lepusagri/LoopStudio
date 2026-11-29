@@ -86,6 +86,11 @@ während kein Dev-Server läuft.
 
 ## Android bauen und installieren
 
+Kurzform: `.\build-android-apk.ps1` (Stand `origin/feature/android`, eigener Arbeitsordner
+`.wt\android-build`, APK nach `installers\android\`; `-Ref <branch>` für ungepushte Stände,
+`-Install` installiert per adb). Windows-Setups: `.\build-windows-installer.ps1`
+(`-Variant Light|Offline`, `-SkipNpm`, `-SkipNative`). Die Einzelschritte:
+
 ```powershell
 $java = (Get-ChildItem C:\Repositories\LoopStudio\.installer\android\java -Directory | Select-Object -First 1).FullName
 .\scripts\build-android-preview.ps1 -Targets aarch64 -SdkPath C:\Repositories\LoopStudio\.installer\android\sdk -JavaPath $java
