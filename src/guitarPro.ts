@@ -115,6 +115,19 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
       position: position(e),
     }))
     .sort((a, b) => a.time - b.time);
+  // Played bars in playback order (repeats unfolded), for sync anchors by bar number.
+  const bars = generator.tickLookup.masterBars.map((bar) => ({
+    time: seconds(bar.start),
+    bar: bar.masterBar.index + 1,
+  }));
+  // Guitar Pro 8 stores sync points for its audio track: score position ↔ audio time.
+  const pointCount = score.masterBars.reduce((sum, bar) => sum + (bar.syncPoints?.length ?? 0), 0);
+  const syncPoints = pointCount
+    ? midi.MidiFileGenerator.generateSyncPoints(score)
+        .slice(0, pointCount)
+        .map((point) => ({ score: seconds(point.synthTick), media: point.syncTime / 1000 }))
+        .filter((point) => Number.isFinite(point.score) && Number.isFinite(point.media) && point.media >= 0)
+    : [];
   const tracks: NoteTrack[] = score.tracks.map((t) => ({
     id: t.index,
     name: t.name || translate('Track {n}', { n: t.index + 1 }),
@@ -130,6 +143,8 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
     duration: seconds(endTick),
     bpm: score.tempo,
     barCount: generator.tickLookup.masterBars.length,
+    bars,
+    ...(syncPoints.length ? { gpSyncPoints: syncPoints } : {}),
     meter: {
       numerator: score.masterBars[0]?.timeSignatureNumerator ?? 4,
       denominator: score.masterBars[0]?.timeSignatureDenominator ?? 4,

@@ -15,6 +15,7 @@ import {
 import type { Range } from './timelineRange';
 import { scoreTrackForStem, stemForScoreTrack } from './analysisTrack';
 import { alignmentForPractice, mappedTime, validAlignment } from './scoreTransport';
+import { scoreTimeAt, type ScoreSync } from './scoreSync';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
@@ -37,6 +38,7 @@ import {
   Repeat2,
   Save,
   Server,
+  MicVocal,
   Volume2,
   X,
 } from 'lucide-react';
@@ -526,7 +528,9 @@ function App() {
     );
   }
   // The focus view only follows the score when it is linked with the current loop.
-  const scoreFollowsLoop = !!scoreDocument && !!alignmentForPractice(scoreState?.alignment ?? null, a, b);
+  const scoreFollowsLoop =
+    !!scoreDocument &&
+    (!!alignmentForPractice(scoreState?.alignment ?? null, a, b) || !!scoreDocument.recordingSync);
   useEffect(() => {
     if (practiceMode && (!media || area !== 'studio')) setPracticeMode(false);
   }, [practiceMode, media, area]);
@@ -1287,6 +1291,11 @@ function App() {
     flushSync(() => setScoreDocument(next));
     await storageFlushRef.current();
   }
+  async function changeRecordingSync(sync: ScoreSync | undefined) {
+    if (!scoreDocument) return;
+    flushSync(() => setScoreDocument({ ...scoreDocument, recordingSync: sync }));
+    await storageFlushRef.current();
+  }
   async function commitScore(next: ScoreDocument) {
     const state = scoreDocument ? reconcileScoreState(scoreDocument, next, scoreState) : scoreState;
     flushSync(() => {
@@ -1750,6 +1759,62 @@ function App() {
     void shareSetlist(name, paths);
   }, [band.role, setlistShare]);
 
+  // In the practice view the notes sit between the video and the waveform.
+  const scoreCard = scoreDocument ? (
+    <ScoreStudio
+      projectPath={project?.path}
+      externalContext={selectedLoopId ? `loop:${selectedLoopId}` : 'workspace'}
+      compact={practiceMode && scoreFollowsLoop}
+      onCompactChange={setPracticeMode}
+      key={`${scoreDocument.id}:${scoreVersion}`}
+      active={area === 'studio' && !projectTransition.current}
+      initialState={scoreState}
+      initialView={view === 'edit' ? 'notation' : view}
+      onViewChange={setView}
+      selectedTrack={track}
+      onTrackChange={setTrack}
+      onStateChange={setScoreState}
+      onChange={commitScore}
+      editRequest={editRequest}
+      document={scoreDocument}
+      media={player.ref}
+      mediaKey={media?.key || ''}
+      a={a}
+      b={b}
+      onLoad={() => midiInput.current?.click()}
+      onRemove={() => void removeScore()}
+      songDuration={duration}
+      songBpm={songTempo.bpm}
+      onSyncChange={(sync) => void changeRecordingSync(sync)}
+    />
+  ) : (
+    <section className="instrument-card score-empty">
+      <div className="instrument-toolbar">
+        <strong>{t('Score')}</strong>
+        <div className="score-empty-actions">
+          <button
+            className="button light"
+            disabled={!media || restoring || !!projectBusy}
+            title={t(
+              'An empty guitar score with notation and tablature, matching the loop length and rhythm.',
+            )}
+            onClick={() => void startEmptyScore()}
+          >
+            {t('Start with an empty score')}
+          </button>
+          <button className="button subtle" onClick={() => midiInput.current?.click()}>
+            {t('Load MIDI / Guitar Pro')}
+          </button>
+        </div>
+      </div>
+      <p className="analysis-hint score-description">
+        {t(
+          'Load a score file, start with an empty score, take tabs from the video or detect notes in the analysis. Detected notes are only used after you check them.',
+        )}
+      </p>
+    </section>
+  );
+
   return (
     <div
       className={`app ${androidPreview ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''}`}
@@ -1820,9 +1885,13 @@ function App() {
           clock={clock}
           toScore={(time) => {
             const link = scoreState?.alignment;
-            return link && validAlignment(link)
-              ? Math.max(0, Math.min(scoreDocument.duration, mappedTime(time, link)))
-              : time;
+            const position =
+              link && validAlignment(link)
+                ? mappedTime(time, link)
+                : scoreDocument.recordingSync
+                  ? scoreTimeAt(scoreDocument.recordingSync, time)
+                  : time;
+            return Math.max(0, Math.min(scoreDocument.duration, position));
           }}
           title={project?.snapshot.name || media.name}
           subtitle={setlistPosition}
@@ -1943,7 +2012,7 @@ function App() {
                 .filter(Boolean)
                 .join(' · ')}
             </span>
-            {media && (
+            {media && !practiceMode && (
               <TempoBadge
                 rhythm={rhythm}
                 speed={speed}
@@ -1988,9 +2057,18 @@ function App() {
               {practiceMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}{' '}
               {practiceMode ? t('Prepare') : t('Practice view')}
             </button>
+            {media && lyricsSummary.lines > 0 && (
+              <button
+                className="button subtle focus-keep"
+                title={t('The lyrics over the whole screen, karaoke style, following playback.')}
+                onClick={() => setKaraoke(true)}
+              >
+                <MicVocal size={16} /> {t('Karaoke full screen')}
+              </button>
+            )}
             {media && scoreDocument && (
               <button
-                className="button subtle"
+                className="button subtle focus-keep"
                 title={t('Your track over the whole screen, page by page, following playback.')}
                 onClick={() => setInstrumentView(true)}
               >
@@ -2017,7 +2095,7 @@ function App() {
           </div>
         </header>
         <div className={`workspace ${practiceMode ? 'practice-session' : ''}`}>
-          {tempoOpen && media && (
+          {tempoOpen && media && !practiceMode && (
             <TempoPanel
               song={songTempo}
               onSong={changeSongTempo}
@@ -2084,6 +2162,7 @@ function App() {
             {media?.kind === 'audio' && (
               <LyricsOverlay lines={timedLyrics} clock={clock} display={lyricsDisplay} placement="band" />
             )}
+            {practiceMode && scoreDocument && scoreCard}
             <Timeline
               key={sourceVersion}
               peaks={peaks}
@@ -2102,6 +2181,7 @@ function App() {
               snap={songTempo.snap}
               onRange={changeRange}
               zoomRequest={zoomRequest}
+              practice={practiceMode}
             />
             <div className="transport">
               <div className="playback">
@@ -2270,7 +2350,7 @@ function App() {
               onCountIn={setCountIn}
             />
           </Fold>
-          {media && (
+          {media && !practiceMode && (
             <Fold
               id="lyrics"
               className="lyrics-fold"
@@ -2374,57 +2454,7 @@ function App() {
               </button>
             </div>
           )}
-          {scoreDocument ? (
-            <ScoreStudio
-              projectPath={project?.path}
-              externalContext={selectedLoopId ? `loop:${selectedLoopId}` : 'workspace'}
-              compact={practiceMode && scoreFollowsLoop}
-              onCompactChange={setPracticeMode}
-              key={`${scoreDocument.id}:${scoreVersion}`}
-              active={area === 'studio' && !projectTransition.current}
-              initialState={scoreState}
-              initialView={view === 'edit' ? 'notation' : view}
-              onViewChange={setView}
-              selectedTrack={track}
-              onTrackChange={setTrack}
-              onStateChange={setScoreState}
-              onChange={commitScore}
-              editRequest={editRequest}
-              document={scoreDocument}
-              media={player.ref}
-              mediaKey={media?.key || ''}
-              a={a}
-              b={b}
-              onLoad={() => midiInput.current?.click()}
-              onRemove={() => void removeScore()}
-            />
-          ) : (
-            <section className="instrument-card score-empty">
-              <div className="instrument-toolbar">
-                <strong>{t('Score')}</strong>
-                <div className="score-empty-actions">
-                  <button
-                    className="button light"
-                    disabled={!media || restoring || !!projectBusy}
-                    title={t(
-                      'An empty guitar score with notation and tablature, matching the loop length and rhythm.',
-                    )}
-                    onClick={() => void startEmptyScore()}
-                  >
-                    {t('Start with an empty score')}
-                  </button>
-                  <button className="button subtle" onClick={() => midiInput.current?.click()}>
-                    {t('Load MIDI / Guitar Pro')}
-                  </button>
-                </div>
-              </div>
-              <p className="analysis-hint score-description">
-                {t(
-                  'Load a score file, start with an empty score, take tabs from the video or detect notes in the analysis. Detected notes are only used after you check them.',
-                )}
-              </p>
-            </section>
-          )}
+          {!(practiceMode && scoreDocument) && scoreCard}
           <div className="practice-setup">
             {!androidPreview && selectedLoop && media?.kind === 'video' && !restoring && (
               <LoopTabTool

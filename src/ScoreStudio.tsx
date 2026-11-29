@@ -13,6 +13,8 @@ import { canInstallFullBank } from './soundBank';
 import { useScoreSynth } from './useScoreSynth';
 import { t } from './i18n';
 import { Fold } from './Fold';
+import { ScoreSongSync } from './ScoreSongSync';
+import { scoreTimeAt, type ScoreBar, type ScoreSync, type SyncAnchor } from './scoreSync';
 
 export type ScorePlaybackState = {
   track: number;
@@ -32,6 +34,12 @@ export type ScoreDocument = {
   bpm: number;
   meter?: { numerator: number; denominator: number };
   barCount?: number;
+  /** Played bars (repeats unfolded) with their start in score seconds. */
+  bars?: ScoreBar[];
+  /** Sync points stored in a Guitar Pro 8 file for its audio track. */
+  gpSyncPoints?: SyncAnchor[];
+  /** Whole-song sync with the recording; the score itself stays unchanged. */
+  recordingSync?: ScoreSync;
   variableTiming?: boolean;
   edited?: boolean;
   gp?: ArrayBuffer;
@@ -68,7 +76,14 @@ export function ScoreStudio({
   onCompactChange,
   projectPath,
   externalContext,
+  songDuration = 0,
+  songBpm,
+  onSyncChange,
 }: {
+  songDuration?: number;
+  songBpm?: number | null;
+  /** Saves the whole-song sync with the score (without counting as a note edit). */
+  onSyncChange?: (sync: ScoreSync | undefined) => void;
   projectPath?: string;
   externalContext?: string;
   compact?: boolean;
@@ -118,7 +133,9 @@ export function ScoreStudio({
   const [alignment, setAlignment] = useState<Alignment | null>(initialState?.alignment ?? null),
     [linked, setLinked] = useState(!!initialState?.alignment && doc.origin?.kind === 'analysis'),
     // Whether the notes should join in when the recording starts.
-    [follow, setFollow] = useState(!!initialState?.alignment),
+    [follow, setFollow] = useState(!!initialState?.alignment || !!doc.recordingSync),
+    // Following uses the whole-song sync instead of the A/B passage link.
+    [songFollow, setSongFollow] = useState(!initialState?.alignment && !!doc.recordingSync),
     [error, setError] = useState('');
   const [editorOpen, setEditorOpen] = useState(false);
   const [externalBusy, setExternalBusy] = useState(false);
@@ -136,6 +153,12 @@ export function ScoreStudio({
   const previousDocument = useRef(doc);
   useEffect(() => {
     if (previousDocument.current !== doc) {
+      const before = previousDocument.current;
+      if (before.notes === doc.notes && before.tracks === doc.tracks && before.duration === doc.duration) {
+        // Only sync or stem settings changed: keep playing and following.
+        previousDocument.current = doc;
+        return;
+      }
       const next = reconcileScoreState(previousDocument.current, doc, {
         track,
         start,
@@ -176,6 +199,8 @@ export function ScoreStudio({
     alignment,
     notes,
     sampler,
+    sync: songFollow ? (doc.recordingSync ?? null) : null,
+    practiceSync: doc.recordingSync ?? null,
   });
   controls.current = {
     compact,
@@ -190,6 +215,8 @@ export function ScoreStudio({
     alignment,
     notes,
     sampler,
+    sync: songFollow ? (doc.recordingSync ?? null) : null,
+    practiceSync: doc.recordingSync ?? null,
   };
   const previousMedia = useRef(mediaKey);
   useEffect(() => {
@@ -219,13 +246,19 @@ export function ScoreStudio({
         elapsed = Math.min(0.1, (stamp - previous) / 1000);
       previous = stamp;
       let running = c.playing;
-      const follow = c.compact ? c.practiceAlignment : c.linked ? c.alignment : null;
+      const follow = c.compact ? c.practiceAlignment : c.linked && !c.sync ? c.alignment : null;
+      const songSync = c.compact ? (c.practiceAlignment ? null : c.practiceSync) : c.linked ? c.sync : null;
       if (follow && media.current) {
         const video = media.current,
           m = follow;
         const inside = video.currentTime >= m.mediaStart && video.currentTime < m.mediaEnd;
         clock.current = Math.max(0, Math.min(doc.duration, mappedTime(video.currentTime, m)));
         running = inside && !video.paused && !video.seeking;
+      } else if (songSync && media.current) {
+        const video = media.current,
+          position = scoreTimeAt(songSync, video.currentTime);
+        clock.current = Math.max(0, Math.min(doc.duration, position));
+        running = position >= 0 && position < doc.duration && !video.paused && !video.seeking;
       } else if (running) {
         clock.current += elapsed * c.speed;
         if (c.loop && c.end > c.start && (clock.current >= c.end || clock.current < c.start))
@@ -292,7 +325,7 @@ export function ScoreStudio({
   }, [active]);
   // One transport: when the recording starts and the passage is linked, the notes join in.
   useEffect(() => {
-    if (!active || compact || !follow || !alignment || linked) return;
+    if (!active || compact || !follow || !(songFollow ? doc.recordingSync : alignment) || linked) return;
     const started = (event: Event) => {
       if (event.target !== media.current) return;
       setPlaying(false);
@@ -301,7 +334,7 @@ export function ScoreStudio({
     };
     document.addEventListener('play', started, true);
     return () => document.removeEventListener('play', started, true);
-  }, [active, compact, follow, alignment, linked, media]);
+  }, [active, compact, follow, alignment, linked, media, songFollow, doc.recordingSync]);
   useEffect(() => {
     if (compact) {
       setPlaying(false);
@@ -319,8 +352,27 @@ export function ScoreStudio({
     >
       {compact ? (
         <div className="practice-score-bar">
-          <span>
-            {doc.tracks.find((item) => item.id === track)?.name ?? doc.name} · {t('follows the video')}
+          <span className="practice-score-track">
+            {doc.tracks.length > 1 ? (
+              <select
+                aria-label={t('Track')}
+                value={track}
+                onChange={(e) => {
+                  const next = +e.target.value;
+                  setTrack(next);
+                  onTrackChange?.(next);
+                }}
+              >
+                {doc.tracks.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              (doc.tracks.find((item) => item.id === track)?.name ?? doc.name)
+            )}{' '}
+            · {t('follows the video')}
           </span>
           <button className="button subtle small" onClick={() => onCompactChange?.(false)}>
             {t('Prepare')}
@@ -514,13 +566,45 @@ export function ScoreStudio({
               setTime(clock.current);
             }}
           />
+          <ScoreSongSync
+            doc={doc}
+            media={media}
+            time={time}
+            songDuration={songDuration}
+            songBpm={songBpm}
+            following={linked && songFollow && !!doc.recordingSync}
+            onChange={(next) => {
+              onSyncChange?.(next);
+              if (!next && songFollow) {
+                setLinked(false);
+                setSongFollow(false);
+                setFollow(false);
+              } else if (next && !linked) {
+                setSongFollow(true);
+                setFollow(true);
+              }
+            }}
+            onFollow={async (on) => {
+              if (on && !doc.recordingSync) onSyncChange?.({ rate: 1, anchors: [] });
+              setPlaying(false);
+              setSongFollow(on);
+              setFollow(on);
+              setLinked(on);
+              if (on)
+                try {
+                  await enableAudio();
+                } catch {
+                  // The notes still follow the recording visually.
+                }
+            }}
+          />
           <Fold
             id="score-sync"
             defaultOpen={!alignment}
             className="score-sync"
-            title={t('Sync with the recording')}
+            title={t('Link a passage (A/B)')}
             meta={
-              linked
+              linked && !songFollow
                 ? t('Follows the recording')
                 : alignment
                   ? t('{scoreStart}–{scoreEnd} notes ↔ {mediaStart}–{mediaEnd} recording', {
@@ -582,6 +666,7 @@ export function ScoreStudio({
                 title={!validAlignment(candidate) ? t('Choose a passage in both players.') : undefined}
                 onClick={async () => {
                   setAlignment(candidate);
+                  setSongFollow(false);
                   setFollow(true);
                   try {
                     await enableAudio();
@@ -601,6 +686,7 @@ export function ScoreStudio({
                   try {
                     await enableAudio();
                     setPlaying(false);
+                    setSongFollow(false);
                     setFollow(!linked);
                     setLinked(!linked);
                   } catch {

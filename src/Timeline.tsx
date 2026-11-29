@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
-import { Maximize2, Minus, Plus, ScanSearch } from 'lucide-react';
+import { Grid3x3, Maximize2, Minus, Plus, ScanSearch } from 'lucide-react';
 import { formatTime, validLoop, type Loop } from './music';
 import { loopColor } from './loopColors';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
@@ -39,7 +39,17 @@ type Props = Range & {
   onRange: (range: Range, moved: 'a' | 'b' | 'both') => void;
   /** Increments to request a quick zoom on the current A/B (e.g. from a keyboard shortcut). */
   zoomRequest?: number;
+  /** Practice view: no bar grid and no grid switch. */
+  practice?: boolean;
 };
+const GRID_KEY = 'loopstudio.timeline.grid';
+function readGrid() {
+  try {
+    return localStorage.getItem(GRID_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
 const COLUMNS = 600;
 type Marker = 'a' | 'b' | 'both';
 type Drag = { pointer: number; marker: Marker; range: Range; from: number };
@@ -60,10 +70,16 @@ export function Timeline({
   onSeek,
   onRange,
   zoomRequest = 0,
+  practice = false,
 }: Props) {
-  const time = usePlaybackTime(clock);
+  const playbackTime = usePlaybackTime(clock);
   const waveform = useRef<HTMLDivElement>(null),
     dragging = useRef<Drag | null>(null);
+  const [showGrid, setShowGrid] = useState(readGrid);
+  // Position while the playhead is dragged; the recording is seeked along the way.
+  const [scrub, setScrub] = useState<number | null>(null);
+  const scrubbing = useRef<{ pointer: number; sent: number } | null>(null);
+  const time = scrub ?? playbackTime;
   const [preview, setPreview] = useState<Range | null>(null);
   // Zoomed part of the recording; null shows everything.
   const [zoom, setZoom] = useState<View | null>(null);
@@ -94,6 +110,34 @@ export function Timeline({
   function at(event: { clientX: number }) {
     const box = waveform.current!.getBoundingClientRect();
     return view.start + pointerTime(event.clientX, box.left, box.width, span);
+  }
+  /** Click, tap or drag anywhere on the waveform: the playhead goes exactly there. */
+  function scrubStart(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || !(duration > 0)) return;
+    const position = Math.max(0, Math.min(duration, at(event)));
+    event.currentTarget.setPointerCapture(event.pointerId);
+    scrubbing.current = { pointer: event.pointerId, sent: performance.now() };
+    setScrub(position);
+    onSeek(position);
+  }
+  function scrubMove(event: PointerEvent<HTMLDivElement>, finish = false) {
+    const drag = scrubbing.current;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    const position = Math.max(0, Math.min(duration, at(event)));
+    const now = performance.now();
+    // Seeking a video on every pointer move stutters; send at most every 80 ms while dragging.
+    if (finish || now - drag.sent > 80) {
+      drag.sent = now;
+      onSeek(position);
+    }
+    if (finish) {
+      scrubbing.current = null;
+      setScrub(null);
+    } else setScrub(position);
+  }
+  function scrubCancel() {
+    scrubbing.current = null;
+    setScrub(null);
   }
   // Width for the grid density; the waveform itself scales with the SVG.
   useEffect(() => {
@@ -180,7 +224,8 @@ export function Timeline({
       : `${length.toFixed(2)} s${barCount !== null ? ` · ${t('{bars} bars', { bars: barCount })}` : ''}`;
   // Bar, beat and half-beat lines from A across the visible part, as long as they stay readable.
   const beat = rhythm ? beatSeconds(rhythm) : null;
-  const grid = valid && rhythm ? gridLines(range.a!, range.b!, rhythm, view, width) : [];
+  const gridOn = showGrid && !practice;
+  const grid = gridOn && valid && rhythm ? gridLines(range.a!, range.b!, rhythm, view, width) : [];
   const zoomFactor = duration > 0 ? duration / span : 1;
   return (
     <div className="timeline-wrap">
@@ -242,6 +287,29 @@ export function Timeline({
               ? `${t('Whole song')} · ×${zoomFactor < 10 ? zoomFactor.toFixed(1) : Math.round(zoomFactor)}`
               : t('Whole song')}
           </button>
+          {!practice && (
+            <button
+              type="button"
+              className={`zoom-button ${showGrid ? 'active' : ''}`}
+              aria-pressed={showGrid}
+              title={
+                rhythm
+                  ? t('Show or hide the bar grid in the waveform')
+                  : t('The bar grid appears once the song tempo is known.')
+              }
+              onClick={() => {
+                const next = !showGrid;
+                setShowGrid(next);
+                try {
+                  localStorage.setItem(GRID_KEY, next ? '1' : '0');
+                } catch {
+                  // Not remembering the choice is fine.
+                }
+              }}
+            >
+              <Grid3x3 size={13} /> {t('Bar grid')}
+            </button>
+          )}
           <span className="zoom-end">{formatTime(duration)}</span>
         </span>
       </div>
@@ -294,153 +362,173 @@ export function Timeline({
           ))}
         </div>
       )}
-      <div className="waveform" ref={waveform}>
-        <svg viewBox="0 0 1000 62" preserveAspectRatio="none" aria-hidden="true">
-          {peaks.length ? (
-            <>
-              <g fill="#434f60">{bars}</g>
-              {valid && (
-                <>
-                  <defs>
-                    <clipPath id={selectionId}>
-                      <rect x={x(range.a!) * 10} y="0" width={(x(range.b!) - x(range.a!)) * 10} height="62" />
-                    </clipPath>
-                  </defs>
-                  <g fill="#f5a524" clipPath={`url(#${selectionId})`}>
-                    {bars}
-                  </g>
-                </>
-              )}
-            </>
-          ) : (
-            <line x1="0" x2="1000" y1="31" y2="31" stroke="#434f60" strokeWidth="2" />
+      <div className="waveform">
+        <div
+          className={`wave-area ${scrub !== null ? 'scrubbing' : ''}`}
+          ref={waveform}
+          onPointerDown={scrubStart}
+          onPointerMove={(event) => scrubMove(event)}
+          onPointerUp={(event) => scrubMove(event, true)}
+          onPointerCancel={scrubCancel}
+          onLostPointerCapture={scrubCancel}
+        >
+          <svg viewBox="0 0 1000 62" preserveAspectRatio="none" aria-hidden="true">
+            {peaks.length ? (
+              <>
+                <g fill="#434f60">{bars}</g>
+                {valid && (
+                  <>
+                    <defs>
+                      <clipPath id={selectionId}>
+                        <rect
+                          x={x(range.a!) * 10}
+                          y="0"
+                          width={(x(range.b!) - x(range.a!)) * 10}
+                          height="62"
+                        />
+                      </clipPath>
+                    </defs>
+                    <g fill="#f5a524" clipPath={`url(#${selectionId})`}>
+                      {bars}
+                    </g>
+                  </>
+                )}
+              </>
+            ) : (
+              <line x1="0" x2="1000" y1="31" y2="31" stroke="#434f60" strokeWidth="2" />
+            )}
+          </svg>
+          {valid && (
+            <div
+              className={`loop-region ${looping ? '' : 'inactive'}`}
+              style={{
+                left: `${x(range.a!)}%`,
+                width: `${x(range.b!) - x(range.a!)}%`,
+              }}
+            />
           )}
-        </svg>
-        {valid && (
+          {grid.map((line) => (
+            <i
+              key={line.time}
+              className={`bar-line ${line.kind} ${line.inside ? 'inside' : ''}`}
+              style={{ left: `${x(line.time)}%` }}
+              aria-hidden="true"
+            >
+              {line.kind === 'bar' && zoomed && line.bar >= 1 && <b>{line.bar}</b>}
+            </i>
+          ))}
+          {valid && (
+            <button
+              type="button"
+              role="slider"
+              className="loop-grip"
+              aria-label={t('Move the whole loop')}
+              aria-valuemin={0}
+              aria-valuemax={Math.max(0, duration - (range.b! - range.a!))}
+              aria-valuenow={range.a!}
+              aria-valuetext={`${formatTime(range.a!)} – ${formatTime(range.b!)}`}
+              title={t(
+                'Drag to move the whole loop; the length stays the same. Arrow keys: 10 ms, with Shift: one beat.',
+              )}
+              disabled={disabled || duration < 0.1}
+              style={{
+                left: `${Math.max(0, x(range.a!))}%`,
+                width: `${Math.min(100, x(range.b!)) - Math.max(0, x(range.a!))}%`,
+              }}
+              onPointerDown={(event) => start(event, 'both')}
+              onPointerMove={(event) => move(event)}
+              onPointerUp={(event) => move(event, true)}
+              onPointerCancel={cancel}
+              onLostPointerCapture={cancel}
+              onKeyDown={(event) => {
+                const direction = ['ArrowLeft', 'ArrowDown'].includes(event.key)
+                  ? -1
+                  : ['ArrowRight', 'ArrowUp'].includes(event.key)
+                    ? 1
+                    : 0;
+                if (!direction) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const step = event.shiftKey ? (beat ?? 0.1) : 0.01;
+                onRange(moveRange({ a, b }, direction * step, duration), 'both');
+              }}
+            >
+              <span aria-hidden="true">⟷</span>
+            </button>
+          )}
           <div
-            className={`loop-region ${looping ? '' : 'inactive'}`}
-            style={{
-              left: `${x(range.a!)}%`,
-              width: `${x(range.b!) - x(range.a!)}%`,
-            }}
-          />
-        )}
-        {grid.map((line) => (
-          <i
-            key={line.time}
-            className={`bar-line ${line.kind} ${line.inside ? 'inside' : ''}`}
-            style={{ left: `${x(line.time)}%` }}
+            className="playhead"
+            hidden={time < view.start || time > view.end}
+            style={{ transform: `translateX(${(x(time) / 100) * width}px)` }}
             aria-hidden="true"
           >
-            {line.kind === 'bar' && zoomed && line.bar >= 1 && <b>{line.bar}</b>}
-          </i>
-        ))}
-        {valid && (
-          <button
-            type="button"
-            role="slider"
-            className="loop-grip"
-            aria-label={t('Move the whole loop')}
-            aria-valuemin={0}
-            aria-valuemax={Math.max(0, duration - (range.b! - range.a!))}
-            aria-valuenow={range.a!}
-            aria-valuetext={`${formatTime(range.a!)} – ${formatTime(range.b!)}`}
-            title={t(
-              'Drag to move the whole loop; the length stays the same. Arrow keys: 10 ms, with Shift: one beat.',
-            )}
-            disabled={disabled || duration < 0.1}
-            style={{
-              left: `${Math.max(0, x(range.a!))}%`,
-              width: `${Math.min(100, x(range.b!)) - Math.max(0, x(range.a!))}%`,
-            }}
-            onPointerDown={(event) => start(event, 'both')}
-            onPointerMove={(event) => move(event)}
-            onPointerUp={(event) => move(event, true)}
-            onPointerCancel={cancel}
-            onLostPointerCapture={cancel}
-            onKeyDown={(event) => {
-              const direction = ['ArrowLeft', 'ArrowDown'].includes(event.key)
-                ? -1
-                : ['ArrowRight', 'ArrowUp'].includes(event.key)
-                  ? 1
-                  : 0;
-              if (!direction) return;
-              event.preventDefault();
-              event.stopPropagation();
-              const step = event.shiftKey ? (beat ?? 0.1) : 0.01;
-              onRange(moveRange({ a, b }, direction * step, duration), 'both');
-            }}
-          >
-            <span aria-hidden="true">⟷</span>
-          </button>
-        )}
-        <div
-          className="playhead"
-          hidden={time < view.start || time > view.end}
-          style={{ left: `${x(time)}%` }}
-        />
-        <input
-          className="seek"
-          aria-label={t('Playback position')}
-          type="range"
-          min={view.start}
-          max={view.end || 1}
-          step="0.01"
-          value={Math.max(view.start, Math.min(time, view.end || 1))}
-          onChange={(event) => onSeek(+event.target.value)}
-        />
-        {(['a', 'b'] as const).map(
-          (marker) =>
-            range[marker] !== null && (
-              <button
-                key={marker}
-                type="button"
-                role="slider"
-                className={`loop-marker ${marker === 'b' ? 'b-marker' : ''}`}
-                aria-label={marker === 'a' ? t('Move loop start A') : t('Move loop end B')}
-                aria-valuemin={marker === 'a' ? 0 : (a ?? 0) + 0.1}
-                aria-valuemax={marker === 'b' ? duration : (b ?? duration) - 0.1}
-                aria-valuenow={range[marker]!}
-                aria-valuetext={formatTime(range[marker]!)}
-                title={`${marker.toUpperCase()} · ${formatTime(range[marker]!)} · ${
-                  snap && beat ? t('drag; snaps to whole bars (Alt: free)') : t('drag with the mouse')
-                }`}
-                disabled={disabled || duration < 0.1}
-                hidden={range[marker]! < view.start - 1e-6 || range[marker]! > view.end + 1e-6}
-                style={{ left: `${x(range[marker]!)}%` }}
-                onPointerDown={(event) => start(event, marker)}
-                onPointerMove={(event) => move(event)}
-                onPointerUp={(event) => move(event, true)}
-                onPointerCancel={cancel}
-                onLostPointerCapture={cancel}
-                onKeyDown={(event) => {
-                  const current = range[marker]!;
-                  if (event.key === 'Escape') {
+            <i className="playhead-line" />
+            <i className="playhead-knob" />
+          </div>
+          <input
+            className="seek"
+            tabIndex={0}
+            aria-label={t('Playback position')}
+            type="range"
+            min={view.start}
+            max={view.end || 1}
+            step="0.01"
+            value={Math.max(view.start, Math.min(time, view.end || 1))}
+            onChange={(event) => onSeek(+event.target.value)}
+          />
+          {(['a', 'b'] as const).map(
+            (marker) =>
+              range[marker] !== null && (
+                <button
+                  key={marker}
+                  type="button"
+                  role="slider"
+                  className={`loop-marker ${marker === 'b' ? 'b-marker' : ''}`}
+                  aria-label={marker === 'a' ? t('Move loop start A') : t('Move loop end B')}
+                  aria-valuemin={marker === 'a' ? 0 : (a ?? 0) + 0.1}
+                  aria-valuemax={marker === 'b' ? duration : (b ?? duration) - 0.1}
+                  aria-valuenow={range[marker]!}
+                  aria-valuetext={formatTime(range[marker]!)}
+                  title={`${marker.toUpperCase()} · ${formatTime(range[marker]!)} · ${
+                    snap && beat ? t('drag; snaps to whole bars (Alt: free)') : t('drag with the mouse')
+                  }`}
+                  disabled={disabled || duration < 0.1}
+                  hidden={range[marker]! < view.start - 1e-6 || range[marker]! > view.end + 1e-6}
+                  style={{ left: `${x(range[marker]!)}%` }}
+                  onPointerDown={(event) => start(event, marker)}
+                  onPointerMove={(event) => move(event)}
+                  onPointerUp={(event) => move(event, true)}
+                  onPointerCancel={cancel}
+                  onLostPointerCapture={cancel}
+                  onKeyDown={(event) => {
+                    const current = range[marker]!;
+                    if (event.key === 'Escape') {
+                      event.stopPropagation();
+                      dragging.current = null;
+                      setPreview(null);
+                      return;
+                    }
+                    const target =
+                      event.key === 'Home'
+                        ? 0
+                        : event.key === 'End'
+                          ? duration
+                          : ['ArrowLeft', 'ArrowDown'].includes(event.key)
+                            ? current - (event.shiftKey ? 1 : 0.1)
+                            : ['ArrowRight', 'ArrowUp'].includes(event.key)
+                              ? current + (event.shiftKey ? 1 : 0.1)
+                              : null;
+                    if (target === null) return;
+                    event.preventDefault();
                     event.stopPropagation();
-                    dragging.current = null;
-                    setPreview(null);
-                    return;
-                  }
-                  const target =
-                    event.key === 'Home'
-                      ? 0
-                      : event.key === 'End'
-                        ? duration
-                        : ['ArrowLeft', 'ArrowDown'].includes(event.key)
-                          ? current - (event.shiftKey ? 1 : 0.1)
-                          : ['ArrowRight', 'ArrowUp'].includes(event.key)
-                            ? current + (event.shiftKey ? 1 : 0.1)
-                            : null;
-                  if (target === null) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onRange(moveMarker({ a, b }, marker, target, duration), marker);
-                }}
-              >
-                <span>{marker.toUpperCase()}</span>
-              </button>
-            ),
-        )}
+                    onRange(moveMarker({ a, b }, marker, target, duration), marker);
+                  }}
+                >
+                  <span>{marker.toUpperCase()}</span>
+                </button>
+              ),
+          )}
+        </div>
       </div>
     </div>
   );
