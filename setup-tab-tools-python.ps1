@@ -33,7 +33,7 @@ function Get-VerifiedFile([string]$Url, [string]$Destination, [string]$Sha256) {
     if ((Test-Path -LiteralPath $Destination) -and (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash -eq $Sha256) { return }
     New-Item -ItemType Directory -Force (Split-Path $Destination -Parent) | Out-Null
     $part = "$Destination.part"
-    & curl.exe -fL --retry 3 --connect-timeout 20 $Url -o $part
+    & curl.exe -fL --retry 3 --connect-timeout 20 --ssl-revoke-best-effort $Url -o $part
     if ($LASTEXITCODE -ne 0) { throw "Download fehlgeschlagen: $Url" }
     if ((Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash -ne $Sha256) { throw "Pruefsumme stimmt nicht: $Destination" }
     Move-Item -LiteralPath $part -Destination $Destination -Force
