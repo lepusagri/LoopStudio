@@ -67,7 +67,8 @@ export function parseUltraStar(text: string): UltraStarSong {
         const last = words[words.length - 1];
         last.text = last.text.replace(/-$/, '') + piece;
       }
-      open = piece ? !/\s$/.test(raw) : open;
+      // A trailing space (or a syllable that is only a space) ends the word.
+      open = piece ? !/\s$/.test(raw) : open && !/\s/.test(raw);
     }
     if (words.length) {
       const line: LyricLine = {
@@ -82,6 +83,7 @@ export function parseUltraStar(text: string): UltraStarSong {
   };
 
   for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+    // Trailing spaces stay on note rows: many files mark the end of a word with them.
     const row = raw.replace(/\s+$/, '');
     if (!row || row.startsWith('#')) continue;
     const player = row.match(/^P\s*([123])\s*$/i);
@@ -102,7 +104,7 @@ export function parseUltraStar(text: string): UltraStarSong {
       if (relative) base += Number(lineBreak[2] ?? lineBreak[1]);
       continue;
     }
-    const note = row.match(NOTE);
+    const note = raw.match(NOTE);
     if (!note) continue;
     const start = seconds(base + Number(note[2]));
     const end = seconds(base + Number(note[2]) + Number(note[3]));
