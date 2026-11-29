@@ -5119,3 +5119,116 @@ input[type='range'] {
   font-size: 14px;
   font-weight: 700;
 }
+
+/* Setlists */
+.setlists {
+  display: grid;
+  gap: 10px;
+}
+.setlist-hint {
+  margin: 0;
+  color: var(--muted);
+}
+.setlist-card {
+  border: 1px solid #323c4a;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.setlist-card.running {
+  border-color: var(--lime);
+}
+.setlist-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.setlist-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.setlist-name small {
+  color: var(--muted);
+}
+.setlist-editor {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.setlist-editor label {
+  display: grid;
+  gap: 4px;
+}
+.setlist-songs {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.setlist-songs li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.setlist-songs li.current .setlist-song {
+  color: var(--lime);
+  font-weight: 600;
+}
+.setlist-song {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.setlist-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.setlist-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.setlist-bar-label {
+  color: var(--muted);
+}
+.setlist-bar-song {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.setlist-bar-song small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.setlist-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #4caf5026;
+  color: #8bd48e;
+  white-space: nowrap;
+}
+.setlist-badge.loading {
+  background: #ffb30026;
+  color: #ffcc66;
+}

@@ -24,6 +24,8 @@ export type BandPeer = {
   projectKey: string | null;
   follow: 'loading' | 'ready' | 'error' | null;
   progress: number | null;
+  setlistReady: number | null;
+  setlistTotal: number | null;
 };
 export type HostInfo = { port: number; addresses: string[]; peers: BandPeer[]; projectKey: string | null };
 
@@ -44,8 +46,12 @@ export type BandSessionState = {
   follow: FollowState | null;
   /** Slave only: play the sound on this device too (off: muted, picture and notes only). */
   localAudio: boolean;
+  /** Slave only: the master's setlist and which of its songs are already on this device. */
+  setlist: BandSetlist | null;
   error: string;
 };
+
+export type BandSetlist = { name: string; songs: { key: string; name: string }[]; ready: string[] };
 
 type ProjectOpen = {
   key: string;
@@ -60,6 +66,7 @@ const OFF: BandSessionState = {
   stats: null,
   follow: null,
   localAudio: false,
+  setlist: null,
   error: '',
 };
 let state: BandSessionState = OFF;
@@ -76,6 +83,9 @@ let retries = 0;
 let lastProject: ProjectOpen | null = null;
 /** The master's latest playback anchor (slave). Kept out of React state: it changes every 2 s. */
 let anchor: Anchor | null = null;
+/** Slave: the songs of the master's setlist with their file lists, loaded ahead in this order. */
+let setlistSongs: ProjectOpen[] = [];
+let prefetchToken = 0;
 
 function set(patch: Partial<BandSessionState>) {
   state = { ...state, ...patch };
@@ -152,6 +162,8 @@ function connect(url: string, name: string, role: 'master' | 'slave', resume = f
       anchor = null;
       lastProject = message as BandMessage & ProjectOpen;
       void follow(next, lastProject);
+    } else if (message.type === 'setlist') {
+      receiveSetlist(next, message);
     } else if (message.type === 'reload') {
       if (lastProject) void follow(next, lastProject, true);
     } else if (message.type === 'kicked') {
@@ -168,7 +180,7 @@ function connect(url: string, name: string, role: 'master' | 'slave', resume = f
   set(
     resume
       ? { role, stats: null, error: '' }
-      : { role, stats: null, follow: null, localAudio: false, error: '' },
+      : { role, stats: null, follow: null, localAudio: false, setlist: null, error: '' },
   );
   next.connect();
 }
@@ -252,6 +264,8 @@ export async function joinMaster(address: string, name: string): Promise<boolean
 export function leaveSession(): void {
   wanted = null;
   lastProject = null;
+  setlistSongs = [];
+  prefetchToken++;
   stopRetrying();
   followToken++;
   client?.close();
@@ -284,12 +298,87 @@ export async function shareProject(path: string): Promise<void> {
   }
 }
 
-function report(current: BandClient, follow: FollowState) {
+/** Master: share the setlist with every device so they load its songs ahead; empty ends it. */
+export async function shareSetlist(name: string, paths: string[]): Promise<void> {
+  if (state.role !== 'master') return;
+  try {
+    await invoke('band_share_setlist', { name, paths });
+  } catch (e) {
+    set({ error: t('The setlist could not be shared: {reason}', { reason: String(e) }) });
+  }
+}
+
+function report(current: BandClient, follow: FollowState | null = state.follow) {
   current.setReport({
-    projectKey: follow.key,
-    follow: follow.state === 'opening' ? 'loading' : follow.state,
-    progress: follow.total ? follow.done / follow.total : null,
+    projectKey: follow?.key ?? null,
+    follow: !follow ? null : follow.state === 'opening' ? 'loading' : follow.state,
+    progress: follow?.total ? follow.done / follow.total : null,
+    ...(state.setlist
+      ? { setlistReady: state.setlist.ready.length, setlistTotal: state.setlist.songs.length }
+      : {}),
   });
+}
+
+function isSong(value: unknown): value is ProjectOpen {
+  const song = value as ProjectOpen;
+  return (
+    !!song &&
+    typeof song.key === 'string' &&
+    typeof song.projectFile === 'string' &&
+    Array.isArray(song.files)
+  );
+}
+
+function receiveSetlist(current: BandClient, message: BandMessage) {
+  const songs = Array.isArray(message.songs) ? message.songs.filter(isSong) : [];
+  setlistSongs = songs;
+  set({
+    setlist: songs.length
+      ? {
+          name: typeof message.name === 'string' ? message.name : '',
+          songs: songs.map((song) => ({ key: song.key, name: song.name })),
+          ready: [],
+        }
+      : null,
+  });
+  report(current);
+  void prefetch(current);
+}
+
+function markReady(current: BandClient, key: string) {
+  const setlist = state.setlist;
+  if (!setlist || setlist.ready.includes(key) || !setlist.songs.some((song) => song.key === key)) return;
+  set({ setlist: { ...setlist, ready: [...setlist.ready, key] } });
+  report(current);
+}
+
+/**
+ * Loads the setlist's songs into the band cache one after another, in setlist order. The song to
+ * open always goes first: its download stops this one, which starts again once that song is open.
+ */
+async function prefetch(current: BandClient) {
+  const token = ++prefetchToken;
+  for (const song of setlistSongs) {
+    if (token !== prefetchToken || client !== current) return;
+    if (state.setlist?.ready.includes(song.key)) continue;
+    const following = state.follow?.key === song.key && state.follow.state !== 'error';
+    if (following) continue;
+    try {
+      await invoke<string>('band_fetch_project', {
+        base: current.httpBase(),
+        key: song.key,
+        projectFile: song.projectFile,
+        files: song.files,
+        force: false,
+        background: true,
+      });
+    } catch {
+      // Stopped by the song being opened, or failed; the next round tries again.
+      return;
+    }
+    if (token !== prefetchToken || client !== current) return;
+    markReady(current, song.key);
+  }
 }
 
 /** Master: ask one device to check and reopen the song, or remove it from the session. */
@@ -335,9 +424,11 @@ async function follow(current: BandClient, message: ProjectOpen, force = false) 
     update({ state: 'opening' });
     if (opener) await opener(path);
     update({ state: 'ready' });
+    if (token === followToken) markReady(current, message.key);
   } catch (e) {
     update({ state: 'error', error: String(e) });
   } finally {
     unlisten();
+    if (token === followToken && client === current && setlistSongs.length) void prefetch(current);
   }
 }

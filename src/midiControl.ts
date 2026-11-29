@@ -20,7 +20,9 @@ export type MidiAction =
   | 'slower'
   | 'faster'
   | 'practiceView'
-  | 'lyricsMark';
+  | 'lyricsMark'
+  | 'previousSong'
+  | 'nextSong';
 
 /** Labels are English source texts for t(). */
 export const MIDI_ACTIONS: { id: MidiAction; label: string }[] = [
@@ -37,6 +39,8 @@ export const MIDI_ACTIONS: { id: MidiAction; label: string }[] = [
   { id: 'faster', label: 'Faster (+5 %)' },
   { id: 'practiceView', label: 'Practice view on / off' },
   { id: 'lyricsMark', label: 'Set lyrics sync marker' },
+  { id: 'previousSong', label: 'Previous song of the setlist' },
+  { id: 'nextSong', label: 'Next song of the setlist' },
 ];
 
 /** A note, a controller (CC) or a program change, on a channel from 1 to 16. */

@@ -42,6 +42,8 @@ struct Known {
 #[derive(Default)]
 pub struct FetchState {
     cancel: Mutex<Option<Arc<AtomicBool>>>,
+    /// The download of a setlist song in the background, which any other download cancels.
+    background: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -220,6 +222,7 @@ pub async fn band_fetch_project(
     project_file: String,
     files: Vec<RemoteFile>,
     force: Option<bool>,
+    background: Option<bool>,
 ) -> Result<String, String> {
     let invalid = || -> String {
         crate::tr!(
@@ -239,9 +242,20 @@ pub async fn band_fetch_project(
     }
     let cancel = Arc::new(AtomicBool::new(false));
     {
+        // The song to open goes first: it stops a setlist song loading in the background.
         let state = app.state::<FetchState>();
-        let mut current = state.cancel.lock().map_err(|e| e.to_string())?;
-        if let Some(previous) = current.replace(cancel.clone()) {
+        let mut ahead = state.background.lock().map_err(|e| e.to_string())?;
+        if let Some(previous) = ahead.take() {
+            previous.store(true, Ordering::SeqCst);
+        }
+        if background.unwrap_or(false) {
+            *ahead = Some(cancel.clone());
+        } else if let Some(previous) = state
+            .cancel
+            .lock()
+            .map_err(|e| e.to_string())?
+            .replace(cancel.clone())
+        {
             previous.store(true, Ordering::SeqCst);
         }
     }

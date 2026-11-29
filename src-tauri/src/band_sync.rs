@@ -53,6 +53,9 @@ struct PeerEntry {
     project_key: Option<String>,
     follow: Option<String>,
     progress: Option<f64>,
+    /// Songs of the setlist already on the device, and how many it has.
+    setlist_ready: Option<u64>,
+    setlist_total: Option<u64>,
     /// Set by the master: the client gets `kicked`, then the connection closes.
     kicked: bool,
 }
@@ -70,8 +73,13 @@ struct Shared {
     /// The master's last playback anchor, likewise sent to clients that join later.
     anchor: Mutex<Option<String>>,
     anchor_seq: AtomicU64,
-    /// Files of the shared project by SHA-256: the only files the hub hands out.
+    /// Files of the shared project by SHA-256: with those of the setlist the only files the hub
+    /// hands out.
     files: Mutex<HashMap<String, Served>>,
+    /// The last `setlist` message, sent again to every client that joins later.
+    setlist: Mutex<Option<String>>,
+    /// Files of all songs in the setlist, so devices can load them ahead.
+    setlist_files: Mutex<HashMap<String, Served>>,
     /// SHA-256 of large files already hashed, by path, size and modification time.
     hashes: Mutex<HashMap<(PathBuf, u64, SystemTime), String>>,
 }
@@ -94,6 +102,9 @@ pub struct Peer {
     follow: Option<String>,
     /// Download progress 0–1 while loading.
     progress: Option<f64>,
+    /// Songs of the setlist the device has loaded, of how many.
+    setlist_ready: Option<u64>,
+    setlist_total: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -152,6 +163,8 @@ impl Host {
                         project_key: p.project_key.clone(),
                         follow: p.follow.clone(),
                         progress: p.progress,
+                        setlist_ready: p.setlist_ready,
+                        setlist_total: p.setlist_total,
                     })
                     .collect();
                 list.sort_by_key(|p| p.id);
@@ -283,15 +296,14 @@ fn serve_file(mut stream: TcpStream, shared: &Shared) -> Result<(), String> {
         .and_then(|path| path.strip_prefix("/files/"))
         .unwrap_or("")
         .to_owned();
-    let served = shared
-        .files
-        .lock()
-        .ok()
-        .and_then(|files| match files.get(&sha) {
+    let lookup = |map: &Mutex<HashMap<String, Served>>| {
+        map.lock().ok().and_then(|files| match files.get(&sha) {
             Some(Served::Disk(path)) => Some(Served::Disk(path.clone())),
             Some(Served::Memory(bytes)) => Some(Served::Memory(bytes.clone())),
             None => None,
-        });
+        })
+    };
+    let served = lookup(&shared.files).or_else(|| lookup(&shared.setlist_files));
     let Some(served) = served else {
         let body = "not shared";
         return stream
@@ -377,6 +389,8 @@ fn serve(
                 project_key: None,
                 follow: None,
                 progress: None,
+                setlist_ready: None,
+                setlist_total: None,
                 kicked: false,
             },
         );
@@ -386,6 +400,9 @@ fn serve(
         &mut ws,
         json!({ "type": "welcome", "v": PROTOCOL, "hubTime": now() }),
     )?;
+    if let Some(setlist) = shared.setlist.lock().ok().and_then(|p| p.clone()) {
+        ws.send(Message::text(setlist)).map_err(|e| e.to_string())?;
+    }
     if let Some(project) = shared.project.lock().ok().and_then(|p| p.clone()) {
         ws.send(Message::text(project)).map_err(|e| e.to_string())?;
     }
@@ -476,6 +493,8 @@ fn handle(
             peer.project_key = text("projectKey");
             peer.follow = text("follow");
             peer.progress = message.get("progress").and_then(Value::as_f64);
+            peer.setlist_ready = message.get("setlistReady").and_then(Value::as_u64);
+            peer.setlist_total = message.get("setlistTotal").and_then(Value::as_u64);
         }),
         Some("anchor") if master => {
             let mut anchor = message.clone();
@@ -564,8 +583,18 @@ fn hash_large(
     Ok(sha)
 }
 
-/// Lists the project folder, makes its files available for download and tells every client.
-fn share(shared: &Shared, project_file: &Path) -> Result<Value, String> {
+/// A project folder as the hub offers it: its file list for the devices and the files by SHA-256.
+struct Manifest {
+    key: String,
+    name: String,
+    project_file: String,
+    list: Vec<Value>,
+    files: HashMap<String, Served>,
+    bytes: u64,
+}
+
+/// Lists the project folder and hashes its files.
+fn manifest(shared: &Shared, project_file: &Path) -> Result<Manifest, String> {
     let project_file = fs::canonicalize(project_file).map_err(|e| e.to_string())?;
     let root = project_file
         .parent()
@@ -610,18 +639,30 @@ fn share(shared: &Shared, project_file: &Path) -> Result<Value, String> {
         list.push(json!({ "path": relative, "size": size, "sha256": sha }));
         files.insert(sha, served);
     }
-    let key = hex_sha256(project_file.to_string_lossy().as_bytes())[..16].to_owned();
+    Ok(Manifest {
+        key: hex_sha256(project_file.to_string_lossy().as_bytes())[..16].to_owned(),
+        name,
+        project_file: project_name,
+        list,
+        files,
+        bytes: total,
+    })
+}
+
+/// Lists the project folder, makes its files available for download and tells every client.
+fn share(shared: &Shared, project_file: &Path) -> Result<Value, String> {
+    let song = manifest(shared, project_file)?;
     let message = json!({
         "type": "project.open",
         "v": PROTOCOL,
-        "key": key,
-        "name": name,
-        "projectFile": project_name,
-        "files": list,
+        "key": song.key,
+        "name": song.name,
+        "projectFile": song.project_file,
+        "files": song.list,
     })
     .to_string();
     if let Ok(mut served) = shared.files.lock() {
-        *served = files;
+        *served = song.files;
     }
     if let Ok(mut project) = shared.project.lock() {
         *project = Some(message.clone());
@@ -631,7 +672,35 @@ fn share(shared: &Shared, project_file: &Path) -> Result<Value, String> {
         *anchor = None;
     }
     broadcast(shared, &message);
-    Ok(json!({ "key": key, "files": list.len(), "bytes": total }))
+    Ok(json!({ "key": song.key, "files": song.list.len(), "bytes": song.bytes }))
+}
+
+/// Offers every song of the setlist for download and tells every client, so devices can load the
+/// songs ahead in this order. An empty list ends the setlist.
+fn share_setlist(shared: &Shared, name: &str, paths: &[String]) -> Result<Value, String> {
+    let mut files = HashMap::new();
+    let mut songs = Vec::new();
+    for path in paths.iter().take(200) {
+        let song = manifest(shared, Path::new(path))?;
+        songs.push(json!({
+            "key": song.key,
+            "name": song.name,
+            "projectFile": song.project_file,
+            "files": song.list,
+        }));
+        files.extend(song.files);
+    }
+    let name: String = name.chars().take(80).collect();
+    let message =
+        json!({ "type": "setlist", "v": PROTOCOL, "name": name, "songs": songs }).to_string();
+    if let Ok(mut served) = shared.setlist_files.lock() {
+        *served = files;
+    }
+    if let Ok(mut setlist) = shared.setlist.lock() {
+        *setlist = (!songs.is_empty()).then(|| message.clone());
+    }
+    broadcast(shared, &message);
+    Ok(json!({ "songs": songs.len() }))
 }
 
 /// The addresses other devices in the local network reach this one at. A UDP "connection"
@@ -743,6 +812,27 @@ pub async fn band_share_project(app: tauri::AppHandle, path: String) -> Result<V
         "Es läuft keine Band-Session."
     ))?;
     tauri::async_runtime::spawn_blocking(move || share(&shared, Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Shares the setlist the master has opened (or an empty one to end it) with every device.
+#[tauri::command]
+pub async fn band_share_setlist(
+    app: tauri::AppHandle,
+    name: String,
+    paths: Vec<String>,
+) -> Result<Value, String> {
+    let shared = {
+        let state = app.state::<BandState>();
+        let host = state.host.lock().map_err(|e| e.to_string())?;
+        host.as_ref().map(|h| h.shared.clone())
+    }
+    .ok_or(crate::tr!(
+        "No band session is running.",
+        "Es läuft keine Band-Session."
+    ))?;
+    tauri::async_runtime::spawn_blocking(move || share_setlist(&shared, &name, &paths))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -860,6 +950,48 @@ pub(crate) mod tests {
         let rest = http_get(host.port, sha, Some(1000));
         assert_eq!(rest, full[1000..]);
         assert!(http_get(host.port, &"0".repeat(64), None) == b"not shared");
+        host.stop();
+    }
+
+    #[test]
+    fn setlist_songs_are_offered_ahead_and_reach_late_clients() {
+        let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let first = sample_project(one.path());
+        let second = sample_project(two.path());
+        fs::write(&second, br#"{"name":"Zweiter Song"}"#).unwrap();
+        let host = Host::start(0).unwrap();
+        share(&host.shared, &first).unwrap();
+        let paths = [first, second].map(|p| p.to_string_lossy().into_owned());
+        assert_eq!(
+            share_setlist(&host.shared, "Probe", &paths).unwrap()["songs"],
+            2
+        );
+
+        let url = format!("ws://127.0.0.1:{}/session", host.port);
+        let (mut ws, _) = tungstenite::connect(url.as_str()).unwrap();
+        assert_eq!(read_json(&mut ws)["type"], "welcome");
+        let setlist = read_json(&mut ws);
+        assert_eq!(setlist["type"], "setlist");
+        assert_eq!(setlist["name"], "Probe");
+        let songs = setlist["songs"].as_array().unwrap();
+        assert_eq!(songs[1]["name"], "Zweiter Song");
+        assert_ne!(songs[0]["key"], songs[1]["key"]);
+        assert_eq!(read_json(&mut ws)["type"], "project.open");
+
+        // The second song is not open, yet its files can be loaded.
+        let manifest = songs[1]["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["path"] == "project.loopstudio")
+            .unwrap();
+        let body = http_get(host.port, manifest["sha256"].as_str().unwrap(), None);
+        assert_eq!(body, br#"{"name":"Zweiter Song"}"#);
+
+        // An empty setlist ends it: late clients no longer get one, its files are gone.
+        share_setlist(&host.shared, "", &[]).unwrap();
+        assert!(host.shared.setlist.lock().unwrap().is_none());
+        assert!(http_get(host.port, manifest["sha256"].as_str().unwrap(), None) == b"not shared");
         host.stop();
     }
 

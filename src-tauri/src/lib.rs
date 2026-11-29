@@ -301,6 +301,7 @@ pub fn run() {
             band_sync::band_host_stop,
             band_sync::band_host_status,
             band_sync::band_share_project,
+            band_sync::band_share_setlist,
             band_sync::band_peer_command,
             band_fetch::band_fetch_project,
             jellyfin::jellyfin_status,
