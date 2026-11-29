@@ -2,8 +2,13 @@ import { isTauri } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import {
   bandClock,
+  bandState,
   commandPeer,
+  findMasters,
   joinMaster,
+  masterAddress,
+  setMulticast,
+  type FoundMaster,
   leaveSession,
   resumeMaster,
   setLocalAudio,
@@ -51,6 +56,7 @@ export function BandSyncLab() {
   const band = useBandSession();
   const [name, setName] = useState(storedName);
   const [address, setAddress] = useState('');
+  const [found, setFound] = useState<FoundMaster[] | null>(null);
   const [flash, setFlash] = useState(false);
   const [click, setClick] = useState(false);
   const [outputLatency, setOutputLatency] = useState<number | null>(null);
@@ -74,6 +80,28 @@ export function BandSyncLab() {
   useEffect(() => {
     void resumeMaster(storedName());
   }, []);
+  // Before joining: look for masters in the local network every few seconds.
+  const searching = role === 'off' && isTauri();
+  useEffect(() => {
+    if (!searching) return;
+    let active = true,
+      timer: ReturnType<typeof setTimeout> | null = null;
+    const look = async () => {
+      try {
+        const masters = await findMasters();
+        if (active) setFound(masters);
+      } catch {
+        if (active) setFound([]);
+      }
+      if (active) timer = setTimeout(() => void look(), 3000);
+    };
+    void look();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+      if (bandState().role === 'off') setMulticast(false);
+    };
+  }, [searching]);
   useEffect(() => {
     try {
       localStorage.setItem(NAME_KEY, name);
@@ -114,6 +142,29 @@ export function BandSyncLab() {
             onChange={(e) => setName(e.target.value)}
           />
         </label>
+        {searching && (
+          <div className="band-found">
+            <strong>{t('Masters in the WLAN')}</strong>
+            {found?.map((master) => (
+              <div key={`${master.name}:${masterAddress(master)}`} className="band-found-row">
+                <span>
+                  {master.name}
+                  <small>{masterAddress(master)}</small>
+                </span>
+                <button
+                  className="button light small"
+                  onClick={() => void joinMaster(masterAddress(master), name)}
+                >
+                  {t('Join')}
+                </button>
+              </div>
+            ))}
+            <small className="band-found-hint">
+              {found === null || !found.length ? `${t('Searching …')} ` : ''}
+              {t('Not listed? Enter the address by hand.')}
+            </small>
+          </div>
+        )}
         {role === 'off' && (
           <label>
             {t('Address of the master')}

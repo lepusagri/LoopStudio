@@ -1179,4 +1179,6 @@ export const de: Record<string, string> = {
   'Show the lyrics line': 'Songtextzeile einblenden',
   'Your track over the whole screen, page by page, following playback.':
     'Die eigene Spur bildschirmfüllend, Seite für Seite, folgt der Wiedergabe.',
+  'Masters in the WLAN': 'Master im WLAN',
+  'Not listed? Enter the address by hand.': 'Nicht dabei? Adresse von Hand eingeben.',
 };

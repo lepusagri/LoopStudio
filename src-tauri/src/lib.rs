@@ -4,6 +4,7 @@ use tauri::Manager;
 #[macro_use]
 mod i18n;
 mod analysis;
+mod band_discovery;
 mod band_fetch;
 mod band_sync;
 mod dev_paths;
@@ -253,12 +254,14 @@ pub fn run() {
         .manage(midi::MidiState::default())
         .manage(band_sync::BandState::default())
         .manage(band_fetch::FetchState::default())
+        .manage(band_discovery::DiscoveryState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
                 tab_tools::stop(window.state::<tab_tools::ToolsState>());
                 notes_ocr::stop(window.state::<notes_ocr::NotesState>());
                 band_sync::stop(window.state::<band_sync::BandState>());
+                band_discovery::stop(window.state::<band_discovery::DiscoveryState>());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -304,6 +307,9 @@ pub fn run() {
             band_sync::band_share_setlist,
             band_sync::band_peer_command,
             band_fetch::band_fetch_project,
+            band_discovery::band_announce,
+            band_discovery::band_announce_stop,
+            band_discovery::band_discover,
             jellyfin::jellyfin_status,
             jellyfin::jellyfin_login,
             jellyfin::jellyfin_logout,

@@ -197,7 +197,12 @@ function pollHost(on: boolean) {
 }
 
 /** Android: the bridge the app's main activity adds to the web view (absent elsewhere). */
-type AndroidBridge = { hasLocalNetwork(): boolean; requestLocalNetwork(): void };
+type AndroidBridge = {
+  hasLocalNetwork(): boolean;
+  requestLocalNetwork(): void;
+  /** Lets the app receive multicast (mDNS) while finding or announcing a master. */
+  setMulticast?(on: boolean): void;
+};
 function androidBridge(): AndroidBridge | undefined {
   return (globalThis as { LoopStudioAndroid?: AndroidBridge }).LoopStudioAndroid;
 }
@@ -222,6 +227,37 @@ export async function ensureLocalNetwork(): Promise<boolean> {
   return false;
 }
 
+/** A master another device announces in the local network. */
+export type FoundMaster = { name: string; addresses: string[]; port: number };
+
+/** Android: multicast must be allowed while this device looks for or announces a master. */
+export function setMulticast(on: boolean): void {
+  androidBridge()?.setMulticast?.(on);
+}
+
+/** Announces this master in the local network so other devices find it without its address. */
+async function announce(name: string, port: number) {
+  setMulticast(true);
+  try {
+    await invoke('band_announce', { name: name.trim(), port });
+  } catch {
+    // Joining by address still works when the network blocks the announcement.
+  }
+}
+
+/** Looks for masters in the local network for about 1.5 s. */
+export async function findMasters(): Promise<FoundMaster[]> {
+  if (!isTauri()) return [];
+  setMulticast(true);
+  return invoke<FoundMaster[]>('band_discover', { waitMs: 1500 });
+}
+
+/** The address to join a found master by: IPv4 if it has one. */
+export function masterAddress(master: FoundMaster): string {
+  const ip = master.addresses[0] ?? '';
+  return `${ip.includes(':') ? `[${ip}]` : ip}:${master.port}`;
+}
+
 export async function startMaster(name: string): Promise<void> {
   if (!(await ensureLocalNetwork())) return;
   try {
@@ -229,6 +265,7 @@ export async function startMaster(name: string): Promise<void> {
     connect(`ws://127.0.0.1:${host.port}/session`, name, 'master');
     set({ host });
     pollHost(true);
+    void announce(name, host.port);
   } catch (e) {
     set({ error: String(e) });
   }
@@ -240,6 +277,8 @@ export async function stopMaster(): Promise<void> {
   pollHost(false);
   client?.close();
   client = null;
+  void invoke('band_announce_stop').catch(() => {});
+  setMulticast(false);
   try {
     await invoke('band_host_stop');
   } catch (e) {
@@ -282,6 +321,7 @@ export async function resumeMaster(name: string): Promise<void> {
     connect(`ws://127.0.0.1:${host.port}/session`, name, 'master');
     set({ host });
     pollHost(true);
+    void announce(name, host.port);
   } catch {
     // No hub: nothing to resume.
   }
