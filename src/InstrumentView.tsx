@@ -1,0 +1,344 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { AlphaTabApi } from '@coderline/alphatab';
+import { Minus, Moon, Plus, Sun, Type, X } from 'lucide-react';
+import { karaokeAt } from './karaoke';
+import { timeLyrics, type LyricLine } from './lyrics';
+import { notationTex } from './notationData';
+import { assignFingerings } from './fingering';
+import { usePlaybackTime, type PlaybackClock } from './playbackClock';
+import type { ScoreDocument } from './ScoreStudio';
+import { t } from './i18n';
+
+export type InstrumentSettings = {
+  staff: 'tab' | 'score' | 'both';
+  size: 0 | 1 | 2;
+  theme: 'light' | 'dark';
+  lyrics: boolean;
+};
+const KEY = 'loopstudio.instrumentView';
+const SCALES = [1, 1.3, 1.7];
+
+export function loadInstrumentSettings(): InstrumentSettings {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<InstrumentSettings>;
+    return {
+      staff: raw.staff === 'score' || raw.staff === 'both' ? raw.staff : 'tab',
+      size: raw.size === 0 || raw.size === 2 ? raw.size : 1,
+      theme: raw.theme === 'dark' ? 'dark' : 'light',
+      lyrics: raw.lyrics !== false,
+    };
+  } catch {
+    return { staff: 'tab', size: 1, theme: 'light', lyrics: true };
+  }
+}
+
+function saveInstrumentSettings(settings: InstrumentSettings) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(settings));
+  } catch {
+    // Remembering the settings is a convenience only.
+  }
+}
+
+/** Bar numbers in grey instead of alphaTab's red, on the paper-like background. */
+const LIGHT = { barNumberColor: '#7a828f' };
+/** Colours of the notation on the dark background (alphaTab draws black on white otherwise). */
+const DARK = {
+  staffLineColor: '#5c6675',
+  barSeparatorColor: '#5c6675',
+  barNumberColor: '#8c96a6',
+  mainGlyphColor: '#eef1f5',
+  secondaryGlyphColor: '#b8c0cc',
+  scoreInfoColor: '#eef1f5',
+};
+
+type Props = {
+  doc: ScoreDocument;
+  /** The musician's own track. */
+  track: number;
+  clock: PlaybackClock;
+  /** Turns a time in the recording into the score's time (the link between both, if set). */
+  toScore: (time: number) => number;
+  title: string;
+  /** For example the position in the setlist. */
+  subtitle?: string;
+  lyrics?: LyricLine[];
+  duration: number;
+  onClose: () => void;
+};
+
+/**
+ * The musician's own track over the whole screen, page by page like a sheet: the page scrolls
+ * along, the current bar is marked. Follows the playback clock, so on a band tablet it follows
+ * the master by itself.
+ */
+export function InstrumentView({
+  doc,
+  track,
+  clock,
+  toScore,
+  title,
+  subtitle,
+  lyrics,
+  duration,
+  onClose,
+}: Props) {
+  const time = usePlaybackTime(clock);
+  const scoreTime = toScore(time);
+  const [settings, setSettings] = useState(loadInstrumentSettings);
+  const [controls, setControls] = useState(true);
+  const [error, setError] = useState('');
+  const [bar, setBar] = useState<{ index: number; total: number; section: string } | null>(null);
+  const hide = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const host = useRef<HTMLDivElement>(null),
+    viewport = useRef<HTMLDivElement>(null);
+  const sync = useRef<(seconds: number) => void>(() => {});
+  const toScoreRef = useRef(toScore);
+  useEffect(() => {
+    toScoreRef.current = toScore;
+  });
+  const trackId = track >= 0 ? track : (doc.tracks[0]?.id ?? 0);
+  const trackName = doc.tracks.find((item) => item.id === trackId)?.name ?? doc.name;
+  const timed = useMemo(() => (lyrics ? timeLyrics(lyrics, duration || Infinity) : []), [lyrics, duration]);
+  const sung = settings.lyrics && timed.length ? karaokeAt(timed, time) : null;
+  const lyricLine = sung?.line?.text ?? (sung?.next ? `… ${sung.next.text}` : '');
+
+  function showControls() {
+    setControls(true);
+    if (hide.current) clearTimeout(hide.current);
+    hide.current = setTimeout(() => setControls(false), 4000);
+  }
+  function change(next: InstrumentSettings) {
+    setSettings(next);
+    saveInstrumentSettings(next);
+    showControls();
+  }
+
+  useEffect(() => {
+    hide.current = setTimeout(() => setControls(false), 4000);
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', close);
+    let lock: { release: () => Promise<void> } | null = null;
+    let closed = false;
+    const wake = (
+      navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<typeof lock> } }
+    ).wakeLock;
+    wake
+      ?.request('screen')
+      .then((sentinel) => {
+        if (closed) void sentinel?.release();
+        else lock = sentinel;
+      })
+      .catch(() => {});
+    return () => {
+      closed = true;
+      if (hide.current) clearTimeout(hide.current);
+      window.removeEventListener('keydown', close);
+      void lock?.release().catch(() => {});
+    };
+  }, [onClose]);
+
+  useEffect(() => {
+    let disposed = false,
+      frame = 0,
+      loaded = false,
+      api: AlphaTabApi | null = null;
+    void import('@coderline/alphatab')
+      .then(async (at) => {
+        if (disposed || !host.current || !viewport.current) return;
+        setError('');
+        setBar(null);
+        const gp = !!doc.gp && !doc.edited;
+        let notes = doc.notes.filter((n) => n.track === trackId);
+        if (!gp && settings.staff !== 'score') {
+          if (notes.some((n) => !n.position)) notes = (await assignFingerings(notes)).notes;
+          if (disposed || !host.current) return;
+          // Each additional guitar is its own line; the full screen shows the main one.
+          const first = Math.min(...notes.flatMap((n) => (n.position ? [n.position.voice] : [1])));
+          notes = notes.filter((n) => !n.position || n.position.voice === first);
+        }
+        viewport.current.scrollTop = 0;
+        const instance = new at.AlphaTabApi(host.current, {
+          core: { useWorkers: false, fontDirectory: '/fonts/' },
+          display: {
+            layoutMode: at.LayoutMode.Page,
+            staveProfile:
+              settings.staff === 'score'
+                ? at.StaveProfile.Score
+                : settings.staff === 'tab'
+                  ? at.StaveProfile.Tab
+                  : at.StaveProfile.ScoreTab,
+            scale: SCALES[settings.size],
+            padding: [16, 16, 16, 16],
+            resources: settings.theme === 'dark' ? DARK : LIGHT,
+          },
+          player: {
+            playerMode: at.PlayerMode.EnabledExternalMedia,
+            enableCursor: true,
+            enableElementHighlighting: true,
+            enableUserInteraction: false,
+            scrollElement: viewport.current,
+            scrollMode: at.ScrollMode.Continuous,
+            scrollOffsetY: -40,
+          },
+          notation: {
+            elements: new Map(
+              [
+                at.NotationElement.ScoreTitle,
+                at.NotationElement.ScoreSubTitle,
+                at.NotationElement.ScoreArtist,
+                at.NotationElement.ScoreAlbum,
+                at.NotationElement.ScoreWords,
+                at.NotationElement.ScoreMusic,
+                at.NotationElement.ScoreWordsAndMusic,
+                at.NotationElement.ScoreCopyright,
+              ].map((element) => [element, false]),
+            ),
+          },
+        } as ConstructorParameters<typeof at.AlphaTabApi>[1]);
+        api = instance;
+        let shownBar = -1;
+        /** The bar at the cursor and the latest section mark up to it, for the header. */
+        const showBar = () => {
+          const bars = instance.score?.masterBars ?? [];
+          const tick = instance.tickPosition;
+          let index = bars.findIndex((m) => tick >= m.start && tick < m.start + m.calculateDuration());
+          if (index < 0) index = tick > 0 && bars.length ? bars.length - 1 : 0;
+          if (index === shownBar || !bars.length) return;
+          shownBar = index;
+          let section = '';
+          for (let i = index; i >= 0 && !section; i--) section = bars[i].section?.text ?? '';
+          setBar({ index: index + 1, total: bars.length, section });
+        };
+        const update = (seconds: number) => {
+          if (disposed || !loaded) return;
+          instance.timePosition = Math.max(0, seconds) * 1000;
+          showBar();
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(() => {
+            if (!disposed) instance.scrollToCursor();
+          });
+        };
+        sync.current = update;
+        instance.error.on((e) => {
+          if (!disposed) setError(String(e));
+        });
+        instance.midiLoaded.on(() => {
+          loaded = true;
+          update(toScoreRef.current(clock.get()));
+        });
+        instance.renderFinished.on(() => update(toScoreRef.current(clock.get())));
+        if (gp) instance.load(new Uint8Array(doc.gp!), [trackId]);
+        else instance.tex(notationTex(notes, doc.bpm, doc.duration, settings.staff !== 'score'));
+      })
+      .catch((e) => {
+        if (!disposed) setError(String(e));
+      });
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      sync.current = () => {};
+      api?.destroy();
+    };
+    // The clock and the mapping are read through refs; a new render needs only these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, trackId, settings.staff, settings.size, settings.theme]);
+
+  useEffect(() => {
+    sync.current(scoreTime);
+  }, [scoreTime]);
+
+  const progress = doc.duration > 0 ? Math.max(0, Math.min(1, scoreTime / doc.duration)) : 0;
+  return (
+    <div
+      className={`instrument-view theme-${settings.theme}`}
+      role="dialog"
+      aria-label={t('Full screen notes')}
+      onClick={showControls}
+    >
+      <header className="karaoke-head">
+        <span className="karaoke-title">
+          {title} · <strong>{trackName}</strong>
+        </span>
+        <span>
+          {[
+            subtitle,
+            bar && bar.total ? t('Bar {bar}/{bars}', { bar: bar.index, bars: bar.total }) : '',
+            bar?.section,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      </header>
+      <div className="instrument-progress" aria-hidden="true">
+        <div style={{ width: `${Math.round(progress * 1000) / 10}%` }} />
+      </div>
+      {error && <p className="instrument-error">{error}</p>}
+      <div className="instrument-sheet" ref={viewport}>
+        <div ref={host} />
+      </div>
+      {lyricLine && <div className="instrument-lyrics">{lyricLine}</div>}
+      <div
+        className={`karaoke-controls${controls ? ' shown' : ''}`}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="instrument-staff" role="radiogroup" aria-label={t('Staff')}>
+          {(
+            [
+              ['tab', t('Tab')],
+              ['score', t('Notes')],
+              ['both', t('Both')],
+            ] as const
+          ).map(([staff, label]) => (
+            <button
+              key={staff}
+              role="radio"
+              aria-checked={settings.staff === staff}
+              className={`karaoke-button wide${settings.staff === staff ? ' active' : ''}`}
+              onClick={() => change({ ...settings, staff })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <button
+          className="karaoke-button"
+          aria-label={t('Smaller text')}
+          disabled={settings.size === 0}
+          onClick={() => change({ ...settings, size: (settings.size - 1) as InstrumentSettings['size'] })}
+        >
+          <Minus size={20} />
+        </button>
+        <button
+          className="karaoke-button"
+          aria-label={t('Larger text')}
+          disabled={settings.size === 2}
+          onClick={() => change({ ...settings, size: (settings.size + 1) as InstrumentSettings['size'] })}
+        >
+          <Plus size={20} />
+        </button>
+        {timed.length > 0 && (
+          <button
+            className={`karaoke-button${settings.lyrics ? ' active' : ''}`}
+            aria-label={settings.lyrics ? t('Hide the lyrics line') : t('Show the lyrics line')}
+            onClick={() => change({ ...settings, lyrics: !settings.lyrics })}
+          >
+            <Type size={20} />
+          </button>
+        )}
+        <button
+          className="karaoke-button"
+          aria-label={settings.theme === 'dark' ? t('Light background') : t('Dark background')}
+          onClick={() => change({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+        >
+          {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+        </button>
+        <button className="karaoke-button" aria-label={t('Close')} onClick={onClose}>
+          <X size={20} />
+        </button>
+      </div>
+    </div>
+  );
+}

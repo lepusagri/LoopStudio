@@ -14,7 +14,7 @@ import {
 } from './tempo';
 import type { Range } from './timelineRange';
 import { scoreTrackForStem, stemForScoreTrack } from './analysisTrack';
-import { alignmentForPractice } from './scoreTransport';
+import { alignmentForPractice, mappedTime, validAlignment } from './scoreTransport';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
@@ -27,6 +27,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Guitar,
   Maximize2,
   Minimize2,
   Headphones,
@@ -124,6 +125,7 @@ import { t, useLanguage } from './i18n';
 import { parseLyrics, parseMelody, summarizeLyrics, timeLyrics } from './lyrics';
 import { LyricsOverlay, loadLyricsDisplay, saveLyricsDisplay, type LyricsDisplay } from './LyricsOverlay';
 import { KaraokeView } from './KaraokeView';
+import { InstrumentView } from './InstrumentView';
 import { SetlistBar } from './SetlistBar';
 import { followOpened, runningSetlist, stepSetlist, useSetlists } from './setlist';
 import { LyricsPanel } from './LyricsPanel';
@@ -385,6 +387,8 @@ function App() {
   const [lyricsDisplay, setLyricsDisplay] = useState<LyricsDisplay>(loadLyricsDisplay);
   const [karaoke, setKaraoke] = useState(false);
   const closeKaraoke = useCallback(() => setKaraoke(false), []);
+  const [instrumentView, setInstrumentView] = useState(false);
+  const closeInstrumentView = useCallback(() => setInstrumentView(false), []);
   function changeLyricsDisplay(next: LyricsDisplay) {
     setLyricsDisplay(next);
     saveLyricsDisplay(next);
@@ -1728,6 +1732,13 @@ function App() {
   // Band session, master: the running setlist goes to every device so they load its songs ahead.
   const setlists = useSetlists();
   const running = runningSetlist(setlists);
+  const setlistPosition = (() => {
+    if (band.role === 'slave' && band.setlist) {
+      const index = band.setlist.songs.findIndex((song) => song.key === band.follow?.key);
+      return index >= 0 ? `${t('Setlist')} ${index + 1}/${band.setlist.songs.length}` : undefined;
+    }
+    return running ? `${t('Setlist')} ${running.index + 1}/${running.setlist.songs.length}` : undefined;
+  })();
   const setlistShare = running
     ? JSON.stringify([running.setlist.name, running.setlist.songs.map((song) => song.path)])
     : '';
@@ -1798,6 +1809,24 @@ function App() {
           bpm={songTempo.bpm}
           loop={a !== null && b !== null ? { a, b } : null}
           onClose={closeKaraoke}
+        />
+      )}
+      {instrumentView && media && scoreDocument && (
+        <InstrumentView
+          doc={scoreDocument}
+          track={scoreDocument.tracks.some((item) => item.id === track) ? track : -1}
+          clock={clock}
+          toScore={(time) => {
+            const link = scoreState?.alignment;
+            return link && validAlignment(link)
+              ? Math.max(0, Math.min(scoreDocument.duration, mappedTime(time, link)))
+              : time;
+          }}
+          title={project?.snapshot.name || media.name}
+          subtitle={setlistPosition}
+          lyrics={lyricLines}
+          duration={duration}
+          onClose={closeInstrumentView}
         />
       )}
       <nav className="area-mobile" aria-label={t('Work area')}>
@@ -1960,6 +1989,15 @@ function App() {
               {practiceMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}{' '}
               {practiceMode ? t('Prepare') : t('Practice view')}
             </button>
+            {media && scoreDocument && (
+              <button
+                className="button subtle"
+                title={t('Your track over the whole screen, page by page, following playback.')}
+                onClick={() => setInstrumentView(true)}
+              >
+                <Guitar size={16} /> {t('Full screen notes')}
+              </button>
+            )}
             {!media && (
               <button className="button subtle" onClick={loadDemo}>
                 <Headphones size={16} /> {t('Load demo')}

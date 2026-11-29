@@ -5232,3 +5232,93 @@ input[type='range'] {
   background: #ffb30026;
   color: #ffcc66;
 }
+
+/* Full screen notes for the instrumentalists */
+.instrument-view {
+  --k-bg: #f4f1ea;
+  --k-text: #161b17;
+  --k-dim: #161b1759;
+  --k-muted: #161b1799;
+  --k-track: #161b1714;
+  --k-accent: #2f7d32;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: max(10px, env(safe-area-inset-top)) 2vw max(10px, env(safe-area-inset-bottom));
+  background: var(--k-bg);
+  color: var(--k-text);
+}
+.instrument-view.theme-dark {
+  --k-bg: #0d1016;
+  --k-text: #eef1f5;
+  --k-dim: #ffffff73;
+  --k-muted: #ffffffa6;
+  --k-track: #ffffff1f;
+  --k-accent: var(--lime);
+}
+.instrument-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--k-track);
+}
+.instrument-progress > div {
+  height: 100%;
+  border-radius: 3px;
+  background: #9f97ef;
+}
+.instrument-sheet {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.instrument-sheet .at-cursor-wrapper {
+  pointer-events: none;
+}
+.instrument-sheet .at-cursor-bar {
+  background: #7f77dd29;
+}
+.instrument-sheet .at-cursor-beat {
+  background: #e2654a;
+  width: 3px;
+}
+.instrument-sheet .at-highlight * {
+  fill: #c8501f;
+  stroke: #c8501f;
+}
+.instrument-view.theme-dark .instrument-sheet .at-highlight * {
+  fill: var(--lime);
+  stroke: var(--lime);
+}
+.instrument-lyrics {
+  text-align: center;
+  font-size: clamp(14px, 1.8vw, 20px);
+  color: var(--k-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.instrument-error {
+  margin: 0;
+  color: #c62828;
+}
+.instrument-staff {
+  display: flex;
+  gap: 6px;
+}
+.karaoke-button.wide {
+  width: auto;
+  padding: 0 14px;
+  border-radius: 24px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.karaoke-button.active {
+  border-color: var(--k-accent);
+  color: var(--k-accent);
+}
