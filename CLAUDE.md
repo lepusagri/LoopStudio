@@ -70,7 +70,13 @@ npm run tauri dev
 ```
 
 Die Analyse-Laufzeit (ONNX Runtime, Modelle) liegt nur im Hauptordner; ohne die Variablen
-meldet die App „Native Analyse noch nicht bereit“. Der Vite-Zwischenspeicher ist pro Ordner
+meldet die App „Native Analyse noch nicht bereit“.
+`build-local.ps1` kopiert das neu gebaute Analyseprogramm nur nach `C:\Repositories\LoopStudio-runtime`,
+nicht nach `src-tauri\target\release\LoopStudio-runtime`. Nach Änderungen an `native-analysis`
+deshalb zusätzlich
+`Copy-Item src-tauri\target\release\loopstudio-analysis.exe src-tauri\target\release\LoopStudio-runtime\ -Force`
+im Hauptordner ausführen, sonst laufen Arbeitsordner mit dem alten Programm (z. B. 180-s-Grenze beim
+Spurtrennen, fehlendes `--stems-offset`). Der Vite-Zwischenspeicher ist pro Ordner
 getrennt (`%TEMP%\loopstudio-vite-<hash>`); bei EPERM-Fehlern trotzdem den Ordner löschen,
 während kein Dev-Server läuft.
 
