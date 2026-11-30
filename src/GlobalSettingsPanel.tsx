@@ -9,12 +9,15 @@ export function GlobalSettingsPanel({
   onSave,
   loadError,
   midi,
+  audio,
 }: {
   settings: GlobalSettings;
   onSave: (settings: GlobalSettings) => Promise<void>;
   loadError: string;
   /** MIDI control section, owned by the app because the inputs stay connected everywhere. */
   midi?: ReactNode;
+  /** Audio output (browser, native, ASIO), owned by the app like MIDI. */
+  audio?: ReactNode;
 }) {
   const language = useLanguage();
   const [installing, setInstalling] = useState(false),
@@ -102,6 +105,7 @@ export function GlobalSettingsPanel({
           </div>
           <p>{t('Changes the whole app at once, including messages from analysis and tools.')}</p>
         </section>
+        {audio}
         {midi}
         <BandSyncLab />
         <section className="instrument-card">

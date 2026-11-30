@@ -88,6 +88,13 @@ import {
 } from './analysis';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { ChordStrip } from './ChordStrip';
+import { AudioSettingsPanel } from './AudioSettingsPanel';
+import {
+  defaultAudioSettings,
+  loadAudioSettings,
+  saveAudioSettings,
+  type AudioSettings,
+} from './nativeAudio';
 import { chordsOfScore } from './chords';
 import {
   findCachedAnalysis,
@@ -293,10 +300,27 @@ function App() {
   // a little faster or slower for a moment to stay with the master.
   const [bandNudge, setBandNudge] = useState(1);
   const bandSilent = band.role === 'slave' && !band.localAudio;
+  // Native audio (system audio or ASIO): the sound goes through the Rust engine for recordings
+  // that are files on this device; otherwise through the browser as before.
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>(defaultAudioSettings);
+  useEffect(() => {
+    let cancelled = false;
+    loadAudioSettings()
+      .then((loaded) => {
+        if (!cancelled) setAudioSettings(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const nativeAudio = audioSettings.mode !== 'browser' && isTauri() && !!media?.nativePath;
   const player = useMediaPlayer({
     source: media,
     audio: media?.blob ?? media?.url ?? null,
-    engineEnabled: engineEnabled && !bandSilent,
+    engineEnabled: (engineEnabled || nativeAudio) && !bandSilent,
+    nativePath: nativeAudio ? media?.nativePath : null,
+    nativeSettings: JSON.stringify(audioSettings),
     muted: bandSilent,
     rateNudge: bandNudge,
     // The fine tuning of the recording comes on top of the loop's semitones.
@@ -2097,6 +2121,15 @@ function App() {
                 learning={midiLearn}
                 onLearn={setMidiLearn}
                 last={midiLast}
+              />
+            }
+            audio={
+              <AudioSettingsPanel
+                settings={audioSettings}
+                onChange={(next) => {
+                  setAudioSettings(next);
+                  void saveAudioSettings(next).catch((e: unknown) => setMessage(String(e)));
+                }}
               />
             }
             onSave={async (settings) => {

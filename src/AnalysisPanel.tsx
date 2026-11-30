@@ -16,7 +16,7 @@ import {
   SEPARATE_MAX_SECONDS,
   DETECT_MAX_SECONDS,
 } from './analysis';
-import type { AudioEngine } from './audioEngine';
+import type { PlaybackEngine } from './audioEngine';
 import { correctionFor } from './bandTransport';
 import { t } from './i18n';
 import type { StemMix } from './useStemMix';
@@ -44,7 +44,7 @@ type Props = {
   /** Plays no separated tracks and does not even load them (band tablet without its own sound). */
   silent?: boolean;
   /** The audio engine while it plays the sound: the tracks then play through it as well. */
-  engine?: AudioEngine | null;
+  engine?: PlaybackEngine | null;
   /** Hidden but still playing the tracks: practice view, or another editor section chosen. */
   hidden?: boolean;
   /** Shown at the end of the section, e.g. which separated track belongs to each score track. */

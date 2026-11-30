@@ -37,7 +37,7 @@ const MAX_READERS: usize = 16;
 /// Frames decoded ahead of a seek target and dropped (longer than the largest Vorbis block).
 const PRIME: u64 = 8192;
 
-struct Reader {
+pub(crate) struct Reader {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn Decoder>,
     track: u32,
@@ -228,7 +228,7 @@ pub struct StemAudioState {
 }
 
 /// Frames `[start, start + frames)` of every track as planar stereo `f32`.
-fn read_stems(
+pub(crate) fn read_stems(
     readers: &mut HashMap<PathBuf, Reader>,
     paths: &[PathBuf],
     start: i64,
