@@ -17,6 +17,29 @@ type CreateStretch = ((ctx: BaseAudioContext, options?: AudioWorkletNodeOptions)
 export type EngineLoop = { start: number; end: number } | null;
 
 /**
+ * What the player and the track mixer need from an engine: this browser engine, or the native
+ * one (`nativeEngine.ts`, system audio or ASIO).
+ */
+export interface PlaybackEngine {
+  readonly duration: number;
+  /** Current position in the recording, in seconds. */
+  readonly time: number;
+  play(from: number): Promise<void>;
+  pause(): void;
+  seek(time: number): void;
+  setRate(rate: number): void;
+  setSemitones(semitones: number): void;
+  setLoop(loop: EngineLoop): void;
+  setVolume(volume: number): void;
+  setStems(source: StemSource | null): Promise<void>;
+  setStemGains(volumes: number[]): void;
+  setStemErrorHandler(handler: ((error: unknown) => void) | null): void;
+  /** Called when the engine stops working (e.g. the audio device is gone). */
+  setFailureHandler(handler: ((message: string) => void) | null): void;
+  dispose(): void;
+}
+
+/**
  * Changes go to the worklets this far ahead of the audio clock, so the original and the separated
  * tracks take them at the same sample.
  */
@@ -35,7 +58,7 @@ type Stems = { tape: StemTape; node: StemNode; gains: GainNode[]; source: StemSo
  * moment of the audio clock, so tempo, pitch and loop apply to the tracks exactly as to the
  * original and nothing drifts.
  */
-export class AudioEngine {
+export class AudioEngine implements PlaybackEngine {
   private rate = 1;
   private semitones = 0;
   private loop: EngineLoop = null;
@@ -230,6 +253,8 @@ export class AudioEngine {
     });
     if (this.active) await this.start(this.inside(this.ahead()), true);
   }
+  /** The browser engine has no device to lose. */
+  setFailureHandler(): void {}
   /** Called when the separated tracks stopped because their data could not be read. */
   setStemErrorHandler(handler: ((error: unknown) => void) | null): void {
     this.onStemError = handler;

@@ -1263,4 +1263,27 @@ export const de: Record<string, string> = {
     'Aufnahme, Spuren und Noten des Projekts ({size}) kommen in den Papierkorb. Andere Dateien im Ordner bleiben.',
   Delete: 'Löschen',
   'Deleting the project …': 'Projekt wird gelöscht …',
+  Cancelled: 'Abgebrochen',
+  'A separated track could not be read.': 'Eine getrennte Spur konnte nicht gelesen werden.',
+  'Search devices again': 'Geräte neu suchen',
+  'Playback through': 'Wiedergabe über',
+  Browser: 'Browser',
+  Native: 'Nativ',
+  'The sound runs through the browser part of the app, as before; the audio engine (beta) in the practice settings decides about gapless loops and pitch.':
+    'Der Ton läuft wie bisher über den Browser-Teil der App; die Audio-Engine (Beta) in den Übungseinstellungen entscheidet über lückenlose Loops und Tonhöhe.',
+  Driver: 'Treiber',
+  Device: 'Gerät',
+  'No device found': 'Kein Gerät gefunden',
+  default: 'Standard',
+  'Sample rate': 'Abtastrate',
+  'Device default': 'Gerätestandard',
+  Buffer: 'Puffer',
+  'Driver default': 'Treiberstandard',
+  '{frames} samples': '{frames} Samples',
+  Output: 'Ausgang',
+  'Outputs {a}/{b}': 'Ausgang {a}/{b}',
+  'With ASIO the driver often sets the buffer itself (in its own control panel). If the device is lost, playback goes back to the player and says so.':
+    'Bei ASIO stellt oft der Treiber den Puffer selbst ein (in seinem eigenen Bedienfeld). Geht das Gerät verloren, spielt der Player weiter und sagt es.',
+  'If the device is lost, playback goes back to the player and says so.':
+    'Geht das Gerät verloren, spielt der Player weiter und sagt es.',
 };

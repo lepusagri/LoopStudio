@@ -5,7 +5,9 @@ param(
     [string]$OmrRuntime = (Join-Path $PSScriptRoot 'LoopStudio-omr-runtime'),
     [string]$Output = '',
     # Optional: build with the original Python PDF-to-GP5 converter instead of the native Rust tab tools.
-    [switch]$PythonTabTools
+    [switch]$PythonTabTools,
+    # Optional: native audio engine with ASIO (downloads the ASIO SDK, needs LLVM).
+    [switch]$Asio
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -37,7 +39,13 @@ Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio-analysis.exe') -De
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio-tab-tools.exe') -Destination (Join-Path $ToolsRuntime 'loopstudio-tab-tools.exe') -Force
 $tauriArguments = @('run','tauri','build','--','--no-bundle')
-if ($PythonTabTools) { $tauriArguments += @('--features','python-tab-tools') }
+$features = @()
+if ($PythonTabTools) { $features += 'python-tab-tools' }
+if ($Asio) {
+    . (Join-Path $PSScriptRoot 'scripts/setup-asio.ps1')
+    $features += 'asio'
+}
+if ($features.Count) { $tauriArguments += @('--features', ($features -join ',')) }
 $tauriArguments += @('--','--locked')
 & npm.cmd @tauriArguments
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

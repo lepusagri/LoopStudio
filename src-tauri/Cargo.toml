@@ -13,6 +13,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # The original Python PDF-to-GP5 converter stays available with --features python-tab-tools.
 default = []
 python-tab-tools = []
+# ASIO for the native audio engine (Windows). Needs the Steinberg ASIO SDK (GPLv3 option) in
+# CPAL_ASIO_DIR and LLVM for bindgen at build time; build-local.ps1 -Asio sets both up.
+asio = ["cpal/asio"]
 
 # Android exposes no system CA bundle to rustls-native-certs; ship Mozilla's roots there.
 [target.'cfg(target_os = "android")'.dependencies]
@@ -29,6 +32,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+# Signalsmith Stretch (C++) for the native audio engine.
+cc = "1"
 
 [dependencies]
 tauri = { version = "2", features = ["protocol-asset"] }
@@ -46,10 +51,12 @@ dunce = "1"
 tungstenite = "0.26"
 mdns-sd = { version = "0.22", default-features = false }
 # Separated tracks for the audio engine, decoded piece by piece (Ogg Vorbis and WAV), MPL-2.0.
-symphonia = { version = "0.5", default-features = false, features = ["ogg", "vorbis", "wav", "pcm"] }
+symphonia = { version = "0.5", default-features = false, features = ["ogg", "vorbis", "wav", "pcm", "mp3", "aac", "isomp4", "flac", "alac", "mkv"] }
 
 # MIDI input for foot switches and controllers; Android gets its own bridge later.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Native audio engine: WASAPI/ASIO on Windows, ALSA on Linux (Apache-2.0). Android comes later.
+cpal = "0.18"
 # Deleting a project moves it to the recycle bin (MIT).
 trash = "5"
 midir = "0.11"

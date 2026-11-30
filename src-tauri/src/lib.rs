@@ -17,6 +17,7 @@ mod jellyfin;
 mod loop_material;
 mod lyrics_align;
 mod midi;
+mod native_audio;
 mod notes_ocr;
 #[cfg(any(target_os = "android", test))]
 mod notes_ocr_mobile;
@@ -263,6 +264,7 @@ pub fn run() {
         .manage(band_fetch::FetchState::default())
         .manage(band_discovery::DiscoveryState::default())
         .manage(stem_audio::StemAudioState::default())
+        .manage(native_audio::engine::NativeEngineState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
@@ -344,7 +346,14 @@ pub fn run() {
             analysis::analyze_passage,
             analysis::cancel_analysis,
             stem_audio::stem_audio,
-            stem_audio::stem_audio_close
+            stem_audio::stem_audio_close,
+            native_audio::devices::native_audio_devices,
+            native_audio::devices::native_audio_settings,
+            native_audio::devices::set_native_audio_settings,
+            native_audio::engine::native_engine_open,
+            native_audio::engine::native_engine_close,
+            native_audio::engine::native_engine_command,
+            native_audio::engine::native_engine_stems
         ])
         .run(tauri::generate_context!())
         .expect(crate::tr!(

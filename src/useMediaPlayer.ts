@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { AudioEngine } from './audioEngine';
+import { AudioEngine, type PlaybackEngine } from './audioEngine';
+import { NativeEngine } from './nativeEngine';
 import { loopTarget, validLoop } from './music';
 import { createPlaybackClock } from './playbackClock';
 
@@ -10,6 +11,13 @@ type Options = {
   audio: Blob | string | null;
   /** Play the sound through the audio engine (gapless loop, transposition). */
   engineEnabled: boolean;
+  /**
+   * The recording's file for the native engine (system audio or ASIO): when set, that engine
+   * plays instead of the browser one.
+   */
+  nativePath?: string | null;
+  /** Changes when the audio settings change, so the native engine opens the device again. */
+  nativeSettings?: string;
   speed: number;
   /** Pitch shift in semitones; only applied by the audio engine. */
   semitones: number;
@@ -42,6 +50,8 @@ export function useMediaPlayer({
   source,
   audio,
   engineEnabled,
+  nativePath = null,
+  nativeSettings = '',
   speed,
   semitones,
   volume,
@@ -65,17 +75,19 @@ export function useMediaPlayer({
   });
 
   // --- audio engine -------------------------------------------------------------------
-  const engine = useRef<AudioEngine | null>(null);
+  const engine = useRef<PlaybackEngine | null>(null);
+  /** What the engine plays: the native engine's file, or the browser engine's data. */
+  const engineSource = nativePath ? `native:${nativeSettings}:${nativePath}` : audio;
   const [loaded, setLoaded] = useState<{
     audio: Blob | string;
     status: EngineStatus;
-    engine?: AudioEngine;
+    engine?: PlaybackEngine;
   } | null>(null);
   const engineStatus: EngineStatus = !engineEnabled
     ? { state: 'off' }
-    : loaded && loaded.audio === audio
+    : loaded && loaded.audio === engineSource
       ? loaded.status
-      : { state: audio ? 'loading' : 'off' };
+      : { state: engineSource ? 'loading' : 'off' };
   const engineActive = engineStatus.state === 'ready';
   /** Set by the stem mixer while it plays the separated tracks instead of the original. */
   const originalMuted = useRef(false);
@@ -93,27 +105,36 @@ export function useMediaPlayer({
   }
 
   useEffect(() => {
-    if (!engineEnabled || !audio) return;
+    if (!engineEnabled || !engineSource) return;
     const controller = new AbortController();
-    let created: AudioEngine | null = null;
-    AudioEngine.create(audio, controller.signal)
+    let created: PlaybackEngine | null = null;
+    const fail = (message: string) => setLoaded({ audio: engineSource, status: { state: 'error', message } });
+    (nativePath
+      ? NativeEngine.create(nativePath, controller.signal)
+      : AudioEngine.create(audio ?? engineSource, controller.signal)
+    )
       .then((next) => {
         if (controller.signal.aborted) return next.dispose();
         created = next;
         engine.current = next;
-        setLoaded({ audio, status: { state: 'ready' }, engine: next });
+        // A lost device: back to the player's own sound, with the reason.
+        next.setFailureHandler((message) => {
+          if (!controller.signal.aborted) fail(message);
+        });
+        setLoaded({ audio: engineSource, status: { state: 'ready' }, engine: next });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        const message = error instanceof Error ? error.message : String(error);
-        setLoaded({ audio, status: { state: 'error', message } });
+        fail(error instanceof Error ? error.message : String(error));
       });
     return () => {
       controller.abort();
       if (engine.current === created) engine.current = null;
       created?.dispose();
     };
-  }, [engineEnabled, audio]);
+    // `audio` belongs to the same recording as `engineSource`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engineEnabled, engineSource]);
 
   // Hand over between element sound and engine sound when the engine (de)activates.
   useEffect(() => {

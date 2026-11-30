@@ -311,3 +311,10 @@
 .fold.tool-panel {
   margin: 0;
 }
+/* Audio settings: the mode buttons sit in a group, not in a label (a click on the words would
+   press the first button). */
+.settings-fields .audio-mode {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
