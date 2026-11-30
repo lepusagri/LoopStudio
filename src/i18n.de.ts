@@ -1234,4 +1234,21 @@ export const de: Record<string, string> = {
   Capo: 'Kapo',
   '{fret}. fret': '{fret}. Bund',
   'Small: shapes to play with the capo': 'Klein: Griffe mit Kapo',
+  '1 project whose folder is missing': '1 Projekt, dessen Ordner fehlt',
+  '{count} projects whose folder is missing': '{count} Projekte, deren Ordner fehlt',
+  'Remove all from the list': 'Alle aus der Liste entfernen',
+  'Folder missing': 'Ordner fehlt',
+  'More actions': 'Weitere Aktionen',
+  'Remove from the list': 'Aus Liste entfernen',
+  'Open in the studio: to delete it, open another project first.':
+    'Im Studio geöffnet: Zum Löschen erst ein anderes Projekt öffnen.',
+  'Delete project …': 'Projekt löschen …',
+  'Delete project': 'Projekt löschen',
+  'Delete “{name}”?': '„{name}“ löschen?',
+  'The recording, tracks and notes of the project ({size}) are deleted for good. Other files in its folder stay.':
+    'Aufnahme, Spuren und Noten des Projekts ({size}) werden endgültig gelöscht. Andere Dateien im Ordner bleiben.',
+  'The recording, tracks and notes of the project ({size}) go to the recycle bin. Other files in its folder stay.':
+    'Aufnahme, Spuren und Noten des Projekts ({size}) kommen in den Papierkorb. Andere Dateien im Ordner bleiben.',
+  Delete: 'Löschen',
+  'Deleting the project …': 'Projekt wird gelöscht …',
 };

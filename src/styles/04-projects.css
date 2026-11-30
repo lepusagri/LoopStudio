@@ -215,3 +215,68 @@
   color: #aeb9c9;
   line-height: 1.7;
 }
+
+/* Project list: menu, deletion and projects whose folder is gone. */
+.project-row-main {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.project-row-main > .button {
+  flex-shrink: 0;
+}
+.project-row.missing .project-card {
+  opacity: 0.6;
+}
+.project-tag {
+  margin-left: 8px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.project-menu,
+.project-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.project-menu small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.project-confirm {
+  flex-direction: column;
+  align-items: stretch;
+}
+.project-confirm p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.project-confirm div {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.button.danger {
+  color: #ff8a80;
+}
+.project-missing-bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}

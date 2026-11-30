@@ -52,6 +52,8 @@ import { createProjectSaver } from './projectSaver';
 import { restoreMaterial, type RestoredMaterial } from './materialRestore';
 import {
   listProjects,
+  forgetProjects,
+  deleteProject,
   openProject,
   createProject,
   emptyWorkspace,
@@ -1438,6 +1440,29 @@ function App() {
       setProjectError(String(e));
     }
   }
+  async function forgetFromList(paths: string[]) {
+    try {
+      await forgetProjects(paths);
+    } catch (e) {
+      setProjectError(String(e));
+    }
+    await refreshProjects();
+  }
+  async function removeProject(path: string) {
+    if (projectTransition.current || path === project?.path) return;
+    projectTransition.current = true;
+    setProjectError('');
+    setProjectBusy(t('Deleting the project …'));
+    try {
+      await deleteProject(path);
+    } catch (e) {
+      setProjectError(String(e));
+    } finally {
+      projectTransition.current = false;
+      setProjectBusy('');
+    }
+    await refreshProjects();
+  }
   function showProjects() {
     setCreateCurrent(0);
     player.pause();
@@ -2050,6 +2075,9 @@ function App() {
           onCreate={(input) => void newProject(input)}
           onDemo={() => void loadDemo()}
           onRefresh={() => void refreshProjects()}
+          openPath={project?.path}
+          onForget={(paths) => void forgetFromList(paths)}
+          onDelete={(path) => void removeProject(path)}
         />
       )}
       {area === 'settings' &&
