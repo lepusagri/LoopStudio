@@ -44,8 +44,13 @@ export type BandSessionState = {
   stats: BandStats | null;
   /** Slave only: the project the master shares and how far this device is with it. */
   follow: FollowState | null;
-  /** Slave only: play the sound on this device too (off: muted, picture and notes only). */
+  /**
+   * Slave only: play the sound on this device too. Off: muted, picture and notes only, and the
+   * separated tracks are not even fetched from the master.
+   */
   localAudio: boolean;
+  /** Slave only: the separated tracks of the open song are being loaded after switching the sound on. */
+  stemsLoading: boolean;
   /** Slave only: the master's setlist and which of its songs are already on this device. */
   setlist: BandSetlist | null;
   error: string;
@@ -66,6 +71,7 @@ const OFF: BandSessionState = {
   stats: null,
   follow: null,
   localAudio: false,
+  stemsLoading: false,
   setlist: null,
   error: '',
 };
@@ -120,6 +126,49 @@ export function sendAnchor(next: Anchor): void {
 }
 export function setLocalAudio(on: boolean): void {
   set({ localAudio: on });
+  if (on && state.role === 'slave' && client) void loadStems(client);
+}
+
+/** Where a project keeps its separated tracks. */
+export function isStemFile(path: string): boolean {
+  return path.startsWith('assets/audio/');
+}
+/**
+ * The files of a shared song this device fetches: without its own sound it leaves out the
+ * separated tracks, which are most of the data of a song.
+ */
+export function filesToFetch<T extends { path: string }>(files: T[], localAudio: boolean): T[] {
+  return localAudio ? files : files.filter((file) => !isStemFile(file.path));
+}
+
+/**
+ * The sound was switched on: fetch the separated tracks of the open song, then those of the
+ * setlist's songs, which were loaded without them.
+ */
+async function loadStems(current: BandClient) {
+  prefetchToken++;
+  if (state.setlist) set({ setlist: { ...state.setlist, ready: [] } });
+  report(current);
+  const project = lastProject;
+  if (project && state.follow?.key === project.key && state.follow.state === 'ready') {
+    set({ stemsLoading: true });
+    try {
+      await invoke<string>('band_fetch_project', {
+        base: current.httpBase(),
+        key: project.key,
+        projectFile: project.projectFile,
+        files: project.files,
+        force: false,
+      });
+      if (client === current) markReady(current, project.key);
+    } catch (e) {
+      // A new song from the master stops this download and brings its own tracks.
+      if (client === current && lastProject === project) set({ error: String(e) });
+    } finally {
+      set({ stemsLoading: false });
+    }
+  }
+  if (client === current && setlistSongs.length) void prefetch(current);
 }
 
 /** The app opens followed projects through this, like a project chosen by hand. */
@@ -180,7 +229,7 @@ function connect(url: string, name: string, role: 'master' | 'slave', resume = f
   set(
     resume
       ? { role, stats: null, error: '' }
-      : { role, stats: null, follow: null, localAudio: false, setlist: null, error: '' },
+      : { role, stats: null, follow: null, localAudio: false, stemsLoading: false, setlist: null, error: '' },
   );
   next.connect();
 }
@@ -408,7 +457,7 @@ async function prefetch(current: BandClient) {
         base: current.httpBase(),
         key: song.key,
         projectFile: song.projectFile,
-        files: song.files,
+        files: filesToFetch(song.files, state.localAudio),
         force: false,
         background: true,
       });
@@ -457,7 +506,7 @@ async function follow(current: BandClient, message: ProjectOpen, force = false) 
       base: current.httpBase(),
       key: message.key,
       projectFile: message.projectFile,
-      files: message.files,
+      files: filesToFetch(message.files, state.localAudio),
       force,
     });
     if (token !== followToken) return;

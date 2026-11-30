@@ -41,6 +41,8 @@ type Props = {
   duration?: number;
   onWholeSong?: () => void;
   volume: number;
+  /** Plays no separated tracks and does not even load them (band tablet without its own sound). */
+  silent?: boolean;
   practiceMode?: boolean;
   settings: GlobalSettings;
   settingsReady: boolean;
@@ -93,8 +95,9 @@ export function AnalysisPanel(props: Props) {
   const audioIdentity = JSON.stringify(
     result ? [result.start, result.end, result.stems.map((s) => [s.id, s.path])] : null,
   );
+  const silent = !!props.silent;
   useEffect(() => {
-    if (!result) return;
+    if (!result || silent) return;
     const video = player.current;
     const audio = result.stems.map((stem) => {
       const element = new Audio(convertFileSrc(stem.path));
@@ -186,7 +189,7 @@ export function AnalysisPanel(props: Props) {
       if (mute) mute(false);
       else if (video) video.muted = false;
     };
-  }, [audioIdentity, player]);
+  }, [audioIdentity, player, silent]);
 
   async function analyze(mode: Step) {
     if (!props.valid || props.start === null || props.end === null || busy || !props.settingsReady) return;

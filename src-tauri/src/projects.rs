@@ -276,17 +276,48 @@ fn resolve_material(root: &Path, mut value: Value) -> Result<Value, String> {
         .and_then(Value::as_array_mut)
     {
         for stem in stems {
-            let file = inside(
-                root,
-                stem["path"].as_str().ok_or(crate::tr!(
-                    "Audio track path missing",
-                    "Audiospur-Pfad fehlt"
-                ))?,
-            )?;
+            let relative = stem["path"].as_str().ok_or(crate::tr!(
+                "Audio track path missing",
+                "Audiospur-Pfad fehlt"
+            ))?;
+            let file = match inside(root, relative) {
+                Ok(file) => file,
+                Err(e) => missing_stem(root, relative).ok_or(e)?,
+            };
             stem["path"] = json!(file.to_string_lossy());
         }
     }
     Ok(value)
+}
+/// A separated track the project refers to but that is not there: a band tablet without its own
+/// sound leaves them out when it copies the master's song. The notes still open, and the track
+/// plays once it has been loaded. Only for paths in `assets/audio/`.
+fn missing_stem(root: &Path, relative: &str) -> Option<PathBuf> {
+    if !relative.starts_with("assets/audio/") {
+        return None;
+    }
+    destination(root, relative).ok()?;
+    // Part by part, so the path is right on Windows too, where the project folder is `\\?\C:\…`.
+    let target = relative
+        .split('/')
+        .fold(root.to_path_buf(), |path, part| path.join(part));
+    (!target.exists()).then_some(target)
+}
+/// The project path of a missing separated track (see [`missing_stem`]) as the app passes it back
+/// when saving: absolute inside the project folder, or already relative.
+fn missing_stem_reference(root: &Path, input: &str) -> Option<String> {
+    let path = Path::new(input);
+    let relative = if path.is_absolute() {
+        path.strip_prefix(root)
+            .ok()?
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/")
+    } else {
+        input.to_owned()
+    };
+    missing_stem(root, &relative).map(|_| relative)
 }
 fn copy_file(source: &Path, destination: &Path) -> Result<(), String> {
     let parent = destination
@@ -317,6 +348,10 @@ fn save_material(root: &Path, allowed: &[PathBuf], mut value: Value) -> Result<S
                 "Audio track path missing",
                 "Audiospur-Pfad fehlt"
             ))?;
+            if let Some(relative) = missing_stem_reference(root, input) {
+                stem["path"] = json!(relative);
+                continue;
+            }
             let source = if Path::new(input).is_absolute() {
                 fs::canonicalize(input).map_err(|_| {
                     crate::tr!(
@@ -1298,6 +1333,32 @@ mod tests {
             collect_garbage(&root, &reopened, Duration::ZERO).unwrap(),
             0
         );
+    }
+    #[test]
+    fn material_with_left_out_tracks_opens_and_saves_again() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(scratch.path()).unwrap();
+        let materials = root.join("materials");
+        let id = legacy_material(
+            &materials,
+            json!({"version":1,"analysis":{"start":0,"end":5,"stems":[{"id":0,"path":"assets/audio/left-out.ogg"}]},"score":null,"scoreState":null,"offset":0}),
+        );
+        let opened = resolve_material(&root, read_material(&root, &id).unwrap()).unwrap();
+        let path = opened["analysis"]["stems"][0]["path"].as_str().unwrap();
+        assert!(Path::new(path).is_absolute());
+        let saved = save_material(&root, &[], opened).unwrap();
+        let again = read_material(&root, &saved).unwrap();
+        assert_eq!(
+            again["analysis"]["stems"][0]["path"],
+            "assets/audio/left-out.ogg"
+        );
+
+        // Only separated tracks may be missing.
+        let damaged = legacy_material(
+            &materials,
+            json!({"version":1,"analysis":{"start":0,"end":5,"stems":[{"id":0,"path":"assets/notation/gone.gp5"}]},"score":null,"scoreState":null,"offset":0}),
+        );
+        assert!(resolve_material(&root, read_material(&root, &damaged).unwrap()).is_err());
     }
     #[test]
     fn cleanup_removes_nothing_when_a_referenced_material_is_unreadable() {

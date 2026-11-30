@@ -2400,6 +2400,7 @@ function App() {
               end={b}
               valid={loopValid}
               duration={duration}
+              silent={bandSilent || band.stemsLoading}
               onWholeSong={() => {
                 changeRange({ a: 0, b: duration }, 'both');
                 setLooping(false);
