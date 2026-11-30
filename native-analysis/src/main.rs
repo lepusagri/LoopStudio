@@ -135,12 +135,49 @@ fn crop(args: &Args, ffmpeg: &Path) -> Result<Vec<f32>> {
         "FFmpeg: {}",
         String::from_utf8_lossy(&status.stderr)
     );
-    audio::decode(ffmpeg, &args.output.join("passage.wav"), 44100, 2)
+    let passage = args.output.join("passage.wav");
+    let mix = audio::decode(ffmpeg, &passage, 44100, 2);
+    // The cropped passage is only an intermediate step; as float WAV it is as large as all stems.
+    let _ = fs::remove_file(&passage);
+    mix
 }
 
-/// Reads `frames` frames from frame `first` of a stem written by `audio::write_stereo`
-/// (44.1 kHz, interleaved stereo float). A stem shorter than the passage is padded with silence.
-fn read_stem(path: &Path, first: u32, frames: usize) -> Result<Vec<f32>> {
+/// Reads `frames` frames from frame `first` of a stem: Ogg Vorbis through FFmpeg, or a float WAV
+/// written by earlier versions. A stem shorter than the passage is padded with silence.
+fn read_stem(ffmpeg: &Path, path: &Path, first: u32, frames: usize) -> Result<Vec<f32>> {
+    let shorter = || {
+        crate::trf!(
+            "The separated track {} is shorter than the passage",
+            "Die getrennte Spur {} ist kürzer als die Passage",
+            path.display()
+        )
+    };
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+    {
+        ensure!(
+            path.is_file(),
+            "{}",
+            crate::trf!(
+                "Separated track missing: {}",
+                "Getrennte Spur fehlt: {}",
+                path.display()
+            )
+        );
+        let mut samples = audio::decode_range(
+            ffmpeg,
+            path,
+            44100,
+            2,
+            first as f64 / 44_100.,
+            frames as f64 / 44_100. + 0.05,
+        )?;
+        samples.truncate(frames * 2);
+        ensure!(samples.len() + 4410 >= frames * 2, "{}", shorter());
+        samples.resize(frames * 2, 0.);
+        return Ok(samples);
+    }
     let mut reader = hound::WavReader::open(path).with_context(|| {
         crate::trf!(
             "Separated track missing: {}",
@@ -301,7 +338,7 @@ fn run(args: Args) -> Result<()> {
             let frames = mix.len() / 2;
             paths
                 .iter()
-                .map(|path| read_stem(path, first, frames))
+                .map(|path| read_stem(&ffmpeg, path, first, frames))
                 .collect::<Result<Vec<_>>>()?
         }
         None => {
@@ -338,8 +375,8 @@ fn run(args: Args) -> Result<()> {
     };
     for (id, samples) in separated.iter().enumerate() {
         let (source, name) = names[id];
-        let path = args.output.join(format!("{source}.wav"));
-        audio::write_stereo(&path, samples)?;
+        let path = args.output.join(format!("{source}.ogg"));
+        audio::write_vorbis(&path, samples)?;
         let rms = (samples.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / samples.len() as f64)
             .sqrt();
         let mut notes = Vec::new();
@@ -512,12 +549,64 @@ mod tests {
         let path = dir.join("guitar.wav");
         let samples = vec![0.25f32, -0.5, 0.125, 0.0];
         audio::write_stereo(&path, &samples).unwrap();
-        assert_eq!(read_stem(&path, 0, 2).unwrap(), samples);
+        assert_eq!(
+            read_stem(Path::new("ffmpeg"), &path, 0, 2).unwrap(),
+            samples
+        );
         // A loop inside a whole-song stem starts later in the file.
-        assert_eq!(read_stem(&path, 1, 1).unwrap(), vec![0.125, 0.0]);
+        assert_eq!(
+            read_stem(Path::new("ffmpeg"), &path, 1, 1).unwrap(),
+            vec![0.125, 0.0]
+        );
         // A few frames missing at the end are filled with silence.
-        assert_eq!(read_stem(&path, 1, 2).unwrap(), vec![0.125, 0.0, 0.0, 0.0]);
-        assert!(read_stem(&path, 3, 1).is_err());
+        assert_eq!(
+            read_stem(Path::new("ffmpeg"), &path, 1, 2).unwrap(),
+            vec![0.125, 0.0, 0.0, 0.0]
+        );
+        assert!(read_stem(Path::new("ffmpeg"), &path, 3, 1).is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn stems_are_written_as_small_ogg_vorbis_and_read_back_through_ffmpeg() {
+        // Its own folder: the other stem test removes the shared one when it is done.
+        let dir = std::env::temp_dir().join(format!("loopstudio-vorbis-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("guitar.ogg");
+        // Two seconds of a 440 Hz tone, left louder than right.
+        let samples: Vec<f32> = (0..88_200)
+            .flat_map(|i| {
+                let v = (i as f32 * 440. * std::f32::consts::TAU / 44_100.).sin();
+                [0.5 * v, 0.25 * v]
+            })
+            .collect();
+        audio::write_vorbis(&path, &samples).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(&bytes[..4], b"OggS");
+        assert!(
+            bytes.len() < samples.len() * 4 / 8,
+            "much smaller than float WAV"
+        );
+        let Some(ffmpeg) = ["ffmpeg", "ffmpeg.exe"]
+            .into_iter()
+            .find(|name| Command::new(name).arg("-version").output().is_ok())
+        else {
+            return;
+        };
+        // The second half, read as a loop that starts one second in.
+        let read = read_stem(Path::new(ffmpeg), &path, 44_100, 44_100).unwrap();
+        assert_eq!(read.len(), 88_200);
+        let level = |channel: usize| {
+            (read
+                .iter()
+                .skip(channel)
+                .step_by(2)
+                .map(|s| s * s)
+                .sum::<f32>()
+                / 44_100.)
+                .sqrt()
+        };
+        assert!((level(0) - 0.354).abs() < 0.03, "left {}", level(0));
+        assert!((level(1) - 0.177).abs() < 0.03, "right {}", level(1));
         let _ = fs::remove_dir_all(dir);
     }
     fn tempfile_dir() -> PathBuf {

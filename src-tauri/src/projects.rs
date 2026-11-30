@@ -349,7 +349,19 @@ fn save_material(root: &Path, allowed: &[PathBuf], mut value: Value) -> Result<S
                     metadata.len(),
                     metadata.modified().ok()
                 );
-                let relative = format!("assets/audio/{:x}.wav", Sha256::digest(key.as_bytes()));
+                // Stems are Ogg Vorbis since the analysis stores them compressed; older ones WAV.
+                let extension = if source
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("ogg"))
+                {
+                    "ogg"
+                } else {
+                    "wav"
+                };
+                let relative = format!(
+                    "assets/audio/{:x}.{extension}",
+                    Sha256::digest(key.as_bytes())
+                );
                 let destination = destination(root, &relative)?;
                 if !destination.exists() {
                     copy_file(&source, &destination)?;
@@ -425,7 +437,7 @@ fn refs(project: &Project) -> impl Iterator<Item = &str> {
 }
 /// Material snapshots are content-addressed and never overwritten, so every edit leaves the
 /// previous snapshot (and replaced stem copies) behind. Remove `materials/*.json` and
-/// `assets/audio/*.wav` that the saved project no longer references. Conservative by design:
+/// `assets/audio/*.wav` / `*.ogg` that the saved project no longer references. Conservative by design:
 /// if any referenced material cannot be read, nothing is removed; only files named like the
 /// app's own hashes are considered; files changed within `grace` are kept.
 fn collect_garbage(root: &Path, project: &Project, grace: Duration) -> Result<usize, String> {
@@ -443,9 +455,12 @@ fn collect_garbage(root: &Path, project: &Project, grace: Duration) -> Result<us
     let materials = sweep(root, "materials", "json", grace, now, |id| {
         live.contains(id)
     })?;
-    let audio = sweep(root, "assets/audio", "wav", grace, now, |id| {
-        stems.contains(&format!("assets/audio/{id}.wav"))
-    })?;
+    let mut audio = 0;
+    for extension in ["wav", "ogg"] {
+        audio += sweep(root, "assets/audio", extension, grace, now, |id| {
+            stems.contains(&format!("assets/audio/{id}.{extension}"))
+        })?;
+    }
     Ok(materials + audio)
 }
 fn sweep(
@@ -1240,7 +1255,8 @@ mod tests {
     fn cleanup_removes_only_unreferenced_snapshots_and_stems() {
         let (_scratch, path, mut project, cache, allowed) = cleanup_project("Cleanup");
         let root = path.parent().unwrap().to_path_buf();
-        let (old_stem, new_stem) = (cache.join("old.wav"), cache.join("new.wav"));
+        // An old WAV stem goes, a current Ogg Vorbis stem stays.
+        let (old_stem, new_stem) = (cache.join("old.wav"), cache.join("new.ogg"));
         fs::write(&old_stem, b"old guitar").unwrap();
         fs::write(&new_stem, b"new guitar").unwrap();
         let old = save_material(&root, &allowed, stem_material(&old_stem, 0.)).unwrap();

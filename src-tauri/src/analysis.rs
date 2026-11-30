@@ -78,9 +78,9 @@ impl AnalysisOptions {
                 || self.instruments == "none"
                 || !stems.iter().all(|path| {
                     let path = Path::new(path);
-                    path.extension()
-                        .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
-                        && path.is_file()
+                    path.extension().is_some_and(|e| {
+                        e.eq_ignore_ascii_case("ogg") || e.eq_ignore_ascii_case("wav")
+                    }) && path.is_file()
                 })
             {
                 return Err(crate::tr!(
