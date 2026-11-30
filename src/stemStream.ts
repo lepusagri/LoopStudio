@@ -14,7 +14,8 @@ const BEHIND = 1;
 export type StemNode = AudioNode & {
   inputTime: number;
   schedule(change: Record<string, number | boolean>): Promise<void>;
-  addBuffers(channels: Float32Array[]): Promise<number>;
+  /** With `transfer`, the buffers move to the worklet instead of being copied. */
+  addBuffers(channels: Float32Array[], transfer?: Transferable[]): Promise<number>;
   dropBuffers(toSeconds?: number): Promise<{ start: number; end: number } | number>;
   setUpdateInterval(seconds: number, callback?: (time: number) => void): Promise<void>;
 };
@@ -118,7 +119,10 @@ export class StemTape {
     const channels: Float32Array[] = [];
     for (let channel = 0; channel < this.channels; channel++)
       channels.push(data.slice(channel * count, (channel + 1) * count));
-    const end = await this.node.addBuffers(channels);
+    const end = await this.node.addBuffers(
+      channels,
+      channels.map((channel) => channel.buffer),
+    );
     if (generation !== this.generation) return;
     this.end = end;
     this.next = start + count;

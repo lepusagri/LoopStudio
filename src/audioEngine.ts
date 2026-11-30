@@ -2,11 +2,11 @@ import SignalsmithStretch from 'signalsmith-stretch';
 // Served as a file of the app: the strict CSP does not allow the library's default blob: worklet.
 import stretchWorkletUrl from 'signalsmith-stretch?url';
 import { t } from './i18n';
+import { decodeMedia, TooLargeError } from './decodedMedia';
 import { STEM_RATE, StemTape, type StemNode, type StemSource } from './stemStream';
 
 /** Longest recording the engine decodes into memory (about 330 MB of samples at 48 kHz stereo). */
 export const ENGINE_MAX_SECONDS = 15 * 60;
-const ENGINE_MAX_BYTES = 200 * 1024 * 1024;
 
 type StretchNode = AudioWorkletNode & StemNode;
 type CreateStretch = ((ctx: BaseAudioContext, options?: AudioWorkletNodeOptions) => Promise<StretchNode>) & {
@@ -53,20 +53,19 @@ export class AudioEngine {
   ) {}
 
   static async create(source: Blob | string, signal: AbortSignal): Promise<AudioEngine> {
-    const data =
-      typeof source === 'string'
-        ? await (await fetch(source, { signal })).arrayBuffer()
-        : await source.arrayBuffer();
-    if (data.byteLength > ENGINE_MAX_BYTES)
-      throw new Error(t('The file is too large for the audio engine (max. 200 MB).'));
-    signal.throwIfAborted();
+    let buffer: AudioBuffer;
+    try {
+      buffer = await decodeMedia(source, signal);
+    } catch (error) {
+      if (error instanceof TooLargeError)
+        throw new Error(t('The file is too large for the audio engine (max. 200 MB).'), { cause: error });
+      throw error;
+    }
+    if (buffer.duration > ENGINE_MAX_SECONDS)
+      throw new Error(t('The recording is too long for the audio engine (max. 15 minutes).'));
     // At the rate of the separated tracks, so they need no resampling.
     const ctx = new AudioContext({ sampleRate: STEM_RATE });
     try {
-      const buffer = await ctx.decodeAudioData(data);
-      if (buffer.duration > ENGINE_MAX_SECONDS)
-        throw new Error(t('The recording is too long for the audio engine (max. 15 minutes).'));
-      signal.throwIfAborted();
       const node = await createStretch(ctx);
       const left = buffer.getChannelData(0);
       const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
