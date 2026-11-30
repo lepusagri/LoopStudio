@@ -4,7 +4,8 @@ name: Build Android preview
 on:
   workflow_dispatch:
   push:
-    branches: [feature/android]
+    # feature/android-engine: the native engine on Android, built for testing before it joins.
+    branches: [feature/android, feature/android-engine]
 jobs:
   apk:
     runs-on: ubuntu-24.04
