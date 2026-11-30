@@ -37,6 +37,7 @@
 }
 .instrument-sheet {
   position: relative;
+  isolation: isolate;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

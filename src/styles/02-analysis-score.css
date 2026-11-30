@@ -159,6 +159,8 @@
 
 .notation-viewport {
   position: relative;
+  /* alphaTab gives its cursors z-index 1000; keep them inside the notation, below overlays. */
+  isolation: isolate;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
