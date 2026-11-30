@@ -62,8 +62,19 @@ pub enum Command {
     TakeGains(Vec<f32>),
     /// Effect chains for the take's tracks, by track (none: the track plays dry).
     TakeFx(Vec<Option<Chain>>),
+    /// The monitored inputs, as the input callback hands them over (none: no monitoring).
+    Monitor(Option<MonitorFeed>),
+    /// Effect chains for the monitored inputs, in the feed's channel order.
+    MonitorFx(Vec<Option<Chain>>),
     /// Silences the recording and the tracks (to hear the take alone).
     SongMuted(bool),
+}
+
+/// Monitoring: the input callback writes the monitored inputs' samples here (interleaved,
+/// `channels` per frame); the output callback reads them a block later and mixes them in.
+pub struct MonitorFeed {
+    pub consumer: rtrb::Consumer<f32>,
+    pub channels: usize,
 }
 
 /// A take as the player mixes it in: mono tracks at their own rate, laid at the song time they
@@ -143,6 +154,12 @@ pub struct Player {
     /// One take track before and after its chain.
     fx_left: Vec<f32>,
     fx_right: Vec<f32>,
+    monitor: Option<MonitorFeed>,
+    monitor_fx: Vec<Option<Chain>>,
+    /// Whether a block of input is waiting; until then (and after running dry) nothing is
+    /// read, so that the input arrives in whole blocks.
+    monitor_primed: bool,
+    monitor_input: Vec<f32>,
     song_muted: bool,
 }
 
@@ -180,6 +197,10 @@ impl Player {
             take_fx: Vec::new(),
             fx_left: vec![0.0; 4096],
             fx_right: vec![0.0; 4096],
+            monitor: None,
+            monitor_fx: Vec::new(),
+            monitor_primed: false,
+            monitor_input: vec![0.0; 2 * 4096],
             song_muted: false,
         }
     }
@@ -280,6 +301,11 @@ impl Player {
             }
             Command::TakeGains(gains) => self.take_gains = gains,
             Command::TakeFx(chains) => self.take_fx = chains,
+            Command::Monitor(feed) => {
+                self.monitor = feed;
+                self.monitor_primed = false;
+            }
+            Command::MonitorFx(chains) => self.monitor_fx = chains,
             Command::SongMuted(muted) => self.song_muted = muted,
             Command::Seek(time) => {
                 // A jump in the song: no tail of the old place in the take's chains.
@@ -517,9 +543,67 @@ impl Player {
             if done * 2 < out.len() {
                 self.render_song(&mut out[2 * done..]);
             }
-            return;
+        } else {
+            self.render_song(out);
         }
-        self.render_song(out);
+        // The monitored inputs sound whether the song plays or not.
+        self.mix_monitor(out);
+    }
+
+    /// Adds the monitored inputs, each through its chain.
+    fn mix_monitor(&mut self, out: &mut [f32]) {
+        let Some(feed) = &mut self.monitor else {
+            return;
+        };
+        let frames = out.len() / 2;
+        let channels = feed.channels.max(1);
+        let mut available = feed.consumer.slots() / channels;
+        if !self.monitor_primed {
+            if available < frames {
+                return;
+            }
+            self.monitor_primed = true;
+        }
+        // The input runs ahead (two devices, two clocks): drop down to one block of delay.
+        if available > 3 * frames {
+            if let Ok(chunk) = feed.consumer.read_chunk((available - frames) * channels) {
+                chunk.commit_all();
+            }
+            available = frames;
+        }
+        let read = available.min(frames);
+        if read < frames {
+            // Ran dry: wait for a whole block again.
+            self.monitor_primed = false;
+        }
+        grow(&mut self.monitor_input, frames * channels);
+        let input = &mut self.monitor_input[..frames * channels];
+        input.fill(0.0);
+        if read > 0 {
+            if let Ok(chunk) = feed.consumer.read_chunk(read * channels) {
+                let (first, second) = chunk.as_slices();
+                input[..first.len()].copy_from_slice(first);
+                input[first.len()..first.len() + second.len()].copy_from_slice(second);
+                chunk.commit_all();
+            }
+        }
+        grow(&mut self.fx_left, frames);
+        grow(&mut self.fx_right, frames);
+        for c in 0..channels {
+            let left = &mut self.fx_left[..frames];
+            for (i, sample) in left.iter_mut().enumerate() {
+                *sample = input[i * channels + c];
+            }
+            let right = &mut self.fx_right[..frames];
+            match self.monitor_fx.get_mut(c).and_then(Option::as_mut) {
+                Some(chain) => chain.process(left, right),
+                None => right.copy_from_slice(left),
+            }
+            for i in 0..frames {
+                out[2 * i] += left[i];
+                out[2 * i + 1] += right[i];
+            }
+        }
     }
 
     /// The count-in's clicks; when it ends, starts playing. Returns the frames it used.
@@ -953,6 +1037,52 @@ mod tests {
     }
 
     #[test]
+    fn monitored_inputs_sound_a_block_later_through_their_chains() {
+        let rate = 48_000;
+        let original = Original {
+            rate,
+            data: Arc::new(vec![0.0; 2 * rate as usize]),
+        };
+        let mut player = Player::new(original, rate);
+        let (mut producer, consumer) = rtrb::RingBuffer::new(4096);
+        player.apply(Command::Monitor(Some(MonitorFeed {
+            consumer,
+            channels: 2,
+        })));
+        let spec = super::super::fx::ChainSpec {
+            links: Vec::new(),
+            level_db: -6.0206,
+        };
+        player.apply(Command::MonitorFx(vec![
+            Some(Chain::build(&spec, rate).unwrap()),
+            None,
+        ]));
+        let mut out = vec![0f32; 2 * 128];
+        // Nothing waiting yet: silence, not a half block.
+        player.render(&mut out);
+        assert!(out.iter().all(|v| *v == 0.0));
+        // One block of input 1 at 0.4 (through −6 dB) and input 2 at 0.1 (dry).
+        for _ in 0..128 {
+            producer.push(0.4).unwrap();
+            producer.push(0.1).unwrap();
+        }
+        player.render(&mut out);
+        assert!((out[10] - 0.3).abs() < 1e-3, "{}", out[10]);
+        assert!((out[11] - 0.3).abs() < 1e-3, "{}", out[11]);
+        // Far too much waiting (a faster input clock): only the last block is heard.
+        for i in 0..1000 {
+            producer.push(if i < 744 { 9.0 } else { 0.2 }).unwrap();
+            producer.push(0.0).unwrap();
+        }
+        player.render(&mut out);
+        assert!((out[0] - 0.1).abs() < 1e-3, "{}", out[0]);
+        // Without a feed nothing is mixed in.
+        player.apply(Command::Monitor(None));
+        player.render(&mut out);
+        assert!(out.iter().all(|v| *v == 0.0));
+    }
+
+    #[test]
     fn the_take_runs_through_the_chain_of_its_track() {
         let rate = 48_000;
         let original = Original {
@@ -975,13 +1105,13 @@ mod tests {
         player.apply(Command::TakeFx(vec![Some(chain)]));
         player.apply(Command::Play(0.0));
         let out = run(&mut player, 1.0, 480);
-        let middle = out.len() / 2 & !1;
+        let middle = (out.len() / 2) & !1;
         assert!((out[middle] - 0.25).abs() < 0.01, "{}", out[middle]);
         assert!((out[middle + 1] - 0.25).abs() < 0.01, "{}", out[middle + 1]);
         // Without a chain the track plays dry again.
         player.apply(Command::TakeFx(vec![None]));
         let out = run(&mut player, 0.5, 480);
-        let middle = out.len() / 2 & !1;
+        let middle = (out.len() / 2) & !1;
         assert!((out[middle] - 0.5).abs() < 0.01, "{}", out[middle]);
     }
 

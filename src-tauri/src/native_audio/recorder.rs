@@ -6,6 +6,10 @@
 //! at instant t belongs to the song time heard at t. Each pass of the loop becomes its own take;
 //! without a loop a take runs from start to stop. The device's reported latencies do most of the
 //! work; what they miss, the user's offset in the audio settings corrects.
+//!
+//! The same input stream feeds monitoring: the monitored inputs go straight from the input
+//! callback into a ring the output callback reads (`MonitorTap`). Without a project it only
+//! monitors and records nothing.
 
 use super::devices::{self, AudioSettings, Mode};
 use super::takes::{self, NewTake};
@@ -248,11 +252,18 @@ pub fn input_name(settings: &AudioSettings, channel: u16) -> String {
 
 type Block = (f64, Vec<f32>);
 
+/// The monitored inputs and where their samples go (see `player::MonitorFeed`).
+pub struct MonitorTap {
+    pub inputs: Vec<u16>,
+    pub producer: rtrb::Producer<f32>,
+}
+
 fn build<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
     chosen: Vec<usize>,
     blocks: mpsc::SyncSender<Block>,
+    monitor: Option<(Vec<usize>, rtrb::Producer<f32>)>,
     failed: Arc<Mutex<Option<String>>>,
 ) -> Result<cpal::Stream, String>
 where
@@ -260,10 +271,26 @@ where
     f32: FromSample<T>,
 {
     let channels = config.channels as usize;
+    let mut monitor = monitor;
     device
         .build_input_stream::<T, _, _>(
             *config,
             move |data: &[T], info: &cpal::InputCallbackInfo| {
+                if let Some((monitored, producer)) = monitor.as_mut() {
+                    // Whole frames only; when the output does not read (a full ring), drop.
+                    let width = monitored.len();
+                    let frames = (data.len() / channels).min(producer.slots() / width.max(1));
+                    if frames > 0 {
+                        if let Ok(chunk) = producer.write_chunk_uninit(frames * width) {
+                            chunk.fill_from_iter(data.chunks(channels).take(frames).flat_map(
+                                |frame| monitored.iter().map(move |&c| frame[c].to_sample::<f32>()),
+                            ));
+                        }
+                    }
+                }
+                if chosen.is_empty() {
+                    return;
+                }
                 let timestamp = info.timestamp();
                 let t0 = clock()
                     - timestamp
@@ -290,14 +317,16 @@ where
 }
 
 /// Opens the input on the device from `settings` (with ASIO the output's driver) at `rate` if it
-/// can, and records into the project at `root` until dropped.
+/// can, records into the project at `root` (none: records nothing) and feeds `monitor`, until
+/// dropped.
 pub fn start(
     app: tauri::AppHandle,
     settings: AudioSettings,
     output_device: Option<cpal::Device>,
     rate: u32,
-    root: PathBuf,
+    root: Option<PathBuf>,
     timeline: Arc<Timeline>,
+    monitor: Option<MonitorTap>,
 ) -> Result<(Recorder, Recording), String> {
     let stop = Arc::new(AtomicBool::new(false));
     let (opened_tx, opened_rx) = mpsc::channel();
@@ -312,6 +341,7 @@ pub fn start(
                 rate,
                 root,
                 timeline,
+                monitor,
                 thread_stop,
                 opened_tx,
             )
@@ -342,7 +372,9 @@ fn open_input(
     settings: &AudioSettings,
     output_device: Option<cpal::Device>,
     rate: u32,
+    record: bool,
     blocks: mpsc::SyncSender<Block>,
+    monitor: Option<MonitorTap>,
     failed: Arc<Mutex<Option<String>>>,
 ) -> Result<OpenedInput, String> {
     let host = devices::host_for(settings.mode)?;
@@ -364,9 +396,9 @@ fn open_input(
         .inputs
         .iter()
         .copied()
-        .filter(|&c| c < channels)
+        .filter(|&c| record && c < channels)
         .collect();
-    if chosen.is_empty() {
+    if record && chosen.is_empty() {
         return Err(crate::tr!(
             "No input chosen for recording (audio settings).",
             "Kein Eingang für die Aufnahme gewählt (Audio-Einstellungen)."
@@ -386,6 +418,31 @@ fn open_input(
     } else {
         default.sample_rate()
     };
+    let monitor = match monitor {
+        Some(tap) => {
+            if let Some(missing) = tap.inputs.iter().find(|&&c| c >= channels) {
+                return Err(crate::trf!(
+                    "Input {} is not on this device.",
+                    "Eingang {} gibt es an diesem Gerät nicht.",
+                    missing + 1
+                ));
+            }
+            // The output reads the ring at its own rate: both must match.
+            if sample_rate != rate {
+                return Err(crate::trf!(
+                    "The input runs at {} Hz, the output at {} Hz. Monitoring needs the same rate on both.",
+                    "Der Eingang läuft mit {} Hz, die Ausgabe mit {} Hz. Zum Mithören brauchen beide dieselbe Rate.",
+                    sample_rate,
+                    rate
+                ));
+            }
+            Some((
+                tap.inputs.iter().map(|&c| c as usize).collect(),
+                tap.producer,
+            ))
+        }
+        None => None,
+    };
     let config = cpal::StreamConfig {
         channels,
         sample_rate,
@@ -400,10 +457,10 @@ fn open_input(
     };
     let indices: Vec<usize> = chosen.iter().map(|&c| c as usize).collect();
     let stream = match default.sample_format() {
-        cpal::SampleFormat::F32 => build::<f32>(&device, &config, indices, blocks, failed),
-        cpal::SampleFormat::I16 => build::<i16>(&device, &config, indices, blocks, failed),
-        cpal::SampleFormat::I32 => build::<i32>(&device, &config, indices, blocks, failed),
-        cpal::SampleFormat::U16 => build::<u16>(&device, &config, indices, blocks, failed),
+        cpal::SampleFormat::F32 => build::<f32>(&device, &config, indices, blocks, monitor, failed),
+        cpal::SampleFormat::I16 => build::<i16>(&device, &config, indices, blocks, monitor, failed),
+        cpal::SampleFormat::I32 => build::<i32>(&device, &config, indices, blocks, monitor, failed),
+        cpal::SampleFormat::U16 => build::<u16>(&device, &config, indices, blocks, monitor, failed),
         other => Err(input_error(format!("sample format {other}"))),
     }?;
     stream.play().map_err(input_error)?;
@@ -431,23 +488,46 @@ fn run(
     settings: AudioSettings,
     output_device: Option<cpal::Device>,
     rate: u32,
-    root: PathBuf,
+    root: Option<PathBuf>,
     timeline: Arc<Timeline>,
+    monitor: Option<MonitorTap>,
     stop: Arc<AtomicBool>,
     opened: mpsc::Sender<Result<Recording, String>>,
 ) {
     let (blocks_tx, blocks) = mpsc::sync_channel::<Block>(1024);
     let failed = Arc::new(Mutex::new(None));
-    let (stream, recording, names) =
-        match open_input(&settings, output_device, rate, blocks_tx, failed.clone()) {
-            Ok(opened) => opened,
-            Err(error) => {
-                let _ = opened.send(Err(error));
-                return;
-            }
-        };
+    let (stream, recording, names) = match open_input(
+        &settings,
+        output_device,
+        rate,
+        root.is_some(),
+        blocks_tx,
+        monitor,
+        failed.clone(),
+    ) {
+        Ok(opened) => opened,
+        Err(error) => {
+            let _ = opened.send(Err(error));
+            return;
+        }
+    };
     let sample_rate = recording.sample_rate;
     let _ = opened.send(Ok(recording));
+    let Some(root) = root else {
+        // Monitoring only: keep the stream until stopped, report a lost device.
+        while !stop.load(Ordering::Relaxed) {
+            if let Some(error) = failed.lock().ok().and_then(|mut f| f.take()) {
+                let _ = app.emit(
+                    "native-monitor-error",
+                    serde_json::json!({ "message": error }),
+                );
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        drop(stream);
+        return;
+    };
     let offset = settings.record_offset_ms / 1000.0;
     let mut assembler = Assembler::new(names.clone(), sample_rate);
     let mut peaks = vec![0f32; names.len()];

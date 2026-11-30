@@ -167,6 +167,16 @@ export function engineChains(
   return chains;
 }
 
+/** The inputs to hear live: those of the roles switched on, each once. */
+export function monitorInputs(monitor: Partial<Record<Role, boolean>>, inputs: RoleInputs): number[] {
+  const list: number[] = [];
+  for (const role of ROLES) {
+    const input = inputs[role];
+    if (monitor[role] && input !== null && !list.includes(input)) list.push(input);
+  }
+  return list;
+}
+
 /** "Gate › Amp › Cabinet" for the links that are on. */
 export function chainSummary(chain: ChainSpec | undefined, infos: BuiltinInfo[]): string {
   if (!chain) return '';
@@ -292,6 +302,24 @@ export function useSound({
     engine.setFx(chains).catch((error: unknown) => onError(String(error)));
   }, [engine, chains, onError]);
   const toggleBypass = useCallback((role: Role) => setBypass((old) => ({ ...old, [role]: !old[role] })), []);
-  return { ...fx, chosen, bypass, toggleBypass };
+  // Monitoring starts off with every song: hearing yourself is switched on deliberately.
+  const [monitor, setMonitor] = useState<Partial<Record<Role, boolean>>>({});
+  const monitored = useMemo(() => monitorInputs(monitor, fx.inputs), [monitor, fx.inputs]);
+  useEffect(() => {
+    if (!engine) return;
+    engine.setMonitorErrorHandler((message) => {
+      setMonitor({});
+      onError(message);
+    });
+    engine.setMonitor(monitored).catch((error: unknown) => {
+      setMonitor({});
+      onError(String(error));
+    });
+  }, [engine, monitored, onError]);
+  const toggleMonitor = useCallback(
+    (role: Role) => setMonitor((old) => ({ ...old, [role]: !old[role] })),
+    [],
+  );
+  return { ...fx, chosen, bypass, toggleBypass, monitor, toggleMonitor, monitoring: monitored.length > 0 };
 }
 export type SoundState = ReturnType<typeof useSound>;

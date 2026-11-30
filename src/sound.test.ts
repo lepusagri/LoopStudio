@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import {
   chainSummary,
   engineChains,
+  monitorInputs,
   newLink,
   normalizeLoopSound,
   roleInputs,
@@ -48,6 +49,12 @@ it('sends one chain per role with an input, leaving out bypassed and empty ones'
   expect(engineChains([crunch, plate], chosen, { guitar: 0, vocals: 0 }, {}, { guitar: draft })).toEqual([
     { input: 0, chain: draft },
   ]);
+});
+
+it('monitors the inputs of the roles switched on, each once', () => {
+  expect(monitorInputs({ guitar: true }, { guitar: 0, vocals: 1 })).toEqual([0]);
+  expect(monitorInputs({ guitar: true, vocals: true }, { guitar: 2, vocals: 2 })).toEqual([2]);
+  expect(monitorInputs({ vocals: true }, { guitar: 0, vocals: null })).toEqual([]);
 });
 
 it('takes the first two recorded inputs unless chosen', () => {

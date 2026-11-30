@@ -55,8 +55,11 @@
 .sound-role-name {
   font-weight: 600;
 }
-.sound-role-head .button {
+.sound-role-head .sound-monitor {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .sound-select {
   display: flex;

@@ -377,6 +377,7 @@ pub fn run() {
             native_audio::engine::native_engine_stems,
             native_audio::engine::native_engine_take,
             native_audio::engine::native_engine_fx,
+            native_audio::engine::native_monitor,
             native_audio::fx::commands::native_fx_builtins,
             native_audio::fx::commands::fx_presets,
             native_audio::fx::commands::fx_preset_save,

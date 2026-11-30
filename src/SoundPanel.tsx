@@ -1,3 +1,4 @@
+import { Headphones } from 'lucide-react';
 import { ROLES, chainSummary, roleName, type LoopSound, type Role, type SoundState } from './sound';
 import { t } from './i18n';
 
@@ -29,11 +30,21 @@ export function SoundPanel({ sound, loopSound, loopName, onChoose, onEdit }: Pro
         const own = !!loopSound?.[role];
         const chain = sound.presets.find((preset) => preset.id === id)?.chain;
         const off = !!sound.bypass[role];
+        const live = !!sound.monitor[role] && input !== null;
         return (
           <div key={role} className={`sound-role ${off ? 'off' : ''}`}>
             <div className="sound-role-head">
               <span className="sound-role-name">{roleName(role)}</span>
               <small>{input === null ? t('No input') : t('Input {number}', { number: input + 1 })}</small>
+              <button
+                className={`button subtle small sound-monitor ${live ? 'selected' : ''}`}
+                aria-pressed={live}
+                disabled={input === null}
+                title={t('Hear this input live through its chain')}
+                onClick={() => sound.toggleMonitor(role)}
+              >
+                <Headphones size={13} /> {live ? t('On') : t('Off')}
+              </button>
               <button
                 className={`button subtle small ${off ? 'selected' : ''}`}
                 aria-pressed={off}
@@ -63,6 +74,11 @@ export function SoundPanel({ sound, loopSound, loopName, onChoose, onEdit }: Pro
           </div>
         );
       })}
+      {sound.monitoring && (
+        <small className="sound-note">
+          {t('Switch off direct monitoring on the interface, or you hear yourself twice.')}
+        </small>
+      )}
       <div className="sound-panel-foot">
         <small>{t('Takes play through the chain of their input.')}</small>
         <button className="link-button" onClick={onEdit}>
