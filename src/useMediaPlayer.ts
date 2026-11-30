@@ -66,7 +66,11 @@ export function useMediaPlayer({
 
   // --- audio engine -------------------------------------------------------------------
   const engine = useRef<AudioEngine | null>(null);
-  const [loaded, setLoaded] = useState<{ audio: Blob | string; status: EngineStatus } | null>(null);
+  const [loaded, setLoaded] = useState<{
+    audio: Blob | string;
+    status: EngineStatus;
+    engine?: AudioEngine;
+  } | null>(null);
   const engineStatus: EngineStatus = !engineEnabled
     ? { state: 'off' }
     : loaded && loaded.audio === audio
@@ -97,7 +101,7 @@ export function useMediaPlayer({
         if (controller.signal.aborted) return next.dispose();
         created = next;
         engine.current = next;
-        setLoaded({ audio, status: { state: 'ready' } });
+        setLoaded({ audio, status: { state: 'ready' }, engine: next });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -302,6 +306,8 @@ export function useMediaPlayer({
     position,
     isPlaying,
     setOriginalMuted,
+    /** The audio engine while it plays the sound, for the separated tracks. */
+    engine: (engineActive && loaded?.engine) || null,
     mediaProps,
   };
 }

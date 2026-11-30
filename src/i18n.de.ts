@@ -56,7 +56,6 @@ export const de: Record<string, string> = {
   'Calculating fingering … The first time, the small AI model is downloaded.':
     'Griffpositionen werden berechnet … Beim ersten Mal wird das kleine KI-Modell geladen.',
   Cancel: 'Abbrechen',
-  Cancelled: 'Abgebrochen',
   'Cancelling the analysis …': 'Analyse wird abgebrochen …',
   'Cancelling the recognition …': 'Erkennung wird abgebrochen …',
   'Capo {fret}': 'Kapodaster {fret}',

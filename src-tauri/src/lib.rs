@@ -25,6 +25,7 @@ mod platform_paths;
 mod projects;
 mod rhythm_analysis;
 mod sound_bank;
+mod stem_audio;
 mod tab;
 #[cfg(not(feature = "python-tab-tools"))]
 mod tab_tools;
@@ -255,6 +256,7 @@ pub fn run() {
         .manage(band_sync::BandState::default())
         .manage(band_fetch::FetchState::default())
         .manage(band_discovery::DiscoveryState::default())
+        .manage(stem_audio::StemAudioState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
@@ -331,7 +333,9 @@ pub fn run() {
             analysis::analysis_ready,
             analysis::stage_media,
             analysis::analyze_passage,
-            analysis::cancel_analysis
+            analysis::cancel_analysis,
+            stem_audio::stem_audio,
+            stem_audio::stem_audio_close
         ])
         .run(tauri::generate_context!())
         .expect(crate::tr!(
