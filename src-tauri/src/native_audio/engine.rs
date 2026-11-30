@@ -5,8 +5,9 @@
 
 use super::devices::{self, AudioSettings};
 use super::feed::Feed;
-use super::player::{Command, Original, Player, StemSource, TakeSound};
-use super::recorder::{self, Anchor, Recorder, Timeline};
+use super::fx::{Chain, ChainSpec};
+use super::player::{Command, MonitorFeed, Original, Player, StemSource, TakeSound};
+use super::recorder::{self, Anchor, MonitorTap, Recorder, Timeline};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
 use serde::{Deserialize, Serialize};
@@ -53,11 +54,53 @@ pub struct Engine {
     output_device: Option<cpal::Device>,
     sample_rate: u32,
     recorder: Option<Recorder>,
+    /// The input stream while only monitoring; a recording monitors through its own.
+    monitor_input: Option<Recorder>,
+    /// The inputs heard through their chains (at most two: guitar and vocals).
+    monitoring: Vec<u16>,
+    /// The inputs of the take's tracks, in order.
+    take_inputs: Vec<u16>,
+}
+
+/// The effect chain for one input (guitar, vocals), as the interface sends it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputChain {
+    pub input: u16,
+    pub chain: ChainSpec,
+}
+
+/// The chains by input, for every engine opened from now on.
+static FX: Mutex<Vec<InputChain>> = Mutex::new(Vec::new());
+
+impl Engine {
+    /// Chains for the take's tracks at the device's rate; none where the input has no chain or
+    /// every link is off, so that such a track costs nothing.
+    fn take_chains(&self) -> Result<Vec<Option<Chain>>, String> {
+        self.chains_for(&self.take_inputs)
+    }
+
+    /// Chains for `inputs` (each its own, with its own state), in that order.
+    fn chains_for(&self, inputs: &[u16]) -> Result<Vec<Option<Chain>>, String> {
+        let fx = FX.lock().map_err(|e| e.to_string())?;
+        inputs
+            .iter()
+            .map(|input| {
+                let Some(entry) = fx.iter().find(|c| c.input == *input) else {
+                    return Ok(None);
+                };
+                let chain = Chain::build(&entry.chain, self.sample_rate)?;
+                let neutral_level = entry.chain.level_db == 0.0;
+                Ok((!chain.is_empty() || !neutral_level).then_some(chain))
+            })
+            .collect()
+    }
 }
 
 impl Drop for Engine {
     fn drop(&mut self) {
         self.recorder.take();
+        self.monitor_input.take();
         let _ = self.stop.send(());
         if let Some(feed) = self.feed.take() {
             feed.close();
@@ -312,6 +355,9 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         output_device: info.output_device.take(),
         sample_rate: info.sample_rate,
         recorder: None,
+        monitor_input: None,
+        monitoring: Vec::new(),
+        take_inputs: Vec::new(),
     });
     // The position for the interface, until the engine is closed.
     let weak = Arc::downgrade(&control);
@@ -474,37 +520,171 @@ pub async fn native_record_start(
     project: String,
 ) -> Result<recorder::Recording, String> {
     let root = super::takes::project_root(&project)?;
-    let (settings, rate, timeline, output_device) = {
+    let (settings, rate, timeline, output_device, monitoring) = {
         let state = app.state::<NativeEngineState>();
         let mut engine = state.0.lock().map_err(|e| e.to_string())?;
         let engine = engine.as_mut().ok_or("no engine")?;
         engine.recorder.take();
-        // Inputs and their names may have changed since the device was opened.
-        let mut settings = devices::load(&app);
-        settings.mode = engine.settings.mode;
-        settings.device = engine.settings.device.clone();
+        // Only one input stream at a time (with ASIO one driver): the recording's own stream
+        // takes over monitoring.
+        engine.monitor_input.take();
+        engine.control.send(Command::Monitor(None));
         (
-            settings,
+            input_settings(&app, engine),
             engine.sample_rate,
             engine.control.timeline.clone(),
             engine.output_device.clone(),
+            engine.monitoring.clone(),
         )
     };
+    let (tap, feed) = monitor_tap(&monitoring, rate).unzip();
     let events = app.clone();
-    let (recorder, recording) = tauri::async_runtime::spawn_blocking(move || {
-        recorder::start(events, settings, output_device, rate, root, timeline)
+    let started = tauri::async_runtime::spawn_blocking(move || {
+        recorder::start(
+            events,
+            settings,
+            output_device,
+            rate,
+            Some(root),
+            timeline,
+            tap,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let (recorder, recording) = match started {
+        Ok(started) => started,
+        Err(error) => {
+            let _ = restart_monitor(&app).await;
+            return Err(error);
+        }
+    };
+    let state = app.state::<NativeEngineState>();
+    let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+    let engine = engine.as_mut().ok_or("no engine")?;
+    engine.recorder = Some(recorder);
+    if let Some(feed) = feed {
+        engine.control.send(Command::Monitor(Some(feed)));
+        let chains = engine.chains_for(&monitoring).unwrap_or_default();
+        engine.control.send(Command::MonitorFx(chains));
+    }
+    Ok(recording)
+}
+
+/// The audio settings for opening the input: inputs and names as saved now, the device and
+/// mode of the open engine.
+fn input_settings(app: &tauri::AppHandle, engine: &Engine) -> AudioSettings {
+    let mut settings = devices::load(app);
+    settings.mode = engine.settings.mode;
+    settings.device = engine.settings.device.clone();
+    settings
+}
+
+/// A ring for the monitored `inputs` (half a second of room) and its two ends.
+fn monitor_tap(inputs: &[u16], rate: u32) -> Option<(MonitorTap, MonitorFeed)> {
+    if inputs.is_empty() {
+        return None;
+    }
+    let (producer, consumer) = rtrb::RingBuffer::new(inputs.len() * (rate as usize / 2).max(4096));
+    Some((
+        MonitorTap {
+            inputs: inputs.to_vec(),
+            producer,
+        },
+        MonitorFeed {
+            consumer,
+            channels: inputs.len(),
+        },
+    ))
+}
+
+/// Opens the input for monitoring alone, as the engine's `monitoring` says (nothing while a
+/// recording runs: it monitors itself).
+async fn restart_monitor(app: &tauri::AppHandle) -> Result<(), String> {
+    let (settings, rate, timeline, output_device, inputs) = {
+        let state = app.state::<NativeEngineState>();
+        let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+        let Some(engine) = engine.as_mut() else {
+            return Ok(());
+        };
+        if engine.recorder.is_some() {
+            return Ok(());
+        }
+        engine.monitor_input.take();
+        engine.control.send(Command::Monitor(None));
+        if engine.monitoring.is_empty() {
+            return Ok(());
+        }
+        (
+            input_settings(app, engine),
+            engine.sample_rate,
+            engine.control.timeline.clone(),
+            engine.output_device.clone(),
+            engine.monitoring.clone(),
+        )
+    };
+    let Some((tap, feed)) = monitor_tap(&inputs, rate) else {
+        return Ok(());
+    };
+    let events = app.clone();
+    let (input, _) = tauri::async_runtime::spawn_blocking(move || {
+        recorder::start(
+            events,
+            settings,
+            output_device,
+            rate,
+            None,
+            timeline,
+            Some(tap),
+        )
     })
     .await
     .map_err(|e| e.to_string())??;
     let state = app.state::<NativeEngineState>();
     let mut engine = state.0.lock().map_err(|e| e.to_string())?;
-    match engine.as_mut() {
-        Some(engine) => {
-            engine.recorder = Some(recorder);
-            Ok(recording)
-        }
-        None => Err("no engine".into()),
+    let Some(engine) = engine.as_mut() else {
+        return Ok(());
+    };
+    // Changed meanwhile: a recording started, or other inputs were chosen (and opened).
+    if engine.recorder.is_some() || engine.monitoring != inputs || engine.monitor_input.is_some() {
+        return Ok(());
     }
+    let chains = engine.chains_for(&inputs);
+    engine.monitor_input = Some(input);
+    engine.control.send(Command::Monitor(Some(feed)));
+    match chains {
+        Ok(chains) => {
+            engine.control.send(Command::MonitorFx(chains));
+            Ok(())
+        }
+        // Heard dry; the message says why (e.g. an amp model at another rate).
+        Err(error) => {
+            engine.control.send(Command::MonitorFx(Vec::new()));
+            Err(error)
+        }
+    }
+}
+
+/// Hears `inputs` (device channels, 0 = input 1) live through their chains; empty: stops.
+/// While recording, the change applies when the recording stops.
+#[tauri::command]
+pub async fn native_monitor(app: tauri::AppHandle, inputs: Vec<u16>) -> Result<(), String> {
+    {
+        let state = app.state::<NativeEngineState>();
+        let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+        let engine = engine.as_mut().ok_or("no engine")?;
+        let mut chosen: Vec<u16> = Vec::new();
+        for input in inputs {
+            if !chosen.contains(&input) && chosen.len() < 2 && input < 64 {
+                chosen.push(input);
+            }
+        }
+        if chosen == engine.monitoring && (engine.monitor_input.is_some() || chosen.is_empty()) {
+            return Ok(());
+        }
+        engine.monitoring = chosen;
+    }
+    restart_monitor(&app).await
 }
 
 /// Stops recording; the last take is saved before the answer.
@@ -517,7 +697,9 @@ pub async fn native_record_stop(app: tauri::AppHandle) -> Result<(), String> {
     };
     tauri::async_runtime::spawn_blocking(move || drop(recorder))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Monitoring goes on through an input of its own.
+    restart_monitor(&app).await
 }
 
 /// Hears take `id` of `project` along (none: no take).
@@ -527,34 +709,66 @@ pub async fn native_engine_take(
     project: Option<String>,
     id: Option<String>,
 ) -> Result<(), String> {
-    let sound = match project.zip(id) {
-        Some((project, id)) => Some(
-            tauri::async_runtime::spawn_blocking(move || -> Result<TakeSound, String> {
-                let (take, files) = super::takes::take_files(&project, &id)?;
-                let mut tracks = Vec::new();
-                let mut rate = take.sample_rate;
-                for file in files {
-                    let decoded = super::decode::decode_file(&file)?;
-                    rate = decoded.rate;
-                    tracks.push(Arc::new(decoded.data.iter().step_by(2).copied().collect()));
-                }
-                Ok(TakeSound {
-                    start: take.start,
-                    tempo: take.tempo,
-                    semitones: take.semitones,
-                    rate,
-                    tracks,
-                })
-            })
+    let (sound, inputs) = match project.zip(id) {
+        Some((project, id)) => {
+            let (sound, inputs) = tauri::async_runtime::spawn_blocking(
+                move || -> Result<(TakeSound, Vec<u16>), String> {
+                    let (take, files) = super::takes::take_files(&project, &id)?;
+                    let mut tracks = Vec::new();
+                    let mut rate = take.sample_rate;
+                    for file in files {
+                        let decoded = super::decode::decode_file(&file)?;
+                        rate = decoded.rate;
+                        tracks.push(Arc::new(decoded.data.iter().step_by(2).copied().collect()));
+                    }
+                    let inputs = take.tracks.iter().map(|t| t.input).collect();
+                    Ok((
+                        TakeSound::new(take.start, take.tempo, take.semitones, rate, tracks),
+                        inputs,
+                    ))
+                },
+            )
             .await
-            .map_err(|e| e.to_string())??,
-        ),
-        None => None,
+            .map_err(|e| e.to_string())??;
+            (Some(sound), inputs)
+        }
+        None => (None, Vec::new()),
     };
     let state = app.state::<NativeEngineState>();
-    let engine = state.0.lock().map_err(|e| e.to_string())?;
-    let engine = engine.as_ref().ok_or("no engine")?;
+    let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+    let engine = engine.as_mut().ok_or("no engine")?;
+    engine.take_inputs = inputs;
+    let chains = engine.take_chains();
     engine.control.send(Command::Take(sound));
+    match chains {
+        Ok(chains) => {
+            engine.control.send(Command::TakeFx(chains));
+            Ok(())
+        }
+        Err(error) => {
+            engine.control.send(Command::TakeFx(Vec::new()));
+            Err(error)
+        }
+    }
+}
+
+/// Sets the effect chains by input. A take's tracks run through the chain of their input; the
+/// chains also hold for the songs opened later. Works without an open engine too.
+#[tauri::command]
+pub fn native_engine_fx(
+    state: tauri::State<'_, NativeEngineState>,
+    chains: Vec<InputChain>,
+) -> Result<(), String> {
+    *FX.lock().map_err(|e| e.to_string())? = chains;
+    let engine = state.0.lock().map_err(|e| e.to_string())?;
+    if let Some(engine) = engine.as_ref() {
+        let built = engine.take_chains()?;
+        engine.control.send(Command::TakeFx(built));
+        if !engine.monitoring.is_empty() {
+            let built = engine.chains_for(&engine.monitoring)?;
+            engine.control.send(Command::MonitorFx(built));
+        }
+    }
     Ok(())
 }
 

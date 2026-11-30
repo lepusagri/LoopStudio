@@ -157,6 +157,9 @@ import { TrackStemMap } from './TrackStemMap';
 import { SidePanel, loadSidePanelOpen, saveSidePanelOpen } from './SidePanel';
 import { isEditorSection, loadEditorSection, saveEditorSection, type EditorSection } from './editorSection';
 import { StemMixer } from './StemMixer';
+import { SoundPanel } from './SoundPanel';
+import { LoopSoundTable } from './LoopSoundTable';
+import { normalizeLoopSound, useSound, withRole, type LoopSound, type Role } from './sound';
 import { useStemMix } from './useStemMix';
 import { loadMyTrack, preferredTrack } from './myTrack';
 import { useMidiInput } from './useMidiInput';
@@ -296,6 +299,10 @@ function App() {
     [semitones, setSemitones] = useState(0);
   /** Fine tuning of the recording in cents; stored with the song, not with a loop. */
   const [cents, setCents] = useState(0);
+  /** The project's default effect presets; loops without their own use these. */
+  const [projectSound, setProjectSound] = useState<LoopSound | undefined>();
+  /** Counts up to open the Sound page in the tools. */
+  const [soundRequest, setSoundRequest] = useState(0);
   /** Capo fret for the chord shapes; stored with the song. */
   const [capo, setCapo] = useState(0);
   function changeEngineEnabled(enabled: boolean) {
@@ -563,6 +570,23 @@ function App() {
     if (samePractice(practice, selectedLoop.practice)) return;
     setLoops((old) => old.map((loop) => (loop.id === selectedLoop.id ? { ...loop, practice } : loop)));
   }, [selectedLoop, speed, semitones, trainer, countIn]);
+  const sound = useSound({
+    engine: nativeEngine,
+    loopSound: selectedLoop?.sound,
+    projectSound,
+    onError: setMessage,
+  });
+  /** Sets the effect preset of `role` for one loop (none: the project's default holds). */
+  function setLoopSound(loopId: string, role: Role, id: string | null) {
+    setLoops((old) =>
+      old.map((loop) => (loop.id === loopId ? { ...loop, sound: withRole(loop.sound, role, id) } : loop)),
+    );
+  }
+  /** In the practice room: the selected loop's preset, or the project's without a loop. */
+  function chooseSound(role: Role, id: string | null) {
+    if (selectedLoop) setLoopSound(selectedLoop.id, role, id);
+    else setProjectSound((old) => withRole(old, role, id));
+  }
   function applyPractice(loop: Loop) {
     const practice = normalizeLoopPractice(loop.practice);
     if (!practice) return;
@@ -687,6 +711,7 @@ function App() {
     setLyrics(session?.lyrics ?? '');
     setCents(clampCents(session?.cents ?? 0));
     setCapo(Math.round(Math.min(11, Math.max(0, session?.capo ?? 0))) || 0);
+    setProjectSound(normalizeLoopSound(session?.sound));
     setNotes([]);
     setTracks([]);
     setTrack(-1);
@@ -780,6 +805,7 @@ function App() {
       lyrics: lyrics || undefined,
       cents: cents || undefined,
       capo: capo || undefined,
+      sound: projectSound,
     };
     store.current = [session, ...store.current.filter((item) => item.key !== media.key)].slice(0, 100);
     const snapshot = [...store.current];
@@ -789,7 +815,7 @@ function App() {
       .catch(() =>
         setMessage(t('Practice sessions could not be saved. Please check disk space and permissions.')),
       );
-  }, [ready, media?.key, loops, speed, offset, songTempo, lyrics, cents, capo, project?.path]);
+  }, [ready, media?.key, loops, speed, offset, songTempo, lyrics, cents, capo, projectSound, project?.path]);
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       if (event.code === 'Escape') {
@@ -1689,6 +1715,7 @@ function App() {
           lyrics: lyrics || undefined,
           cents: cents || undefined,
           capo: capo || undefined,
+          sound: projectSound,
         };
         const projectScore =
           scoreDocument ??
@@ -1773,6 +1800,7 @@ function App() {
       lyrics: lyrics || undefined,
       cents: cents || undefined,
       capo: capo || undefined,
+      sound: projectSound,
       loops,
       songStems,
       workspace: { selectedLoopId, a, b, looping, view, volume },
@@ -1797,6 +1825,7 @@ function App() {
     lyrics,
     cents,
     capo,
+    projectSound,
     offset,
     a,
     b,
@@ -2000,6 +2029,7 @@ function App() {
           badge: lyricsSummary.lines ? `${lyricsSummary.synced}/${lyricsSummary.lines}` : undefined,
         },
         { id: 'score' as const, label: t('Score') },
+        ...(androidPreview ? [] : [{ id: 'sound' as const, label: t('Sound') }]),
       ]
     : [];
   const editorSection = editorSections.some((item) => item.id === editorChoice)
@@ -2539,12 +2569,7 @@ function App() {
               </div>
             </div>
             {takes.recordable && (
-              <TakeBar
-                takes={takes}
-                audible={takes.audible}
-                looped={looping && loopValid}
-                countIn={takes.countIn}
-              />
+              <TakeBar takes={takes} looped={looping && loopValid} countIn={takes.countIn} />
             )}
           </section>
           {media && !practiceMode && editorSections.length > 1 && (
@@ -2653,6 +2678,23 @@ function App() {
               />
             </Fold>
           )}
+          {media && showSection('sound') && (
+            <Fold id="sound" fixed className="sound-fold" title={t('Sound')} meta={t('Presets per loop')}>
+              {!nativeAudio && (
+                <p className="side-hint">
+                  {t('Effects need the native audio engine (audio settings). The choice per loop is kept.')}
+                </p>
+              )}
+              <LoopSoundTable
+                loops={loops}
+                presets={sound.presets}
+                projectSound={projectSound}
+                selectedLoopId={selectedLoop?.id ?? null}
+                onProject={(role, id) => setProjectSound((old) => withRole(old, role, id))}
+                onLoop={setLoopSound}
+              />
+            </Fold>
+          )}
           {tabDraft.previousScore && showSection('score') && (
             <div className="score-restore">
               <span>{scoreDocument ? t('The score was replaced.') : t('The score was removed.')}</span>
@@ -2721,6 +2763,20 @@ function App() {
                 onCountIn={setCountIn}
               />
             }
+            sound={
+              nativeAudio && !androidPreview ? (
+                <SoundPanel
+                  sound={sound}
+                  loopSound={selectedLoop?.sound}
+                  loopName={selectedLoop?.name ?? null}
+                  onChoose={chooseSound}
+                  onEdit={() => {
+                    setArea('tools');
+                    setSoundRequest((n) => n + 1);
+                  }}
+                />
+              ) : undefined
+            }
             mixer={
               analysis && !androidPreview ? (
                 <>
@@ -2758,6 +2814,7 @@ function App() {
       <div className="tab-tools-host" style={{ display: area === 'tools' ? undefined : 'none' }}>
         <TabTools
           active={area === 'tools'}
+          soundRequest={soundRequest}
           onImport={(document) => {
             midiGeneration.current++;
             restoreGeneration.current++;

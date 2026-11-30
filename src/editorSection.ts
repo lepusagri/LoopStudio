@@ -1,10 +1,10 @@
 /** The sections of the editor, chosen in the sidebar; one at a time opens below the player. */
-export type EditorSection = 'analysis' | 'lyrics' | 'score';
+export type EditorSection = 'analysis' | 'lyrics' | 'score' | 'sound';
 
 const KEY = 'loopstudio.editorSection';
 
 export function isEditorSection(value: unknown): value is EditorSection {
-  return value === 'analysis' || value === 'lyrics' || value === 'score';
+  return value === 'analysis' || value === 'lyrics' || value === 'score' || value === 'sound';
 }
 
 export function loadEditorSection(): EditorSection {

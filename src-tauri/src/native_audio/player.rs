@@ -8,7 +8,9 @@
 //! original and the tracks wrap at the same song position without a gap.
 
 use super::feed::STEM_RATE;
+use super::fx::Chain;
 use super::stretch::Stretch;
+use super::take_stretch::{self, TakeStretch};
 use std::sync::Arc;
 
 /// The tracks' source: `Feed` in the app, something simpler in tests.
@@ -59,18 +61,53 @@ pub enum Command {
     /// A recorded take to hear along, or none.
     Take(Option<TakeSound>),
     TakeGains(Vec<f32>),
+    /// Effect chains for the take's tracks, by track (none: the track plays dry).
+    TakeFx(Vec<Option<Chain>>),
+    /// The monitored inputs, as the input callback hands them over (none: no monitoring).
+    Monitor(Option<MonitorFeed>),
+    /// Effect chains for the monitored inputs, in the feed's channel order.
+    MonitorFx(Vec<Option<Chain>>),
     /// Silences the recording and the tracks (to hear the take alone).
     SongMuted(bool),
 }
 
+/// Monitoring: the input callback writes the monitored inputs' samples here (interleaved,
+/// `channels` per frame); the output callback reads them a block later and mixes them in.
+pub struct MonitorFeed {
+    pub consumer: rtrb::Consumer<f32>,
+    pub channels: usize,
+}
+
 /// A take as the player mixes it in: mono tracks at their own rate, laid at the song time they
-/// were played at. Heard only at the tempo and transposition it was played at.
+/// were played at. At that tempo and pitch they play as recorded; otherwise through their own
+/// stretcher, made here so the audio thread need not.
 pub struct TakeSound {
     pub start: f64,
     pub tempo: f64,
     pub semitones: f64,
     pub rate: u32,
     pub tracks: Vec<Arc<Vec<f32>>>,
+    stretch: Option<TakeStretch>,
+}
+
+impl TakeSound {
+    pub fn new(
+        start: f64,
+        tempo: f64,
+        semitones: f64,
+        rate: u32,
+        tracks: Vec<Arc<Vec<f32>>>,
+    ) -> Self {
+        let stretch = Some(TakeStretch::new(tracks.len(), rate));
+        Self {
+            start,
+            tempo,
+            semitones,
+            rate,
+            tracks,
+            stretch,
+        }
+    }
 }
 
 struct CountIn {
@@ -136,6 +173,17 @@ pub struct Player {
     take: Option<TakeSound>,
     take_gains: Vec<f32>,
     take_applied: Vec<f32>,
+    take_fx: Vec<Option<Chain>>,
+    take_stretch: Option<TakeStretch>,
+    /// One take track before and after its chain.
+    fx_left: Vec<f32>,
+    fx_right: Vec<f32>,
+    monitor: Option<MonitorFeed>,
+    monitor_fx: Vec<Option<Chain>>,
+    /// Whether a block of input is waiting; until then (and after running dry) nothing is
+    /// read, so that the input arrives in whole blocks.
+    monitor_primed: bool,
+    monitor_input: Vec<f32>,
     song_muted: bool,
 }
 
@@ -170,6 +218,14 @@ impl Player {
             take: None,
             take_gains: Vec::new(),
             take_applied: Vec::new(),
+            take_fx: Vec::new(),
+            take_stretch: None,
+            fx_left: vec![0.0; 4096],
+            fx_right: vec![0.0; 4096],
+            monitor: None,
+            monitor_fx: Vec::new(),
+            monitor_primed: false,
+            monitor_input: vec![0.0; 2 * 4096],
             song_muted: false,
         }
     }
@@ -197,9 +253,16 @@ impl Player {
             .unwrap_or(0)
     }
     /// Whether the take can be heard now: at its tempo and transposition.
+    /// Whether a take is there to hear (at any tempo and pitch).
     pub fn take_audible(&self) -> bool {
+        self.take.is_some()
+    }
+
+    /// Whether the take plays as recorded: at the tempo and pitch it was played at.
+    fn take_raw(&self) -> bool {
         self.take.as_ref().is_some_and(|take| {
-            (take.tempo - self.rate).abs() < 0.005 && (take.semitones - self.semitones).abs() < 0.01
+            (take.tempo - self.rate).abs() < 0.0005
+                && (take.semitones - self.semitones).abs() < 0.001
         })
     }
 
@@ -264,13 +327,24 @@ impl Player {
                     elapsed: 0,
                 });
             }
-            Command::Take(take) => {
+            Command::Take(mut take) => {
                 self.take_applied = vec![0.0; take.as_ref().map_or(0, |t| t.tracks.len())];
+                self.take_stretch = take.as_mut().and_then(|t| t.stretch.take());
                 self.take = take;
             }
             Command::TakeGains(gains) => self.take_gains = gains,
+            Command::TakeFx(chains) => self.take_fx = chains,
+            Command::Monitor(feed) => {
+                self.monitor = feed;
+                self.monitor_primed = false;
+            }
+            Command::MonitorFx(chains) => self.monitor_fx = chains,
             Command::SongMuted(muted) => self.song_muted = muted,
             Command::Seek(time) => {
+                // A jump in the song: no tail of the old place in the take's chains.
+                for chain in self.take_fx.iter_mut().flatten() {
+                    chain.reset();
+                }
                 let time = if self.playing {
                     self.inside(time)
                 } else {
@@ -502,9 +576,67 @@ impl Player {
             if done * 2 < out.len() {
                 self.render_song(&mut out[2 * done..]);
             }
-            return;
+        } else {
+            self.render_song(out);
         }
-        self.render_song(out);
+        // The monitored inputs sound whether the song plays or not.
+        self.mix_monitor(out);
+    }
+
+    /// Adds the monitored inputs, each through its chain.
+    fn mix_monitor(&mut self, out: &mut [f32]) {
+        let Some(feed) = &mut self.monitor else {
+            return;
+        };
+        let frames = out.len() / 2;
+        let channels = feed.channels.max(1);
+        let mut available = feed.consumer.slots() / channels;
+        if !self.monitor_primed {
+            if available < frames {
+                return;
+            }
+            self.monitor_primed = true;
+        }
+        // The input runs ahead (two devices, two clocks): drop down to one block of delay.
+        if available > 3 * frames {
+            if let Ok(chunk) = feed.consumer.read_chunk((available - frames) * channels) {
+                chunk.commit_all();
+            }
+            available = frames;
+        }
+        let read = available.min(frames);
+        if read < frames {
+            // Ran dry: wait for a whole block again.
+            self.monitor_primed = false;
+        }
+        grow(&mut self.monitor_input, frames * channels);
+        let input = &mut self.monitor_input[..frames * channels];
+        input.fill(0.0);
+        if read > 0 {
+            if let Ok(chunk) = feed.consumer.read_chunk(read * channels) {
+                let (first, second) = chunk.as_slices();
+                input[..first.len()].copy_from_slice(first);
+                input[first.len()..first.len() + second.len()].copy_from_slice(second);
+                chunk.commit_all();
+            }
+        }
+        grow(&mut self.fx_left, frames);
+        grow(&mut self.fx_right, frames);
+        for c in 0..channels {
+            let left = &mut self.fx_left[..frames];
+            for (i, sample) in left.iter_mut().enumerate() {
+                *sample = input[i * channels + c];
+            }
+            let right = &mut self.fx_right[..frames];
+            match self.monitor_fx.get_mut(c).and_then(Option::as_mut) {
+                Some(chain) => chain.process(left, right),
+                None => right.copy_from_slice(left),
+            }
+            for i in 0..frames {
+                out[2 * i] += left[i];
+                out[2 * i + 1] += right[i];
+            }
+        }
     }
 
     /// The count-in's clicks; when it ends, starts playing. Returns the frames it used.
@@ -646,15 +778,44 @@ impl Player {
         self.mix_take(heard, out);
     }
 
-    /// Adds the take at the song times heard in this block (`heard`: at its first frame).
+    /// Adds the take at the song times heard in this block (`heard`: at its first frame). Each
+    /// track runs through the chain of its input, if it has one.
     fn mix_take(&mut self, heard: f64, out: &mut [f32]) {
         let audible = self.take_audible();
+        let raw = self.take_raw();
         let Some(take) = &self.take else {
             return;
         };
         let frames = out.len() / 2;
         let step = self.rate / self.device_rate as f64;
         let per_song_second = take.rate as f64 / take.tempo;
+        grow(&mut self.fx_left, frames);
+        grow(&mut self.fx_right, frames);
+        // At another tempo or pitch: all tracks through the stretcher at once.
+        let stretched = match (&mut self.take_stretch, raw) {
+            (Some(stretch), false) => Some(stretch.render(
+                &take_stretch::Placement {
+                    start: take.start,
+                    tempo: take.tempo,
+                    semitones: take.semitones,
+                    rate: take.rate,
+                },
+                &take_stretch::Now {
+                    heard,
+                    rate: self.rate,
+                    semitones: self.semitones,
+                    device_rate: self.device_rate,
+                },
+                &take.tracks,
+                frames,
+            )),
+            (Some(stretch), true) => {
+                stretch.lose_place();
+                None
+            }
+            _ => None,
+        };
+        let count = take.tracks.len();
         for (t, track) in take.tracks.iter().enumerate() {
             let from = self.take_applied.get(t).copied().unwrap_or(0.0);
             let to = if audible {
@@ -666,7 +827,17 @@ impl Player {
                 continue;
             }
             let len = track.len();
-            for i in 0..frames {
+            let left = &mut self.fx_left[..frames];
+            if let Some(block) = stretched {
+                for (i, sample) in left.iter_mut().enumerate() {
+                    *sample = block[i * count + t];
+                }
+            }
+            for (i, sample) in left.iter_mut().enumerate() {
+                if stretched.is_some() {
+                    break;
+                }
+                *sample = 0.0;
                 let mut time = heard + i as f64 * step;
                 if let Some((a, b)) = self.loop_range {
                     if time >= b {
@@ -682,10 +853,17 @@ impl Player {
                     continue;
                 }
                 let frac = (at - f as f64) as f32;
-                let value = track[f] + (track[f + 1] - track[f]) * frac;
+                *sample = track[f] + (track[f + 1] - track[f]) * frac;
+            }
+            let right = &mut self.fx_right[..frames];
+            match self.take_fx.get_mut(t).and_then(Option::as_mut) {
+                Some(chain) => chain.process(left, right),
+                None => right.copy_from_slice(left),
+            }
+            for i in 0..frames {
                 let g = from + (to - from) * (i + 1) as f32 / frames as f32;
-                out[2 * i] += value * g;
-                out[2 * i + 1] += value * g;
+                out[2 * i] += left[i] * g;
+                out[2 * i + 1] += right[i] * g;
             }
         }
         if self.take_applied.len() != take.tracks.len() {
@@ -893,13 +1071,13 @@ mod tests {
         for f in at..at + 48 {
             track[f] = 0.9;
         }
-        player.apply(Command::Take(Some(TakeSound {
-            start: 2.0,
-            tempo: 0.5,
-            semitones: 0.0,
+        player.apply(Command::Take(Some(TakeSound::new(
+            2.0,
+            0.5,
+            0.0,
             rate,
-            tracks: vec![Arc::new(track)],
-        })));
+            vec![Arc::new(track)],
+        ))));
         player.apply(Command::CountIn {
             from: 2.0,
             clicks: vec![(0.0, true), (0.25, true)],
@@ -920,9 +1098,150 @@ mod tests {
         );
         let take = found.iter().find(|t| **t > 1.0).expect("take heard");
         assert!((take - 2.5).abs() < 0.003, "{found:?}");
-        // At another tempo the take stays silent.
+    }
+
+    #[test]
+    fn a_take_played_slowly_sounds_in_time_at_full_tempo() {
+        let rate = 48_000;
+        let original = Original {
+            rate,
+            data: Arc::new(vec![0.0; 2 * rate as usize * 10]),
+        };
+        let mut player = Player::new(original, rate);
+        // Played at 80 % from song time 2.0; clicks at song times 3.0 and 4.0.
+        let mut track = vec![0f32; rate as usize * 4];
+        for song in [3.0, 4.0] {
+            let at = ((song - 2.0) / 0.8 * rate as f64) as usize;
+            for f in at..at + 96 {
+                track[f] = 0.9 * ((f - at) as f32 * 0.3).sin();
+            }
+        }
+        player.apply(Command::Take(Some(TakeSound::new(
+            2.0,
+            0.8,
+            0.0,
+            rate,
+            vec![Arc::new(track)],
+        ))));
         player.apply(Command::Rate(1.0));
-        assert!(!player.take_audible());
+        player.apply(Command::Semitones(-1.0));
+        player.apply(Command::Play(2.0));
+        assert!(player.take_audible() && !player.take_raw());
+        let out = run(&mut player, 2.6, 480);
+        let found = onsets(&out, rate);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!((found[0] - 1.0).abs() < 0.006, "{found:?}");
+        assert!((found[1] - 2.0).abs() < 0.006, "{found:?}");
+    }
+
+    #[test]
+    fn a_stretched_take_comes_back_with_the_loop() {
+        let rate = 48_000;
+        let original = Original {
+            rate,
+            data: Arc::new(vec![0.0; 2 * rate as usize * 10]),
+        };
+        let mut player = Player::new(original, rate);
+        let mut track = vec![0f32; rate as usize * 3];
+        let at = (0.5 / 0.75 * rate as f64) as usize;
+        for f in at..at + 96 {
+            track[f] = 0.9 * ((f - at) as f32 * 0.3).sin();
+        }
+        player.apply(Command::Take(Some(TakeSound::new(
+            2.0,
+            0.75,
+            0.0,
+            rate,
+            vec![Arc::new(track)],
+        ))));
+        player.apply(Command::Loop(Some((2.0, 4.0))));
+        player.apply(Command::Play(2.0));
+        let out = run(&mut player, 4.8, 480);
+        let found = onsets(&out, rate);
+        // Click at song time 2.5: 0.5 s in, then once per 2-second pass.
+        assert_eq!(found.len(), 3, "{found:?}");
+        for (pass, t) in found.iter().enumerate() {
+            assert!((t - (0.5 + 2.0 * pass as f64)).abs() < 0.006, "{found:?}");
+        }
+    }
+
+    #[test]
+    fn monitored_inputs_sound_a_block_later_through_their_chains() {
+        let rate = 48_000;
+        let original = Original {
+            rate,
+            data: Arc::new(vec![0.0; 2 * rate as usize]),
+        };
+        let mut player = Player::new(original, rate);
+        let (mut producer, consumer) = rtrb::RingBuffer::new(4096);
+        player.apply(Command::Monitor(Some(MonitorFeed {
+            consumer,
+            channels: 2,
+        })));
+        let spec = super::super::fx::ChainSpec {
+            links: Vec::new(),
+            level_db: -6.0206,
+        };
+        player.apply(Command::MonitorFx(vec![
+            Some(Chain::build(&spec, rate).unwrap()),
+            None,
+        ]));
+        let mut out = vec![0f32; 2 * 128];
+        // Nothing waiting yet: silence, not a half block.
+        player.render(&mut out);
+        assert!(out.iter().all(|v| *v == 0.0));
+        // One block of input 1 at 0.4 (through −6 dB) and input 2 at 0.1 (dry).
+        for _ in 0..128 {
+            producer.push(0.4).unwrap();
+            producer.push(0.1).unwrap();
+        }
+        player.render(&mut out);
+        assert!((out[10] - 0.3).abs() < 1e-3, "{}", out[10]);
+        assert!((out[11] - 0.3).abs() < 1e-3, "{}", out[11]);
+        // Far too much waiting (a faster input clock): only the last block is heard.
+        for i in 0..1000 {
+            producer.push(if i < 744 { 9.0 } else { 0.2 }).unwrap();
+            producer.push(0.0).unwrap();
+        }
+        player.render(&mut out);
+        assert!((out[0] - 0.1).abs() < 1e-3, "{}", out[0]);
+        // Without a feed nothing is mixed in.
+        player.apply(Command::Monitor(None));
+        player.render(&mut out);
+        assert!(out.iter().all(|v| *v == 0.0));
+    }
+
+    #[test]
+    fn the_take_runs_through_the_chain_of_its_track() {
+        let rate = 48_000;
+        let original = Original {
+            rate,
+            data: Arc::new(vec![0.0; 2 * rate as usize * 4]),
+        };
+        let mut player = Player::new(original, rate);
+        player.apply(Command::Take(Some(TakeSound::new(
+            0.0,
+            1.0,
+            0.0,
+            rate,
+            vec![Arc::new(vec![0.5; rate as usize * 3])],
+        ))));
+        let spec = super::super::fx::ChainSpec {
+            links: Vec::new(),
+            level_db: -6.0206,
+        };
+        let chain = Chain::build(&spec, rate).unwrap();
+        player.apply(Command::TakeFx(vec![Some(chain)]));
+        player.apply(Command::Play(0.0));
+        let out = run(&mut player, 1.0, 480);
+        let middle = (out.len() / 2) & !1;
+        assert!((out[middle] - 0.25).abs() < 0.01, "{}", out[middle]);
+        assert!((out[middle + 1] - 0.25).abs() < 0.01, "{}", out[middle + 1]);
+        // Without a chain the track plays dry again.
+        player.apply(Command::TakeFx(vec![None]));
+        let out = run(&mut player, 0.5, 480);
+        let middle = (out.len() / 2) & !1;
+        assert!((out[middle] - 0.5).abs() < 0.01, "{}", out[middle]);
     }
 
     #[test]

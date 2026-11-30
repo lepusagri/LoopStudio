@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { EngineLoop, PlaybackEngine } from './audioEngine';
 import type { StemSource } from './stemStream';
+import type { InputChain } from './sound';
 import { t } from './i18n';
 
 type Opened = { id: number; duration: number; sampleRate: number; bufferSize: number | null; device: string };
@@ -33,6 +34,9 @@ export class NativeEngine implements PlaybackEngine {
   private closed = false;
   private take = '';
   private takeGains = '';
+  private fx = '';
+  private monitor = '';
+  private onMonitorError: ((message: string) => void) | null = null;
   /** Clicks left in a running count-in (0: none). */
   countInLeft = 0;
   /** Whether the chosen take can be heard (at the tempo and pitch it was played at). */
@@ -70,6 +74,10 @@ export class NativeEngine implements PlaybackEngine {
       }),
       await listen<{ message: string }>('native-audio-error', (event) => {
         engine.onFailure?.(event.payload.message);
+      }),
+      await listen<{ message: string }>('native-monitor-error', (event) => {
+        engine.monitor = '';
+        engine.onMonitorError?.(event.payload.message);
       }),
       await listen('native-audio-stems-error', () => {
         engine.onStemError?.(new Error(t('A separated track could not be read.')));
@@ -157,6 +165,31 @@ export class NativeEngine implements PlaybackEngine {
     this.takeGains = key;
     this.send({ type: 'takeGains', gains });
   }
+  /** Effect chains by input: a take's tracks run through the chain of their input. */
+  async setFx(chains: InputChain[]): Promise<void> {
+    const key = JSON.stringify(chains);
+    if (key === this.fx || this.closed) return;
+    this.fx = key;
+    try {
+      await invoke('native_engine_fx', { chains });
+    } catch (error) {
+      // Tried again with the next change.
+      this.fx = '';
+      throw error;
+    }
+  }
+  /** Hears these inputs (0 = input 1) live through their chains; empty: monitoring off. */
+  async setMonitor(inputs: number[]): Promise<void> {
+    const key = inputs.join(',');
+    if (key === this.monitor || this.closed) return;
+    this.monitor = key;
+    try {
+      await invoke('native_monitor', { inputs });
+    } catch (error) {
+      this.monitor = '';
+      throw error;
+    }
+  }
   /** Silences the recording and the tracks, to hear the take alone. */
   setSongMuted(muted: boolean): void {
     this.send({ type: 'songMuted', muted });
@@ -169,6 +202,10 @@ export class NativeEngine implements PlaybackEngine {
   }
   setStemErrorHandler(handler: ((error: unknown) => void) | null): void {
     this.onStemError = handler;
+  }
+  /** Called when monitoring stops on its own (a lost input device). */
+  setMonitorErrorHandler(handler: ((message: string) => void) | null): void {
+    this.onMonitorError = handler;
   }
   setFailureHandler(handler: ((message: string) => void) | null): void {
     this.onFailure = handler;

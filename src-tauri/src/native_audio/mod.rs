@@ -11,12 +11,15 @@ pub mod devices;
 pub mod engine;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod feed;
+pub mod fx;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod player;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod recorder;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod stretch;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod take_stretch;
 pub mod takes;
 
 #[cfg(any(target_os = "android", target_os = "ios"))]

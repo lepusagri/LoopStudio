@@ -31,6 +31,8 @@ type Props = {
   speed: number;
   /** Practice settings: tempo, pitch, count-in, speed trainer. */
   practice: React.ReactNode;
+  /** Effects: the presets of this loop per role. */
+  sound?: React.ReactNode;
   /** The track mixer, once tracks were separated. */
   mixer?: React.ReactNode;
   /** Shown instead of the mixer while no tracks are separated; nothing when omitted. */
@@ -114,6 +116,7 @@ export function SidePanel(props: Props) {
         <section className="side-practice" aria-label={t('Practice settings')}>
           {props.practice}
         </section>
+        {props.sound}
         {props.mixer ?? (props.mixerHint && <p className="side-hint">{props.mixerHint}</p>)}
       </aside>
     </>

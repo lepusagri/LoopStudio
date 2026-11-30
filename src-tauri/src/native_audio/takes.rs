@@ -324,7 +324,8 @@ mod tests {
     #[test]
     fn keeps_the_last_ten_and_good_ones() {
         let dir = project();
-        let root = dir.path();
+        // As the app sees it: `project_at` hands out the canonical folder (`\\?\` on Windows).
+        let root = &fs::canonicalize(dir.path()).unwrap();
         let first = add(root, take(Some((1.0, 3.0)))).unwrap();
         let mut index = read_index(root);
         index.takes[0].good = true;

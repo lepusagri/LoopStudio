@@ -47,6 +47,27 @@ struct PracticeLoop {
     rhythm: Option<LoopRhythm>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     practice: Option<LoopPractice>,
+    /// Effect presets for this loop (see native_audio/fx/presets.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sound: Option<LoopSound>,
+}
+
+/// Effect preset ids by role; none = the project's default (or no effects).
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LoopSound {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    guitar: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vocals: Option<String>,
+}
+
+impl LoopSound {
+    fn valid(&self) -> bool {
+        [&self.guitar, &self.vocals]
+            .iter()
+            .all(|id| id.as_ref().is_none_or(|id| id.len() <= 100))
+    }
 }
 
 /// Tempo, pitch, speed trainer and count-in last used with a loop.
@@ -121,6 +142,9 @@ struct PracticeSession {
     /// Capo fret for the chord shapes (see src/music.ts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     capo: Option<u8>,
+    /// The project's default effect presets (loops without their own use these).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sound: Option<LoopSound>,
 }
 
 /// Upper bound for stored lyrics; the editor allows 100 000 characters.
@@ -164,6 +188,7 @@ fn validate_session(session: &PracticeSession) -> Result<(), String> {
             .lyrics
             .as_ref()
             .is_some_and(|l| l.len() > MAX_LYRICS_BYTES)
+        || session.sound.as_ref().is_some_and(|s| !s.valid())
     {
         return Err(
             crate::tr!("Invalid practice settings", "Ungültige Übungseinstellungen").into(),
@@ -180,6 +205,7 @@ fn validate_session(session: &PracticeSession) -> Result<(), String> {
                 .material_id
                 .as_ref()
                 .is_some_and(|s| s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()))
+            || item.sound.as_ref().is_some_and(|s| !s.valid())
             || item.rhythm.as_ref().is_some_and(|r| {
                 r.bpm
                     .is_some_and(|bpm| !bpm.is_finite() || !(20.0..=400.0).contains(&bpm))
@@ -355,6 +381,15 @@ pub fn run() {
             native_audio::engine::native_engine_command,
             native_audio::engine::native_engine_stems,
             native_audio::engine::native_engine_take,
+            native_audio::engine::native_engine_fx,
+            native_audio::engine::native_monitor,
+            native_audio::fx::commands::native_fx_builtins,
+            native_audio::fx::commands::fx_presets,
+            native_audio::fx::commands::fx_preset_save,
+            native_audio::fx::commands::fx_preset_delete,
+            native_audio::fx::commands::fx_library,
+            native_audio::fx::commands::fx_library_import,
+            native_audio::fx::commands::fx_library_remove,
             native_audio::engine::native_record_start,
             native_audio::engine::native_record_stop,
             native_audio::takes::list_takes,
@@ -446,6 +481,7 @@ mod tests {
             lyrics: None,
             cents: None,
             capo: None,
+            sound: None,
             loops: vec![PracticeLoop {
                 id: "1".into(),
                 name: "Intro".into(),
@@ -454,6 +490,7 @@ mod tests {
                 material_id: None,
                 rhythm: None,
                 practice: None,
+                sound: None,
             }],
         };
         assert!(validate_session(&session).is_err());

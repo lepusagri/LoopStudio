@@ -43,3 +43,13 @@ pub fn native_engine_take(project: Option<String>, id: Option<String>) -> Result
     let _ = (project, id);
     Err(unavailable())
 }
+#[tauri::command]
+pub fn native_engine_fx(chains: serde_json::Value) -> Result<(), String> {
+    let _ = chains;
+    Err(unavailable())
+}
+#[tauri::command]
+pub fn native_monitor(inputs: Vec<u16>) -> Result<(), String> {
+    let _ = inputs;
+    Err(unavailable())
+}
