@@ -27,6 +27,8 @@ export type ProjectSaveRequest = {
   cents?: number;
   /** Capo fret for the chord shapes. */
   capo?: number;
+  /** Default effect presets of the project. */
+  sound?: import('./sound').LoopSound;
   loops: Loop[];
   /** Separated tracks of the whole song, saved as their own material. */
   songStems?: AnalysisResult | null;
@@ -136,6 +138,7 @@ export class ProjectSaver {
             lyrics: request.lyrics,
             cents: request.cents,
             capo: request.capo,
+            sound: request.sound,
           },
           {
             ...workspace,

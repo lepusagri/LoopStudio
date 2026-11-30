@@ -1090,6 +1090,7 @@ mod tests {
             lyrics: None,
             cents: None,
             capo: None,
+            sound: None,
         }
     }
     fn legacy_material(dir: &Path, value: Value) -> String {
@@ -1130,6 +1131,7 @@ mod tests {
                 material_id: Some(gp_id.clone()),
                 rhythm: None,
                 practice: None,
+                sound: None,
             },
             crate::PracticeLoop {
                 id: "piano".into(),
@@ -1139,6 +1141,7 @@ mod tests {
                 material_id: Some(midi_id),
                 rhythm: None,
                 practice: None,
+                sound: None,
             },
         ];
         let workspace = Workspace {
@@ -1493,6 +1496,7 @@ mod tests {
             material_id: Some(current.clone()),
             rhythm: None,
             practice: None,
+            sound: None,
         });
         project.workspace.material_id = Some(current.clone());
         write_project(&path, &project).unwrap();

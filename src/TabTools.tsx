@@ -6,6 +6,7 @@ import { parseGuitarPro } from './guitarPro';
 import { TabStringSelection } from './TabStringSelection';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { SheetMusicTool } from './SheetMusicTool';
+import { SoundTool } from './SoundTool';
 import { t } from './i18n';
 
 type Crop = { x: number; y: number; width: number; height: number };
@@ -26,9 +27,18 @@ type Work = {
   state?: ScorePlaybackState;
 };
 type Clip = { id: string; path: string; time: number };
-type Tool = 'pdf' | 'omr' | 'notes';
+type Tool = 'pdf' | 'omr' | 'notes' | 'sound';
 const full: Crop = { x: 0, y: 0, width: 1, height: 1 };
-export function TabTools({ onImport, active }: { active: boolean; onImport: (doc: ScoreDocument) => void }) {
+export function TabTools({
+  onImport,
+  active,
+  soundRequest,
+}: {
+  active: boolean;
+  onImport: (doc: ScoreDocument) => void;
+  /** Counts up to open the Sound page (from the practice room). */
+  soundRequest?: number;
+}) {
   const [tool, setTool] = useState<Tool>('pdf'),
     engine: 'pdf' | 'omr' = tool === 'omr' ? 'omr' : 'pdf',
     [work, setWork] = useState<Partial<Record<'pdf' | 'omr', Work>>>({});
@@ -75,6 +85,12 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
       if (job.current) void invoke('cancel_tab_tool', { jobId: job.current });
     };
   }, []);
+  // A request from the practice room opens the Sound page (adjusted while rendering).
+  const [seenSoundRequest, setSeenSoundRequest] = useState(soundRequest);
+  if (soundRequest !== seenSoundRequest) {
+    setSeenSoundRequest(soundRequest);
+    setTool('sound');
+  }
   function changeEngine(next: Tool) {
     setTool(next);
     setError('');
@@ -273,13 +289,19 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
         e.preventDefault();
         e.stopPropagation();
         const file = e.dataTransfer.files[0];
-        if (file && !busy && tool !== 'notes') void load(file);
+        if (file && !busy && (tool === 'pdf' || tool === 'omr')) void load(file);
       }}
     >
       <header className="topbar">
         <div className="breadcrumb">
           {t('Tools')} <span>/</span>{' '}
-          <strong>{tool === 'notes' ? t('Sheet music recognition') : t('Tab recognition')}</strong>
+          <strong>
+            {tool === 'sound'
+              ? t('Sound')
+              : tool === 'notes'
+                ? t('Sheet music recognition')
+                : t('Tab recognition')}
+          </strong>
         </div>
         <span className="privacy">{t('LOCAL FILES · SEPARATE WORKSPACE')}</span>
       </header>
@@ -323,12 +345,22 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
             <span>{t('Piano / guitar sheet music → playable score')}</span>
             <small>{t('Local music recognition (homr) · always check the result')}</small>
           </button>
+          <button
+            className={tool === 'sound' ? 'tool-card active' : 'tool-card'}
+            disabled={busy}
+            onClick={() => changeEngine('sound')}
+          >
+            <strong>{t('Sound')}</strong>
+            <span>{t('Amp, cabinet and effects for guitar and vocals')}</span>
+            <small>{t('NAM captures (A1, A2) · presets per loop')}</small>
+          </button>
         </div>
         {/* Bleibt beim Wechsel zwischen den Werkzeugen erhalten, damit das Erkennungsergebnis nicht verloren geht. */}
         <div hidden={tool !== 'notes'}>
           <SheetMusicTool active={active && tool === 'notes'} onImport={onImport} />
         </div>
-        {tool !== 'notes' && (
+        {tool === 'sound' && <SoundTool active={active && tool === 'sound'} />}
+        {(tool === 'pdf' || tool === 'omr') && (
           <>
             <section className="instrument-card tool-panel">
               <div className="instrument-toolbar">

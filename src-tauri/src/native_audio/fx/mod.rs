@@ -11,14 +11,10 @@
 
 pub mod builtin;
 pub mod chain;
+pub mod commands;
 mod convolver;
 pub mod plugin;
+pub mod store;
 pub mod wav;
 
 pub use chain::{Chain, ChainSpec, LinkSpec};
-
-/// The built-in plugins with their parameters, for the interface.
-#[tauri::command]
-pub fn native_fx_builtins() -> Vec<builtin::BuiltinInfo> {
-    builtin::list()
-}

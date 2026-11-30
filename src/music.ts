@@ -43,6 +43,8 @@ export type Loop = {
   rhythm?: LoopRhythm;
   /** Tempo, pitch, speed trainer and count-in last used with this loop. */
   practice?: import('./loopPractice').LoopPractice;
+  /** Effect presets for this loop by role; see sound.ts. */
+  sound?: import('./sound').LoopSound;
 };
 export type Session = {
   key: string;
@@ -57,6 +59,8 @@ export type Session = {
   cents?: number;
   /** Capo fret for the chord shapes (0 = none). */
   capo?: number;
+  /** The project's default effect presets, for loops without their own. */
+  sound?: import('./sound').LoopSound;
 };
 export const tuning = [64, 59, 55, 50, 45, 40];
 // German note names call B “H” (and B♭ “B”, written here as A♯).

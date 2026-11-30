@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { EngineLoop, PlaybackEngine } from './audioEngine';
 import type { StemSource } from './stemStream';
+import type { InputChain } from './sound';
 import { t } from './i18n';
 
 type Opened = { id: number; duration: number; sampleRate: number; bufferSize: number | null; device: string };
@@ -33,6 +34,7 @@ export class NativeEngine implements PlaybackEngine {
   private closed = false;
   private take = '';
   private takeGains = '';
+  private fx = '';
   /** Clicks left in a running count-in (0: none). */
   countInLeft = 0;
   /** Whether the chosen take can be heard (at the tempo and pitch it was played at). */
@@ -156,6 +158,19 @@ export class NativeEngine implements PlaybackEngine {
     if (key === this.takeGains) return;
     this.takeGains = key;
     this.send({ type: 'takeGains', gains });
+  }
+  /** Effect chains by input: a take's tracks run through the chain of their input. */
+  async setFx(chains: InputChain[]): Promise<void> {
+    const key = JSON.stringify(chains);
+    if (key === this.fx || this.closed) return;
+    this.fx = key;
+    try {
+      await invoke('native_engine_fx', { chains });
+    } catch (error) {
+      // Tried again with the next change.
+      this.fx = '';
+      throw error;
+    }
   }
   /** Silences the recording and the tracks, to hear the take alone. */
   setSongMuted(muted: boolean): void {
