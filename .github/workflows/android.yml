@@ -11,7 +11,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
-      contents: read
+      # write: a feature branch's APK goes out as a pre-release (see the last step).
+      contents: write
     env:
       NDK_VERSION: 28.2.13676358
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
@@ -108,7 +109,21 @@ jobs:
           (cd installers/android-preview && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
           ls -la installers/android-preview
       - uses: actions/upload-artifact@v4
+        # A full artifact quota must not hide a good build; feature branches also get a release.
+        continue-on-error: true
         with:
           name: LoopStudio-android-preview-aarch64
           path: installers/android-preview/
           retention-days: 14
+      # Feature branches: the APK as a pre-release (releases do not count against the artifact
+      # quota), replaced by every new build of the branch.
+      - name: Pre-release for a feature branch
+        if: github.ref_name != 'feature/android'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="preview-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$tag" --yes --cleanup-tag || true
+          gh release create "$tag" installers/android-preview/* --prerelease --target "$GITHUB_SHA" \
+            --title "Android preview: $GITHUB_REF_NAME" \
+            --notes "Debug build of $GITHUB_REF_NAME at ${GITHUB_SHA::7}. Not for general use."
