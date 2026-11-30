@@ -15,7 +15,7 @@ pub enum Mode {
     Asio,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AudioSettings {
     pub mode: Mode,
@@ -26,6 +26,31 @@ pub struct AudioSettings {
     pub buffer_size: Option<u32>,
     /// First channel of the output pair (0 = outputs 1/2).
     pub output: u16,
+    /// Recording: the input device (Native; with ASIO the output's driver records); none = the
+    /// system default.
+    pub input_device: Option<String>,
+    /// Input channels recorded (0 = input 1).
+    pub inputs: Vec<u16>,
+    /// Names of the inputs by channel ("Gitarre", "Gesang"); empty = "Input n".
+    pub input_names: Vec<String>,
+    /// Takes are laid this much earlier than the device's latencies say.
+    pub record_offset_ms: f64,
+}
+
+impl Default for AudioSettings {
+    fn default() -> Self {
+        Self {
+            mode: Mode::Browser,
+            device: None,
+            sample_rate: None,
+            buffer_size: None,
+            output: 0,
+            input_device: None,
+            inputs: vec![0],
+            input_names: Vec::new(),
+            record_offset_ms: 0.0,
+        }
+    }
 }
 
 fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -113,6 +138,52 @@ pub fn output_device(host: &cpal::Host, id: Option<&str>) -> Result<cpal::Device
     })
 }
 
+/// The settings' input device, or the host's default input device.
+pub fn input_device(host: &cpal::Host, id: Option<&str>) -> Result<cpal::Device, String> {
+    if let Some(id) = id {
+        if let Some(device) = cpal::DeviceId::from_str(id)
+            .ok()
+            .and_then(|id| host.device_by_id(&id))
+        {
+            return Ok(device);
+        }
+    }
+    host.default_input_device().ok_or_else(|| {
+        crate::tr!(
+            "No audio input device found.",
+            "Kein Audio-Eingabegerät gefunden."
+        )
+        .into()
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputInfo {
+    id: String,
+    name: String,
+    channels: u16,
+    is_default: bool,
+}
+
+fn describe_input(device: &cpal::Device, default_id: Option<&str>) -> Option<InputInfo> {
+    let id = device.id().ok()?.to_string();
+    let channels = device
+        .supported_input_configs()
+        .ok()?
+        .map(|c| c.channels())
+        .max()?;
+    Some(InputInfo {
+        name: device
+            .description()
+            .map(|d| d.name().to_string())
+            .unwrap_or_else(|_| id.clone()),
+        is_default: default_id == Some(id.as_str()),
+        id,
+        channels,
+    })
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceInfo {
@@ -133,6 +204,8 @@ pub struct HostInfo {
     mode: Mode,
     name: String,
     devices: Vec<DeviceInfo>,
+    /// Input devices for recording (Native; with ASIO the driver's own inputs count).
+    inputs: Vec<InputInfo>,
     error: Option<String>,
 }
 
@@ -204,10 +277,26 @@ pub async fn native_audio_devices() -> Vec<HostInfo> {
                                 .collect()
                         })
                         .unwrap_or_default();
+                    let inputs = if mode == Mode::Native {
+                        let default_input = host
+                            .default_input_device()
+                            .and_then(|d| d.id().ok())
+                            .map(|id| id.to_string());
+                        host.input_devices()
+                            .map(|devices| {
+                                devices
+                                    .filter_map(|d| describe_input(&d, default_input.as_deref()))
+                                    .collect()
+                            })
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
                     HostInfo {
                         mode,
                         name: host.id().name().to_string(),
                         devices,
+                        inputs,
                         error: None,
                     }
                 }
@@ -215,6 +304,7 @@ pub async fn native_audio_devices() -> Vec<HostInfo> {
                     mode,
                     name: String::new(),
                     devices: vec![],
+                    inputs: vec![],
                     error: Some(error),
                 },
             })

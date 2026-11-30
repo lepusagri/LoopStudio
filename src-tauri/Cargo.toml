@@ -39,6 +39,8 @@ tungstenite = "0.26"
 mdns-sd = { version = "0.22", default-features = false }
 # Separated tracks for the audio engine, decoded piece by piece (Ogg Vorbis and WAV), MPL-2.0.
 symphonia = { version = "0.5", default-features = false, features = ["ogg", "vorbis", "wav", "pcm", "mp3", "aac", "isomp4", "flac", "alac", "mkv"] }
+# Recorded takes as FLAC, pure Rust (Apache-2.0).
+flacenc = { version = "0.5", default-features = false }
 
 [dev-dependencies]
 # Test files for the engine's track reader (the analysis writes its tracks with it).

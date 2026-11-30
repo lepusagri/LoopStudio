@@ -49,7 +49,40 @@ pub enum Command {
     StemGains(Vec<f32>),
     /// The tracks (song time of their first frame), or none.
     Stems(Option<(Arc<dyn StemSource>, f64)>),
+    /// Clicks first, then plays from `from`: click times (seconds from now, accented or not)
+    /// and when playing starts.
+    CountIn {
+        from: f64,
+        clicks: Vec<(f64, bool)>,
+        play_at: f64,
+    },
+    /// A recorded take to hear along, or none.
+    Take(Option<TakeSound>),
+    TakeGains(Vec<f32>),
+    /// Silences the recording and the tracks (to hear the take alone).
+    SongMuted(bool),
 }
+
+/// A take as the player mixes it in: mono tracks at their own rate, laid at the song time they
+/// were played at. Heard only at the tempo and transposition it was played at.
+pub struct TakeSound {
+    pub start: f64,
+    pub tempo: f64,
+    pub semitones: f64,
+    pub rate: u32,
+    pub tracks: Vec<Arc<Vec<f32>>>,
+}
+
+struct CountIn {
+    from: f64,
+    /// Device frames from the start of the count-in.
+    clicks: Vec<(usize, bool)>,
+    play_at: usize,
+    elapsed: usize,
+}
+
+/// Length of a count-in click.
+const CLICK_SECONDS: f64 = 0.04;
 
 /// The recording: interleaved stereo at its own rate.
 pub struct Original {
@@ -99,6 +132,11 @@ pub struct Player {
     output: Vec<f32>,
     stem_input: Vec<f32>,
     stem_output: Vec<f32>,
+    count_in: Option<CountIn>,
+    take: Option<TakeSound>,
+    take_gains: Vec<f32>,
+    take_applied: Vec<f32>,
+    song_muted: bool,
 }
 
 fn grow(buffer: &mut Vec<f32>, len: usize) {
@@ -128,6 +166,11 @@ impl Player {
             output: vec![0.0; 2 * 4096],
             stem_input: Vec::new(),
             stem_output: Vec::new(),
+            count_in: None,
+            take: None,
+            take_gains: Vec::new(),
+            take_applied: Vec::new(),
+            song_muted: false,
         }
     }
 
@@ -136,6 +179,28 @@ impl Player {
     }
     pub fn playing(&self) -> bool {
         self.playing
+    }
+    pub fn rate(&self) -> f64 {
+        self.rate
+    }
+    pub fn semitones(&self) -> f64 {
+        self.semitones
+    }
+    pub fn loop_range(&self) -> Option<(f64, f64)> {
+        self.loop_range
+    }
+    /// Clicks still to come in a running count-in.
+    pub fn count_in_left(&self) -> u32 {
+        self.count_in
+            .as_ref()
+            .map(|c| c.clicks.iter().filter(|(at, _)| *at >= c.elapsed).count() as u32)
+            .unwrap_or(0)
+    }
+    /// Whether the take can be heard now: at its tempo and transposition.
+    pub fn take_audible(&self) -> bool {
+        self.take.as_ref().is_some_and(|take| {
+            (take.tempo - self.rate).abs() < 0.005 && (take.semitones - self.semitones).abs() < 0.01
+        })
     }
 
     fn latency(&self) -> f64 {
@@ -170,10 +235,41 @@ impl Player {
     pub fn apply(&mut self, command: Command) {
         match command {
             Command::Play(from) => {
+                // The interface follows a start the engine made itself after a count-in.
+                if self.playing && (self.position() - from).abs() < 0.3 {
+                    return;
+                }
+                self.count_in = None;
                 self.playing = true;
                 self.start(self.inside(from));
             }
-            Command::Pause => self.playing = false,
+            Command::Pause => {
+                self.count_in = None;
+                self.playing = false;
+            }
+            Command::CountIn {
+                from,
+                clicks,
+                play_at,
+            } => {
+                let frames = |seconds: f64| (seconds.max(0.0) * self.device_rate as f64) as usize;
+                self.playing = false;
+                self.count_in = Some(CountIn {
+                    from,
+                    clicks: clicks
+                        .iter()
+                        .map(|&(at, accent)| (frames(at), accent))
+                        .collect(),
+                    play_at: frames(play_at),
+                    elapsed: 0,
+                });
+            }
+            Command::Take(take) => {
+                self.take_applied = vec![0.0; take.as_ref().map_or(0, |t| t.tracks.len())];
+                self.take = take;
+            }
+            Command::TakeGains(gains) => self.take_gains = gains,
+            Command::SongMuted(muted) => self.song_muted = muted,
             Command::Seek(time) => {
                 let time = if self.playing {
                     self.inside(time)
@@ -400,11 +496,58 @@ impl Player {
 
     /// Renders `frames` frames of interleaved stereo into `out`.
     pub fn render(&mut self, out: &mut [f32]) {
-        let frames = out.len() / 2;
         out.fill(0.0);
+        if self.count_in.is_some() {
+            let done = self.render_count_in(out);
+            if done * 2 < out.len() {
+                self.render_song(&mut out[2 * done..]);
+            }
+            return;
+        }
+        self.render_song(out);
+    }
+
+    /// The count-in's clicks; when it ends, starts playing. Returns the frames it used.
+    fn render_count_in(&mut self, out: &mut [f32]) -> usize {
+        let Some(count) = &mut self.count_in else {
+            return 0;
+        };
+        let frames = out.len() / 2;
+        let rate = self.device_rate as f64;
+        let click_frames = (CLICK_SECONDS * rate) as usize;
+        let used = frames.min(count.play_at.saturating_sub(count.elapsed));
+        for i in 0..used {
+            let now = count.elapsed + i;
+            let mut value = 0.0;
+            for &(at, accent) in &count.clicks {
+                if now >= at && now < at + click_frames {
+                    let t = (now - at) as f64 / rate;
+                    let pitch = if accent { 1500.0 } else { 1000.0 };
+                    let level = if accent { 0.5 } else { 0.32 };
+                    value += ((t * pitch * std::f64::consts::TAU).sin()
+                        * level
+                        * (1.0 - t / CLICK_SECONDS).powi(2)) as f32;
+                }
+            }
+            out[2 * i] = value * self.volume;
+            out[2 * i + 1] = value * self.volume;
+        }
+        count.elapsed += used;
+        if count.elapsed >= count.play_at {
+            let from = count.from;
+            self.count_in = None;
+            self.playing = true;
+            self.start(self.inside(from));
+        }
+        used
+    }
+
+    fn render_song(&mut self, out: &mut [f32]) {
+        let frames = out.len() / 2;
         if !self.playing || frames == 0 {
             return;
         }
+        let heard = self.position();
         // A start waits a moment for the tracks' first piece, so they begin together.
         if let Some(stems) = &mut self.stems {
             if stems.pending_start.is_some() {
@@ -456,7 +599,8 @@ impl Player {
             .process(&mut input[..2 * take], &mut output[..2 * frames]);
         self.input = input;
         self.cursor = next as f64 / self.original.rate as f64;
-        let (from, to) = (self.applied_volume, self.volume);
+        let song = if self.song_muted { 0.0 } else { 1.0 };
+        let (from, to) = (self.applied_volume, self.volume * song);
         for i in 0..frames {
             let g = from + (to - from) * (i + 1) as f32 / frames as f32;
             out[2 * i] += output[2 * i] * g;
@@ -485,7 +629,7 @@ impl Player {
             for t in 0..tracks {
                 let (from, to) = (
                     stems.applied.get(t).copied().unwrap_or(0.0),
-                    stems.gains.get(t).copied().unwrap_or(0.0),
+                    stems.gains.get(t).copied().unwrap_or(0.0) * song,
                 );
                 if from == 0.0 && to == 0.0 {
                     continue;
@@ -496,8 +640,63 @@ impl Player {
                     out[2 * i + 1] += self.stem_output[i * channels + 2 * t + 1] * g;
                 }
             }
-            stems.applied = stems.gains.clone();
+            stems.applied = stems.gains.iter().map(|g| g * song).collect();
             stems.applied.resize(tracks, 0.0);
+        }
+        self.mix_take(heard, out);
+    }
+
+    /// Adds the take at the song times heard in this block (`heard`: at its first frame).
+    fn mix_take(&mut self, heard: f64, out: &mut [f32]) {
+        let audible = self.take_audible();
+        let Some(take) = &self.take else {
+            return;
+        };
+        let frames = out.len() / 2;
+        let step = self.rate / self.device_rate as f64;
+        let per_song_second = take.rate as f64 / take.tempo;
+        for (t, track) in take.tracks.iter().enumerate() {
+            let from = self.take_applied.get(t).copied().unwrap_or(0.0);
+            let to = if audible {
+                self.take_gains.get(t).copied().unwrap_or(1.0) * self.volume
+            } else {
+                0.0
+            };
+            if from == 0.0 && to == 0.0 {
+                continue;
+            }
+            let len = track.len();
+            for i in 0..frames {
+                let mut time = heard + i as f64 * step;
+                if let Some((a, b)) = self.loop_range {
+                    if time >= b {
+                        time = a + (time - a).rem_euclid(b - a);
+                    }
+                }
+                let at = (time - take.start) * per_song_second;
+                if at < 0.0 {
+                    continue;
+                }
+                let f = at.floor() as usize;
+                if f + 1 >= len {
+                    continue;
+                }
+                let frac = (at - f as f64) as f32;
+                let value = track[f] + (track[f + 1] - track[f]) * frac;
+                let g = from + (to - from) * (i + 1) as f32 / frames as f32;
+                out[2 * i] += value * g;
+                out[2 * i + 1] += value * g;
+            }
+        }
+        if self.take_applied.len() != take.tracks.len() {
+            self.take_applied = vec![0.0; take.tracks.len()];
+        }
+        for t in 0..take.tracks.len() {
+            self.take_applied[t] = if audible {
+                self.take_gains.get(t).copied().unwrap_or(1.0) * self.volume
+            } else {
+                0.0
+            };
         }
     }
 
@@ -677,6 +876,53 @@ mod tests {
         }
         let p = player.position();
         assert!((2.0..3.0).contains(&p), "{p}");
+    }
+
+    #[test]
+    fn counts_in_then_plays_and_mixes_the_take_where_it_was_played() {
+        let rate = 48_000;
+        let original = Original {
+            rate,
+            data: Arc::new(vec![0.0; 2 * rate as usize * 10]),
+        };
+        let mut player = Player::new(original, rate);
+        player.apply(Command::Rate(0.5));
+        // A take with one click at song time 3.0 (played at half tempo from 2.0).
+        let mut track = vec![0f32; rate as usize * 4];
+        let at = (1.0 / 0.5 * rate as f64) as usize;
+        for f in at..at + 48 {
+            track[f] = 0.9;
+        }
+        player.apply(Command::Take(Some(TakeSound {
+            start: 2.0,
+            tempo: 0.5,
+            semitones: 0.0,
+            rate,
+            tracks: vec![Arc::new(track)],
+        })));
+        player.apply(Command::CountIn {
+            from: 2.0,
+            clicks: vec![(0.0, true), (0.25, true)],
+            play_at: 0.5,
+        });
+        assert!(!player.playing());
+        assert_eq!(player.count_in_left(), 2);
+        let out = run(&mut player, 3.0, 480);
+        assert!(player.playing());
+        assert!(player.take_audible());
+        // Clicks at 0 and 0.25 s; the take's click 0.5 s (count-in) + 2 s (one song second at
+        // half tempo) in.
+        let found = onsets(&out, rate);
+        assert!(found.len() >= 3, "{found:?}");
+        assert!(
+            found[0].abs() < 0.002 && (found[1] - 0.25).abs() < 0.002,
+            "{found:?}"
+        );
+        let take = found.iter().find(|t| **t > 1.0).expect("take heard");
+        assert!((take - 2.5).abs() < 0.003, "{found:?}");
+        // At another tempo the take stays silent.
+        player.apply(Command::Rate(1.0));
+        assert!(!player.take_audible());
     }
 
     #[test]

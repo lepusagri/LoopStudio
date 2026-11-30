@@ -1,0 +1,134 @@
+/* Takes: the record button, the take bar under the loop bar and the take rows in the mixer. */
+.record-button {
+  color: #f0645a;
+}
+.record-button.recording {
+  background: #e0473c;
+  border-color: #e0473c;
+  color: #fff;
+}
+.record-button.recording svg {
+  animation: take-pulse 1s ease-in-out infinite;
+}
+@keyframes take-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+.take-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  padding: 10px 20px;
+}
+.take-bar.recording {
+  box-shadow: inset 3px 0 0 #e0473c;
+}
+.take-list,
+.take-actions,
+.take-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.take-status {
+  color: #f0645a;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 10px;
+}
+.take-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e0473c;
+  animation: take-pulse 1s ease-in-out infinite;
+}
+.take-meter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.take-meter-bar {
+  width: 70px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--raised);
+  overflow: hidden;
+}
+.take-meter-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #4cc97a 70%, #f5a524 88%, #e0473c);
+}
+.take-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 30px;
+  height: 28px;
+  justify-content: center;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.take-chip.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.take-chip svg {
+  color: var(--accent);
+}
+.take-actions .button.selected {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.stem-dot.take {
+  background: #f0645a;
+}
+.take-mixer {
+  margin-top: 12px;
+}
+.take-mixer .stem-name {
+  padding: 8px 0;
+}
+.settings-fields .audio-recording {
+  display: grid;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.audio-input-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.audio-input-row .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.take-label {
+  margin-right: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.settings-fields .audio-input-row .check input {
+  width: auto;
+  padding: 0;
+}

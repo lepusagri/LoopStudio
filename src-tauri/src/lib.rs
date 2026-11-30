@@ -348,7 +348,13 @@ pub fn run() {
             native_audio::engine::native_engine_open,
             native_audio::engine::native_engine_close,
             native_audio::engine::native_engine_command,
-            native_audio::engine::native_engine_stems
+            native_audio::engine::native_engine_stems,
+            native_audio::engine::native_engine_take,
+            native_audio::engine::native_record_start,
+            native_audio::engine::native_record_stop,
+            native_audio::takes::list_takes,
+            native_audio::takes::set_take_good,
+            native_audio::takes::delete_take
         ])
         .run(tauri::generate_context!())
         .expect(crate::tr!(

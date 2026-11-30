@@ -33,6 +33,7 @@ import {
   Minimize2,
   Headphones,
   Pause,
+  Circle,
   Play,
   Plus,
   Repeat2,
@@ -92,9 +93,14 @@ import { AudioSettingsPanel } from './AudioSettingsPanel';
 import {
   defaultAudioSettings,
   loadAudioSettings,
+  playbackSettingsKey,
   saveAudioSettings,
   type AudioSettings,
 } from './nativeAudio';
+import { NativeEngine } from './nativeEngine';
+import { useTakes } from './takes';
+import { TakeBar } from './TakeBar';
+import { TakeMixer } from './TakeMixer';
 import { chordsOfScore } from './chords';
 import {
   findCachedAnalysis,
@@ -320,7 +326,7 @@ function App() {
     audio: media?.blob ?? media?.url ?? null,
     engineEnabled: (engineEnabled || nativeAudio) && !bandSilent,
     nativePath: nativeAudio ? media?.nativePath : null,
-    nativeSettings: JSON.stringify(audioSettings),
+    nativeSettings: playbackSettingsKey(audioSettings),
     muted: bandSilent,
     rateNudge: bandNudge,
     // The fine tuning of the recording comes on top of the loop's semitones.
@@ -337,6 +343,13 @@ function App() {
       setTrainerPasses(passes);
       setSpeed((current) => speedAfterPass(trainer, current, passes));
     },
+  });
+  const nativeEngine = player.engine instanceof NativeEngine ? player.engine : null;
+  const takes = useTakes({
+    engine: nativeEngine,
+    project: nativeAudio ? (project?.path ?? null) : null,
+    range: looping && player.loopValid && a !== null && b !== null ? [a, b] : null,
+    onError: setMessage,
   });
   useBandTransport({
     player,
@@ -359,6 +372,14 @@ function App() {
   /** Play/pause; with the count-in enabled, a looped start first clicks in at the loop tempo. */
   async function playPause() {
     if (masterControls()) return;
+    if (takes.recording) {
+      // Stopping playback ends the recording; the last take is saved.
+      nativeEngine?.pause();
+      player.pause();
+      setCounting(false);
+      await takes.stop();
+      return;
+    }
     if (countInAbort.current) {
       countInAbort.current.abort();
       countInAbort.current = null;
@@ -370,6 +391,11 @@ function App() {
     if (!plan || !media) return player.togglePlay();
     player.pause();
     seek(a!);
+    if (nativeEngine) {
+      // On the device itself, so the clicks keep time with the start (and work with ASIO).
+      countOnEngine(nativeEngine, a!, plan);
+      return;
+    }
     const controller = new AbortController();
     countInAbort.current = controller;
     setCounting(true);
@@ -383,6 +409,33 @@ function App() {
         setCounting(false);
       }
     }
+  }
+  function countOnEngine(
+    engine: NativeEngine,
+    from: number,
+    plan: NonNullable<ReturnType<typeof countInPlan>>,
+  ) {
+    setCounting(true);
+    engine.onCountInDone = () => {
+      engine.onCountInDone = null;
+      setCounting(false);
+      void player.play();
+    };
+    engine.countIn(from, plan.clicks, plan.playAt);
+  }
+  /** Records takes: a count-in at the loop tempo (or 100 BPM without one), then playback. */
+  async function toggleRecording() {
+    if (masterControls()) return;
+    if (takes.recording) return playPause();
+    if (!nativeEngine || !project) return;
+    const from = looping && loopValid ? a! : clock.get();
+    const tempo = validBpm(rhythm.bpm) ? rhythm : { ...rhythm, bpm: 100 };
+    const plan = countInPlan(looping && loopValid ? tempo : { ...tempo, firstBeat: 0 }, countIn.bars, speed);
+    player.pause();
+    if (!(await takes.start())) return;
+    seek(from);
+    if (plan) countOnEngine(nativeEngine, from, plan);
+    else void player.play();
   }
   function changeTrainer(next: SpeedTrainer) {
     if (next.enabled && (!trainer.enabled || next.start !== trainer.start)) {
@@ -769,6 +822,7 @@ function App() {
         event.preventDefault();
         void playPause();
       }
+      if (event.code === 'KeyR' && takes.recordable) void toggleRecording();
       if (event.code === 'KeyA') markA();
       if (event.code === 'KeyB') markB();
       if (event.code === 'KeyL' && loopValid && !masterControls()) setLooping((value) => !value);
@@ -2375,6 +2429,16 @@ function App() {
                 >
                   <Repeat2 size={20} />
                 </button>
+                {takes.recordable && (
+                  <button
+                    className={`icon-button record-button ${takes.recording ? 'recording' : ''}`}
+                    title={takes.recording ? t('Stop recording (R)') : t('Record a take (R)')}
+                    aria-pressed={!!takes.recording}
+                    onClick={() => void toggleRecording()}
+                  >
+                    <Circle size={18} fill="currentColor" />
+                  </button>
+                )}
               </div>
               <div className="volume">
                 <Volume2 size={18} />
@@ -2477,6 +2541,14 @@ function App() {
                 </button>
               </div>
             </div>
+            {takes.recordable && (
+              <TakeBar
+                takes={takes}
+                audible={takes.audible}
+                looped={looping && loopValid}
+                countIn={takes.countIn}
+              />
+            )}
           </section>
           {media && !practiceMode && editorSections.length > 1 && (
             <div className="editor-tabs" role="tablist" aria-label={t('Editor sections')}>
@@ -2654,17 +2726,22 @@ function App() {
             }
             mixer={
               analysis && !androidPreview ? (
-                <StemMixer
-                  result={analysis}
-                  selected={selectedStem}
-                  mixing={stemMix.mixing}
-                  levels={stemMix.levels}
-                  onMix={stemMix.setMixing}
-                  onSelect={(id) => showStem(analysis, id)}
-                  onChange={stemMix.change}
-                  onReset={() => stemMix.reset(analysis.stems.map((stem) => stem.id))}
-                  selectionChanged={a !== analysis.start || Math.abs((b ?? 0) - analysis.end) > 0.05}
-                />
+                <>
+                  <StemMixer
+                    result={analysis}
+                    selected={selectedStem}
+                    mixing={stemMix.mixing}
+                    levels={stemMix.levels}
+                    onMix={stemMix.setMixing}
+                    onSelect={(id) => showStem(analysis, id)}
+                    onChange={stemMix.change}
+                    onReset={() => stemMix.reset(analysis.stems.map((stem) => stem.id))}
+                    selectionChanged={a !== analysis.start || Math.abs((b ?? 0) - analysis.end) > 0.05}
+                  />
+                  <TakeMixer takes={takes} />
+                </>
+              ) : takes.take ? (
+                <TakeMixer takes={takes} />
               ) : undefined
             }
             mixerHint={

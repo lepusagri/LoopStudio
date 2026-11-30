@@ -515,7 +515,7 @@ fn hex_sha256(bytes: &[u8]) -> String {
 }
 
 /// Regular files below `root` with paths relative to it ('/' separated). Hidden entries (temporary
-/// files of the autosave, the band cache index) and links are left out.
+/// files of the autosave, the band cache index), links and recorded takes are left out.
 fn collect(
     root: &Path,
     dir: &Path,
@@ -541,6 +541,10 @@ fn collect(
             .map_err(|e| e.to_string())?
             .file_type();
         if kind.is_dir() {
+            // Recorded takes stay on the device that recorded them.
+            if path == root.join("assets").join("takes") {
+                continue;
+            }
             collect(root, &path, depth + 1, out)?;
         } else if kind.is_file() {
             let relative = path
@@ -913,6 +917,8 @@ pub(crate) mod tests {
         fs::write(dir.join("song.wav"), recording).unwrap();
         fs::write(dir.join("materials/abc.json"), b"{\"version\":1}").unwrap();
         fs::write(dir.join(".tmp123"), b"autosave in flight").unwrap();
+        fs::create_dir_all(dir.join("assets/takes")).unwrap();
+        fs::write(dir.join("assets/takes/1-in1.flac"), b"take").unwrap();
         manifest
     }
 
@@ -922,7 +928,7 @@ pub(crate) mod tests {
         let manifest = sample_project(dir.path());
         let host = Host::start(0).unwrap();
         let summary = share(&host.shared, &manifest).unwrap();
-        assert_eq!(summary["files"], 3, "hidden temp file left out");
+        assert_eq!(summary["files"], 3, "hidden temp file and takes left out");
 
         let url = format!("ws://127.0.0.1:{}/session", host.port);
         let (mut ws, _) = tungstenite::connect(url.as_str()).unwrap();

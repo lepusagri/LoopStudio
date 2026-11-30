@@ -13,7 +13,17 @@ export type AudioSettings = {
   bufferSize: number | null;
   /** First channel of the output pair (0 = outputs 1/2). */
   output: number;
+  /** Recording: input device (Native; with ASIO the output's driver records); null = default. */
+  inputDevice: string | null;
+  /** Input channels recorded (0 = input 1). */
+  inputs: number[];
+  /** Names of the inputs by channel; empty = "Input n". */
+  inputNames: string[];
+  /** Takes are laid this many milliseconds earlier than the device's latencies say. */
+  recordOffsetMs: number;
 };
+
+export type AudioInput = { id: string; name: string; channels: number; isDefault: boolean };
 
 export type AudioDevice = {
   id: string;
@@ -26,7 +36,14 @@ export type AudioDevice = {
   isDefault: boolean;
 };
 
-export type AudioHost = { mode: AudioMode; name: string; devices: AudioDevice[]; error: string | null };
+export type AudioHost = {
+  mode: AudioMode;
+  name: string;
+  devices: AudioDevice[];
+  /** Input devices (Native only; with ASIO the driver's own inputs record). */
+  inputs?: AudioInput[];
+  error: string | null;
+};
 
 export const defaultAudioSettings: AudioSettings = {
   mode: 'browser',
@@ -34,7 +51,22 @@ export const defaultAudioSettings: AudioSettings = {
   sampleRate: null,
   bufferSize: null,
   output: 0,
+  inputDevice: null,
+  inputs: [0],
+  inputNames: [],
+  recordOffsetMs: 0,
 };
+
+/** The settings that need the device opened again when they change (not the recording ones). */
+export function playbackSettingsKey(settings: AudioSettings): string {
+  const { mode, device, sampleRate, bufferSize, output } = settings;
+  return JSON.stringify({ mode, device, sampleRate, bufferSize, output });
+}
+
+/** The name of input `channel` (0-based) from the settings, or "Input n". */
+export function inputName(settings: AudioSettings, channel: number, fallback: string): string {
+  return settings.inputNames[channel]?.trim() || fallback;
+}
 
 export async function loadAudioSettings(): Promise<AudioSettings> {
   if (!isTauri()) return defaultAudioSettings;

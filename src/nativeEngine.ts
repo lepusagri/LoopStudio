@@ -5,7 +5,15 @@ import type { StemSource } from './stemStream';
 import { t } from './i18n';
 
 type Opened = { id: number; duration: number; sampleRate: number; bufferSize: number | null; device: string };
-type TimeEvent = { time: number; playing: boolean; latency: number };
+type TimeEvent = {
+  time: number;
+  playing: boolean;
+  latency: number;
+  countIn?: number;
+  takeAudible?: boolean;
+};
+/** What a recording records: the inputs (with their names) and the sample rate. */
+export type Recording = { inputs: { input: number; name: string }[]; sampleRate: number; device: string };
 
 /**
  * The native audio engine (Rust, `src-tauri/src/native_audio`): the same work as the browser
@@ -23,6 +31,14 @@ export class NativeEngine implements PlaybackEngine {
   private onFailure: ((message: string) => void) | null = null;
   private unlisten: UnlistenFn[] = [];
   private closed = false;
+  private take = '';
+  private takeGains = '';
+  /** Clicks left in a running count-in (0: none). */
+  countInLeft = 0;
+  /** Whether the chosen take can be heard (at the tempo and pitch it was played at). */
+  takeAudible = false;
+  /** Called when a count-in ends and the engine starts playing by itself. */
+  onCountInDone: (() => void) | null = null;
 
   private constructor(private readonly opened: Opened) {}
 
@@ -47,6 +63,10 @@ export class NativeEngine implements PlaybackEngine {
         engine.position = Math.max(0, event.payload.time - event.payload.latency * engine.rate);
         engine.at = performance.now();
         engine.running = event.payload.playing;
+        const left = event.payload.countIn ?? 0;
+        if (engine.countInLeft > 0 && left === 0 && event.payload.playing) engine.onCountInDone?.();
+        engine.countInLeft = left;
+        engine.takeAudible = !!event.payload.takeAudible;
       }),
       await listen<{ message: string }>('native-audio-error', (event) => {
         engine.onFailure?.(event.payload.message);
@@ -111,6 +131,41 @@ export class NativeEngine implements PlaybackEngine {
     if (key === this.gains) return;
     this.gains = key;
     this.send({ type: 'stemGains', gains: volumes });
+  }
+  /**
+   * Clicks (seconds from now, accented) and then plays from `from` at `playAt` seconds, all on
+   * the device: the clicks and the start keep time with each other.
+   */
+  countIn(from: number, clicks: { time: number; accent: boolean }[], playAt: number): void {
+    this.position = from;
+    this.at = performance.now();
+    this.running = false;
+    this.countInLeft = clicks.length;
+    this.send({ type: 'countIn', from, clicks: clicks.map((c) => [c.time, c.accent]), playAt });
+  }
+  /** Hears take `id` of the project along (null: none). */
+  async setTake(project: string | null, id: string | null): Promise<void> {
+    const key = project && id ? `${project}\n${id}` : '';
+    if (key === this.take || this.closed) return;
+    this.take = key;
+    this.takeGains = '';
+    await invoke('native_engine_take', { project: key ? project : null, id: key ? id : null });
+  }
+  setTakeGains(gains: number[]): void {
+    const key = gains.map((gain) => gain.toFixed(3)).join(',');
+    if (key === this.takeGains) return;
+    this.takeGains = key;
+    this.send({ type: 'takeGains', gains });
+  }
+  /** Silences the recording and the tracks, to hear the take alone. */
+  setSongMuted(muted: boolean): void {
+    this.send({ type: 'songMuted', muted });
+  }
+  async startRecording(project: string): Promise<Recording> {
+    return invoke<Recording>('native_record_start', { project });
+  }
+  async stopRecording(): Promise<void> {
+    await invoke('native_record_stop');
   }
   setStemErrorHandler(handler: ((error: unknown) => void) | null): void {
     this.onStemError = handler;

@@ -31,3 +31,15 @@ pub fn native_engine_stems(paths: Option<Vec<String>>, origin: f64) -> Result<()
     let _ = (paths, origin);
     Err(unavailable())
 }
+#[tauri::command]
+pub fn native_record_start(project: String) -> Result<(), String> {
+    let _ = project;
+    Err(unavailable())
+}
+#[tauri::command]
+pub fn native_record_stop() {}
+#[tauri::command]
+pub fn native_engine_take(project: Option<String>, id: Option<String>) -> Result<(), String> {
+    let _ = (project, id);
+    Err(unavailable())
+}
