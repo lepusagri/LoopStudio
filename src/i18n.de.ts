@@ -1224,4 +1224,6 @@ export const de: Record<string, string> = {
   'No separated tracks yet. Separate them under “Pick out instruments”.':
     'Noch keine getrennten Spuren. Trennen kannst du sie unter „Instrumente heraushören“.',
   Automatic: 'Automatisch',
+  'Show the score': 'Noten aufklappen',
+  'Fold the score away': 'Noten zuklappen',
 };

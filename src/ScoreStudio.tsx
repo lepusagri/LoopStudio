@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { Trash2 } from 'lucide-react';
+import { ChevronRight, Trash2 } from 'lucide-react';
 import { FretworkEditor } from './FretworkEditor';
 import { ExternalScoreEditor } from './ExternalScoreEditor';
 import { androidPreview } from './platform';
@@ -15,6 +15,9 @@ import { t } from './i18n';
 import { Fold } from './Fold';
 import { ScoreSongSync } from './ScoreSongSync';
 import { scoreTimeAt, type ScoreBar, type ScoreSync, type SyncAnchor } from './scoreSync';
+
+/** Same storage as the other folding sections (Fold): '1' open, '0' folded. */
+const FOLD_KEY = 'loopstudio.fold.score';
 
 export type ScorePlaybackState = {
   track: number;
@@ -123,6 +126,23 @@ export function ScoreStudio({
       setTrack(selectedTrack);
   }, [selectedTrack, doc.tracks, track]);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  // While preparing, the score can be folded away; the practice view always shows it.
+  const [folded, setFoldedState] = useState(() => {
+    try {
+      return localStorage.getItem(FOLD_KEY) === '0';
+    } catch {
+      return false;
+    }
+  });
+  const setFolded = (next: boolean) => {
+    setFoldedState(next);
+    try {
+      localStorage.setItem(FOLD_KEY, next ? '0' : '1');
+    } catch {
+      // Not remembering the state is fine.
+    }
+  };
+  const collapsed = folded && !compact;
   const [speed, setSpeed] = useState(initialState?.speed ?? 1),
     [volume, setVolume] = useState(0.3),
     [view, setView] = useState(initialView),
@@ -347,7 +367,7 @@ export function ScoreStudio({
   const candidate = { scoreStart: start, scoreEnd: end, mediaStart: a ?? -1, mediaEnd: b ?? -1 };
   return (
     <section
-      className={`score-studio instrument-card ${compact ? 'score-practice' : ''}`}
+      className={`score-studio instrument-card ${compact ? 'score-practice' : ''} ${collapsed ? 'score-folded' : ''}`}
       aria-label={t('Loop score')}
     >
       {compact ? (
@@ -382,7 +402,17 @@ export function ScoreStudio({
         <>
           <div className="score-header">
             <div className="score-title">
-              <h2>{t('Score')}</h2>
+              <h2>
+                <button
+                  className="score-fold"
+                  aria-expanded={!collapsed}
+                  title={collapsed ? t('Show the score') : t('Fold the score away')}
+                  onClick={() => setFolded(!collapsed)}
+                >
+                  <ChevronRight size={16} className="fold-chevron" aria-hidden="true" />
+                  {t('Score')}
+                </button>
+              </h2>
               <span>{doc.name}</span>
             </div>
             <div className="tabs score-tabs" role="tablist">
@@ -399,6 +429,7 @@ export function ScoreStudio({
                   className={view === id ? 'active' : ''}
                   key={id}
                   onClick={() => {
+                    setFolded(false);
                     if (id === 'edit') {
                       setPlaying(false);
                       setLinked(false);
@@ -445,295 +476,300 @@ export function ScoreStudio({
                 </button>
               ))}
           </div>
-          <div className="score-toolbar">
-            <button
-              className="button light"
-              title={t(
-                'Own playback with instrument sounds (SoundFont). The chosen track controls display and sound selection.',
-              )}
-              onClick={() => void toggle()}
-            >
-              {playing && !linked ? t('Pause notes') : t('Play notes')}
-            </button>
-            <button
-              className="button subtle"
-              onClick={() => {
-                setPlaying(false);
-                setLinked(false);
-                clock.current = 0;
-              }}
-            >
-              {t('Stop')}
-            </button>
-            <span className="score-time">
-              {formatTime(time)} / {formatTime(doc.duration)}
-            </span>
-            <label>
-              <span>{t('Track')}</span>
-              <select
-                value={track}
-                onChange={(e) => {
-                  const next = +e.target.value;
-                  setTrack(next);
-                  onTrackChange?.(next);
-                }}
-              >
-                <option value={-1}>{t('All tracks')}</option>
-                {doc.tracks.map((item) => (
-                  <option value={item.id} key={item.id}>
-                    {item.name} · {t('{count} notes', { count: item.count })}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {(() => {
-              const selected = doc.tracks.find((item) => item.id === track);
-              return (
-                <label title={selected ? undefined : t('Choose a track to change its sound')}>
-                  <span>{t('Sound')}</span>
-                  <select
-                    aria-label={t('Sound of the track')}
-                    disabled={!selected}
-                    value={selected ? sampler.soundFor(selected) : ''}
-                    onChange={(e) => selected && sampler.setSound(selected, e.target.value as SoundId)}
-                  >
-                    {!selected && <option value="">{t('per track')}</option>}
-                    {SOUNDS.map((sound) => (
-                      <option key={sound.id} value={sound.id}>
-                        {t(sound.label)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              );
-            })()}
-            <label title={linked ? t('The recording sets the tempo while the notes follow it.') : undefined}>
-              <span>{t('Tempo')}</span>
-              <select disabled={linked} value={speed} onChange={(e) => setSpeed(+e.target.value)}>
-                {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((v) => (
-                  <option key={v} value={v}>
-                    {v * 100} %
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="score-volume">
-              <span>{t('Score volume')}</span>
-              <input
-                aria-label={t('Score volume')}
-                type="range"
-                min="0"
-                max="1"
-                step=".01"
-                value={volume}
-                onChange={(e) => setVolume(+e.target.value)}
-              />
-            </label>
-            {view === 'guitar' && (
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={leftHanded}
-                  onChange={(e) => setLeftHanded(e.target.checked)}
-                />{' '}
-                {t('Left-handed')}
-              </label>
-            )}
-            {sampler.status === 'loading' && <span className="muted">{t('Loading sound …')}</span>}
-            {canInstallFullBank() && sampler.fullBank !== true && (
+          <div className="score-body" hidden={collapsed}>
+            <div className="score-toolbar">
               <button
-                className="button subtle small"
-                disabled={sampler.installing}
-                title={t('MuseScore sound library (MIT): piano and guitars in better quality')}
-                onClick={() => void sampler.installFull()}
+                className="button light"
+                title={t(
+                  'Own playback with instrument sounds (SoundFont). The chosen track controls display and sound selection.',
+                )}
+                onClick={() => void toggle()}
               >
-                {sampler.installing ? t('Loading better sounds …') : t('Load better sounds (51 MB)')}
+                {playing && !linked ? t('Pause notes') : t('Play notes')}
               </button>
-            )}
-            {sampler.error && <span className="engine-error">{sampler.error}</span>}
-          </div>
-          <input
-            className="score-seek"
-            aria-label={t('Position in the score file')}
-            disabled={linked}
-            type="range"
-            min="0"
-            max={doc.duration}
-            step=".01"
-            value={time}
-            onChange={(e) => {
-              clock.current = +e.target.value;
-              setTime(clock.current);
-            }}
-          />
-          <ScoreSongSync
-            doc={doc}
-            media={media}
-            time={time}
-            songDuration={songDuration}
-            songBpm={songBpm}
-            following={linked && songFollow && !!doc.recordingSync}
-            onChange={(next) => {
-              onSyncChange?.(next);
-              if (!next && songFollow) {
-                setLinked(false);
-                setSongFollow(false);
-                setFollow(false);
-              } else if (next && !linked) {
-                setSongFollow(true);
-                setFollow(true);
-              }
-            }}
-            onFollow={async (on) => {
-              if (on && !doc.recordingSync) onSyncChange?.({ rate: 1, anchors: [] });
-              setPlaying(false);
-              setSongFollow(on);
-              setFollow(on);
-              setLinked(on);
-              if (on)
-                try {
-                  await enableAudio();
-                } catch {
-                  // The notes still follow the recording visually.
-                }
-            }}
-          />
-          <Fold
-            id="score-sync"
-            defaultOpen={!alignment}
-            className="score-sync"
-            title={t('Link a passage (A/B)')}
-            meta={
-              linked && !songFollow
-                ? t('Follows the recording')
-                : alignment
-                  ? t('{scoreStart}–{scoreEnd} notes ↔ {mediaStart}–{mediaEnd} recording', {
-                      scoreStart: formatTime(alignment.scoreStart),
-                      scoreEnd: formatTime(alignment.scoreEnd),
-                      mediaStart: formatTime(alignment.mediaStart),
-                      mediaEnd: formatTime(alignment.mediaEnd),
-                    })
-                  : t('Not linked')
-            }
-          >
-            <div className="score-controls">
-              <label>
-                {t('Score passage from')}{' '}
-                <input
-                  aria-label={t('Score passage start')}
-                  type="number"
-                  min="0"
-                  max={doc.duration}
-                  step=".1"
-                  value={start}
-                  onChange={(e) => setStart(+e.target.value)}
-                />{' '}
-                s
-              </label>
-              <button className="button subtle small" onClick={() => setStart(time)}>
-                {t('Start here')}
-              </button>
-              <label>
-                {t('to')}{' '}
-                <input
-                  aria-label={t('Score passage end')}
-                  type="number"
-                  min="0"
-                  max={doc.duration}
-                  step=".1"
-                  value={end}
-                  onChange={(e) => setEnd(+e.target.value)}
-                />{' '}
-                s
-              </label>
-              <button className="button subtle small" onClick={() => setEnd(time)}>
-                {t('End here')}
-              </button>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={loop}
-                  disabled={end <= start}
-                  onChange={(e) => setLoop(e.target.checked)}
-                />{' '}
-                {t('Loop notes')}
-              </label>
-            </div>
-            <div className="score-controls">
               <button
                 className="button subtle"
-                disabled={!validAlignment(candidate) || end > doc.duration}
-                title={!validAlignment(candidate) ? t('Choose a passage in both players.') : undefined}
-                onClick={async () => {
-                  setAlignment(candidate);
+                onClick={() => {
+                  setPlaying(false);
+                  setLinked(false);
+                  clock.current = 0;
+                }}
+              >
+                {t('Stop')}
+              </button>
+              <span className="score-time">
+                {formatTime(time)} / {formatTime(doc.duration)}
+              </span>
+              <label>
+                <span>{t('Track')}</span>
+                <select
+                  value={track}
+                  onChange={(e) => {
+                    const next = +e.target.value;
+                    setTrack(next);
+                    onTrackChange?.(next);
+                  }}
+                >
+                  <option value={-1}>{t('All tracks')}</option>
+                  {doc.tracks.map((item) => (
+                    <option value={item.id} key={item.id}>
+                      {item.name} · {t('{count} notes', { count: item.count })}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(() => {
+                const selected = doc.tracks.find((item) => item.id === track);
+                return (
+                  <label title={selected ? undefined : t('Choose a track to change its sound')}>
+                    <span>{t('Sound')}</span>
+                    <select
+                      aria-label={t('Sound of the track')}
+                      disabled={!selected}
+                      value={selected ? sampler.soundFor(selected) : ''}
+                      onChange={(e) => selected && sampler.setSound(selected, e.target.value as SoundId)}
+                    >
+                      {!selected && <option value="">{t('per track')}</option>}
+                      {SOUNDS.map((sound) => (
+                        <option key={sound.id} value={sound.id}>
+                          {t(sound.label)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                );
+              })()}
+              <label
+                title={linked ? t('The recording sets the tempo while the notes follow it.') : undefined}
+              >
+                <span>{t('Tempo')}</span>
+                <select disabled={linked} value={speed} onChange={(e) => setSpeed(+e.target.value)}>
+                  {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((v) => (
+                    <option key={v} value={v}>
+                      {v * 100} %
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="score-volume">
+                <span>{t('Score volume')}</span>
+                <input
+                  aria-label={t('Score volume')}
+                  type="range"
+                  min="0"
+                  max="1"
+                  step=".01"
+                  value={volume}
+                  onChange={(e) => setVolume(+e.target.value)}
+                />
+              </label>
+              {view === 'guitar' && (
+                <label className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={leftHanded}
+                    onChange={(e) => setLeftHanded(e.target.checked)}
+                  />{' '}
+                  {t('Left-handed')}
+                </label>
+              )}
+              {sampler.status === 'loading' && <span className="muted">{t('Loading sound …')}</span>}
+              {canInstallFullBank() && sampler.fullBank !== true && (
+                <button
+                  className="button subtle small"
+                  disabled={sampler.installing}
+                  title={t('MuseScore sound library (MIT): piano and guitars in better quality')}
+                  onClick={() => void sampler.installFull()}
+                >
+                  {sampler.installing ? t('Loading better sounds …') : t('Load better sounds (51 MB)')}
+                </button>
+              )}
+              {sampler.error && <span className="engine-error">{sampler.error}</span>}
+            </div>
+            <input
+              className="score-seek"
+              aria-label={t('Position in the score file')}
+              disabled={linked}
+              type="range"
+              min="0"
+              max={doc.duration}
+              step=".01"
+              value={time}
+              onChange={(e) => {
+                clock.current = +e.target.value;
+                setTime(clock.current);
+              }}
+            />
+            <ScoreSongSync
+              doc={doc}
+              media={media}
+              time={time}
+              songDuration={songDuration}
+              songBpm={songBpm}
+              following={linked && songFollow && !!doc.recordingSync}
+              onChange={(next) => {
+                onSyncChange?.(next);
+                if (!next && songFollow) {
+                  setLinked(false);
                   setSongFollow(false);
+                  setFollow(false);
+                } else if (next && !linked) {
+                  setSongFollow(true);
                   setFollow(true);
+                }
+              }}
+              onFollow={async (on) => {
+                if (on && !doc.recordingSync) onSyncChange?.({ rate: 1, anchors: [] });
+                setPlaying(false);
+                setSongFollow(on);
+                setFollow(on);
+                setLinked(on);
+                if (on)
                   try {
                     await enableAudio();
                   } catch {
                     // The notes still follow the recording visually.
                   }
-                  setPlaying(false);
-                  setLinked(true);
-                }}
-              >
-                {t('Link score passage with recording A/B')}
-              </button>
-              <button
-                className="button subtle"
-                disabled={!alignment}
-                onClick={async () => {
-                  try {
-                    await enableAudio();
-                    setPlaying(false);
-                    setSongFollow(false);
-                    setFollow(!linked);
-                    setLinked(!linked);
-                  } catch {
-                    setError(t('Audio could not be enabled.'));
-                  }
-                }}
-              >
-                {linked ? t('Unlink') : t('Follow recording')}
-              </button>
-              <span className="muted">
-                {linked
-                  ? t(
-                      'The recording controls position and tempo of the notes. Start playback above. Outside the linked passage the score sound stays silent.',
-                    )
-                  : t('Linked notes start with the big play button above.')}
-              </span>
-            </div>
-          </Fold>
-          {!androidPreview && (
-            <ExternalScoreEditor
-              document={doc}
-              project={projectPath}
-              context={externalContext ?? doc.id}
-              active={active}
-              disabled={editorOpen}
-              onBusyChange={setExternalBusy}
-              onPause={() => {
-                setPlaying(false);
-                setLinked(false);
-                media.current?.pause();
               }}
-              onChange={onChange}
             />
-          )}
+            <Fold
+              id="score-sync"
+              defaultOpen={!alignment}
+              className="score-sync"
+              title={t('Link a passage (A/B)')}
+              meta={
+                linked && !songFollow
+                  ? t('Follows the recording')
+                  : alignment
+                    ? t('{scoreStart}–{scoreEnd} notes ↔ {mediaStart}–{mediaEnd} recording', {
+                        scoreStart: formatTime(alignment.scoreStart),
+                        scoreEnd: formatTime(alignment.scoreEnd),
+                        mediaStart: formatTime(alignment.mediaStart),
+                        mediaEnd: formatTime(alignment.mediaEnd),
+                      })
+                    : t('Not linked')
+              }
+            >
+              <div className="score-controls">
+                <label>
+                  {t('Score passage from')}{' '}
+                  <input
+                    aria-label={t('Score passage start')}
+                    type="number"
+                    min="0"
+                    max={doc.duration}
+                    step=".1"
+                    value={start}
+                    onChange={(e) => setStart(+e.target.value)}
+                  />{' '}
+                  s
+                </label>
+                <button className="button subtle small" onClick={() => setStart(time)}>
+                  {t('Start here')}
+                </button>
+                <label>
+                  {t('to')}{' '}
+                  <input
+                    aria-label={t('Score passage end')}
+                    type="number"
+                    min="0"
+                    max={doc.duration}
+                    step=".1"
+                    value={end}
+                    onChange={(e) => setEnd(+e.target.value)}
+                  />{' '}
+                  s
+                </label>
+                <button className="button subtle small" onClick={() => setEnd(time)}>
+                  {t('End here')}
+                </button>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={loop}
+                    disabled={end <= start}
+                    onChange={(e) => setLoop(e.target.checked)}
+                  />{' '}
+                  {t('Loop notes')}
+                </label>
+              </div>
+              <div className="score-controls">
+                <button
+                  className="button subtle"
+                  disabled={!validAlignment(candidate) || end > doc.duration}
+                  title={!validAlignment(candidate) ? t('Choose a passage in both players.') : undefined}
+                  onClick={async () => {
+                    setAlignment(candidate);
+                    setSongFollow(false);
+                    setFollow(true);
+                    try {
+                      await enableAudio();
+                    } catch {
+                      // The notes still follow the recording visually.
+                    }
+                    setPlaying(false);
+                    setLinked(true);
+                  }}
+                >
+                  {t('Link score passage with recording A/B')}
+                </button>
+                <button
+                  className="button subtle"
+                  disabled={!alignment}
+                  onClick={async () => {
+                    try {
+                      await enableAudio();
+                      setPlaying(false);
+                      setSongFollow(false);
+                      setFollow(!linked);
+                      setLinked(!linked);
+                    } catch {
+                      setError(t('Audio could not be enabled.'));
+                    }
+                  }}
+                >
+                  {linked ? t('Unlink') : t('Follow recording')}
+                </button>
+                <span className="muted">
+                  {linked
+                    ? t(
+                        'The recording controls position and tempo of the notes. Start playback above. Outside the linked passage the score sound stays silent.',
+                      )
+                    : t('Linked notes start with the big play button above.')}
+                </span>
+              </div>
+            </Fold>
+            {!androidPreview && (
+              <ExternalScoreEditor
+                document={doc}
+                project={projectPath}
+                context={externalContext ?? doc.id}
+                active={active}
+                disabled={editorOpen}
+                onBusyChange={setExternalBusy}
+                onPause={() => {
+                  setPlaying(false);
+                  setLinked(false);
+                  media.current?.pause();
+                }}
+                onChange={onChange}
+              />
+            )}
+          </div>
         </>
       )}
       {error && <p role="alert">{error}</p>}
-      {(compact || view === 'notation') && (
+      {(compact || (view === 'notation' && !collapsed)) && (
         <Notation compact={compact} doc={doc} track={track} notes={notes} time={time} />
       )}
       {!compact &&
+        !collapsed &&
         (view === 'guitar' ? (
           <Fretboard notes={notes} time={time} leftHanded={leftHanded} originalPositions={!!doc.gp} />
         ) : view === 'piano' ? (
           <Waterfall notes={notes} time={time} playing={playing || linked} />
         ) : null)}
-      {!compact && (
+      {!compact && !collapsed && (
         <div className="note-status">
           <span>{t('NOW')}</span>
           <div className="note-chips">
@@ -746,7 +782,7 @@ export function ScoreStudio({
           <span className="note-source">{doc.name}</span>
         </div>
       )}
-      {!compact && doc.conversionNote && (
+      {!compact && !collapsed && doc.conversionNote && (
         <p className="analysis-hint score-description">{doc.conversionNote}</p>
       )}
       {editorOpen && (

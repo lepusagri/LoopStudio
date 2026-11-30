@@ -227,6 +227,27 @@
   font-size: 15px;
   font-weight: 600;
 }
+.score-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
+.score-fold .fold-chevron {
+  color: var(--muted);
+}
+.score-fold[aria-expanded='true'] .fold-chevron {
+  transform: rotate(90deg);
+}
+.score-folded .score-header {
+  border-bottom: 0;
+}
+.score-fold:hover .fold-chevron {
+  color: var(--text);
+}
 .score-title span {
   font-size: 12px;
   color: var(--muted);
