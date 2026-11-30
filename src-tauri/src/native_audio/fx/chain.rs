@@ -47,11 +47,15 @@ impl Chain {
         let mut links = Vec::with_capacity(spec.links.len());
         for link in &spec.links {
             let mut plugin = builtin::create(&link.kind).ok_or_else(|| unknown(&link.kind))?;
+            debug_assert_eq!(plugin.kind(), link.kind);
             for info in plugin.params() {
                 let value = link.params.get(info.id).copied().unwrap_or(info.default);
                 plugin.set_param(info.id, info.clamp(value));
             }
             for (slot, path) in &link.files {
+                if !plugin.files().iter().any(|f| f.id == slot) {
+                    return Err(unknown(&format!("{}/{slot}", link.kind)));
+                }
                 plugin.load_file(slot, std::path::Path::new(path))?;
             }
             plugin.activate(rate)?;

@@ -17,4 +17,4 @@ pub mod plugin;
 pub mod store;
 pub mod wav;
 
-pub use chain::{Chain, ChainSpec, LinkSpec};
+pub use chain::{Chain, ChainSpec};

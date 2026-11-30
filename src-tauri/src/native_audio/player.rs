@@ -282,6 +282,10 @@ impl Player {
             Command::TakeFx(chains) => self.take_fx = chains,
             Command::SongMuted(muted) => self.song_muted = muted,
             Command::Seek(time) => {
+                // A jump in the song: no tail of the old place in the take's chains.
+                for chain in self.take_fx.iter_mut().flatten() {
+                    chain.reset();
+                }
                 let time = if self.playing {
                     self.inside(time)
                 } else {

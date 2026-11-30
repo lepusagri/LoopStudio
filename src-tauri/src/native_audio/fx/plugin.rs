@@ -48,6 +48,8 @@ pub trait Plugin: Send {
     fn params(&self) -> &'static [ParamInfo];
     /// Sets parameter `id` (already clamped by the chain). Unknown ids are ignored.
     fn set_param(&mut self, id: &str, value: f64);
+    /// Reads a parameter back, as CLAP hosts do (tests and external plugins use it).
+    #[allow(dead_code)]
     fn param(&self, id: &str) -> Option<f64>;
     fn files(&self) -> &'static [FileSlot] {
         &[]
