@@ -76,6 +76,13 @@ jobs:
       NO_STRIP: '1'
     steps:
       - uses: actions/checkout@v4
+      # The runner's preinstalled SDKs leave too little room for two AppImages and two DEBs.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -91,10 +98,22 @@ jobs:
             native-analysis -> ../src-tauri/target
             native-tab-tools -> ../src-tauri/target
       - name: Linux prerequisites
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libgl1 libfuse2t64 libasound2t64 ocl-icd-libopencl1
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libgl1 libfuse2t64 libasound2t64 libasound2-dev ocl-icd-libopencl1
       - run: npm ci
       - name: Debian managed runtime dependencies
-        run: sudo apt-get install -y --no-install-recommends python3-numpy python3-pil python3-opencv python3-yaml python3-shapely python3-pyclipper python3-packaging python3-networkx python3-jinja2 python3-filelock python3-fsspec python3-requests python3-charset-normalizer python3-tqdm python3-typing-extensions ffmpeg
+        run: |
+          sudo apt-get install -y --no-install-recommends python3-numpy python3-pil python3-opencv python3-yaml python3-shapely python3-pyclipper python3-packaging python3-networkx python3-jinja2 python3-filelock python3-fsspec python3-requests python3-charset-normalizer python3-tqdm python3-typing-extensions ffmpeg
+          # The runner image ships pip copies in /usr/local (e.g. filelock) that shadow the apt
+          # modules; prepare-debian.py requires every system module from /usr/lib/python3/dist-packages.
+          for module in numpy PIL cv2 yaml shapely pyclipper packaging networkx jinja2 filelock fsspec requests tqdm typing_extensions; do
+            path="$(/usr/bin/python3 -c "import importlib.util as u, sys; s = u.find_spec(sys.argv[1]); print(s.origin if s else '')" "$module")"
+            case "$path" in
+              /usr/local/*)
+                echo "Removing shadowing pip copy of $module: $path"
+                if [ "$(basename "$path")" = "__init__.py" ]; then target="$(dirname "$path")"; else target="$path"; fi
+                sudo rm -rf "$target" "$(dirname "$target")"/${module}-*.dist-info ;;
+            esac
+          done
       - name: Verify default PDF-to-GP5 backend
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked standard_build_uses_pdf_to_gp5_backend
       - name: Build native workers

@@ -276,17 +276,48 @@ fn resolve_material(root: &Path, mut value: Value) -> Result<Value, String> {
         .and_then(Value::as_array_mut)
     {
         for stem in stems {
-            let file = inside(
-                root,
-                stem["path"].as_str().ok_or(crate::tr!(
-                    "Audio track path missing",
-                    "Audiospur-Pfad fehlt"
-                ))?,
-            )?;
+            let relative = stem["path"].as_str().ok_or(crate::tr!(
+                "Audio track path missing",
+                "Audiospur-Pfad fehlt"
+            ))?;
+            let file = match inside(root, relative) {
+                Ok(file) => file,
+                Err(e) => missing_stem(root, relative).ok_or(e)?,
+            };
             stem["path"] = json!(file.to_string_lossy());
         }
     }
     Ok(value)
+}
+/// A separated track the project refers to but that is not there: a band tablet without its own
+/// sound leaves them out when it copies the master's song. The notes still open, and the track
+/// plays once it has been loaded. Only for paths in `assets/audio/`.
+fn missing_stem(root: &Path, relative: &str) -> Option<PathBuf> {
+    if !relative.starts_with("assets/audio/") {
+        return None;
+    }
+    destination(root, relative).ok()?;
+    // Part by part, so the path is right on Windows too, where the project folder is `\\?\C:\…`.
+    let target = relative
+        .split('/')
+        .fold(root.to_path_buf(), |path, part| path.join(part));
+    (!target.exists()).then_some(target)
+}
+/// The project path of a missing separated track (see [`missing_stem`]) as the app passes it back
+/// when saving: absolute inside the project folder, or already relative.
+fn missing_stem_reference(root: &Path, input: &str) -> Option<String> {
+    let path = Path::new(input);
+    let relative = if path.is_absolute() {
+        path.strip_prefix(root)
+            .ok()?
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/")
+    } else {
+        input.to_owned()
+    };
+    missing_stem(root, &relative).map(|_| relative)
 }
 fn copy_file(source: &Path, destination: &Path) -> Result<(), String> {
     let parent = destination
@@ -317,6 +348,10 @@ fn save_material(root: &Path, allowed: &[PathBuf], mut value: Value) -> Result<S
                 "Audio track path missing",
                 "Audiospur-Pfad fehlt"
             ))?;
+            if let Some(relative) = missing_stem_reference(root, input) {
+                stem["path"] = json!(relative);
+                continue;
+            }
             let source = if Path::new(input).is_absolute() {
                 fs::canonicalize(input).map_err(|_| {
                     crate::tr!(
@@ -349,7 +384,19 @@ fn save_material(root: &Path, allowed: &[PathBuf], mut value: Value) -> Result<S
                     metadata.len(),
                     metadata.modified().ok()
                 );
-                let relative = format!("assets/audio/{:x}.wav", Sha256::digest(key.as_bytes()));
+                // Stems are Ogg Vorbis since the analysis stores them compressed; older ones WAV.
+                let extension = if source
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("ogg"))
+                {
+                    "ogg"
+                } else {
+                    "wav"
+                };
+                let relative = format!(
+                    "assets/audio/{:x}.{extension}",
+                    Sha256::digest(key.as_bytes())
+                );
                 let destination = destination(root, &relative)?;
                 if !destination.exists() {
                     copy_file(&source, &destination)?;
@@ -425,7 +472,7 @@ fn refs(project: &Project) -> impl Iterator<Item = &str> {
 }
 /// Material snapshots are content-addressed and never overwritten, so every edit leaves the
 /// previous snapshot (and replaced stem copies) behind. Remove `materials/*.json` and
-/// `assets/audio/*.wav` that the saved project no longer references. Conservative by design:
+/// `assets/audio/*.wav` / `*.ogg` that the saved project no longer references. Conservative by design:
 /// if any referenced material cannot be read, nothing is removed; only files named like the
 /// app's own hashes are considered; files changed within `grace` are kept.
 fn collect_garbage(root: &Path, project: &Project, grace: Duration) -> Result<usize, String> {
@@ -443,9 +490,12 @@ fn collect_garbage(root: &Path, project: &Project, grace: Duration) -> Result<us
     let materials = sweep(root, "materials", "json", grace, now, |id| {
         live.contains(id)
     })?;
-    let audio = sweep(root, "assets/audio", "wav", grace, now, |id| {
-        stems.contains(&format!("assets/audio/{id}.wav"))
-    })?;
+    let mut audio = 0;
+    for extension in ["wav", "ogg"] {
+        audio += sweep(root, "assets/audio", extension, grace, now, |id| {
+            stems.contains(&format!("assets/audio/{id}.{extension}"))
+        })?;
+    }
     Ok(materials + audio)
 }
 fn sweep(
@@ -1247,7 +1297,8 @@ mod tests {
     fn cleanup_removes_only_unreferenced_snapshots_and_stems() {
         let (_scratch, path, mut project, cache, allowed) = cleanup_project("Cleanup");
         let root = path.parent().unwrap().to_path_buf();
-        let (old_stem, new_stem) = (cache.join("old.wav"), cache.join("new.wav"));
+        // An old WAV stem goes, a current Ogg Vorbis stem stays.
+        let (old_stem, new_stem) = (cache.join("old.wav"), cache.join("new.ogg"));
         fs::write(&old_stem, b"old guitar").unwrap();
         fs::write(&new_stem, b"new guitar").unwrap();
         let old = save_material(&root, &allowed, stem_material(&old_stem, 0.)).unwrap();
@@ -1289,6 +1340,32 @@ mod tests {
             collect_garbage(&root, &reopened, Duration::ZERO).unwrap(),
             0
         );
+    }
+    #[test]
+    fn material_with_left_out_tracks_opens_and_saves_again() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(scratch.path()).unwrap();
+        let materials = root.join("materials");
+        let id = legacy_material(
+            &materials,
+            json!({"version":1,"analysis":{"start":0,"end":5,"stems":[{"id":0,"path":"assets/audio/left-out.ogg"}]},"score":null,"scoreState":null,"offset":0}),
+        );
+        let opened = resolve_material(&root, read_material(&root, &id).unwrap()).unwrap();
+        let path = opened["analysis"]["stems"][0]["path"].as_str().unwrap();
+        assert!(Path::new(path).is_absolute());
+        let saved = save_material(&root, &[], opened).unwrap();
+        let again = read_material(&root, &saved).unwrap();
+        assert_eq!(
+            again["analysis"]["stems"][0]["path"],
+            "assets/audio/left-out.ogg"
+        );
+
+        // Only separated tracks may be missing.
+        let damaged = legacy_material(
+            &materials,
+            json!({"version":1,"analysis":{"start":0,"end":5,"stems":[{"id":0,"path":"assets/notation/gone.gp5"}]},"score":null,"scoreState":null,"offset":0}),
+        );
+        assert!(resolve_material(&root, read_material(&root, &damaged).unwrap()).is_err());
     }
     #[test]
     fn cleanup_removes_nothing_when_a_referenced_material_is_unreadable() {

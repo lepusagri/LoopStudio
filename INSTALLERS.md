@@ -29,6 +29,8 @@ Die Installer sind nicht mit einem Herausgeberzertifikat signiert. Prüfsummen b
 
 Voraussetzungen: Node.js 22, Rust stable, Python 3.12 oder neuer zum Vorbereiten der Pakete; unter Windows zusätzlich die MSVC-Buildwerkzeuge. Die Laufzeitversionen und Downloads sind in `scripts/prepare-installer.py` festgelegt und mit SHA-256 geprüft.
 
+Kurzform unter Windows: `.\build-windows-installer.ps1` baut beide Setups nach `installers\light` und `installers\offline` (`-Variant Light` oder `-Variant Offline` für nur eine Variante). Die Einzelschritte:
+
 PowerShell unter Windows:
 
 ```powershell

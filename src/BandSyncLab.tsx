@@ -75,7 +75,7 @@ export function BandSyncLab() {
     ['piano', t('Piano')],
     ['other', t('Other instruments')],
   ];
-  const { role, host, stats, follow, localAudio, error } = band;
+  const { role, host, stats, follow, localAudio, stemsLoading, error } = band;
 
   useEffect(() => {
     void resumeMaster(storedName());
@@ -324,7 +324,10 @@ export function BandSyncLab() {
         {role === 'slave' && (
           <label className="check">
             <input type="checkbox" checked={localAudio} onChange={(e) => setLocalAudio(e.target.checked)} />
-            {t('Sound on this device too (otherwise only picture, notes and lyrics follow the master)')}
+            {t(
+              'Sound on this device too (otherwise only picture, notes and lyrics follow the master, and the separated tracks are not transferred)',
+            )}
+            {stemsLoading && <small>{t('Loading the separated tracks …')}</small>}
           </label>
         )}
         {stats && (

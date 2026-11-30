@@ -1054,8 +1054,9 @@ export const de: Record<string, string> = {
   'Following the master · {name}': 'Folgt dem Master · {name}',
   'The project could not be shared: {reason}': 'Das Projekt konnte nicht geteilt werden: {reason}',
   'The song could not be opened on this device.': 'Der Song konnte auf diesem Gerät nicht geöffnet werden.',
-  'Sound on this device too (otherwise only picture, notes and lyrics follow the master)':
-    'Ton auch auf diesem Gerät (sonst folgen nur Bild, Noten und Songtext dem Master)',
+  'Sound on this device too (otherwise only picture, notes and lyrics follow the master, and the separated tracks are not transferred)':
+    'Ton auch auf diesem Gerät (sonst folgen nur Bild, Noten und Songtext dem Master, und die getrennten Spuren werden nicht übertragen)',
+  'Loading the separated tracks …': 'Getrennte Spuren werden geladen …',
   'The band session needs access to the local network. Please allow "Nearby devices" for LoopStudio in the Android settings (Apps → LoopStudio → Permissions).':
     'Die Band-Session braucht Zugriff auf das lokale Netzwerk. Bitte in den Android-Einstellungen für LoopStudio „Geräte in der Nähe“ erlauben (Apps → LoopStudio → Berechtigungen).',
   'In the band session the master controls playback.':
