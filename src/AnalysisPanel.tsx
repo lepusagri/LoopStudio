@@ -21,6 +21,13 @@ import {
 import { correctionFor } from './bandTransport';
 import { t } from './i18n';
 
+/** A paused track starts when the video is this close to its position (seconds). */
+const START_EARLY = 0.008;
+const START_LATE = 0.02;
+/** Bounds for how far ahead a track seeks to make up for its own seek time (seconds). */
+const MIN_LEAD = 0.05;
+const MAX_LEAD = 1.5;
+
 type Props = {
   player: RefObject<HTMLVideoElement | null>;
   /** Mutes the original recording while the separated tracks play; falls back to muting the element. */
@@ -97,7 +104,7 @@ export function AnalysisPanel(props: Props) {
         setMixing(false);
         setError(t('The audio track {name} could not be loaded. Please analyse again.', { name: stem.name }));
       };
-      return { stem, element, pending: false, evening: false };
+      return { stem, element, pending: false, evening: false, seekFrom: null as number | null, lead: 0.15 };
     });
     let frame = 0,
       closed = false;
@@ -117,33 +124,50 @@ export function AnalysisPanel(props: Props) {
         if (!inMix || video.paused || video.seeking || video.readyState < 3) {
           element.pause();
           item.evening = false;
+          item.seekFrom = null;
           if (element.playbackRate !== video.playbackRate) element.playbackRate = video.playbackRate;
-        } else if (element.readyState >= 2) {
-          // Every track follows the video on its own: small deviations are evened out by playing
-          // up to 3 % faster or slower, only large ones by a jump. A jump lands less exactly,
-          // above all in compressed files, and left alone the tracks drift apart audibly.
+        } else if (!item.pending) {
+          // Every track follows the video on its own. Small deviations are evened out by playing up
+          // to 3 % faster or slower. For a large one the track stops, seeks ahead of the video by as
+          // long as its last seek took and starts again when the video gets there. Seeking straight
+          // to the video position would leave each track behind by its own seek time.
           const target = position! + (stem.audioOffset ?? 0);
-          const correction = element.paused
-            ? { rate: 1, jump: Math.abs(element.currentTime - target) > 0.02 }
-            : correctionFor(target - element.currentTime, item.evening);
-          item.evening = !correction.jump && correction.rate !== 1;
-          if (correction.jump) element.currentTime = target;
-          const rate = video.playbackRate * correction.rate;
-          if (Math.abs(element.playbackRate - rate) > 1e-4) element.playbackRate = rate;
-          if (element.paused && !item.pending) {
-            item.pending = true;
-            void element
-              .play()
-              .catch((e) => {
-                if (!closed && e.name !== 'AbortError') {
-                  setMixing(false);
-                  setError(t('Track playback could not start. Please click play again.'));
-                }
-              })
-              .finally(() => {
-                item.pending = false;
-                if (closed) element.pause();
-              });
+          if (!element.paused) {
+            const correction = correctionFor(target - element.currentTime, item.evening);
+            item.evening = !correction.jump && correction.rate !== 1;
+            if (correction.jump) element.pause();
+            else {
+              const rate = video.playbackRate * correction.rate;
+              if (Math.abs(element.playbackRate - rate) > 1e-4) element.playbackRate = rate;
+            }
+          } else if (!element.seeking && element.readyState >= 3) {
+            const now = performance.now();
+            if (item.seekFrom !== null) {
+              const took = (now - item.seekFrom) / 1000;
+              item.lead = Math.min(MAX_LEAD, Math.max(MIN_LEAD, took * 1.25 + 0.03));
+              item.seekFrom = null;
+            }
+            const ahead = element.currentTime - target;
+            if (ahead <= START_EARLY && ahead >= -START_LATE) {
+              element.playbackRate = video.playbackRate;
+              item.evening = false;
+              item.pending = true;
+              void element
+                .play()
+                .catch((e) => {
+                  if (!closed && e.name !== 'AbortError') {
+                    setMixing(false);
+                    setError(t('Track playback could not start. Please click play again.'));
+                  }
+                })
+                .finally(() => {
+                  item.pending = false;
+                  if (closed) element.pause();
+                });
+            } else if (ahead < -START_LATE || ahead > item.lead * video.playbackRate + 0.5) {
+              element.currentTime = target + item.lead * video.playbackRate;
+              item.seekFrom = now;
+            }
           }
         }
       });
