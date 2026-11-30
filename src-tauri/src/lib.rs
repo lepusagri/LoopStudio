@@ -369,6 +369,7 @@ pub fn run() {
             fingering_command::assign_fingerings,
             analysis::analysis_ready,
             analysis::stage_media,
+            analysis::stage_media_chunk,
             analysis::analyze_passage,
             analysis::cancel_analysis,
             stem_audio::stem_audio,

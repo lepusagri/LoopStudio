@@ -23,6 +23,8 @@ import {
   type Role,
 } from './sound';
 import { inputName } from './nativeAudio';
+import { androidPreview } from './platform';
+import { pickAndStage } from './stageMedia';
 import { t } from './i18n';
 
 const empty: ChainSpec = { links: [], levelDb: 0 };
@@ -93,7 +95,9 @@ export function SoundTool({ active }: { active: boolean }) {
       await deletePreset(target.id);
       setDrafts((old) => ({ ...old, [role]: undefined }));
     });
-  async function chooseFile(index: number, slot: string, kind: LibraryKind) {
+  /** A file for the library: the system dialog, on Android the web view's chooser. */
+  async function pickLibraryFile(kind: LibraryKind): Promise<{ path: string; name?: string } | null> {
+    if (androidPreview) return pickAndStage(kind === 'ir' ? '.wav,audio/wav,audio/x-wav' : '');
     const path = await open({
       multiple: false,
       filters: [
@@ -102,23 +106,19 @@ export function SoundTool({ active }: { active: boolean }) {
           : { name: t('Impulse response'), extensions: ['wav'] },
       ],
     });
-    if (typeof path !== 'string') return;
-    await run(async () => {
-      const item = await importToLibrary(path, kind);
+    return typeof path === 'string' ? { path } : null;
+  }
+  const chooseFile = (index: number, slot: string, kind: LibraryKind) =>
+    run(async () => {
+      const picked = await pickLibraryFile(kind);
+      if (!picked) return;
+      const item = await importToLibrary(picked.path, kind, picked.name);
       changeLink(index, { files: { ...chain.links[index].files, [slot]: item.file } });
     });
-  }
   const importOnly = (kind: LibraryKind) =>
     run(async () => {
-      const path = await open({
-        multiple: false,
-        filters: [
-          kind === 'model'
-            ? { name: t('Amp model'), extensions: ['nam'] }
-            : { name: t('Impulse response'), extensions: ['wav'] },
-        ],
-      });
-      if (typeof path === 'string') await importToLibrary(path, kind);
+      const picked = await pickLibraryFile(kind);
+      if (picked) await importToLibrary(picked.path, kind, picked.name);
     });
 
   const recorded = fx.settings?.inputs ?? [0];

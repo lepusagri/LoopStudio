@@ -13,6 +13,7 @@ import { appendScoreBars, loopScoreFit, replaceScoreTrack, type TabDraft } from 
 import type { Loop } from './music';
 import type { ScoreDocument } from './ScoreStudio';
 import { t } from './i18n';
+import { stageMedia } from './stageMedia';
 type Crop = { x: number; y: number; width: number; height: number };
 const full: Crop = { x: 0, y: 0, width: 1, height: 1 };
 async function imageData(path: string) {
@@ -114,9 +115,7 @@ export function LoopTabTool({
   async function sourcePath() {
     return (
       source ??
-      (blob
-        ? await invoke<string>('stage_media', await blob.arrayBuffer())
-        : Promise.reject(new Error(t('The local recording is missing.'))))
+      (blob ? await stageMedia(blob) : Promise.reject(new Error(t('The local recording is missing.'))))
     );
   }
   async function capture() {

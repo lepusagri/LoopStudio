@@ -13,6 +13,7 @@ import {
   type SongTempo,
 } from './tempo';
 import { t } from './i18n';
+import { stageMedia } from './stageMedia';
 
 const METERS = [2, 3, 4, 5, 6, 7, 8, 9, 12];
 const UNITS = [2, 4, 8, 16];
@@ -162,9 +163,7 @@ export function TempoPanel(props: Props) {
       if (androidPreview) {
         result = await invoke<Proposal>('estimate_rhythm_samples', await loopSamples(props.a, props.b));
       } else {
-        const path =
-          props.source ??
-          (props.blob ? await invoke<string>('stage_media', await props.blob.arrayBuffer()) : null);
+        const path = props.source ?? (props.blob ? await stageMedia(props.blob) : null);
         if (!path) throw new Error(t('The local recording is missing.'));
         result = await invoke<Proposal>('analyze_loop_rhythm', {
           source: path,

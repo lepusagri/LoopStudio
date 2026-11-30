@@ -43,7 +43,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
+import { convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -172,6 +172,7 @@ import {
   type MidiPrefs,
   type MidiTrigger,
 } from './midiControl';
+import { stageMedia } from './stageMedia';
 
 const AUTOSAVE_DELAY_MS = 600;
 const ENGINE_SETTING = 'loopstudio.audioEngine';
@@ -1081,8 +1082,7 @@ function App() {
       if (request !== restoreGeneration.current) return;
       if (!material && media && !project) {
         let source = media.nativePath;
-        if (!source && media.blob && isTauri())
-          source = await invoke<string>('stage_media', await media.blob.arrayBuffer());
+        if (!source && media.blob && isTauri()) source = await stageMedia(media.blob);
         if (request !== restoreGeneration.current) return;
         const cached = source ? await findCachedAnalysis(source, loop.start, loop.end) : null;
         if (cached)
@@ -1698,7 +1698,7 @@ function App() {
             });
             if (typeof original !== 'string') return;
             source = original;
-          } else source = await invoke<string>('stage_media', await media.blob.arrayBuffer());
+          } else source = await stageMedia(media.blob);
         }
         if (!source) throw new Error(t('The recording is missing.'));
         input = {

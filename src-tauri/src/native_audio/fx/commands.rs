@@ -55,11 +55,14 @@ pub async fn fx_library_import(
     app: tauri::AppHandle,
     path: String,
     kind: FileKind,
+    name: Option<String>,
 ) -> Result<LibraryItem, String> {
     let dir = library_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || store::import(&dir, Path::new(&path), kind))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        store::import(&dir, Path::new(&path), kind, name.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
