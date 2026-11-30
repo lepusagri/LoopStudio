@@ -5,6 +5,7 @@
 
 use super::devices::{self, AudioSettings};
 use super::feed::Feed;
+use super::fx::{Chain, ChainSpec};
 use super::player::{Command, Original, Player, StemSource, TakeSound};
 use super::recorder::{self, Anchor, Recorder, Timeline};
 use cpal::traits::{DeviceTrait, StreamTrait};
@@ -53,6 +54,38 @@ pub struct Engine {
     output_device: Option<cpal::Device>,
     sample_rate: u32,
     recorder: Option<Recorder>,
+    /// The inputs of the take's tracks, in order.
+    take_inputs: Vec<u16>,
+}
+
+/// The effect chain for one input (guitar, vocals), as the interface sends it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputChain {
+    pub input: u16,
+    pub chain: ChainSpec,
+}
+
+/// The chains by input, for every engine opened from now on.
+static FX: Mutex<Vec<InputChain>> = Mutex::new(Vec::new());
+
+impl Engine {
+    /// Chains for the take's tracks at the device's rate; none where the input has no chain or
+    /// every link is off, so that such a track costs nothing.
+    fn take_chains(&self) -> Result<Vec<Option<Chain>>, String> {
+        let fx = FX.lock().map_err(|e| e.to_string())?;
+        self.take_inputs
+            .iter()
+            .map(|input| {
+                let Some(entry) = fx.iter().find(|c| c.input == *input) else {
+                    return Ok(None);
+                };
+                let chain = Chain::build(&entry.chain, self.sample_rate)?;
+                let neutral_level = entry.chain.level_db == 0.0;
+                Ok((!chain.is_empty() || !neutral_level).then_some(chain))
+            })
+            .collect()
+    }
 }
 
 impl Drop for Engine {
@@ -312,6 +345,7 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         output_device: info.output_device.take(),
         sample_rate: info.sample_rate,
         recorder: None,
+        take_inputs: Vec::new(),
     });
     // The position for the interface, until the engine is closed.
     let weak = Arc::downgrade(&control);
@@ -527,34 +561,68 @@ pub async fn native_engine_take(
     project: Option<String>,
     id: Option<String>,
 ) -> Result<(), String> {
-    let sound = match project.zip(id) {
-        Some((project, id)) => Some(
-            tauri::async_runtime::spawn_blocking(move || -> Result<TakeSound, String> {
-                let (take, files) = super::takes::take_files(&project, &id)?;
-                let mut tracks = Vec::new();
-                let mut rate = take.sample_rate;
-                for file in files {
-                    let decoded = super::decode::decode_file(&file)?;
-                    rate = decoded.rate;
-                    tracks.push(Arc::new(decoded.data.iter().step_by(2).copied().collect()));
-                }
-                Ok(TakeSound {
-                    start: take.start,
-                    tempo: take.tempo,
-                    semitones: take.semitones,
-                    rate,
-                    tracks,
-                })
-            })
+    let (sound, inputs) = match project.zip(id) {
+        Some((project, id)) => {
+            let (sound, inputs) = tauri::async_runtime::spawn_blocking(
+                move || -> Result<(TakeSound, Vec<u16>), String> {
+                    let (take, files) = super::takes::take_files(&project, &id)?;
+                    let mut tracks = Vec::new();
+                    let mut rate = take.sample_rate;
+                    for file in files {
+                        let decoded = super::decode::decode_file(&file)?;
+                        rate = decoded.rate;
+                        tracks.push(Arc::new(decoded.data.iter().step_by(2).copied().collect()));
+                    }
+                    let inputs = take.tracks.iter().map(|t| t.input).collect();
+                    Ok((
+                        TakeSound {
+                            start: take.start,
+                            tempo: take.tempo,
+                            semitones: take.semitones,
+                            rate,
+                            tracks,
+                        },
+                        inputs,
+                    ))
+                },
+            )
             .await
-            .map_err(|e| e.to_string())??,
-        ),
-        None => None,
+            .map_err(|e| e.to_string())??;
+            (Some(sound), inputs)
+        }
+        None => (None, Vec::new()),
     };
     let state = app.state::<NativeEngineState>();
-    let engine = state.0.lock().map_err(|e| e.to_string())?;
-    let engine = engine.as_ref().ok_or("no engine")?;
+    let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+    let engine = engine.as_mut().ok_or("no engine")?;
+    engine.take_inputs = inputs;
+    let chains = engine.take_chains();
     engine.control.send(Command::Take(sound));
+    match chains {
+        Ok(chains) => {
+            engine.control.send(Command::TakeFx(chains));
+            Ok(())
+        }
+        Err(error) => {
+            engine.control.send(Command::TakeFx(Vec::new()));
+            Err(error)
+        }
+    }
+}
+
+/// Sets the effect chains by input. A take's tracks run through the chain of their input; the
+/// chains also hold for the songs opened later. Works without an open engine too.
+#[tauri::command]
+pub fn native_engine_fx(
+    state: tauri::State<'_, NativeEngineState>,
+    chains: Vec<InputChain>,
+) -> Result<(), String> {
+    *FX.lock().map_err(|e| e.to_string())? = chains;
+    let engine = state.0.lock().map_err(|e| e.to_string())?;
+    if let Some(engine) = engine.as_ref() {
+        let built = engine.take_chains()?;
+        engine.control.send(Command::TakeFx(built));
+    }
     Ok(())
 }
 

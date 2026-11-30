@@ -8,6 +8,7 @@
 //! original and the tracks wrap at the same song position without a gap.
 
 use super::feed::STEM_RATE;
+use super::fx::Chain;
 use super::stretch::Stretch;
 use std::sync::Arc;
 
@@ -59,6 +60,8 @@ pub enum Command {
     /// A recorded take to hear along, or none.
     Take(Option<TakeSound>),
     TakeGains(Vec<f32>),
+    /// Effect chains for the take's tracks, by track (none: the track plays dry).
+    TakeFx(Vec<Option<Chain>>),
     /// Silences the recording and the tracks (to hear the take alone).
     SongMuted(bool),
 }
@@ -136,6 +139,10 @@ pub struct Player {
     take: Option<TakeSound>,
     take_gains: Vec<f32>,
     take_applied: Vec<f32>,
+    take_fx: Vec<Option<Chain>>,
+    /// One take track before and after its chain.
+    fx_left: Vec<f32>,
+    fx_right: Vec<f32>,
     song_muted: bool,
 }
 
@@ -170,6 +177,9 @@ impl Player {
             take: None,
             take_gains: Vec::new(),
             take_applied: Vec::new(),
+            take_fx: Vec::new(),
+            fx_left: vec![0.0; 4096],
+            fx_right: vec![0.0; 4096],
             song_muted: false,
         }
     }
@@ -269,6 +279,7 @@ impl Player {
                 self.take = take;
             }
             Command::TakeGains(gains) => self.take_gains = gains,
+            Command::TakeFx(chains) => self.take_fx = chains,
             Command::SongMuted(muted) => self.song_muted = muted,
             Command::Seek(time) => {
                 let time = if self.playing {
@@ -646,7 +657,8 @@ impl Player {
         self.mix_take(heard, out);
     }
 
-    /// Adds the take at the song times heard in this block (`heard`: at its first frame).
+    /// Adds the take at the song times heard in this block (`heard`: at its first frame). Each
+    /// track runs through the chain of its input, if it has one.
     fn mix_take(&mut self, heard: f64, out: &mut [f32]) {
         let audible = self.take_audible();
         let Some(take) = &self.take else {
@@ -655,6 +667,8 @@ impl Player {
         let frames = out.len() / 2;
         let step = self.rate / self.device_rate as f64;
         let per_song_second = take.rate as f64 / take.tempo;
+        grow(&mut self.fx_left, frames);
+        grow(&mut self.fx_right, frames);
         for (t, track) in take.tracks.iter().enumerate() {
             let from = self.take_applied.get(t).copied().unwrap_or(0.0);
             let to = if audible {
@@ -666,7 +680,9 @@ impl Player {
                 continue;
             }
             let len = track.len();
-            for i in 0..frames {
+            let left = &mut self.fx_left[..frames];
+            for (i, sample) in left.iter_mut().enumerate() {
+                *sample = 0.0;
                 let mut time = heard + i as f64 * step;
                 if let Some((a, b)) = self.loop_range {
                     if time >= b {
@@ -682,10 +698,17 @@ impl Player {
                     continue;
                 }
                 let frac = (at - f as f64) as f32;
-                let value = track[f] + (track[f + 1] - track[f]) * frac;
+                *sample = track[f] + (track[f + 1] - track[f]) * frac;
+            }
+            let right = &mut self.fx_right[..frames];
+            match self.take_fx.get_mut(t).and_then(Option::as_mut) {
+                Some(chain) => chain.process(left, right),
+                None => right.copy_from_slice(left),
+            }
+            for i in 0..frames {
                 let g = from + (to - from) * (i + 1) as f32 / frames as f32;
-                out[2 * i] += value * g;
-                out[2 * i + 1] += value * g;
+                out[2 * i] += left[i] * g;
+                out[2 * i + 1] += right[i] * g;
             }
         }
         if self.take_applied.len() != take.tracks.len() {
@@ -923,6 +946,39 @@ mod tests {
         // At another tempo the take stays silent.
         player.apply(Command::Rate(1.0));
         assert!(!player.take_audible());
+    }
+
+    #[test]
+    fn the_take_runs_through_the_chain_of_its_track() {
+        let rate = 48_000;
+        let original = Original {
+            rate,
+            data: Arc::new(vec![0.0; 2 * rate as usize * 4]),
+        };
+        let mut player = Player::new(original, rate);
+        player.apply(Command::Take(Some(TakeSound {
+            start: 0.0,
+            tempo: 1.0,
+            semitones: 0.0,
+            rate,
+            tracks: vec![Arc::new(vec![0.5; rate as usize * 3])],
+        })));
+        let spec = super::super::fx::ChainSpec {
+            links: Vec::new(),
+            level_db: -6.0206,
+        };
+        let chain = Chain::build(&spec, rate).unwrap();
+        player.apply(Command::TakeFx(vec![Some(chain)]));
+        player.apply(Command::Play(0.0));
+        let out = run(&mut player, 1.0, 480);
+        let middle = out.len() / 2 & !1;
+        assert!((out[middle] - 0.25).abs() < 0.01, "{}", out[middle]);
+        assert!((out[middle + 1] - 0.25).abs() < 0.01, "{}", out[middle + 1]);
+        // Without a chain the track plays dry again.
+        player.apply(Command::TakeFx(vec![None]));
+        let out = run(&mut player, 0.5, 480);
+        let middle = out.len() / 2 & !1;
+        assert!((out[middle] - 0.5).abs() < 0.01, "{}", out[middle]);
     }
 
     #[test]

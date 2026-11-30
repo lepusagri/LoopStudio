@@ -350,6 +350,8 @@ pub fn run() {
             native_audio::engine::native_engine_command,
             native_audio::engine::native_engine_stems,
             native_audio::engine::native_engine_take,
+            native_audio::engine::native_engine_fx,
+            native_audio::fx::native_fx_builtins,
             native_audio::engine::native_record_start,
             native_audio::engine::native_record_stop,
             native_audio::takes::list_takes,

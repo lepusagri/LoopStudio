@@ -1,0 +1,53 @@
+//! One link of an effect chain.
+
+use serde::Serialize;
+
+/// A parameter as the interface shows it. Values are plain numbers in `unit`.
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParamInfo {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub min: f64,
+    pub max: f64,
+    pub default: f64,
+    /// "dB", "ms", "Hz", "%" or empty.
+    pub unit: &'static str,
+}
+
+impl ParamInfo {
+    pub fn clamp(&self, value: f64) -> f64 {
+        if value.is_finite() {
+            value.clamp(self.min, self.max)
+        } else {
+            self.default
+        }
+    }
+}
+
+/// What every link of a chain can do, built in or loaded from outside.
+///
+/// The chain starts mono (one guitar) and becomes stereo at the first plugin that says so.
+/// A mono plugin works on `left` alone and leaves `right` untouched; a stereo plugin gets both.
+pub trait Plugin: Send {
+    /// The plugin's kind as stored in presets ("gate", "eq", …).
+    fn kind(&self) -> &'static str;
+    fn stereo(&self) -> bool {
+        false
+    }
+    fn params(&self) -> &'static [ParamInfo];
+    /// Sets parameter `id` (already clamped by the chain). Unknown ids are ignored.
+    fn set_param(&mut self, id: &str, value: f64);
+    fn param(&self, id: &str) -> Option<f64>;
+    /// Prepares for `rate`; may allocate. Called before the first block, outside the callback.
+    fn activate(&mut self, rate: u32);
+    /// Forgets the sound so far (tails, envelopes), without allocating.
+    fn reset(&mut self);
+    /// Processes one block in place. `left` and `right` have the same length.
+    fn process(&mut self, left: &mut [f32], right: &mut [f32]);
+}
+
+/// Decibels to a factor.
+pub fn db_to_gain(db: f64) -> f64 {
+    10f64.powf(db / 20.0)
+}
