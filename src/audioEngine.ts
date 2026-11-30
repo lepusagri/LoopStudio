@@ -1,6 +1,7 @@
-import SignalsmithStretch from 'signalsmith-stretch';
+// Vendored with a fix for streamed buffers, see vendor/signalsmith-stretch/UPSTREAM.md.
+import SignalsmithStretch from '../vendor/signalsmith-stretch/SignalsmithStretch.mjs';
 // Served as a file of the app: the strict CSP does not allow the library's default blob: worklet.
-import stretchWorkletUrl from 'signalsmith-stretch?url';
+import stretchWorkletUrl from '../vendor/signalsmith-stretch/SignalsmithStretch.mjs?url';
 import { t } from './i18n';
 import { decodeMedia, TooLargeError } from './decodedMedia';
 import { STEM_RATE, StemTape, type StemNode, type StemSource } from './stemStream';
@@ -44,6 +45,11 @@ export class AudioEngine {
   private restarts = 0;
   private stemRequests = 0;
   private onStemError: ((error: unknown) => void) | null = null;
+  /**
+   * The last scheduled start: input position at an audio-clock time. `time` from the worklet is
+   * up to an update interval late, too late to aim the tracks right after a start or jump.
+   */
+  private anchor: { input: number; output: number } | null = null;
 
   private constructor(
     private readonly ctx: AudioContext,
@@ -124,6 +130,7 @@ export class AudioEngine {
     const common = { active: true, rate: this.rate, semitones: this.semitones };
     void this.node.schedule({ output, ...common, input: from, ...this.loopFields() });
     void stems?.node.schedule({ output, ...common, input: 0, loopStart: 0, loopEnd: 0 });
+    this.anchor = { input: from, output };
   }
 
   async play(from: number): Promise<void> {
@@ -133,6 +140,7 @@ export class AudioEngine {
   }
   pause(): void {
     this.active = false;
+    this.anchor = null;
     this.restarts++;
     this.both({ active: false });
   }
@@ -141,6 +149,8 @@ export class AudioEngine {
     else void this.node.schedule({ input: time });
   }
   setRate(rate: number): void {
+    const output = this.ctx.currentTime + LEAD;
+    if (this.anchor) this.anchor = { input: this.positionAt(output), output };
     this.rate = rate;
     this.both({ rate });
   }
@@ -161,7 +171,17 @@ export class AudioEngine {
 
   /** Where the original will be when tracks that join now can start. */
   private ahead(): number {
-    return this.time + JOIN_AHEAD * this.rate;
+    return this.positionAt(this.ctx.currentTime + JOIN_AHEAD);
+  }
+  /** Where the original will be at audio-clock time `at`, following the last start. */
+  private positionAt(at: number): number {
+    const anchor = this.anchor;
+    if (!anchor || !this.active) return this.time;
+    let position = anchor.input + Math.max(0, at - anchor.output) * this.rate;
+    const loop = this.loop;
+    if (loop && loop.end > loop.start && position >= loop.end)
+      position = loop.start + ((position - loop.start) % (loop.end - loop.start));
+    return position;
   }
 
   /** Whether `source` is the set of tracks playing now. */
@@ -182,7 +202,8 @@ export class AudioEngine {
     if (!source || !source.paths.length) return;
     const channels = source.paths.length * 2;
     const node = await createStretch(this.ctx, {
-      numberOfInputs: 0,
+      // With no input at all the worklet never runs in a live context; it stays unconnected.
+      numberOfInputs: 1,
       numberOfOutputs: 1,
       outputChannelCount: [channels],
     });

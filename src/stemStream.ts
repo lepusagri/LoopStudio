@@ -9,6 +9,8 @@ const FIRST_PIECE = STEM_RATE / 2;
 /** Seconds of tape kept ready ahead of the playhead, and behind it. */
 const AHEAD = 10;
 const BEHIND = 1;
+/** At the loop end the tape fades into the frames before A, so the jump back makes no click. */
+const FADE = Math.round(STEM_RATE / 100);
 
 /** The parts of a Signalsmith Stretch node the tracks use. */
 export type StemNode = AudioNode & {
@@ -116,6 +118,12 @@ export class StemTape {
     const count = loop ? Math.min(frames, loop.end - start) : frames;
     const data = await this.read(this.source.paths, start, count);
     if (generation !== this.generation) return;
+    if (loop && start + count === loop.end) {
+      const fade = Math.min(FADE, count);
+      const lead = await this.read(this.source.paths, loop.start - fade, fade);
+      if (generation !== this.generation) return;
+      crossfade(data, count, lead, fade, this.channels);
+    }
     const channels: Float32Array[] = [];
     for (let channel = 0; channel < this.channels; channel++)
       channels.push(data.slice(channel * count, (channel + 1) * count));
@@ -128,4 +136,23 @@ export class StemTape {
     this.next = start + count;
     if (loop && this.next >= loop.end) this.next = loop.start;
   }
+}
+
+/**
+ * Fades the last `fade` frames of every channel of `tail` (planar, `count` frames each) into
+ * `lead` (planar, `fade` frames each), with equal power.
+ */
+export function crossfade(
+  tail: Float32Array,
+  count: number,
+  lead: Float32Array,
+  fade: number,
+  channels: number,
+) {
+  for (let channel = 0; channel < channels; channel++)
+    for (let i = 0; i < fade; i++) {
+      const w = ((i + 0.5) / fade) * (Math.PI / 2);
+      const at = channel * count + count - fade + i;
+      tail[at] = tail[at] * Math.cos(w) + lead[channel * fade + i] * Math.sin(w);
+    }
 }
