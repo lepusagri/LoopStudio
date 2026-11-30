@@ -18,6 +18,7 @@ import {
   SEPARATE_MAX_SECONDS,
   DETECT_MAX_SECONDS,
 } from './analysis';
+import { correctionFor } from './bandTransport';
 import { t } from './i18n';
 
 type Props = {
@@ -96,7 +97,7 @@ export function AnalysisPanel(props: Props) {
         setMixing(false);
         setError(t('The audio track {name} could not be loaded. Please analyse again.', { name: stem.name }));
       };
-      return { stem, element, pending: false };
+      return { stem, element, pending: false, evening: false };
     });
     let frame = 0,
       closed = false;
@@ -113,12 +114,22 @@ export function AnalysisPanel(props: Props) {
         const { element, stem } = item;
         const gain = gains[stem.id] || { muted: false, solo: false, volume: 1 };
         element.volume = stemVolume(gain, anySolo, volume);
-        if (element.playbackRate !== video.playbackRate) element.playbackRate = video.playbackRate;
         if (!inMix || video.paused || video.seeking || video.readyState < 3) {
           element.pause();
+          item.evening = false;
+          if (element.playbackRate !== video.playbackRate) element.playbackRate = video.playbackRate;
         } else if (element.readyState >= 2) {
-          if (Math.abs(element.currentTime - (position! + (stem.audioOffset ?? 0))) > 0.09)
-            element.currentTime = position! + (stem.audioOffset ?? 0);
+          // Every track follows the video on its own: small deviations are evened out by playing
+          // up to 3 % faster or slower, only large ones by a jump. A jump lands less exactly,
+          // above all in compressed files, and left alone the tracks drift apart audibly.
+          const target = position! + (stem.audioOffset ?? 0);
+          const correction = element.paused
+            ? { rate: 1, jump: Math.abs(element.currentTime - target) > 0.02 }
+            : correctionFor(target - element.currentTime, item.evening);
+          item.evening = !correction.jump && correction.rate !== 1;
+          if (correction.jump) element.currentTime = target;
+          const rate = video.playbackRate * correction.rate;
+          if (Math.abs(element.playbackRate - rate) > 1e-4) element.playbackRate = rate;
           if (element.paused && !item.pending) {
             item.pending = true;
             void element
