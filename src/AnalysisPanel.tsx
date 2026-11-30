@@ -1,5 +1,3 @@
-import { Fold } from './Fold';
-import { StemMixer } from './StemMixer';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -14,13 +12,13 @@ import {
   instrumentSelections,
   type InstrumentSelection,
   type AnalysisResult,
-  type StemLevel,
   SEPARATE_MAX_SECONDS,
   DETECT_MAX_SECONDS,
 } from './analysis';
 import type { AudioEngine } from './audioEngine';
 import { correctionFor } from './bandTransport';
 import { t } from './i18n';
+import type { StemMix } from './useStemMix';
 
 /** A paused track starts when the video is this close to its position (seconds). */
 const START_EARLY = 0.008;
@@ -50,10 +48,10 @@ type Props = {
   settings: GlobalSettings;
   settingsReady: boolean;
   onSettings: () => void;
-  selected: number | null;
   result: AnalysisResult | null;
   onResult: (result: AnalysisResult) => void | Promise<void>;
-  onSelect: (id: number) => void;
+  /** Mixer state, shown in the side panel; the tracks play from here. */
+  mix: StemMix;
   /** Detected notes that were taken over or discarded can be reviewed again. */
   onReviewNotes?: () => void;
 };
@@ -70,8 +68,7 @@ export function AnalysisPanel(props: Props) {
     [completed, setCompleted] = useState('');
   const [progress, setProgress] = useState({ message: '', percent: 0 }),
     [error, setError] = useState('');
-  const [mixing, setMixing] = useState(false),
-    [levels, setLevels] = useState<Record<number, StemLevel>>({});
+  const { mixing, levels, setMixing } = props.mix;
   const { transcriber, device, modelPaths, hfToken } = props.settings;
   const modelPath = modelPaths[transcriber] ?? '';
   const job = useRef<string | null>(null),
@@ -288,10 +285,7 @@ export function AnalysisPanel(props: Props) {
         },
       });
       if (disposed.current || job.current !== id) return;
-      setLevels(
-        Object.fromEntries(data.stems.map((stem) => [stem.id, { muted: false, solo: false, volume: 1 }])),
-      );
-      setMixing(false);
+      props.mix.reset(data.stems.map((stem) => stem.id));
       await props.onResult(data);
       if (!disposed.current && mode === 'separate') setExpanded(false);
       if (!disposed.current)
@@ -324,12 +318,6 @@ export function AnalysisPanel(props: Props) {
       setError(String(e));
     }
   }
-  function change(id: number, patch: Partial<StemLevel>) {
-    setLevels((previous) => ({
-      ...previous,
-      [id]: { ...(previous[id] || { muted: false, solo: false, volume: 1 }), ...patch },
-    }));
-  }
   const length = props.start !== null && props.end !== null ? props.end - props.start : 0;
   const tooLongToSeparate = length > SEPARATE_MAX_SECONDS;
   const tooLongForNotes = length > DETECT_MAX_SECONDS;
@@ -349,8 +337,6 @@ export function AnalysisPanel(props: Props) {
     Math.abs(result.end - props.end) < 0.06;
   const separatedHere = samePassage;
   const notesHere = samePassage && hasDetectedNotes(result);
-  const selectionChanged =
-    result && (props.start !== result.start || Math.abs((props.end ?? 0) - result.end) > 0.05);
   const disabledReason = !props.settingsReady
     ? t('Global settings not loaded yet. Please open the settings.')
     : !ready
@@ -367,21 +353,6 @@ export function AnalysisPanel(props: Props) {
     (tooLongForNotes
       ? t('Notes can be detected in passages of up to 3 minutes. Separating tracks works for the whole song.')
       : '');
-  const mixer = result ? (
-    <StemMixer
-      result={result}
-      selected={props.selected}
-      mixing={mixing}
-      levels={levels}
-      onMix={setMixing}
-      onSelect={props.onSelect}
-      onChange={change}
-      selectionChanged={!!selectionChanged}
-      onDetectNotes={
-        separatedHere && !notesHere && !disabledReason ? () => void analyze('detect') : undefined
-      }
-    />
-  ) : null;
   return (
     <>
       <details
@@ -547,16 +518,6 @@ export function AnalysisPanel(props: Props) {
           ) : null}
         </div>
       </details>
-      {mixer && result && (
-        <Fold
-          id="mixer"
-          className="mixer-fold"
-          title={t('Track mixer')}
-          meta={`${formatTime(result.start)}–${formatTime(result.end)} · ${mixing ? t('Hear tracks') : t('Original')}`}
-        >
-          {mixer}
-        </Fold>
-      )}
     </>
   );
 }

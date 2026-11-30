@@ -1,0 +1,171 @@
+/* Jellyfin. */
+/* Jellyfin */
+.jellyfin-modal {
+  position: relative;
+  width: min(760px, 100%);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 1px solid #39475c;
+  background: #191f29;
+  padding: 24px 26px;
+  border-radius: 15px;
+  box-shadow: 0 20px 90px #0008;
+}
+.jellyfin-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.jellyfin-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.jellyfin-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.jellyfin-head small {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.jellyfin-login {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.jellyfin-login label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: #aeb8c6;
+}
+.jellyfin-login input,
+.jellyfin-search input {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #39404b;
+  border-radius: 8px;
+  background: #121418;
+  color: #e8ecf2;
+  font-size: 14px;
+}
+.jellyfin-login .button {
+  align-self: flex-start;
+  min-height: 40px;
+}
+.jellyfin-login .analysis-hint {
+  margin: 0;
+}
+.jellyfin-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.jellyfin-path {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  flex: 1;
+  font-size: 13px;
+  color: var(--muted);
+}
+.jellyfin-path > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.jellyfin-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.jellyfin-search input {
+  width: 240px;
+}
+.jellyfin-list {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 160px;
+}
+.jellyfin-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #14181e;
+  color: #e8ecf2;
+  text-align: left;
+}
+.jellyfin-item:hover:not(:disabled) {
+  border-color: #5b492b;
+  background: #1c222b;
+}
+.jellyfin-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.jellyfin-name strong {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jellyfin-name small,
+.jellyfin-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+.jellyfin-meta {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.jellyfin-meta em {
+  font-style: normal;
+  color: #f2d48a;
+  margin-right: 8px;
+}
+.jellyfin-transfer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid #5b492b;
+  border-radius: 10px;
+  background: #181e27;
+  font-size: 13px;
+}
+.jellyfin-transfer progress {
+  flex: 1;
+  min-width: 160px;
+  accent-color: var(--lime);
+}
+.jellyfin-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.jellyfin-modal .analysis-error {
+  margin: 0;
+}

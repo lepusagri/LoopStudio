@@ -97,16 +97,10 @@ import {
 import { TabTools } from './TabTools';
 import { Sidebar } from './Sidebar';
 import { EmptyStageIllustration } from './BrandLogo';
-import { PracticeControls, semitoneLabel, stepSpeed } from './PracticeControls';
+import { PracticeControls, stepSpeed } from './PracticeControls';
 import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
 import { defaultSpeedTrainer, speedAfterPass, type SpeedTrainer } from './speedTrainer';
-import {
-  normalizeLoopPractice,
-  practiceFromState,
-  practiceSummary,
-  samePractice,
-  stateFromPractice,
-} from './loopPractice';
+import { normalizeLoopPractice, practiceFromState, samePractice, stateFromPractice } from './loopPractice';
 import { HelpDialog } from './HelpDialog';
 import { DropOverlay, ProjectBusyOverlay } from './Overlays';
 import { TempoBadge, TempoPanel } from './TempoPanel';
@@ -137,6 +131,9 @@ import { BandBar } from './BandBar';
 import { setProjectOpener, shareProject, shareSetlist, useBandSession } from './bandSession';
 import { useBandTransport } from './useBandTransport';
 import { TrackStemMap } from './TrackStemMap';
+import { SidePanel, loadSidePanelOpen, saveSidePanelOpen } from './SidePanel';
+import { StemMixer } from './StemMixer';
+import { useStemMix } from './useStemMix';
 import { loadMyTrack, preferredTrack } from './myTrack';
 import { useMidiInput } from './useMidiInput';
 import {
@@ -406,6 +403,17 @@ function App() {
   /** Separated tracks of the whole song: every loop takes its tracks from them without separating again. */
   const [songStems, setSongStems] = useState<AnalysisResult | null>(null);
   const [sourceVersion, setSourceVersion] = useState(0);
+  const stemMix = useStemMix();
+  const resetStemMix = stemMix.reset;
+  // A new recording starts with fresh levels, as the mixer did when it lived in the analysis panel.
+  useEffect(() => resetStemMix(), [sourceVersion, resetStemMix]);
+  const [sideOpen, setSideOpenState] = useState(loadSidePanelOpen);
+  const setSideOpen = useCallback((open: boolean) => {
+    setSideOpenState(open);
+    saveSidePanelOpen(open);
+  }, []);
+  const toggleSidePanel = useRef(() => {});
+  toggleSidePanel.current = () => setSideOpen(!sideOpen);
   loopsRef.current = loops;
   const currentRange = useRef({ a, b });
   currentRange.current = { a, b };
@@ -689,6 +697,7 @@ function App() {
       if (event.code === 'KeyB') markB();
       if (event.code === 'KeyL' && loopValid && !masterControls()) setLooping((value) => !value);
       if (event.code === 'KeyF' && media) setPracticeMode((value) => !value);
+      if (event.code === 'KeyP') toggleSidePanel.current();
       if (event.code === 'KeyZ' && media) setZoomRequest((value) => value + 1);
       if (event.code === 'ArrowLeft') {
         event.preventDefault();
@@ -1815,6 +1824,12 @@ function App() {
     </section>
   );
 
+  const selectedStem =
+    analysis && scoreDocument
+      ? stemForScoreTrack(scoreDocument, analysis, track)
+      : noteSource === 'analysis'
+        ? track
+        : null;
   return (
     <div
       className={`app ${androidPreview ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''}`}
@@ -1994,7 +2009,7 @@ function App() {
             </div>
           </main>
         ))}
-      <main style={{ display: area === 'studio' ? undefined : 'none' }}>
+      <main className="studio-main" style={{ display: area === 'studio' ? undefined : 'none' }}>
         <header className="studio-header">
           <div className="studio-title">
             <h1>{project?.snapshot.name || media?.name || t('Practice room')}</h1>
@@ -2060,7 +2075,7 @@ function App() {
               {practiceMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}{' '}
               {practiceMode ? t('Prepare') : t('Practice view')}
             </button>
-            {media && lyricsSummary.lines > 0 && (
+            {practiceMode && media && lyricsSummary.lines > 0 && (
               <button
                 className="button subtle focus-keep"
                 title={t('The lyrics over the whole screen, karaoke style, following playback.')}
@@ -2069,7 +2084,7 @@ function App() {
                 <MicVocal size={16} /> {t('Karaoke full screen')}
               </button>
             )}
-            {media && scoreDocument && (
+            {practiceMode && media && scoreDocument && (
               <button
                 className="button subtle focus-keep"
                 title={t('Your track over the whole screen, page by page, following playback.')}
@@ -2325,34 +2340,6 @@ function App() {
               </div>
             </div>
           </section>
-          <Fold
-            id="practice"
-            className="practice-fold"
-            title={t('Practice settings')}
-            meta={
-              practiceSummary(practiceFromState({ speed, semitones, trainer, countIn })) ||
-              `100 % · ${semitoneLabel(0)}`
-            }
-          >
-            <PracticeControls
-              speed={speed}
-              onSpeed={(value) => !masterControls() && setSpeed(value)}
-              trainer={trainer}
-              passes={trainerPasses}
-              loopValid={loopValid}
-              onTrainer={changeTrainer}
-              engineEnabled={engineEnabled}
-              engine={player.engineStatus}
-              semitones={semitones}
-              onEngineEnabled={changeEngineEnabled}
-              onSemitones={setSemitones}
-              countIn={countIn}
-              bpm={rhythm.bpm}
-              beatsPerBar={rhythm.beatsPerBar}
-              counting={counting}
-              onCountIn={setCountIn}
-            />
-          </Fold>
           {media && !practiceMode && (
             <Fold
               id="lyrics"
@@ -2408,17 +2395,8 @@ function App() {
               }}
               volume={volume}
               result={analysis}
-              selected={
-                analysis && scoreDocument
-                  ? stemForScoreTrack(scoreDocument, analysis, track)
-                  : noteSource === 'analysis'
-                    ? track
-                    : null
-              }
+              mix={stemMix}
               onResult={acceptAnalysis}
-              onSelect={(id) => {
-                if (analysis) showStem(analysis, id);
-              }}
               onReviewNotes={() => setNotesReview('pending')}
             />
           )}
@@ -2490,6 +2468,59 @@ function App() {
             </button>
           </footer>
         </div>
+        {media && (
+          <SidePanel
+            open={sideOpen}
+            onOpen={setSideOpen}
+            speed={speed}
+            practice={
+              <PracticeControls
+                speed={speed}
+                onSpeed={(value) => !masterControls() && setSpeed(value)}
+                trainer={trainer}
+                passes={trainerPasses}
+                loopValid={loopValid}
+                onTrainer={changeTrainer}
+                engineEnabled={engineEnabled}
+                engine={player.engineStatus}
+                semitones={semitones}
+                onEngineEnabled={changeEngineEnabled}
+                onSemitones={setSemitones}
+                countIn={countIn}
+                bpm={rhythm.bpm}
+                beatsPerBar={rhythm.beatsPerBar}
+                counting={counting}
+                onCountIn={setCountIn}
+              />
+            }
+            mixer={
+              analysis && !androidPreview ? (
+                <StemMixer
+                  result={analysis}
+                  selected={selectedStem}
+                  mixing={stemMix.mixing}
+                  levels={stemMix.levels}
+                  onMix={stemMix.setMixing}
+                  onSelect={(id) => showStem(analysis, id)}
+                  onChange={stemMix.change}
+                  onReset={() => stemMix.reset(analysis.stems.map((stem) => stem.id))}
+                  selectionChanged={a !== analysis.start || Math.abs((b ?? 0) - analysis.end) > 0.05}
+                />
+              ) : undefined
+            }
+            mixerHint={
+              androidPreview
+                ? undefined
+                : practiceMode
+                  ? t('No separated tracks yet. Separate them while preparing, under “Pick out instruments”.')
+                  : t('No separated tracks yet. Separate them under “Pick out instruments”.')
+            }
+            result={androidPreview ? null : analysis}
+            levels={stemMix.levels}
+            mixing={stemMix.mixing}
+            onChange={stemMix.change}
+          />
+        )}
       </main>
       <div className="tab-tools-host" style={{ display: area === 'tools' ? undefined : 'none' }}>
         <TabTools

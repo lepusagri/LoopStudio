@@ -1,0 +1,663 @@
+/* Midnight Studio theme: tokens and component polish. */
+/* ===================================================================
+   Midnight Studio theme
+   Design tokens and component polish. Kept at the end on purpose so it
+   overrides the older per-component values above.
+   =================================================================== */
+:root {
+  --bg: #0d1015;
+  --panel: #151a21;
+  --raised: #1c222b;
+  --hover: #232a35;
+  --border: #29313d;
+  --border-strong: #364050;
+  --text: #e8ecf2;
+  --text-2: #c3cad5;
+  --muted: #8c96a6;
+  --accent: #f5a524;
+  --accent-hover: #ffb640;
+  --accent-soft: rgba(245, 165, 36, 0.14);
+  --on-accent: #1b1203;
+  --accent-2: #4cc9f0;
+  --lime: var(--accent);
+  --radius: 10px;
+  --radius-lg: 14px;
+  --font-head: 'Space Grotesk', 'Inter Variable', 'Segoe UI', sans-serif;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.18);
+  color: var(--text);
+  background: var(--bg);
+}
+body {
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: rgba(245, 165, 36, 0.35);
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #2a313c;
+  border: 2px solid var(--bg);
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3a4351;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Sidebar */
+.sidebar {
+  width: 248px;
+  flex-basis: 248px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 22px 16px 16px;
+}
+main {
+  margin-left: 248px;
+}
+.brand {
+  font-family: var(--font-head);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  margin: 0 0 26px 4px;
+  gap: 11px;
+}
+.brand-icon {
+  width: 38px;
+  height: 38px;
+  background: none;
+  margin: 0;
+  border-radius: 10px;
+}
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.brand-text small {
+  font-family: 'Inter Variable', Inter, sans-serif;
+  font-size: 11.5px;
+  font-weight: 450;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.sidebar-caption {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+  margin: 0 6px 8px;
+  padding: 0;
+  align-items: center;
+}
+.sidebar-caption > span {
+  font-size: 11px;
+  letter-spacing: 0;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1px 8px;
+}
+.section-gap {
+  margin-top: 26px;
+}
+.nav-active,
+.nav-button {
+  position: relative;
+  height: 42px;
+  padding: 0 12px;
+  margin-top: 4px;
+  border-radius: var(--radius);
+  font-size: 13.5px;
+  gap: 12px;
+}
+.nav-button {
+  color: var(--text-2);
+  font-weight: 500;
+}
+.nav-button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.nav-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
+}
+.nav-active::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+.nav-dot {
+  display: none;
+}
+.saved-loop {
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  padding: 0;
+  margin-bottom: 2px;
+}
+.saved-loop:hover {
+  background: var(--hover);
+}
+.saved-loop.selected {
+  background: var(--raised);
+  border-color: var(--border);
+  box-shadow: none;
+}
+.saved-loop button {
+  color: var(--text);
+  padding: 9px 10px;
+}
+.saved-loop button:hover {
+  color: var(--text);
+}
+.saved-loop .delete {
+  color: var(--muted);
+  opacity: 0;
+}
+.saved-loop:hover .delete,
+.saved-loop .delete:focus-visible {
+  opacity: 1;
+}
+.saved-loop .delete:hover {
+  color: #ff8a7a;
+}
+.saved-loop strong {
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 150px;
+}
+.saved-loop small {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.saved-loop small.loop-practice {
+  max-width: 150px;
+}
+.loop-dot {
+  width: 4px;
+  height: auto;
+  align-self: stretch;
+  margin: 0;
+  border-radius: 2px;
+}
+.empty-loops {
+  color: var(--muted);
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius);
+  margin: 4px 2px;
+}
+.empty-loops p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.sidebar-bottom {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.sidebar-bottom > .nav-button {
+  padding-left: 12px;
+  margin-top: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.language-select {
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.language-select select {
+  background: var(--raised);
+  border-radius: 8px;
+}
+.sidebar-bottom > small {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 10px 12px 0;
+}
+
+/* Header */
+.studio-header,
+.topbar {
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  padding: 18px 32px;
+}
+.studio-title h1,
+.heading h1 {
+  font-family: var(--font-head);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.studio-meta,
+.save-state {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.save-state::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34c27a;
+}
+
+/* Buttons */
+.button {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.studio-header .button {
+  font-size: 13.5px;
+  min-height: 40px;
+}
+.button.light {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+.button.light:hover {
+  background: var(--accent-hover);
+}
+.button.subtle {
+  background: var(--raised);
+  border-color: var(--border);
+  color: var(--text);
+}
+.button.subtle:hover {
+  background: var(--hover);
+  border-color: var(--border-strong);
+}
+.button.small {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+input[type='range'] {
+  accent-color: var(--accent);
+}
+
+/* Cards */
+.workspace {
+  padding: 22px 32px 24px;
+  gap: 18px;
+}
+.player-card,
+.instrument-card,
+.fold {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+.fold > summary {
+  min-height: 54px;
+  padding: 12px 20px;
+  font-size: 13.5px;
+}
+.fold > summary:hover {
+  background: var(--raised);
+}
+.fold[open] > summary {
+  border-bottom-color: var(--border);
+}
+.fold-chevron {
+  color: var(--muted);
+}
+.card-heading {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+  border-bottom-color: var(--border);
+}
+.tag {
+  font-size: 11px;
+  background: var(--raised);
+  border-color: var(--border);
+  color: var(--text-2);
+  border-radius: 6px;
+}
+
+/* Media stage */
+.media-stage.video-mode {
+  background: #0a0c10;
+  height: clamp(260px, 38vh, 520px);
+}
+.media-stage.empty-mode {
+  flex-direction: column;
+  padding: 36px 28px;
+  background: var(--panel);
+}
+.empty-stage h2 {
+  font-family: var(--font-head);
+  font-size: 22px;
+  font-weight: 600;
+}
+.empty-stage p {
+  font-size: 13.5px;
+}
+.empty-illustration {
+  display: block;
+  margin: 0 auto 18px;
+}
+
+/* Timeline */
+.timeline-wrap {
+  padding: 14px 20px 14px;
+}
+.time-labels {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.waveform {
+  height: 76px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  box-sizing: border-box;
+}
+.playhead,
+.playhead:before {
+  background: var(--accent-2);
+}
+.playhead:before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  left: -3.5px;
+  top: -4px;
+}
+.loop-region {
+  background: rgba(245, 165, 36, 0.1);
+  border-left: 2px solid var(--accent);
+  border-right: 2px solid var(--accent);
+}
+.loop-marker {
+  color: var(--on-accent);
+  font-size: 11px;
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+.b-marker {
+  background: var(--accent);
+}
+
+/* Transport */
+.transport {
+  border-top: 1px solid var(--border);
+  padding: 14px 20px;
+}
+.playback {
+  gap: 10px;
+}
+.icon-button {
+  min-width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+.icon-button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.icon-button small {
+  font-size: 11px;
+  font-weight: 600;
+}
+.icon-button.selected {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+.play-button {
+  width: 52px;
+  height: 52px;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 6px 18px rgba(245, 165, 36, 0.25);
+}
+.play-button:hover {
+  background: var(--accent-hover);
+}
+.transport-divider {
+  height: 32px;
+  background: var(--border);
+  margin: 0 6px;
+}
+.volume {
+  color: var(--muted);
+}
+.volume input {
+  width: 120px;
+}
+.loop-bar {
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  padding: 12px 20px;
+  gap: 10px;
+}
+.loop-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.marker-button {
+  height: 36px;
+  padding: 0 12px 0 6px;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  border-radius: var(--radius);
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.marker-button.set {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.marker-button kbd {
+  min-width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 6px;
+  background: var(--hover);
+  color: var(--text-2);
+  font:
+    800 12px 'Inter Variable',
+    Inter,
+    sans-serif;
+}
+.marker-button.set kbd {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.save-loop input {
+  font-size: 13px;
+  width: 160px;
+  border-bottom-color: var(--border-strong);
+  color: var(--text);
+}
+.save-loop input::placeholder {
+  color: var(--muted);
+}
+.tempo,
+.tempo select,
+.midi-controls select {
+  font-size: 12.5px;
+}
+.tempo select,
+.midi-controls select {
+  background: var(--raised);
+  border-color: var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  height: 34px;
+}
+
+/* Instrument tabs as a segmented control */
+.instrument-toolbar {
+  border-bottom-color: var(--border);
+  padding: 12px 16px;
+}
+.tabs {
+  gap: 2px;
+  padding: 3px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.tabs button {
+  padding: 0 14px;
+  height: 32px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tabs button:hover {
+  color: var(--text);
+}
+.tabs button.active {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.instrument-info,
+.instrument-info .muted {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+/* Footer and notices */
+.workspace-footer,
+.workspace-footer button {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.workspace-footer kbd {
+  border-color: var(--border);
+  background: var(--raised);
+  border-radius: 4px;
+}
+.notice {
+  background: #2a2213;
+  border: 1px solid #5b492b;
+  border-radius: var(--radius);
+}
+
+/* New project: recording picked from Jellyfin */
+.project-source-jellyfin {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--accent);
+}
+.project-source-jellyfin > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.project-source-jellyfin strong {
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-source-jellyfin small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+/* Midnight Studio on narrow windows and phones: restore the collapsed sidebar layouts above,
+   which the desktop sizes of the theme block would otherwise override. */
+.tab-tools-host {
+  margin-left: 248px;
+}
+@media (max-width: 900px) {
+  .sidebar {
+    width: 64px;
+    flex-basis: 64px;
+    padding: 24px 10px;
+  }
+  main,
+  .tab-tools-host {
+    margin-left: 64px;
+  }
+  .workspace {
+    padding: 18px 16px 20px;
+  }
+  .studio-header,
+  .topbar {
+    padding: 12px 16px;
+  }
+  .transport {
+    padding: 12px 15px;
+  }
+  .volume input {
+    width: 70px;
+  }
+  .nav-active::before {
+    left: -10px;
+  }
+}
+@media (max-width: 600px) {
+  .sidebar {
+    display: none;
+  }
+  main,
+  .tab-tools-host {
+    margin-left: 0;
+  }
+  .workspace {
+    padding: 16px 12px;
+  }
+}

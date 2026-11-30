@@ -710,7 +710,6 @@ export const de: Record<string, string> = {
   '{count} notes': '{count} Noten',
   '{count} notes without a string position that can be shown. They remain in the piano waterfall and in playback.':
     '{count} Noten ohne darstellbare Saitenposition. Sie bleiben im Piano-Waterfall und bei der Wiedergabe erhalten.',
-  '{count} notes · analysis': '{count} Noten · Analyse',
   '{count} notes · changes are saved with the stored loop.':
     '{count} Noten · Änderungen werden mit dem gespeicherten Loop gesichert.',
   '{count} pages': '{count} Seiten',
@@ -888,10 +887,7 @@ export const de: Record<string, string> = {
   'Ctrl + mouse wheel': 'Strg + Mausrad',
   'Six tracks separated. Listen to them in the track mixer; for notes use “2 · Detect notes”.':
     'Sechs Spuren getrennt. Hör sie dir im Spurmixer an; für Noten „2 · Noten erkennen“ verwenden.',
-  'Audio tracks only, no notes yet. Notes come from step 2 “Detect notes”.':
-    'Nur Audiospuren, noch keine Noten. Noten gibt es über Schritt 2 „Noten erkennen“.',
   '{name} · audio track': '{name} · Audiospur',
-  'Audio track': 'Audiospur',
   'Open from Jellyfin': 'Aus Jellyfin öffnen',
   'Sign out': 'Abmelden',
   'Checking the sign-in …': 'Anmeldung wird geprüft …',
@@ -1215,4 +1211,16 @@ export const de: Record<string, string> = {
     'Das Taktraster erscheint, sobald das Songtempo bekannt ist.',
   'The lyrics over the whole screen, karaoke style, following playback.':
     'Der Songtext bildschirmfüllend wie beim Karaoke, folgt der Wiedergabe.',
+  'Playback source': 'Wiedergabequelle',
+  'Reset mix': 'Mix zurücksetzen',
+  'Practice and mix': 'Üben & Mix',
+  'Show practice and mix (P)': 'Üben & Mix einblenden (P)',
+  'Hide practice and mix (P)': 'Üben & Mix ausblenden (P)',
+  'Practice and mix panel on / off': 'Leiste Üben & Mix ein / aus',
+  'Tempo {percent} %': 'Tempo {percent} %',
+  Tracks: 'Spuren',
+  'No separated tracks yet. Separate them while preparing, under “Pick out instruments”.':
+    'Noch keine getrennten Spuren. Trennen kannst du sie in der Vorbereitung unter „Instrumente heraushören“.',
+  'No separated tracks yet. Separate them under “Pick out instruments”.':
+    'Noch keine getrennten Spuren. Trennen kannst du sie unter „Instrumente heraushören“.',
 };
