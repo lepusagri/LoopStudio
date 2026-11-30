@@ -69,6 +69,12 @@ try {
     # Keep the version in step with setup-analysis.ps1 (desktop runtime).
     $gradle=Join-Path $root 'src-tauri/gen/android/app/build.gradle.kts'
     $gradleText=[IO.File]::ReadAllText($gradle)
+    # The native audio engine uses AAudio: Android 8.0 (API 26) and newer. tauri.conf.json says
+    # so for new projects; an existing one still has the old minimum.
+    if($gradleText -match 'minSdk = 24'){
+        $gradleText=$gradleText.Replace('minSdk = 24','minSdk = 26')
+        [IO.File]::WriteAllText($gradle,$gradleText)
+    }
     if($gradleText -notmatch 'onnxruntime-android'){
         $gradleText=([regex]'dependencies \{(\r?\n)').Replace($gradleText,'dependencies {$1    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")$1',1)
         if($gradleText -notmatch 'onnxruntime-android'){throw 'ONNX Runtime could not be added to the Android Gradle project'}

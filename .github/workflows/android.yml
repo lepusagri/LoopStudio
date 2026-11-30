@@ -51,6 +51,8 @@ jobs:
           gradle=src-tauri/gen/android/app/build.gradle.kts
           sed -i '0,/^dependencies {/s//dependencies {\n    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")/' "$gradle"
           grep -q onnxruntime-android "$gradle"
+          # The native audio engine uses AAudio: Android 8.0 (API 26) and newer.
+          sed -i 's/minSdk = 24/minSdk = 26/' "$gradle"
           # Band session: Android 17 blocks the local network for apps targeting SDK 37 unless
           # ACCESS_LOCAL_NETWORK is declared and granted; MainActivity lets the interface ask for it.
           manifest=src-tauri/gen/android/app/src/main/AndroidManifest.xml
