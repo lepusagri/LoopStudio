@@ -2542,12 +2542,7 @@ function App() {
               </div>
             </div>
             {takes.recordable && (
-              <TakeBar
-                takes={takes}
-                audible={takes.audible}
-                looped={looping && loopValid}
-                countIn={takes.countIn}
-              />
+              <TakeBar takes={takes} looped={looping && loopValid} countIn={takes.countIn} />
             )}
           </section>
           {media && !practiceMode && editorSections.length > 1 && (
