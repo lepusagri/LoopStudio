@@ -1295,8 +1295,9 @@ export const de: Record<string, string> = {
     'Gute Takes bleiben immer; von den anderen die letzten zehn pro Loop.',
   Good: 'Gut',
   'Take alone': 'Take allein',
-  'Played at {tempo} %{pitch}: set that to hear it.':
-    'Gespielt bei {tempo} %{pitch}: zum Anhören so einstellen.',
+  'Played at {tempo} %{pitch}': 'Gespielt bei {tempo} %{pitch}',
+  'At another tempo or pitch the take is stretched along.':
+    'Bei anderem Tempo oder anderer Tonhöhe wird der Take mitgestreckt.',
   'Take {number}': 'Take {number}',
   'Stop recording (R)': 'Aufnahme beenden (R)',
   'Record a take (R)': 'Take aufnehmen (R)',

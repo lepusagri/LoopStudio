@@ -4,15 +4,13 @@ import { t } from './i18n';
 
 type Props = {
   takes: Takes;
-  /** Whether the chosen take can be heard now (played at this tempo and pitch). */
-  audible: boolean;
   looped: boolean;
   /** Clicks left in a running count-in. */
   countIn: number;
 };
 
 /** The takes of the current loop under the loop bar: choose, mark good, delete, hear alone. */
-export function TakeBar({ takes, audible, looped, countIn }: Props) {
+export function TakeBar({ takes, looped, countIn }: Props) {
   const { take, recording } = takes;
   return (
     <div className={`take-bar ${recording ? 'recording' : ''}`}>
@@ -74,17 +72,15 @@ export function TakeBar({ takes, audible, looped, countIn }: Props) {
           >
             <Headphones size={13} /> {t('Take alone')}
           </button>
-          {!audible && (
-            <small className="muted">
-              {t('Played at {tempo} %{pitch}: set that to hear it.', {
-                tempo: Math.round(take.tempo * 100),
-                pitch:
-                  Math.abs(take.semitones) > 0.005
-                    ? ` / ${take.semitones > 0 ? '+' : ''}${take.semitones.toFixed(2).replace(/\.?0+$/, '')} ${t('st')}`
-                    : '',
-              })}
-            </small>
-          )}
+          <small className="muted" title={t('At another tempo or pitch the take is stretched along.')}>
+            {t('Played at {tempo} %{pitch}', {
+              tempo: Math.round(take.tempo * 100),
+              pitch:
+                Math.abs(take.semitones) > 0.005
+                  ? ` / ${take.semitones > 0 ? '+' : ''}${take.semitones.toFixed(2).replace(/\.?0+$/, '')} ${t('st')}`
+                  : '',
+            })}
+          </small>
         </span>
       )}
     </div>

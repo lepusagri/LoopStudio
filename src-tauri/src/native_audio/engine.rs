@@ -723,13 +723,7 @@ pub async fn native_engine_take(
                     }
                     let inputs = take.tracks.iter().map(|t| t.input).collect();
                     Ok((
-                        TakeSound {
-                            start: take.start,
-                            tempo: take.tempo,
-                            semitones: take.semitones,
-                            rate,
-                            tracks,
-                        },
+                        TakeSound::new(take.start, take.tempo, take.semitones, rate, tracks),
                         inputs,
                     ))
                 },

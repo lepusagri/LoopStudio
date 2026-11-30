@@ -18,6 +18,8 @@ mod player;
 mod recorder;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod stretch;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod take_stretch;
 pub mod takes;
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
