@@ -23,6 +23,8 @@ export type ProjectSaveRequest = {
   tempo?: SongTempo;
   /** LRC text of the lyrics; see lyrics.ts. */
   lyrics?: string;
+  /** Fine tuning of the recording in cents. */
+  cents?: number;
   loops: Loop[];
   /** Separated tracks of the whole song, saved as their own material. */
   songStems?: AnalysisResult | null;
@@ -130,6 +132,7 @@ export class ProjectSaver {
             offset,
             tempo: request.tempo,
             lyrics: request.lyrics,
+            cents: request.cents,
           },
           {
             ...workspace,

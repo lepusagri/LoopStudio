@@ -343,3 +343,25 @@
 .notation-sheet {
   background: #f4f1ea;
 }
+
+/* Fine tuning in cents: a slim row without the trainer's frame. */
+.practice-detail.fine-tuning {
+  border-color: var(--border);
+  background: transparent;
+}
+.practice-detail.fine-tuning {
+  flex-wrap: nowrap;
+}
+.practice-detail.fine-tuning .trainer-field {
+  flex: 1;
+  min-width: 0;
+}
+.practice-detail.fine-tuning input[type='range'] {
+  flex: 1;
+  min-width: 60px;
+  padding: 0;
+}
+.practice-detail.fine-tuning .button {
+  padding: 4px 8px;
+  font-size: 11px;
+}

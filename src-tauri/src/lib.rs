@@ -112,6 +112,9 @@ struct PracticeSession {
     /// Lyrics with sync markers as LRC text (see src/lyrics.ts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lyrics: Option<String>,
+    /// Fine tuning of the recording in cents (see src/music.ts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cents: Option<f64>,
 }
 
 /// Upper bound for stored lyrics; the editor allows 100 000 characters.
@@ -415,6 +418,7 @@ mod tests {
             offset: 0.0,
             tempo: None,
             lyrics: None,
+            cents: None,
             loops: vec![PracticeLoop {
                 id: "1".into(),
                 name: "Intro".into(),

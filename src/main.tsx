@@ -100,7 +100,13 @@ import { EmptyStageIllustration } from './BrandLogo';
 import { PracticeControls, stepSpeed } from './PracticeControls';
 import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
 import { defaultSpeedTrainer, speedAfterPass, type SpeedTrainer } from './speedTrainer';
-import { normalizeLoopPractice, practiceFromState, samePractice, stateFromPractice } from './loopPractice';
+import {
+  clampCents,
+  normalizeLoopPractice,
+  practiceFromState,
+  samePractice,
+  stateFromPractice,
+} from './loopPractice';
 import { HelpDialog } from './HelpDialog';
 import { DropOverlay, ProjectBusyOverlay } from './Overlays';
 import { TempoBadge, TempoPanel } from './TempoPanel';
@@ -271,6 +277,8 @@ function App() {
   }
   const [engineEnabled, setEngineEnabled] = useState(() => readEngineSetting()),
     [semitones, setSemitones] = useState(0);
+  /** Fine tuning of the recording in cents; stored with the song, not with a loop. */
+  const [cents, setCents] = useState(0);
   function changeEngineEnabled(enabled: boolean) {
     setEngineEnabled(enabled);
     writeEngineSetting(enabled);
@@ -285,7 +293,8 @@ function App() {
     engineEnabled: engineEnabled && !bandSilent,
     muted: bandSilent,
     rateNudge: bandNudge,
-    semitones,
+    // The fine tuning of the recording comes on top of the loop's semitones.
+    semitones: semitones + cents / 100,
     speed,
     volume,
     a,
@@ -567,6 +576,7 @@ function App() {
     setOffset(session?.offset || 0);
     setSongTempo(normalizeSongTempo(session?.tempo ?? (source.demo ? { bpm: 100 } : undefined)));
     setLyrics(session?.lyrics ?? '');
+    setCents(clampCents(session?.cents ?? 0));
     setNotes([]);
     setTracks([]);
     setTrack(-1);
@@ -658,6 +668,7 @@ function App() {
       offset,
       tempo: songTempo,
       lyrics: lyrics || undefined,
+      cents: cents || undefined,
     };
     store.current = [session, ...store.current.filter((item) => item.key !== media.key)].slice(0, 100);
     const snapshot = [...store.current];
@@ -667,7 +678,7 @@ function App() {
       .catch(() =>
         setMessage(t('Practice sessions could not be saved. Please check disk space and permissions.')),
       );
-  }, [ready, media?.key, loops, speed, offset, songTempo, lyrics, project?.path]);
+  }, [ready, media?.key, loops, speed, offset, songTempo, lyrics, cents, project?.path]);
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       if (event.code === 'Escape') {
@@ -1539,6 +1550,7 @@ function App() {
           offset,
           tempo: songTempo,
           lyrics: lyrics || undefined,
+          cents: cents || undefined,
         };
         const projectScore =
           scoreDocument ??
@@ -1621,6 +1633,7 @@ function App() {
       speed,
       tempo: songTempo,
       lyrics: lyrics || undefined,
+      cents: cents || undefined,
       loops,
       songStems,
       workspace: { selectedLoopId, a, b, looping, view, volume },
@@ -1643,6 +1656,7 @@ function App() {
     speed,
     songTempo,
     lyrics,
+    cents,
     offset,
     a,
     b,
@@ -2537,6 +2551,8 @@ function App() {
                 engineEnabled={engineEnabled}
                 engine={player.engineStatus}
                 semitones={semitones}
+                cents={cents}
+                onCents={setCents}
                 onEngineEnabled={changeEngineEnabled}
                 onSemitones={setSemitones}
                 countIn={countIn}

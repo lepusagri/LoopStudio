@@ -1225,4 +1225,8 @@ export const de: Record<string, string> = {
   Automatic: 'Automatisch',
   Editor: 'Editor',
   'Editor sections': 'Bereiche des Editors',
+  'For recordings not tuned to A = 440 Hz. Applies to the original and the tracks; stored with the song.':
+    'Für Aufnahmen, die nicht auf A = 440 Hz gestimmt sind. Gilt für Original und Spuren; wird mit dem Song gespeichert.',
+  'Fine tuning': 'Feinstimmung',
+  '{cents} cents': '{cents} Cent',
 };

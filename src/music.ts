@@ -53,6 +53,8 @@ export type Session = {
   tempo?: import('./tempo').SongTempo;
   /** Lyrics with sync markers as LRC text; see lyrics.ts. */
   lyrics?: string;
+  /** Fine tuning of the recording in cents (−50…50), e.g. for a song not tuned to A = 440 Hz. */
+  cents?: number;
 };
 export const tuning = [64, 59, 55, 50, 45, 40];
 // German note names call B “H” (and B♭ “B”, written here as A♯).

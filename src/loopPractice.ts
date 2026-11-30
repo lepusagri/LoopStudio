@@ -29,6 +29,11 @@ const finite = (value: unknown, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 const round = (value: number) => Math.round(value * 100) / 100;
 
+/** Fine tuning of a recording: whole cents from −50 to 50. */
+export function clampCents(value: number): number {
+  return Number.isFinite(value) ? Math.round(Math.min(50, Math.max(-50, value))) : 0;
+}
+
 /** Validates stored or imported settings; returns undefined when nothing usable is there. */
 export function normalizeLoopPractice(value: unknown): LoopPractice | undefined {
   if (!value || typeof value !== 'object') return undefined;

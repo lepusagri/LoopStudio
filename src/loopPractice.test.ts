@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
+  clampCents,
   normalizeLoopPractice,
   practiceFromState,
   practiceSummary,
@@ -54,4 +55,13 @@ it('repairs invalid or foreign values from older or edited files', () => {
   expect(repaired.trainer).toEqual({ enabled: false, start: 1.5, target: 1.5, step: 0.5, every: 1 });
   expect(repaired.countIn).toEqual({ enabled: true, bars: 2 });
   expect(practiceSummary(normalizeLoopPractice({}))).toBe('');
+});
+
+describe('fine tuning', () => {
+  it('keeps whole cents within half a semitone', () => {
+    expect(clampCents(-18.4)).toBe(-18);
+    expect(clampCents(80)).toBe(50);
+    expect(clampCents(-80)).toBe(-50);
+    expect(clampCents(Number.NaN)).toBe(0);
+  });
 });

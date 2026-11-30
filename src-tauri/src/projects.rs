@@ -948,6 +948,7 @@ mod tests {
             offset: 8.0,
             tempo: None,
             lyrics: None,
+            cents: None,
         }
     }
     fn legacy_material(dir: &Path, value: Value) -> String {
