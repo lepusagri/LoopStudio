@@ -95,7 +95,7 @@ import {
   type LoopMaterial,
 } from './loopMaterials';
 import { TabTools } from './TabTools';
-import { Sidebar } from './Sidebar';
+import { Sidebar, type EditorSectionItem } from './Sidebar';
 import { EmptyStageIllustration } from './BrandLogo';
 import { PracticeControls, stepSpeed } from './PracticeControls';
 import { countInPlan, defaultCountIn, playCountIn, type CountInSettings } from './countIn';
@@ -132,6 +132,7 @@ import { setProjectOpener, shareProject, shareSetlist, useBandSession } from './
 import { useBandTransport } from './useBandTransport';
 import { TrackStemMap } from './TrackStemMap';
 import { SidePanel, loadSidePanelOpen, saveSidePanelOpen } from './SidePanel';
+import { isEditorSection, loadEditorSection, saveEditorSection, type EditorSection } from './editorSection';
 import { StemMixer } from './StemMixer';
 import { useStemMix } from './useStemMix';
 import { loadMyTrack, preferredTrack } from './myTrack';
@@ -411,6 +412,12 @@ function App() {
   const setSideOpen = useCallback((open: boolean) => {
     setSideOpenState(open);
     saveSidePanelOpen(open);
+  }, []);
+  const [editorChoice, setEditorChoice] = useState<EditorSection>(loadEditorSection);
+  const chooseEditorSection = useCallback((id: string) => {
+    if (!isEditorSection(id)) return;
+    setEditorChoice(id);
+    saveEditorSection(id);
   }, []);
   const toggleSidePanel = useRef(() => {});
   toggleSidePanel.current = () => setSideOpen(!sideOpen);
@@ -1824,6 +1831,30 @@ function App() {
     </section>
   );
 
+  const editorSections: EditorSectionItem<EditorSection>[] = media
+    ? [
+        ...(androidPreview
+          ? []
+          : [
+              {
+                id: 'analysis' as const,
+                label: t('Pick out instruments'),
+                badge: analysis ? '✓' : undefined,
+              },
+            ]),
+        {
+          id: 'lyrics' as const,
+          label: t('Lyrics'),
+          badge: lyricsSummary.lines ? `${lyricsSummary.synced}/${lyricsSummary.lines}` : undefined,
+        },
+        { id: 'score' as const, label: t('Score') },
+      ]
+    : [];
+  const editorSection = editorSections.some((item) => item.id === editorChoice)
+    ? editorChoice
+    : editorSections[0]?.id;
+  /** In the editor only the section chosen in the sidebar is shown; without a recording, the score. */
+  const showSection = (id: EditorSection) => !practiceMode && (media ? editorSection === id : id === 'score');
   const selectedStem =
     analysis && scoreDocument
       ? stemForScoreTrack(scoreDocument, analysis, track)
@@ -1917,7 +1948,7 @@ function App() {
       )}
       <nav className="area-mobile" aria-label={t('Work area')}>
         <button onClick={showProjects}>{t('Projects')}</button>
-        <button onClick={() => setArea('studio')}>{t('Practice room')}</button>
+        <button onClick={() => setArea('studio')}>{t('Editor')}</button>
         <button
           disabled={androidPreview}
           onClick={() => {
@@ -1946,6 +1977,9 @@ function App() {
         onChooseLoop={(loop) => void chooseLoop(loop)}
         onDeleteLoop={deleteLoop}
         onHelp={() => setHelp(true)}
+        sections={editorSections}
+        section={editorSection}
+        onSection={chooseEditorSection}
       />
       {area === 'projects' && (
         <ProjectHome
@@ -2012,7 +2046,7 @@ function App() {
       <main className="studio-main" style={{ display: area === 'studio' ? undefined : 'none' }}>
         <header className="studio-header">
           <div className="studio-title">
-            <h1>{project?.snapshot.name || media?.name || t('Practice room')}</h1>
+            <h1>{project?.snapshot.name || media?.name || t('Editor')}</h1>
             <span className="studio-meta">
               {[
                 project && media?.name !== project.snapshot.name ? media?.name : '',
@@ -2340,11 +2374,85 @@ function App() {
               </div>
             </div>
           </section>
-          {media && !practiceMode && (
+          {media && !practiceMode && editorSections.length > 1 && (
+            <div className="editor-tabs" role="tablist" aria-label={t('Editor sections')}>
+              {editorSections.map((item) => (
+                <button
+                  key={item.id}
+                  role="tab"
+                  aria-selected={item.id === editorSection}
+                  onClick={() => chooseEditorSection(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {media && !androidPreview && (
+            <AnalysisPanel
+              hidden={practiceMode || editorSection !== 'analysis'}
+              settings={globalSettings}
+              settingsReady={globalSettingsReady}
+              onSettings={showSettings}
+              key={sourceVersion}
+              player={player.ref}
+              onOriginalMuted={player.setOriginalMuted}
+              engine={player.engine}
+              nativePath={media.nativePath}
+              blob={media.blob}
+              start={a}
+              end={b}
+              valid={loopValid}
+              duration={duration}
+              silent={bandSilent || band.stemsLoading}
+              onWholeSong={() => {
+                changeRange({ a: 0, b: duration }, 'both');
+                setLooping(false);
+              }}
+              volume={volume}
+              result={analysis}
+              mix={stemMix}
+              onResult={acceptAnalysis}
+              onReviewNotes={() => setNotesReview('pending')}
+            >
+              {analysis &&
+                scoreDocument &&
+                scoreDocument.origin?.kind !== 'analysis' &&
+                scoreDocument.tracks.length > 0 && (
+                  <TrackStemMap
+                    document={scoreDocument}
+                    analysis={analysis}
+                    disabled={restoring || !!projectBusy}
+                    onChange={(track, stem) => void changeStemMap(track, stem)}
+                  />
+                )}
+            </AnalysisPanel>
+          )}
+          {showSection('analysis') &&
+            analysis &&
+            !androidPreview &&
+            notesPending(analysis, !!scoreDocument) && (
+              <DetectedNotesReview
+                key={`${analysis.start}:${analysis.end}`}
+                analysis={analysis}
+                rhythm={validBpm(rhythm.bpm) ? rhythm : undefined}
+                activeDocument={scoreDocument}
+                onTakeOver={async (document, range, target) => {
+                  await takeOverScore(document, range, target);
+                  setNotesReview('taken');
+                  setMessage(t('Detected notes taken over. The previous score can be restored.'));
+                }}
+                onDiscard={() => {
+                  setNotesReview('discarded');
+                  setMessage(t('Detected notes discarded. The tracks stay in the mixer.'));
+                }}
+              />
+            )}
+          {media && showSection('lyrics') && (
             <Fold
               id="lyrics"
+              fixed
               className="lyrics-fold"
-              defaultOpen={false}
               title={t('Lyrics')}
               meta={
                 lyricsSummary.lines
@@ -2372,64 +2480,7 @@ function App() {
               />
             </Fold>
           )}
-          {media && !androidPreview && (
-            <AnalysisPanel
-              practiceMode={practiceMode}
-              settings={globalSettings}
-              settingsReady={globalSettingsReady}
-              onSettings={showSettings}
-              key={sourceVersion}
-              player={player.ref}
-              onOriginalMuted={player.setOriginalMuted}
-              engine={player.engine}
-              nativePath={media.nativePath}
-              blob={media.blob}
-              start={a}
-              end={b}
-              valid={loopValid}
-              duration={duration}
-              silent={bandSilent || band.stemsLoading}
-              onWholeSong={() => {
-                changeRange({ a: 0, b: duration }, 'both');
-                setLooping(false);
-              }}
-              volume={volume}
-              result={analysis}
-              mix={stemMix}
-              onResult={acceptAnalysis}
-              onReviewNotes={() => setNotesReview('pending')}
-            />
-          )}
-          {analysis &&
-            scoreDocument &&
-            scoreDocument.origin?.kind !== 'analysis' &&
-            scoreDocument.tracks.length > 0 &&
-            !practiceMode && (
-              <TrackStemMap
-                document={scoreDocument}
-                analysis={analysis}
-                disabled={restoring || !!projectBusy}
-                onChange={(track, stem) => void changeStemMap(track, stem)}
-              />
-            )}
-          {analysis && !androidPreview && !practiceMode && notesPending(analysis, !!scoreDocument) && (
-            <DetectedNotesReview
-              key={`${analysis.start}:${analysis.end}`}
-              analysis={analysis}
-              rhythm={validBpm(rhythm.bpm) ? rhythm : undefined}
-              activeDocument={scoreDocument}
-              onTakeOver={async (document, range, target) => {
-                await takeOverScore(document, range, target);
-                setNotesReview('taken');
-                setMessage(t('Detected notes taken over. The previous score can be restored.'));
-              }}
-              onDiscard={() => {
-                setNotesReview('discarded');
-                setMessage(t('Detected notes discarded. The tracks stay in the mixer.'));
-              }}
-            />
-          )}
-          {tabDraft.previousScore && !practiceMode && (
+          {tabDraft.previousScore && showSection('score') && (
             <div className="score-restore">
               <span>{scoreDocument ? t('The score was replaced.') : t('The score was removed.')}</span>
               <button className="button subtle small" onClick={() => void restorePreviousScore()}>
@@ -2437,25 +2488,27 @@ function App() {
               </button>
             </div>
           )}
-          {!(practiceMode && scoreDocument) && scoreCard}
-          <div className="practice-setup">
-            {!androidPreview && selectedLoop && media?.kind === 'video' && !restoring && (
-              <LoopTabTool
-                onResize={resizeLoopToScore}
-                mediaDuration={duration}
-                activeDocument={scoreDocument}
-                key={`${sourceVersion}:${selectedLoop.id}`}
-                active={area === 'studio'}
-                loop={selectedLoop}
-                source={media.nativePath}
-                blob={media.blob}
-                player={player.ref}
-                draft={tabDraft}
-                onDraft={setTabDraft}
-                onApply={applyTabScore}
-              />
-            )}
-          </div>
+          {practiceMode ? !scoreDocument && scoreCard : showSection('score') && scoreCard}
+          {showSection('score') && (
+            <div className="practice-setup">
+              {!androidPreview && selectedLoop && media?.kind === 'video' && !restoring && (
+                <LoopTabTool
+                  onResize={resizeLoopToScore}
+                  mediaDuration={duration}
+                  activeDocument={scoreDocument}
+                  key={`${sourceVersion}:${selectedLoop.id}`}
+                  active={area === 'studio'}
+                  loop={selectedLoop}
+                  source={media.nativePath}
+                  blob={media.blob}
+                  player={player.ref}
+                  draft={tabDraft}
+                  onDraft={setTabDraft}
+                  onApply={applyTabScore}
+                />
+              )}
+            </div>
+          )}
           <footer className="workspace-footer">
             <span>
               <Check size={14} />{' '}

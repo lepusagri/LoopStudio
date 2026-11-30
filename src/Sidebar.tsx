@@ -8,6 +8,8 @@ import { androidPreview } from './platform';
 import { BrandLogo } from './BrandLogo';
 
 export type Area = 'projects' | 'studio' | 'tools' | 'settings';
+/** A section of the editor, chosen as a sub-item of "Editor". */
+export type EditorSectionItem<T extends string = string> = { id: T; label: string; badge?: string };
 type Props = {
   area: Area;
   loops: Loop[];
@@ -19,6 +21,9 @@ type Props = {
   onChooseLoop: (loop: Loop) => void;
   onDeleteLoop: (id: string) => void;
   onHelp: () => void;
+  sections?: EditorSectionItem[];
+  section?: string;
+  onSection?: (id: string) => void;
 };
 
 /** Navigation, current recording and saved loops. */
@@ -33,6 +38,9 @@ export function Sidebar({
   onChooseLoop,
   onDeleteLoop,
   onHelp,
+  sections = [],
+  section,
+  onSection,
 }: Props) {
   const language = useLanguage();
   return (
@@ -56,12 +64,26 @@ export function Sidebar({
       </button>
       <button
         className={area === 'studio' ? 'nav-active' : 'nav-button'}
-        title={t('Practice room')}
+        title={t('Editor')}
         onClick={onStudio}
       >
-        <SlidersHorizontal size={18} /> {t('Practice room')}{' '}
-        {area === 'studio' && <span className="nav-dot" />}
+        <SlidersHorizontal size={18} /> {t('Editor')} {area === 'studio' && <span className="nav-dot" />}
       </button>
+      {area === 'studio' && sections.length > 0 && (
+        <div className="editor-nav" role="tablist" aria-label={t('Editor sections')}>
+          {sections.map((item) => (
+            <button
+              key={item.id}
+              role="tab"
+              aria-selected={item.id === section}
+              onClick={() => onSection?.(item.id)}
+            >
+              <span>{item.label}</span>
+              {item.badge && <small>{item.badge}</small>}
+            </button>
+          ))}
+        </div>
+      )}
       <button
         className={area === 'tools' ? 'nav-active' : 'nav-button'}
         title={t('Tab and notation tools')}

@@ -365,7 +365,6 @@ export const de: Record<string, string> = {
     'Bitte warten, bis das Video an der gewählten Position angekommen ist.',
   'Point B must be at least 0.1 seconds after A.': 'Punkt B muss mindestens 0,1 Sekunden hinter A liegen.',
   'Position in the score file': 'Position in Notendatei',
-  'Practice room': 'Übungsraum',
   'Guitar practice studio': 'Gitarren-Übungsstudio',
   'Practice sessions could not be saved. Please check disk space and permissions.':
     'Übungen konnten nicht gespeichert werden. Bitte Speicherplatz und Berechtigungen prüfen.',
@@ -1224,6 +1223,6 @@ export const de: Record<string, string> = {
   'No separated tracks yet. Separate them under “Pick out instruments”.':
     'Noch keine getrennten Spuren. Trennen kannst du sie unter „Instrumente heraushören“.',
   Automatic: 'Automatisch',
-  'Show the score': 'Noten aufklappen',
-  'Fold the score away': 'Noten zuklappen',
+  Editor: 'Editor',
+  'Editor sections': 'Bereiche des Editors',
 };

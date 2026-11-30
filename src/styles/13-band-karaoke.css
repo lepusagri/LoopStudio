@@ -85,8 +85,25 @@
 }
 
 /* Score tracks and separated tracks */
-.track-stem-map > .fold-body {
-  padding: 4px 20px 18px;
+.track-stem-map {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.track-stem-map-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.track-stem-map-heading h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.track-stem-map-heading span {
+  font-size: 12px;
+  color: var(--muted);
 }
 .track-stem-map p {
   margin: 12px 0;

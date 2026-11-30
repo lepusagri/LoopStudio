@@ -1,0 +1,26 @@
+/** The sections of the editor, chosen in the sidebar; one at a time opens below the player. */
+export type EditorSection = 'analysis' | 'lyrics' | 'score';
+
+const KEY = 'loopstudio.editorSection';
+
+export function isEditorSection(value: unknown): value is EditorSection {
+  return value === 'analysis' || value === 'lyrics' || value === 'score';
+}
+
+export function loadEditorSection(): EditorSection {
+  try {
+    const value = localStorage.getItem(KEY);
+    if (isEditorSection(value)) return value;
+  } catch {
+    // Without storage the editor starts with the first section.
+  }
+  return 'analysis';
+}
+
+export function saveEditorSection(value: EditorSection): void {
+  try {
+    localStorage.setItem(KEY, value);
+  } catch {
+    // Not remembering the choice is fine.
+  }
+}

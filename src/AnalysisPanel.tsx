@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { SectionHeading } from './Fold';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { AudioLines, ChevronRight, LoaderCircle, Music, X } from 'lucide-react';
+import { AudioLines, LoaderCircle, Music, X } from 'lucide-react';
 import { models, devices, type GlobalSettings } from './globalSettings';
 import { formatTime } from './music';
 import {
@@ -44,7 +45,10 @@ type Props = {
   silent?: boolean;
   /** The audio engine while it plays the sound: the tracks then play through it as well. */
   engine?: AudioEngine | null;
-  practiceMode?: boolean;
+  /** Hidden but still playing the tracks: practice view, or another editor section chosen. */
+  hidden?: boolean;
+  /** Shown at the end of the section, e.g. which separated track belongs to each score track. */
+  children?: ReactNode;
   settings: GlobalSettings;
   settingsReady: boolean;
   onSettings: () => void;
@@ -64,7 +68,6 @@ export function AnalysisPanel(props: Props) {
   const [step, setStep] = useState<Step>('separate');
   const [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
-    [expanded, setExpanded] = useState(!props.result),
     [completed, setCompleted] = useState('');
   const [progress, setProgress] = useState({ message: '', percent: 0 }),
     [error, setError] = useState('');
@@ -246,7 +249,6 @@ export function AnalysisPanel(props: Props) {
     job.current = id;
     setStep(mode);
     setBusy(true);
-    setExpanded(true);
     setCompleted('');
     setError('');
     setProgress({ message: t('Preparing the analysis …'), percent: 0 });
@@ -287,7 +289,6 @@ export function AnalysisPanel(props: Props) {
       if (disposed.current || job.current !== id) return;
       props.mix.reset(data.stems.map((stem) => stem.id));
       await props.onResult(data);
-      if (!disposed.current && mode === 'separate') setExpanded(false);
       if (!disposed.current)
         setCompleted(
           mode === 'separate'
@@ -355,26 +356,23 @@ export function AnalysisPanel(props: Props) {
       : '');
   return (
     <>
-      <details
-        className="fold analysis-card analysis-compact analysis-fold"
-        hidden={props.practiceMode}
-        open={expanded}
-        onToggle={(e) => setExpanded(e.currentTarget.open)}
+      <section
+        className="fold fixed analysis-card analysis-compact analysis-fold"
+        hidden={props.hidden}
         aria-label={t('Pick out instruments')}
       >
-        <summary>
-          <ChevronRight size={16} className="fold-chevron" aria-hidden="true" />
-          <span className="fold-title">{t('Pick out instruments')}</span>
-          <span className="fold-meta">
-            {busy
+        <SectionHeading
+          title={t('Pick out instruments')}
+          meta={
+            busy
               ? `${Math.round(progress.percent)} %`
               : result
                 ? `${formatTime(result.start)}–${formatTime(result.end)} · ${
                     hasDetectedNotes(result) ? t('tracks and notes') : t('tracks separated')
                   }`
-                : ''}
-          </span>
-        </summary>
+                : ''
+          }
+        />
         <div className="fold-body">
           <div className="analysis-row">
             <span className="analysis-passage">
@@ -516,8 +514,9 @@ export function AnalysisPanel(props: Props) {
               )}
             </p>
           ) : null}
+          {props.children}
         </div>
-      </details>
+      </section>
     </>
   );
 }

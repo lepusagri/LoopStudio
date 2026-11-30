@@ -55,14 +55,6 @@
   margin: 0;
 }
 
-.analysis-fold > summary {
-  font-weight: 600;
-  cursor: pointer;
-  list-style-position: inside;
-}
-.analysis-fold[open] > summary {
-  margin-bottom: 16px;
-}
 .analysis-fold .analysis-heading h3 {
   display: none;
 }
@@ -312,9 +304,6 @@
 }
 .fold.analysis-fold {
   padding: 0;
-}
-.fold.analysis-fold[open] > summary {
-  margin-bottom: 0;
 }
 .fold.analysis-fold > .fold-body {
   padding: 16px 20px 18px;
