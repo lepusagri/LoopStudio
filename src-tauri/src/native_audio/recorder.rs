@@ -24,6 +24,14 @@ use std::{
 };
 use tauri::Emitter;
 
+/// Seconds on one clock for the output and the input. The streams' own timestamps may come from
+/// different clocks (with ASIO the driver's), so each callback measures its delay on its own
+/// stream and adds it to the time it runs at.
+pub fn clock() -> f64 {
+    static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    EPOCH.get_or_init(Instant::now).elapsed().as_secs_f64()
+}
+
 /// What the output heard at one instant.
 #[derive(Clone, Copy, Debug)]
 pub struct Anchor {
@@ -95,12 +103,18 @@ pub struct Assembler {
     building: Option<Building>,
     pub done: Vec<NewTake>,
     names: Vec<(u16, String)>,
+    /// For a report when no take comes out: frames without a song time, takes begun, takes too
+    /// short to keep.
+    pub unmapped: usize,
+    pub frames: usize,
+    pub begun: usize,
+    pub short: usize,
 }
 
 /// Shortest take kept (song seconds).
 const MIN_TAKE: f64 = 1.0;
-/// A step in song time larger than this ends the take (a seek).
-const JUMP: f64 = 0.05;
+/// A step in song time larger than this ends the take (a seek); smaller ones are clock jitter.
+const JUMP: f64 = 0.2;
 
 impl Assembler {
     pub fn new(names: Vec<(u16, String)>, sample_rate: u32) -> Self {
@@ -110,6 +124,10 @@ impl Assembler {
             building: None,
             done: Vec::new(),
             names,
+            unmapped: 0,
+            frames: 0,
+            begun: 0,
+            short: 0,
         }
     }
 
@@ -119,7 +137,9 @@ impl Assembler {
         let rate = self.sample_rate as f64;
         for i in 0..frames {
             let t = t0 + i as f64 / rate;
+            self.frames += 1;
             let Some((anchor, s)) = anchor.and_then(|a| song_time(&a, t).map(|s| (a, s))) else {
+                self.unmapped += 1;
                 self.finish();
                 continue;
             };
@@ -134,6 +154,7 @@ impl Assembler {
                 .is_some_and(|b| !wrapped(b) && (s - (b.last + step)).abs() <= JUMP);
             if !continues {
                 self.finish();
+                self.begun += 1;
                 self.building = Some(Building {
                     start: s,
                     last: s - step,
@@ -158,6 +179,7 @@ impl Assembler {
         };
         let frames = building.data.first().map_or(0, Vec::len);
         if (frames as f64 / self.sample_rate as f64) * building.tempo < MIN_TAKE {
+            self.short += 1;
             return;
         }
         self.done.push(NewTake {
@@ -242,7 +264,12 @@ where
         .build_input_stream::<T, _, _>(
             *config,
             move |data: &[T], info: &cpal::InputCallbackInfo| {
-                let t0 = info.timestamp().capture.as_nanos() as f64 / 1e9;
+                let timestamp = info.timestamp();
+                let t0 = clock()
+                    - timestamp
+                        .callback
+                        .saturating_duration_since(timestamp.capture)
+                        .as_secs_f64();
                 let frames = data.len() / channels;
                 let mut out = Vec::with_capacity(frames * chosen.len());
                 for frame in data.chunks(channels) {
@@ -425,10 +452,12 @@ fn run(
     let mut assembler = Assembler::new(names.clone(), sample_rate);
     let mut peaks = vec![0f32; names.len()];
     let mut reported = Instant::now();
-    let save = |assembler: &mut Assembler| {
+    let mut saved = 0usize;
+    let mut save = |assembler: &mut Assembler| {
         for take in assembler.done.drain(..) {
             match takes::add(&root, take) {
                 Ok(info) => {
+                    saved += 1;
                     let _ = app.emit("native-take", &info);
                 }
                 Err(message) => {
@@ -482,6 +511,19 @@ fn run(
     }
     assembler.finish();
     save(&mut assembler);
+    if saved == 0 && assembler.frames > sample_rate as usize {
+        let _ = app.emit(
+            "native-record-error",
+            serde_json::json!({ "message": crate::trf!(
+                "No take came out of this recording ({} of {} samples without song time, {} takes begun, {} too short).",
+                "Aus dieser Aufnahme ist kein Take entstanden ({} von {} Samples ohne Songzeit, {} Takes begonnen, {} zu kurz).",
+                assembler.unmapped,
+                assembler.frames,
+                assembler.begun,
+                assembler.short
+            ) }),
+        );
+    }
     let _ = app.emit("native-record-stopped", serde_json::json!({}));
 }
 

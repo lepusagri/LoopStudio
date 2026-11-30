@@ -229,7 +229,7 @@ fn build<T: SizedSample + FromSample<f32>>(
                     .store(player.take_audible(), Ordering::Relaxed);
                 // When the next block's first frame is heard, and the song time there.
                 control.timeline.push(Anchor {
-                    t: timestamp.playback.as_nanos() as f64 / 1e9 + frames as f64 / rate,
+                    t: recorder::clock() + latency,
                     pos: player.position(),
                     rate: player.rate(),
                     playing: player.playing(),
