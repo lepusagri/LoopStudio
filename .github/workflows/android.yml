@@ -59,6 +59,11 @@ jobs:
           # The band session finds the master by mDNS, which needs a multicast lock.
           grep -q CHANGE_WIFI_MULTICAST_STATE "$manifest" || sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|&<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />|' "$manifest"
           grep -q CHANGE_WIFI_MULTICAST_STATE "$manifest"
+          # Native audio engine: recording and monitoring open the input.
+          for permission in RECORD_AUDIO MODIFY_AUDIO_SETTINGS; do
+            grep -q "$permission" "$manifest" || sed -i "s|<uses-permission android:name=\"android.permission.INTERNET\" />|&<uses-permission android:name=\"android.permission.$permission\" />|" "$manifest"
+            grep -q "$permission" "$manifest"
+          done
           activity=$(find src-tauri/gen/android/app/src/main/java -name MainActivity.kt | head -n 1)
           test -n "$activity"
           { grep -m1 '^package ' "$activity"; echo; cat scripts/android/MainActivity.kt; } > MainActivity.kt.new

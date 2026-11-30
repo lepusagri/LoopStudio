@@ -349,7 +349,7 @@ export function TabTools({
           </button>
           <button
             className={tool === 'sound' ? 'tool-card active' : 'tool-card'}
-            disabled={busy || androidPreview}
+            disabled={busy}
             onClick={() => changeEngine('sound')}
           >
             <strong>{t('Sound')}</strong>

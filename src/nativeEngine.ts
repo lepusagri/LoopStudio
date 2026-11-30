@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { EngineLoop, PlaybackEngine } from './audioEngine';
 import type { StemSource } from './stemStream';
 import type { InputChain } from './sound';
+import { ensureMicrophone } from './microphone';
 import { t } from './i18n';
 
 type Opened = { id: number; duration: number; sampleRate: number; bufferSize: number | null; device: string };
@@ -182,6 +183,7 @@ export class NativeEngine implements PlaybackEngine {
   async setMonitor(inputs: number[]): Promise<void> {
     const key = inputs.join(',');
     if (key === this.monitor || this.closed) return;
+    if (inputs.length) await ensureMicrophone();
     this.monitor = key;
     try {
       await invoke('native_monitor', { inputs });
@@ -195,6 +197,7 @@ export class NativeEngine implements PlaybackEngine {
     this.send({ type: 'songMuted', muted });
   }
   async startRecording(project: string): Promise<Recording> {
+    await ensureMicrophone();
     return invoke<Recording>('native_record_start', { project });
   }
   async stopRecording(): Promise<void> {

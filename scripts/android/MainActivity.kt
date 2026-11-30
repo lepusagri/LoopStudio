@@ -42,6 +42,15 @@ class MainActivity : TauriActivity() {
       if (!hasLocalNetwork()) runOnUiThread { requestPermissions(arrayOf(LOCAL_NETWORK), 4780) }
     }
 
+    /** Recording and monitoring: the native engine opens the input only with this permission. */
+    @JavascriptInterface
+    fun hasMicrophone(): Boolean = checkSelfPermission(MICROPHONE) == PackageManager.PERMISSION_GRANTED
+
+    @JavascriptInterface
+    fun requestMicrophone() {
+      if (!hasMicrophone()) runOnUiThread { requestPermissions(arrayOf(MICROPHONE), 4781) }
+    }
+
     /** Android drops multicast packets unless an app holds a multicast lock. */
     @JavascriptInterface
     fun setMulticast(on: Boolean) {
@@ -58,5 +67,6 @@ class MainActivity : TauriActivity() {
 
   companion object {
     const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+    const val MICROPHONE = "android.permission.RECORD_AUDIO"
   }
 }

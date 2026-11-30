@@ -2029,7 +2029,7 @@ function App() {
           badge: lyricsSummary.lines ? `${lyricsSummary.synced}/${lyricsSummary.lines}` : undefined,
         },
         { id: 'score' as const, label: t('Score') },
-        ...(androidPreview ? [] : [{ id: 'sound' as const, label: t('Sound') }]),
+        { id: 'sound' as const, label: t('Sound') },
       ]
     : [];
   const editorSection = editorSections.some((item) => item.id === editorChoice)
@@ -2764,7 +2764,7 @@ function App() {
               />
             }
             sound={
-              nativeAudio && !androidPreview ? (
+              nativeAudio ? (
                 <SoundPanel
                   sound={sound}
                   loopSound={selectedLoop?.sound}

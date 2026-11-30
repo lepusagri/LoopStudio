@@ -1401,4 +1401,6 @@ export const de: Record<string, string> = {
   'Hear this input live through its chain': 'Diesen Eingang live durch seine Kette hören',
   'Switch off direct monitoring on the interface, or you hear yourself twice.':
     'Direct Monitoring am Interface ausschalten, sonst hörst du dich doppelt.',
+  'Recording and monitoring need the microphone. Please allow it for LoopStudio in the Android settings (Apps → LoopStudio → Permissions).':
+    'Aufnehmen und Mithören brauchen das Mikrofon. Bitte erlaube es für LoopStudio in den Android-Einstellungen (Apps → LoopStudio → Berechtigungen).',
 };
