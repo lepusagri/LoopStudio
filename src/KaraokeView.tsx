@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Minus, Moon, Plus, Sun, X } from 'lucide-react';
 import { karaokeAt, lineMelody, vocalSections, voiceLines } from './karaoke';
 import {
@@ -51,6 +51,8 @@ type Props = {
   bpm?: number | null;
   /** The A/B loop, marked on the timeline. */
   loop?: { a: number; b: number } | null;
+  /** The chord line, if the song has chords. */
+  chords?: ReactNode;
   onClose: () => void;
 };
 
@@ -59,7 +61,17 @@ type Props = {
  * filling up word by word, the next line, and a countdown before each entry after a pause.
  * Follows the playback clock, so on a band tablet it follows the master by itself.
  */
-export function KaraokeView({ lyrics, melody = [], clock, duration, title, bpm, loop, onClose }: Props) {
+export function KaraokeView({
+  lyrics,
+  melody = [],
+  clock,
+  duration,
+  title,
+  bpm,
+  loop,
+  chords,
+  onClose,
+}: Props) {
   const time = usePlaybackTime(clock);
   const [settings, setSettings] = useState(loadKaraokeSettings);
   const [controls, setControls] = useState(true);
@@ -132,6 +144,7 @@ export function KaraokeView({ lyrics, melody = [], clock, duration, title, bpm, 
     >
       <header className="karaoke-head">
         <span className="karaoke-title">{title}</span>
+        {chords}
         <span>
           {bpm ? `${Math.round(bpm)} bpm · ` : ''}
           {clockTime(time)} / {clockTime(length)}

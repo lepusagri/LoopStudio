@@ -1229,4 +1229,9 @@ export const de: Record<string, string> = {
     'Für Aufnahmen, die nicht auf A = 440 Hz gestimmt sind. Gilt für Original und Spuren; wird mit dem Song gespeichert.',
   'Fine tuning': 'Feinstimmung',
   '{cents} cents': '{cents} Cent',
+  Chords: 'Akkorde',
+  'Transposed {semitones} (original {chords})': 'Transponiert {semitones} (Original {chords})',
+  Capo: 'Kapo',
+  '{fret}. fret': '{fret}. Bund',
+  'Small: shapes to play with the capo': 'Klein: Griffe mit Kapo',
 };

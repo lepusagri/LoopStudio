@@ -55,6 +55,8 @@ export type Session = {
   lyrics?: string;
   /** Fine tuning of the recording in cents (−50…50), e.g. for a song not tuned to A = 440 Hz. */
   cents?: number;
+  /** Capo fret for the chord shapes (0 = none). */
+  capo?: number;
 };
 export const tuning = [64, 59, 55, 50, 45, 40];
 // German note names call B “H” (and B♭ “B”, written here as A♯).

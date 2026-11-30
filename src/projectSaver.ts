@@ -25,6 +25,8 @@ export type ProjectSaveRequest = {
   lyrics?: string;
   /** Fine tuning of the recording in cents. */
   cents?: number;
+  /** Capo fret for the chord shapes. */
+  capo?: number;
   loops: Loop[];
   /** Separated tracks of the whole song, saved as their own material. */
   songStems?: AnalysisResult | null;
@@ -133,6 +135,7 @@ export class ProjectSaver {
             tempo: request.tempo,
             lyrics: request.lyrics,
             cents: request.cents,
+            capo: request.capo,
           },
           {
             ...workspace,

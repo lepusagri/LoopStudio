@@ -85,6 +85,8 @@ import {
   type NotesReview,
 } from './analysis';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
+import { ChordStrip } from './ChordStrip';
+import { chordsOfScore } from './chords';
 import {
   findCachedAnalysis,
   loadMaterial,
@@ -279,6 +281,8 @@ function App() {
     [semitones, setSemitones] = useState(0);
   /** Fine tuning of the recording in cents; stored with the song, not with a loop. */
   const [cents, setCents] = useState(0);
+  /** Capo fret for the chord shapes; stored with the song. */
+  const [capo, setCapo] = useState(0);
   function changeEngineEnabled(enabled: boolean) {
     setEngineEnabled(enabled);
     writeEngineSetting(enabled);
@@ -432,6 +436,32 @@ function App() {
   toggleSidePanel.current = () => setSideOpen(!sideOpen);
   loopsRef.current = loops;
   const currentRange = useRef({ a, b });
+  // Chords of the score (written or worked out), shown over the waveform and in full screen.
+  const chords = useMemo(() => (scoreDocument ? chordsOfScore(scoreDocument) : []), [scoreDocument]);
+  /** A time in the recording as the score's time (via the link between both, if set). */
+  function scoreTimeOf(time: number) {
+    if (!scoreDocument) return time;
+    const link = scoreState?.alignment;
+    const position =
+      link && validAlignment(link)
+        ? mappedTime(time, link)
+        : scoreDocument.recordingSync
+          ? scoreTimeAt(scoreDocument.recordingSync, time)
+          : time;
+    return Math.max(0, Math.min(scoreDocument.duration, position));
+  }
+  const chordLine = (compact: boolean) =>
+    chords.length ? (
+      <ChordStrip
+        chords={chords}
+        clock={clock}
+        toScore={scoreTimeOf}
+        semitones={semitones}
+        capo={capo}
+        onCapo={compact ? undefined : setCapo}
+        compact={compact}
+      />
+    ) : null;
   currentRange.current = { a, b };
   const [editRequest, setEditRequest] = useState(0);
   const storageFlushRef = useRef<() => Promise<void>>(async () => {});
@@ -577,6 +607,7 @@ function App() {
     setSongTempo(normalizeSongTempo(session?.tempo ?? (source.demo ? { bpm: 100 } : undefined)));
     setLyrics(session?.lyrics ?? '');
     setCents(clampCents(session?.cents ?? 0));
+    setCapo(Math.round(Math.min(11, Math.max(0, session?.capo ?? 0))) || 0);
     setNotes([]);
     setTracks([]);
     setTrack(-1);
@@ -669,6 +700,7 @@ function App() {
       tempo: songTempo,
       lyrics: lyrics || undefined,
       cents: cents || undefined,
+      capo: capo || undefined,
     };
     store.current = [session, ...store.current.filter((item) => item.key !== media.key)].slice(0, 100);
     const snapshot = [...store.current];
@@ -678,7 +710,7 @@ function App() {
       .catch(() =>
         setMessage(t('Practice sessions could not be saved. Please check disk space and permissions.')),
       );
-  }, [ready, media?.key, loops, speed, offset, songTempo, lyrics, cents, project?.path]);
+  }, [ready, media?.key, loops, speed, offset, songTempo, lyrics, cents, capo, project?.path]);
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       if (event.code === 'Escape') {
@@ -1551,6 +1583,7 @@ function App() {
           tempo: songTempo,
           lyrics: lyrics || undefined,
           cents: cents || undefined,
+          capo: capo || undefined,
         };
         const projectScore =
           scoreDocument ??
@@ -1634,6 +1667,7 @@ function App() {
       tempo: songTempo,
       lyrics: lyrics || undefined,
       cents: cents || undefined,
+      capo: capo || undefined,
       loops,
       songStems,
       workspace: { selectedLoopId, a, b, looping, view, volume },
@@ -1657,6 +1691,7 @@ function App() {
     songTempo,
     lyrics,
     cents,
+    capo,
     offset,
     a,
     b,
@@ -1935,6 +1970,7 @@ function App() {
           title={media.name}
           bpm={songTempo.bpm}
           loop={a !== null && b !== null ? { a, b } : null}
+          chords={chordLine(true)}
           onClose={closeKaraoke}
         />
       )}
@@ -1943,16 +1979,8 @@ function App() {
           doc={scoreDocument}
           track={scoreDocument.tracks.some((item) => item.id === track) ? track : -1}
           clock={clock}
-          toScore={(time) => {
-            const link = scoreState?.alignment;
-            const position =
-              link && validAlignment(link)
-                ? mappedTime(time, link)
-                : scoreDocument.recordingSync
-                  ? scoreTimeAt(scoreDocument.recordingSync, time)
-                  : time;
-            return Math.max(0, Math.min(scoreDocument.duration, position));
-          }}
+          toScore={scoreTimeOf}
+          chords={chordLine(true)}
           title={project?.snapshot.name || media.name}
           subtitle={setlistPosition}
           lyrics={lyricLines}
@@ -2228,6 +2256,7 @@ function App() {
             {media?.kind === 'audio' && (
               <LyricsOverlay lines={timedLyrics} clock={clock} display={lyricsDisplay} placement="band" />
             )}
+            {chordLine(false)}
             {practiceMode && scoreDocument && scoreCard}
             <Timeline
               key={sourceVersion}
