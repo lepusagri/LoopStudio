@@ -1,6 +1,12 @@
 name: Build installers
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish the installers as a GitHub release (tag v<version> from package.json)
+        type: choice
+        options: [none, prerelease, release]
+        default: none
 jobs:
   windows:
     runs-on: windows-latest
@@ -170,3 +176,43 @@ jobs:
           path: installers/
           compression-level: 0
           retention-days: 30
+  release:
+    if: ${{ inputs.release != 'none' }}
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ inputs.release }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="v$version"
+          mkdir upload
+          # Light and offline builds share file names on Linux, and both artifacts have a
+          # SHA256SUMS.txt: give every file a unique name.
+          find dist -type f | while read -r file; do
+            name="$(basename "$file")"
+            variant="$(basename "$(dirname "$file")")"
+            case "$file" in *Windows*) os=Windows ;; *) os=Linux ;; esac
+            if [ "$name" = SHA256SUMS.txt ]; then
+              name="SHA256SUMS-$os.txt"
+            elif [ "$variant" = light ] || [ "$variant" = offline ]; then
+              echo "$name" | grep -qi "$variant" || name="${variant^}-$name"
+            fi
+            cp "$file" "upload/$name"
+          done
+          ls -la upload
+          flags=()
+          [ "$KIND" = prerelease ] && flags+=(--prerelease)
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" upload/* --clobber
+          else
+            gh release create "$tag" upload/* --target "$GITHUB_SHA" --title "LoopStudio $version" --generate-notes "${flags[@]}"
+          fi
