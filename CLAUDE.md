@@ -73,6 +73,11 @@ $env:LOOPSTUDIO_TOOLS_RUNTIME = "$t\LoopStudio-tools-runtime"
 npm run tauri dev
 ```
 
+Native Audio-Engine mit ASIO (Rust-Feature `asio`): einmalig `winget install LLVM.LLVM`, dann im
+Arbeitsordner `. .\scripts\setup-asio.ps1` (lädt das ASIO-SDK, setzt `CPAL_ASIO_DIR` und `LIBCLANG_PATH`)
+und `npm.cmd run tauri dev -- --features asio`. Immer `npm.cmd`, nicht `npm`: Das PowerShell-Skript
+`npm.ps1` verschluckt das erste `--`, dann fehlt das Feature ohne Fehlermeldung.
+
 Die Analyse-Laufzeit (ONNX Runtime, Modelle) liegt nur im Hauptordner; ohne die Variablen
 meldet die App „Native Analyse noch nicht bereit“.
 `build-local.ps1` kopiert das neu gebaute Analyseprogramm nur nach `C:\Repositories\LoopStudio-runtime`,

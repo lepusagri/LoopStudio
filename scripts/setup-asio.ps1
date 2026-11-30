@@ -2,7 +2,8 @@
 # ASIO SDK (GPLv3 option since October 2025) to .installer\asio-sdk and points CPAL_ASIO_DIR at
 # it, and finds LLVM, which the ASIO bindings need (bindgen). Dot-source it:
 #   . .\scripts\setup-asio.ps1
-#   npm run tauri dev -- --features asio
+#   npm.cmd run tauri dev -- --features asio
+# (npm.cmd, not npm: the PowerShell shim npm.ps1 swallows the first "--".)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $sdkRoot = Join-Path $root '.installer\asio-sdk'
