@@ -18,6 +18,7 @@ import {
   SEPARATE_MAX_SECONDS,
   DETECT_MAX_SECONDS,
 } from './analysis';
+import type { AudioEngine } from './audioEngine';
 import { correctionFor } from './bandTransport';
 import { t } from './i18n';
 
@@ -43,6 +44,8 @@ type Props = {
   volume: number;
   /** Plays no separated tracks and does not even load them (band tablet without its own sound). */
   silent?: boolean;
+  /** The audio engine while it plays the sound: the tracks then play through it as well. */
+  engine?: AudioEngine | null;
   practiceMode?: boolean;
   settings: GlobalSettings;
   settingsReady: boolean;
@@ -96,8 +99,57 @@ export function AnalysisPanel(props: Props) {
     result ? [result.start, result.end, result.stems.map((s) => [s.id, s.path])] : null,
   );
   const silent = !!props.silent;
+  // Through the audio engine, the tracks follow tempo, pitch and loop exactly like the original.
+  // Tracks with different offsets, or ones the engine could not read, play the older way below.
+  const engine = props.engine ?? null;
+  const [streamFailed, setStreamFailed] = useState('');
+  const stream =
+    engine && result?.stems.length && isTauri() && streamFailed !== audioIdentity
+      ? streamDescription(result)
+      : '';
   useEffect(() => {
-    if (!result || silent) return;
+    if (!stream || !engine || silent) return;
+    const video = player.current;
+    const { source, start, end, ids } = JSON.parse(stream) as StreamDescription;
+    const failed = () => setStreamFailed(audioIdentity);
+    engine.setStemErrorHandler(failed);
+    let frame = 0,
+      closed = false,
+      wanted: boolean | null = null;
+    const tick = () => {
+      if (!video || closed) return;
+      const { mixing: enabled, levels: gains, volume } = mixerState.current;
+      if (enabled !== wanted) {
+        wanted = enabled;
+        engine.setStems(enabled ? source : null).catch((e: unknown) => {
+          console.error(e);
+          if (!closed) failed();
+        });
+      }
+      const inMix = enabled && passagePosition(video.currentTime, start, end) !== null;
+      const mute = mixerState.current.onOriginalMuted;
+      if (mute) mute(inMix);
+      else video.muted = inMix;
+      const anySolo = Object.values(gains).some((g) => g.solo);
+      engine.setStemGains(
+        ids.map((id) => stemVolume(gains[id] || { muted: false, solo: false, volume: 1 }, anySolo, volume)),
+      );
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      closed = true;
+      cancelAnimationFrame(frame);
+      engine.setStemErrorHandler(null);
+      void engine.setStems(null);
+      const mute = mixerState.current.onOriginalMuted;
+      if (mute) mute(false);
+      else if (video) video.muted = false;
+    };
+  }, [stream, engine, player, silent, audioIdentity]);
+
+  useEffect(() => {
+    if (!result || silent || stream) return;
     const video = player.current;
     const audio = result.stems.map((stem) => {
       const element = new Audio(convertFileSrc(stem.path));
@@ -189,7 +241,7 @@ export function AnalysisPanel(props: Props) {
       if (mute) mute(false);
       else if (video) video.muted = false;
     };
-  }, [audioIdentity, player, silent]);
+  }, [audioIdentity, player, silent, stream]);
 
   async function analyze(mode: Step) {
     if (!props.valid || props.start === null || props.end === null || busy || !props.settingsReady) return;
@@ -507,4 +559,23 @@ export function AnalysisPanel(props: Props) {
       )}
     </>
   );
+}
+
+type StreamDescription = {
+  source: { paths: string[]; origin: number };
+  start: number;
+  end: number;
+  ids: number[];
+};
+/** What the engine needs to stream a result's tracks, or '' when their offsets differ. */
+function streamDescription(result: AnalysisResult): string {
+  const offset = result.stems[0]?.audioOffset ?? 0;
+  if (result.stems.some((stem) => (stem.audioOffset ?? 0) !== offset)) return '';
+  const description: StreamDescription = {
+    source: { paths: result.stems.map((stem) => stem.path), origin: result.start - offset },
+    start: result.start,
+    end: result.end,
+    ids: result.stems.map((stem) => stem.id),
+  };
+  return JSON.stringify(description);
 }

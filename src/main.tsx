@@ -2394,6 +2394,7 @@ function App() {
               key={sourceVersion}
               player={player.ref}
               onOriginalMuted={player.setOriginalMuted}
+              engine={player.engine}
               nativePath={media.nativePath}
               blob={media.blob}
               start={a}
