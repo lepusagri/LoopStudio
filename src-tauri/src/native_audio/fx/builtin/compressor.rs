@@ -126,10 +126,11 @@ impl Plugin for Compressor {
     fn param(&self, id: &str) -> Option<f64> {
         index(id).map(|i| self.values[i])
     }
-    fn activate(&mut self, rate: u32) {
+    fn activate(&mut self, rate: u32) -> Result<(), String> {
         self.rate = rate as f64;
         self.update();
         self.reset();
+        Ok(())
     }
     fn reset(&mut self) {
         self.reduction = 0.0;
@@ -171,7 +172,7 @@ mod tests {
         let mut compressor = Compressor::default();
         compressor.set_param("threshold", -20.0);
         compressor.set_param("ratio", 4.0);
-        compressor.activate(48_000);
+        compressor.activate(48_000).unwrap();
         // 20 dB over the threshold → about 5 dB over it.
         let loud = level_after(&mut compressor, 1.0);
         assert!((loud + 15.0).abs() < 1.5, "{loud}");

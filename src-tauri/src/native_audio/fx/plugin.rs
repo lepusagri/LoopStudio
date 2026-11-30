@@ -25,6 +25,16 @@ impl ParamInfo {
     }
 }
 
+/// A file a plugin reads (an amp model, an impulse response).
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileSlot {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// File name extensions without the dot ("nam", "wav").
+    pub extensions: &'static [&'static str],
+}
+
 /// What every link of a chain can do, built in or loaded from outside.
 ///
 /// The chain starts mono (one guitar) and becomes stereo at the first plugin that says so.
@@ -39,8 +49,17 @@ pub trait Plugin: Send {
     /// Sets parameter `id` (already clamped by the chain). Unknown ids are ignored.
     fn set_param(&mut self, id: &str, value: f64);
     fn param(&self, id: &str) -> Option<f64>;
+    fn files(&self) -> &'static [FileSlot] {
+        &[]
+    }
+    /// Reads the file for slot `id`. Called before `activate`, outside the callback.
+    fn load_file(&mut self, id: &str, path: &std::path::Path) -> Result<(), String> {
+        let _ = path;
+        Err(format!("no file slot \"{id}\""))
+    }
     /// Prepares for `rate`; may allocate. Called before the first block, outside the callback.
-    fn activate(&mut self, rate: u32);
+    /// Fails when the plugin cannot run at that rate.
+    fn activate(&mut self, rate: u32) -> Result<(), String>;
     /// Forgets the sound so far (tails, envelopes), without allocating.
     fn reset(&mut self);
     /// Processes one block in place. `left` and `right` have the same length.

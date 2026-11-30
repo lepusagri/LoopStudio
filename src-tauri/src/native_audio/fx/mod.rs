@@ -11,7 +11,9 @@
 
 pub mod builtin;
 pub mod chain;
+mod convolver;
 pub mod plugin;
+pub mod wav;
 
 pub use chain::{Chain, ChainSpec, LinkSpec};
 

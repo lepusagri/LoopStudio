@@ -167,8 +167,9 @@ impl Plugin for Reverb {
             _ => None,
         }
     }
-    fn activate(&mut self, rate: u32) {
+    fn activate(&mut self, rate: u32) -> Result<(), String> {
         self.sides = [Side::new(rate, 0), Side::new(rate, SPREAD)];
+        Ok(())
     }
     fn reset(&mut self) {
         for side in &mut self.sides {
@@ -202,7 +203,7 @@ mod tests {
     fn a_click_leaves_a_tail_that_dies_away() {
         let mut reverb = Reverb::default();
         reverb.set_param("mix", 100.0);
-        reverb.activate(48_000);
+        reverb.activate(48_000).unwrap();
         let n = 48_000 * 4;
         let mut left = vec![0f32; n];
         let mut right = vec![0f32; n];
@@ -220,7 +221,7 @@ mod tests {
     fn no_mix_is_dry() {
         let mut reverb = Reverb::default();
         reverb.set_param("mix", 0.0);
-        reverb.activate(48_000);
+        reverb.activate(48_000).unwrap();
         let mut left = vec![0.5f32; 100];
         let mut right = vec![0.5f32; 100];
         reverb.process(&mut left, &mut right);

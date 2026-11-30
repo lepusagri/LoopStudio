@@ -13,6 +13,8 @@ pub struct LinkSpec {
     pub bypass: bool,
     /// Parameters by id; missing ones keep the plugin's default.
     pub params: BTreeMap<String, f64>,
+    /// Files by slot ("model", "ir"): absolute paths.
+    pub files: BTreeMap<String, String>,
 }
 
 /// A chain as presets store it.
@@ -49,7 +51,10 @@ impl Chain {
                 let value = link.params.get(info.id).copied().unwrap_or(info.default);
                 plugin.set_param(info.id, info.clamp(value));
             }
-            plugin.activate(rate);
+            for (slot, path) in &link.files {
+                plugin.load_file(slot, std::path::Path::new(path))?;
+            }
+            plugin.activate(rate)?;
             links.push(Link {
                 plugin,
                 bypass: link.bypass,
@@ -108,6 +113,7 @@ mod tests {
             kind: kind.into(),
             bypass: false,
             params: params.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+            files: BTreeMap::new(),
         }
     }
 
@@ -195,5 +201,35 @@ mod tests {
         assert!(left.iter().chain(&right).all(|v| v.is_finite()));
         // The reverb's two sides are not the same.
         assert!(left.iter().zip(&right).any(|(l, r)| (l - r).abs() > 1e-4));
+    }
+
+    #[test]
+    fn amp_and_cabinet_load_their_files_and_missing_files_are_reported() {
+        let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src/native_audio/fx/testdata");
+        let mut amp = link("nam", &[("size", 0.0)]);
+        amp.files.insert(
+            "model".into(),
+            data.join("slimmable_container.nam").display().to_string(),
+        );
+        let spec = ChainSpec {
+            links: vec![link("gate", &[]), amp.clone(), link("cabinet", &[])],
+            level_db: 0.0,
+        };
+        let mut chain = Chain::build(&spec, 48_000).unwrap();
+        let mut left: Vec<f32> = (0..2_048).map(|i| 0.3 * (i as f32 * 0.05).sin()).collect();
+        let mut right = vec![0.0; 2_048];
+        chain.process(&mut left, &mut right);
+        assert!(left.iter().all(|v| v.is_finite()) && left == right);
+
+        amp.files.insert(
+            "model".into(),
+            data.join("missing.nam").display().to_string(),
+        );
+        let spec = ChainSpec {
+            links: vec![amp],
+            level_db: 0.0,
+        };
+        assert!(Chain::build(&spec, 48_000).is_err());
     }
 }

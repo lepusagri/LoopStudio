@@ -165,10 +165,11 @@ impl Plugin for Eq {
     fn param(&self, id: &str) -> Option<f64> {
         band(id).map(|b| self.gains[b])
     }
-    fn activate(&mut self, rate: u32) {
+    fn activate(&mut self, rate: u32) -> Result<(), String> {
         self.rate = rate as f64;
         self.update();
         self.reset();
+        Ok(())
     }
     fn reset(&mut self) {
         for band in &mut self.bands {
@@ -210,7 +211,7 @@ mod tests {
     #[test]
     fn flat_is_untouched() {
         let mut eq = Eq::default();
-        eq.activate(48_000);
+        eq.activate(48_000).unwrap();
         let mut left = vec![0.25f32, -0.5, 0.75];
         let mut right = vec![0.0; 3];
         eq.process(&mut left, &mut right);
@@ -220,7 +221,7 @@ mod tests {
     #[test]
     fn each_band_moves_its_own_range() {
         let mut eq = Eq::default();
-        eq.activate(48_000);
+        eq.activate(48_000).unwrap();
         eq.set_param("bass", 9.0);
         assert!((response(&mut eq, 40.0) - 9.0).abs() < 1.0);
         assert!(response(&mut eq, 5_000.0).abs() < 0.5);

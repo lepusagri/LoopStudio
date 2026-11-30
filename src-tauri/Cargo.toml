@@ -41,6 +41,10 @@ mdns-sd = { version = "0.22", default-features = false }
 symphonia = { version = "0.5", default-features = false, features = ["ogg", "vorbis", "wav", "pcm", "mp3", "aac", "isomp4", "flac", "alac", "mkv"] }
 # Recorded takes as FLAC, pure Rust (Apache-2.0).
 flacenc = { version = "0.5", default-features = false }
+# Effect chains: Neural Amp Modeler captures (A1 and A2), pure Rust (MIT).
+nam-rs = "0.4.1"
+# Effect chains: FFT for the cabinet's convolution, pure Rust (MIT/Apache-2.0).
+realfft = "3"
 
 [dev-dependencies]
 # Test files for the engine's track reader (the analysis writes its tracks with it).

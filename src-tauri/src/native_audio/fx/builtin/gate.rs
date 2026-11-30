@@ -106,10 +106,11 @@ impl Plugin for Gate {
             _ => None,
         }
     }
-    fn activate(&mut self, rate: u32) {
+    fn activate(&mut self, rate: u32) -> Result<(), String> {
         self.rate = rate as f64;
         self.update();
         self.reset();
+        Ok(())
     }
     fn reset(&mut self) {
         self.peak = 0.0;
@@ -162,7 +163,7 @@ mod tests {
     fn quiet_hum_is_silenced_and_playing_passes() {
         let mut gate = Gate::default();
         gate.set_param("threshold", -40.0);
-        gate.activate(48_000);
+        gate.activate(48_000).unwrap();
         let hum = run(&mut gate, 0.001, 48_000);
         assert!(hum[24_000..].iter().all(|v| v.abs() < 1e-5));
         let note = run(&mut gate, 0.5, 4_800);
@@ -176,7 +177,7 @@ mod tests {
         let mut gate = Gate::default();
         gate.set_param("threshold", -40.0);
         gate.set_param("release", 20.0);
-        gate.activate(48_000);
+        gate.activate(48_000).unwrap();
         run(&mut gate, 0.5, 4_800);
         let after = run(&mut gate, 0.002, 48_000);
         assert!(after[24_000..].iter().all(|v| v.abs() < 1e-5));
