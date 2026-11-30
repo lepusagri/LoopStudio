@@ -216,7 +216,7 @@ fn validate(project: &Project) -> Result<(), String> {
     }
     Ok(())
 }
-fn project_at(path: &Path) -> Result<(PathBuf, Project), String> {
+pub(crate) fn project_at(path: &Path) -> Result<(PathBuf, Project), String> {
     let path = fs::canonicalize(path).map_err(|e| {
         crate::trf!(
             "The project could not be opened: {e}",

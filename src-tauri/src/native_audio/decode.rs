@@ -70,6 +70,8 @@ pub fn decode_file(path: &Path) -> Result<Decoded, String> {
             Err(SymphoniaError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
                 break
             }
+            // FLAC ends with an "end of stream" of its own.
+            Err(SymphoniaError::IoError(_)) if !data.is_empty() => break,
             Err(SymphoniaError::ResetRequired) => {
                 decoder.reset();
                 continue;

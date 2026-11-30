@@ -5,14 +5,15 @@
 
 use super::devices::{self, AudioSettings};
 use super::feed::Feed;
-use super::player::{Command, Original, Player, StemSource};
+use super::player::{Command, Original, Player, StemSource, TakeSound};
+use super::recorder::{self, Anchor, Recorder, Timeline};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         mpsc, Arc, Mutex,
     },
     thread,
@@ -28,6 +29,11 @@ struct Control {
     device_latency: AtomicU64,
     failed: Mutex<Option<String>>,
     stems_failed: AtomicBool,
+    /// Clicks left in a running count-in.
+    count_in: AtomicU32,
+    /// Whether the chosen take can be heard (played at the current tempo and pitch).
+    take_audible: AtomicBool,
+    timeline: Arc<Timeline>,
 }
 
 impl Control {
@@ -43,10 +49,15 @@ pub struct Engine {
     control: Arc<Control>,
     stop: mpsc::Sender<()>,
     feed: Option<Arc<Feed>>,
+    settings: AudioSettings,
+    output_device: Option<cpal::Device>,
+    sample_rate: u32,
+    recorder: Option<Recorder>,
 }
 
 impl Drop for Engine {
     fn drop(&mut self) {
+        self.recorder.take();
         let _ = self.stop.send(());
         if let Some(feed) = self.feed.take() {
             feed.close();
@@ -66,6 +77,10 @@ pub struct Opened {
     sample_rate: u32,
     buffer_size: Option<u32>,
     device: String,
+    /// The device opened. With ASIO the input must use this one: only one driver can be loaded,
+    /// and while it is, cpal cannot list or find any other.
+    #[serde(skip)]
+    output_device: Option<cpal::Device>,
 }
 
 fn stream_error(e: impl std::fmt::Display) -> String {
@@ -140,6 +155,7 @@ fn run_stream(
                 sample_rate: rate,
                 buffer_size: settings.buffer_size,
                 device: name,
+                output_device: Some(device.clone()),
             },
         ))
     })();
@@ -205,6 +221,21 @@ fn build<T: SizedSample + FromSample<f32>>(
                     .position
                     .store(player.position().to_bits(), Ordering::Relaxed);
                 control.playing.store(player.playing(), Ordering::Relaxed);
+                control
+                    .count_in
+                    .store(player.count_in_left(), Ordering::Relaxed);
+                control
+                    .take_audible
+                    .store(player.take_audible(), Ordering::Relaxed);
+                // When the next block's first frame is heard, and the song time there.
+                control.timeline.push(Anchor {
+                    t: recorder::clock() + latency,
+                    pos: player.position(),
+                    rate: player.rate(),
+                    playing: player.playing(),
+                    loop_range: player.loop_range(),
+                    semitones: player.semitones(),
+                });
                 if player.stems_failed().is_some() {
                     control.stems_failed.store(true, Ordering::Relaxed);
                 }
@@ -226,6 +257,7 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         return Err(stream_error("not allowed"));
     }
     let settings = devices::load(&app);
+    let stream_settings = settings.clone();
     let decoded = tauri::async_runtime::spawn_blocking(move || {
         super::decode::decode_file(&PathBuf::from(path))
     })
@@ -242,13 +274,24 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         device_latency: AtomicU64::new(0f64.to_bits()),
         failed: Mutex::new(None),
         stems_failed: AtomicBool::new(false),
+        count_in: AtomicU32::new(0),
+        take_audible: AtomicBool::new(false),
+        timeline: Arc::new(Timeline::default()),
     });
     let (stop_tx, stop_rx) = mpsc::channel();
     let (opened_tx, opened_rx) = mpsc::channel();
     let stream_control = control.clone();
     thread::Builder::new()
         .name("loopstudio-audio".into())
-        .spawn(move || run_stream(settings, original, stream_control, stop_rx, opened_tx))
+        .spawn(move || {
+            run_stream(
+                stream_settings,
+                original,
+                stream_control,
+                stop_rx,
+                opened_tx,
+            )
+        })
         .map_err(|e| e.to_string())?;
     let mut info = tauri::async_runtime::spawn_blocking(move || {
         opened_rx
@@ -265,6 +308,10 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         control: control.clone(),
         stop: stop_tx,
         feed: None,
+        settings,
+        output_device: info.output_device.take(),
+        sample_rate: info.sample_rate,
+        recorder: None,
     });
     // The position for the interface, until the engine is closed.
     let weak = Arc::downgrade(&control);
@@ -277,7 +324,13 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
             let playing = control.playing.load(Ordering::Relaxed);
             let _ = events.emit(
                 "native-audio-time",
-                serde_json::json!({"time": position, "playing": playing, "latency": latency}),
+                serde_json::json!({
+                    "time": position,
+                    "playing": playing,
+                    "latency": latency,
+                    "countIn": control.count_in.load(Ordering::Relaxed),
+                    "takeAudible": control.take_audible.load(Ordering::Relaxed),
+                }),
             );
             if let Some(error) = control.failed.lock().ok().and_then(|f| f.clone()) {
                 let _ = events.emit("native-audio-error", serde_json::json!({"message": error}));
@@ -332,6 +385,19 @@ pub enum EngineCommand {
     StemGains {
         gains: Vec<f32>,
     },
+    /// Clicks (seconds from now, accented), then plays from `from` at `play_at` seconds.
+    #[serde(rename_all = "camelCase")]
+    CountIn {
+        from: f64,
+        clicks: Vec<(f64, bool)>,
+        play_at: f64,
+    },
+    TakeGains {
+        gains: Vec<f32>,
+    },
+    SongMuted {
+        muted: bool,
+    },
 }
 
 #[tauri::command]
@@ -350,6 +416,17 @@ pub fn native_engine_command(
         EngineCommand::Loop { start, end } => Command::Loop(start.zip(end)),
         EngineCommand::Volume { volume } => Command::Volume(volume),
         EngineCommand::StemGains { gains } => Command::StemGains(gains),
+        EngineCommand::CountIn {
+            from,
+            clicks,
+            play_at,
+        } => Command::CountIn {
+            from,
+            clicks: clicks.into_iter().take(64).collect(),
+            play_at: play_at.clamp(0.0, 60.0),
+        },
+        EngineCommand::TakeGains { gains } => Command::TakeGains(gains),
+        EngineCommand::SongMuted { muted } => Command::SongMuted(muted),
     });
     Ok(())
 }
@@ -388,4 +465,103 @@ pub fn native_engine_stems(
     engine.control.send(Command::Stems(Some((source, origin))));
     engine.feed = Some(feed);
     Ok(())
+}
+
+/// Starts recording the inputs from the audio settings into the project's takes.
+#[tauri::command]
+pub async fn native_record_start(
+    app: tauri::AppHandle,
+    project: String,
+) -> Result<recorder::Recording, String> {
+    let root = super::takes::project_root(&project)?;
+    let (settings, rate, timeline, output_device) = {
+        let state = app.state::<NativeEngineState>();
+        let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+        let engine = engine.as_mut().ok_or("no engine")?;
+        engine.recorder.take();
+        // Inputs and their names may have changed since the device was opened.
+        let mut settings = devices::load(&app);
+        settings.mode = engine.settings.mode;
+        settings.device = engine.settings.device.clone();
+        (
+            settings,
+            engine.sample_rate,
+            engine.control.timeline.clone(),
+            engine.output_device.clone(),
+        )
+    };
+    let events = app.clone();
+    let (recorder, recording) = tauri::async_runtime::spawn_blocking(move || {
+        recorder::start(events, settings, output_device, rate, root, timeline)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let state = app.state::<NativeEngineState>();
+    let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+    match engine.as_mut() {
+        Some(engine) => {
+            engine.recorder = Some(recorder);
+            Ok(recording)
+        }
+        None => Err("no engine".into()),
+    }
+}
+
+/// Stops recording; the last take is saved before the answer.
+#[tauri::command]
+pub async fn native_record_stop(app: tauri::AppHandle) -> Result<(), String> {
+    let recorder = {
+        let state = app.state::<NativeEngineState>();
+        let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+        engine.as_mut().and_then(|e| e.recorder.take())
+    };
+    tauri::async_runtime::spawn_blocking(move || drop(recorder))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Hears take `id` of `project` along (none: no take).
+#[tauri::command]
+pub async fn native_engine_take(
+    app: tauri::AppHandle,
+    project: Option<String>,
+    id: Option<String>,
+) -> Result<(), String> {
+    let sound = match project.zip(id) {
+        Some((project, id)) => Some(
+            tauri::async_runtime::spawn_blocking(move || -> Result<TakeSound, String> {
+                let (take, files) = super::takes::take_files(&project, &id)?;
+                let mut tracks = Vec::new();
+                let mut rate = take.sample_rate;
+                for file in files {
+                    let decoded = super::decode::decode_file(&file)?;
+                    rate = decoded.rate;
+                    tracks.push(Arc::new(decoded.data.iter().step_by(2).copied().collect()));
+                }
+                Ok(TakeSound {
+                    start: take.start,
+                    tempo: take.tempo,
+                    semitones: take.semitones,
+                    rate,
+                    tracks,
+                })
+            })
+            .await
+            .map_err(|e| e.to_string())??,
+        ),
+        None => None,
+    };
+    let state = app.state::<NativeEngineState>();
+    let engine = state.0.lock().map_err(|e| e.to_string())?;
+    let engine = engine.as_ref().ok_or("no engine")?;
+    engine.control.send(Command::Take(sound));
+    Ok(())
+}
+
+/// The open engine's device and mode, if any.
+pub fn open_device(app: &tauri::AppHandle) -> Option<(devices::Mode, cpal::Device)> {
+    let state = app.state::<NativeEngineState>();
+    let engine = state.0.lock().ok()?;
+    let engine = engine.as_ref()?;
+    Some((engine.settings.mode, engine.output_device.clone()?))
 }

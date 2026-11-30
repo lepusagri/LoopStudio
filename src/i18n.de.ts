@@ -1286,4 +1286,31 @@ export const de: Record<string, string> = {
     'Bei ASIO stellt oft der Treiber den Puffer selbst ein (in seinem eigenen Bedienfeld). Geht das Gerät verloren, spielt der Player weiter und sagt es.',
   'If the device is lost, playback goes back to the player and says so.':
     'Geht das Gerät verloren, spielt der Player weiter und sagt es.',
+  'Recording takes': 'Takes aufnehmen',
+  'Input device': 'Eingabegerät',
+  'Input {n}': 'Eingang {n}',
+  'Name of input {n}': 'Name von Eingang {n}',
+  'Guitar, vocals …': 'Gitarre, Gesang …',
+  'This device has no inputs.': 'Dieses Gerät hat keine Eingänge.',
+  'Take offset (ms)': 'Take-Versatz (ms)',
+  'The device reports its delays, and takes are laid accordingly. If a take still sounds late against the song, enter how many milliseconds it should move earlier.':
+    'Das Gerät meldet seine Verzögerungen, danach werden die Takes angelegt. Klingt ein Take trotzdem zu spät gegenüber dem Song, hier eintragen, um wie viele Millisekunden er früher liegen soll.',
+  'Takes in this loop': 'Takes in diesem Loop',
+  'Takes without loop': 'Takes ohne Loop',
+  'Count-in … {beats}': 'Vorzähler … {beats}',
+  'Recording · take {number}': 'Aufnahme · Take {number}',
+  Takes: 'Takes',
+  'Take {number} · {tempo} %': 'Take {number} · {tempo} %',
+  good: 'gut',
+  'No takes yet. ● records, after a count-in.': 'Noch keine Takes. ● nimmt auf, nach einem Vorzähler.',
+  'Good takes always stay; of the others the last ten per loop.':
+    'Gute Takes bleiben immer; von den anderen die letzten zehn pro Loop.',
+  Good: 'Gut',
+  'Take alone': 'Take allein',
+  'Played at {tempo} %{pitch}: set that to hear it.':
+    'Gespielt bei {tempo} %{pitch}: zum Anhören so einstellen.',
+  'Take {number}': 'Take {number}',
+  'Stop recording (R)': 'Aufnahme beenden (R)',
+  'Record a take (R)': 'Take aufnehmen (R)',
+  'The take could not be changed: {reason}': 'Der Take konnte nicht geändert werden: {reason}',
 };

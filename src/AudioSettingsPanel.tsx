@@ -46,6 +46,25 @@ export function AudioSettingsPanel({ settings, onChange }: Props) {
     host?.devices.find((item) => item.id === settings.device) ?? host?.devices.find((item) => item.isDefault);
   const change = (patch: Partial<AudioSettings>) => onChange({ ...settings, ...patch });
   const pairs = Math.max(1, Math.floor((device?.outputChannels ?? 2) / 2));
+  const input =
+    host?.inputs?.find((item) => item.id === settings.inputDevice) ??
+    host?.inputs?.find((item) => item.isDefault);
+  const inputChannels = Math.min(
+    8,
+    settings.mode === 'asio' ? (device?.inputChannels ?? 0) : (input?.channels ?? 0),
+  );
+  const toggleInput = (channel: number, on: boolean) =>
+    change({
+      inputs: on
+        ? [...settings.inputs.filter((c) => c !== channel), channel].sort((x, y) => x - y)
+        : settings.inputs.filter((c) => c !== channel),
+    });
+  const nameInput = (channel: number, name: string) => {
+    const names = [...settings.inputNames];
+    while (names.length <= channel) names.push('');
+    names[channel] = name;
+    change({ inputNames: names });
+  };
 
   return (
     <section className="instrument-card audio-settings">
@@ -152,6 +171,64 @@ export function AudioSettingsPanel({ settings, onChange }: Props) {
                 ))}
               </select>
             </label>
+            <div className="audio-recording">
+              <strong>{t('Recording takes')}</strong>
+              {settings.mode === 'native' && (
+                <label>
+                  {t('Input device')}
+                  <select
+                    value={input?.id ?? ''}
+                    onChange={(event) => change({ inputDevice: event.target.value || null })}
+                  >
+                    {!host?.inputs?.length && <option value="">{t('No device found')}</option>}
+                    {host?.inputs?.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                        {item.isDefault ? ` (${t('default')})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {Array.from({ length: inputChannels }, (_, channel) => (
+                <div key={channel} className="audio-input-row">
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={settings.inputs.includes(channel)}
+                      onChange={(event) => toggleInput(channel, event.target.checked)}
+                    />
+                    {t('Input {n}', { n: channel + 1 })}
+                  </label>
+                  <input
+                    type="text"
+                    aria-label={t('Name of input {n}', { n: channel + 1 })}
+                    placeholder={t('Guitar, vocals …')}
+                    value={settings.inputNames[channel] ?? ''}
+                    onChange={(event) => nameInput(channel, event.target.value)}
+                  />
+                </div>
+              ))}
+              {inputChannels === 0 && <p>{t('This device has no inputs.')}</p>}
+              <label>
+                {t('Take offset (ms)')}
+                <input
+                  type="number"
+                  step="1"
+                  min="-500"
+                  max="500"
+                  value={settings.recordOffsetMs}
+                  onChange={(event) =>
+                    change({ recordOffsetMs: Math.max(-500, Math.min(500, Number(event.target.value) || 0)) })
+                  }
+                />
+              </label>
+              <p>
+                {t(
+                  'The device reports its delays, and takes are laid accordingly. If a take still sounds late against the song, enter how many milliseconds it should move earlier.',
+                )}
+              </p>
+            </div>
             <p>
               {settings.mode === 'asio'
                 ? t(

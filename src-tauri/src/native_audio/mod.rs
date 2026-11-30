@@ -14,7 +14,10 @@ mod feed;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod player;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod recorder;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod stretch;
+pub mod takes;
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
 #[path = "mobile_devices.rs"]
