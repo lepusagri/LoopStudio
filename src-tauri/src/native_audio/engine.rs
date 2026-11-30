@@ -50,6 +50,7 @@ pub struct Engine {
     stop: mpsc::Sender<()>,
     feed: Option<Arc<Feed>>,
     settings: AudioSettings,
+    output_device: Option<cpal::Device>,
     sample_rate: u32,
     recorder: Option<Recorder>,
 }
@@ -76,6 +77,10 @@ pub struct Opened {
     sample_rate: u32,
     buffer_size: Option<u32>,
     device: String,
+    /// The device opened. With ASIO the input must use this one: only one driver can be loaded,
+    /// and while it is, cpal cannot list or find any other.
+    #[serde(skip)]
+    output_device: Option<cpal::Device>,
 }
 
 fn stream_error(e: impl std::fmt::Display) -> String {
@@ -150,6 +155,7 @@ fn run_stream(
                 sample_rate: rate,
                 buffer_size: settings.buffer_size,
                 device: name,
+                output_device: Some(device.clone()),
             },
         ))
     })();
@@ -303,6 +309,7 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         stop: stop_tx,
         feed: None,
         settings,
+        output_device: info.output_device.take(),
         sample_rate: info.sample_rate,
         recorder: None,
     });
@@ -467,7 +474,7 @@ pub async fn native_record_start(
     project: String,
 ) -> Result<recorder::Recording, String> {
     let root = super::takes::project_root(&project)?;
-    let (settings, rate, timeline) = {
+    let (settings, rate, timeline, output_device) = {
         let state = app.state::<NativeEngineState>();
         let mut engine = state.0.lock().map_err(|e| e.to_string())?;
         let engine = engine.as_mut().ok_or("no engine")?;
@@ -480,11 +487,12 @@ pub async fn native_record_start(
             settings,
             engine.sample_rate,
             engine.control.timeline.clone(),
+            engine.output_device.clone(),
         )
     };
     let events = app.clone();
     let (recorder, recording) = tauri::async_runtime::spawn_blocking(move || {
-        recorder::start(events, settings, rate, root, timeline)
+        recorder::start(events, settings, output_device, rate, root, timeline)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -548,4 +556,12 @@ pub async fn native_engine_take(
     let engine = engine.as_ref().ok_or("no engine")?;
     engine.control.send(Command::Take(sound));
     Ok(())
+}
+
+/// The open engine's device and mode, if any.
+pub fn open_device(app: &tauri::AppHandle) -> Option<(devices::Mode, cpal::Device)> {
+    let state = app.state::<NativeEngineState>();
+    let engine = state.0.lock().ok()?;
+    let engine = engine.as_ref()?;
+    Some((engine.settings.mode, engine.output_device.clone()?))
 }

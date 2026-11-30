@@ -267,6 +267,7 @@ where
 pub fn start(
     app: tauri::AppHandle,
     settings: AudioSettings,
+    output_device: Option<cpal::Device>,
     rate: u32,
     root: PathBuf,
     timeline: Arc<Timeline>,
@@ -276,7 +277,18 @@ pub fn start(
     let thread_stop = stop.clone();
     let thread = thread::Builder::new()
         .name("loopstudio-record".into())
-        .spawn(move || run(app, settings, rate, root, timeline, thread_stop, opened_tx))
+        .spawn(move || {
+            run(
+                app,
+                settings,
+                output_device,
+                rate,
+                root,
+                timeline,
+                thread_stop,
+                opened_tx,
+            )
+        })
         .map_err(|e| e.to_string())?;
     match opened_rx.recv_timeout(Duration::from_secs(10)) {
         Ok(Ok(recording)) => Ok((
@@ -301,13 +313,17 @@ type OpenedInput = (cpal::Stream, Recording, Vec<(u16, String)>);
 
 fn open_input(
     settings: &AudioSettings,
+    output_device: Option<cpal::Device>,
     rate: u32,
     blocks: mpsc::SyncSender<Block>,
     failed: Arc<Mutex<Option<String>>>,
 ) -> Result<OpenedInput, String> {
     let host = devices::host_for(settings.mode)?;
     let device = if settings.mode == Mode::Asio {
-        devices::output_device(&host, settings.device.as_deref())?
+        match output_device {
+            Some(device) => device,
+            None => devices::output_device(&host, settings.device.as_deref())?,
+        }
     } else {
         devices::input_device(&host, settings.input_device.as_deref())?
     };
@@ -382,9 +398,11 @@ fn open_input(
     Ok((stream, recording, names))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run(
     app: tauri::AppHandle,
     settings: AudioSettings,
+    output_device: Option<cpal::Device>,
     rate: u32,
     root: PathBuf,
     timeline: Arc<Timeline>,
@@ -393,13 +411,14 @@ fn run(
 ) {
     let (blocks_tx, blocks) = mpsc::sync_channel::<Block>(1024);
     let failed = Arc::new(Mutex::new(None));
-    let (stream, recording, names) = match open_input(&settings, rate, blocks_tx, failed.clone()) {
-        Ok(opened) => opened,
-        Err(error) => {
-            let _ = opened.send(Err(error));
-            return;
-        }
-    };
+    let (stream, recording, names) =
+        match open_input(&settings, output_device, rate, blocks_tx, failed.clone()) {
+            Ok(opened) => opened,
+            Err(error) => {
+                let _ = opened.send(Err(error));
+                return;
+            }
+        };
     let sample_rate = recording.sample_rate;
     let _ = opened.send(Ok(recording));
     let offset = settings.record_offset_ms / 1000.0;

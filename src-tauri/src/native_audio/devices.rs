@@ -255,8 +255,11 @@ fn describe(device: &cpal::Device, default_id: Option<&str>) -> Option<DeviceInf
 
 /// Output devices per mode the app can use here (Native always, ASIO when built with it).
 #[tauri::command]
-pub async fn native_audio_devices() -> Vec<HostInfo> {
-    tauri::async_runtime::spawn_blocking(|| {
+pub async fn native_audio_devices(app: tauri::AppHandle) -> Vec<HostInfo> {
+    // While ASIO plays, only its driver is loaded and cpal stops listing at the first other one:
+    // the open device is added so it stays choosable.
+    let open = super::engine::open_device(&app);
+    tauri::async_runtime::spawn_blocking(move || {
         let mut modes = vec![Mode::Native];
         if asio_built() {
             modes.push(Mode::Asio);
@@ -274,9 +277,19 @@ pub async fn native_audio_devices() -> Vec<HostInfo> {
                         .map(|devices| {
                             devices
                                 .filter_map(|d| describe(&d, default_id.as_deref()))
-                                .collect()
+                                .collect::<Vec<_>>()
                         })
                         .unwrap_or_default();
+                    let mut devices = devices;
+                    if let Some((open_mode, device)) = &open {
+                        if *open_mode == mode {
+                            if let Some(info) = describe(device, default_id.as_deref()) {
+                                if !devices.iter().any(|d| d.id == info.id) {
+                                    devices.insert(0, info);
+                                }
+                            }
+                        }
+                    }
                     let inputs = if mode == Mode::Native {
                         let default_input = host
                             .default_input_device()
