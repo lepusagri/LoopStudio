@@ -1223,4 +1223,5 @@ export const de: Record<string, string> = {
     'Noch keine getrennten Spuren. Trennen kannst du sie in der Vorbereitung unter „Instrumente heraushören“.',
   'No separated tracks yet. Separate them under “Pick out instruments”.':
     'Noch keine getrennten Spuren. Trennen kannst du sie unter „Instrumente heraushören“.',
+  Automatic: 'Automatisch',
 };

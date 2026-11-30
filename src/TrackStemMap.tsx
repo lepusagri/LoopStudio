@@ -1,5 +1,6 @@
 import type { AnalysisResult } from './analysis';
 import { automaticStemForScoreTrack } from './analysisTrack';
+import { Fold } from './Fold';
 import { t } from './i18n';
 import type { ScoreDocument } from './ScoreStudio';
 
@@ -24,11 +25,13 @@ export function TrackStemMap({
     id === null ? t('none') : (analysis.stems.find((s) => s.id === id)?.name ?? t('none'));
   const chosenByHand = doc.tracks.filter((track) => doc.stemMap?.[track.id] !== undefined).length;
   return (
-    <details className="fold track-stem-map">
-      <summary>
-        {t('Score tracks and separated tracks')}
-        {chosenByHand > 0 && <small> · {t('{count} set by hand', { count: chosenByHand })}</small>}
-      </summary>
+    <Fold
+      id="track-stem-map"
+      className="track-stem-map"
+      defaultOpen={false}
+      title={t('Score tracks and separated tracks')}
+      meta={chosenByHand > 0 ? t('{count} set by hand', { count: chosenByHand }) : t('Automatic')}
+    >
       <p>
         {t(
           'Which separated track sounds for each score track, e.g. when a track is soloed. Several tracks can share one, such as rhythm and lead guitar.',
@@ -76,6 +79,6 @@ export function TrackStemMap({
           })}
         </tbody>
       </table>
-    </details>
+    </Fold>
   );
 }
