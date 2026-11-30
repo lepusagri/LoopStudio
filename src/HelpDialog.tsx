@@ -33,6 +33,8 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <dd>← / →</dd>
           <dt>{t('Practice view on / off')}</dt>
           <dd>F / Esc</dd>
+          <dt>{t('Practice and mix panel on / off')}</dt>
+          <dd>P</dd>
           <dt>{t('Set lyrics sync marker')}</dt>
           <dd>M</dd>
           <dt>{t('Zoom to loop / whole song')}</dt>

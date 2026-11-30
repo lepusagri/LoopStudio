@@ -50,6 +50,8 @@ symphonia = { version = "0.5", default-features = false, features = ["ogg", "vor
 
 # MIDI input for foot switches and controllers; Android gets its own bridge later.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Deleting a project moves it to the recycle bin (MIT).
+trash = "5"
 midir = "0.11"
 
 [target.'cfg(windows)'.dependencies]

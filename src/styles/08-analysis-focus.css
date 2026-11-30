@@ -1,0 +1,269 @@
+/* Analysis, readability, disabled controls, practice view, detected notes. */
+/* Analysis */
+.analysis-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.analysis-passage {
+  font-size: 13px;
+  color: #ced6e1;
+  font-variant-numeric: tabular-nums;
+}
+.analysis-instruments {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #aeb8c6;
+}
+.analysis-instruments select {
+  background: #171d26;
+  border: 1px solid #474f5c;
+  color: #e0e5ec;
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.analysis-model {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  padding: 6px 2px;
+}
+.analysis-model:hover {
+  color: var(--lime);
+}
+.analysis-row > .button {
+  margin-left: auto;
+  font-size: 12px;
+  min-height: 40px;
+}
+.fold.analysis-fold .analysis-hint,
+.fold.analysis-fold .analysis-error,
+.fold.analysis-fold .analysis-progress {
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+.link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--lime);
+  text-decoration: underline;
+  font-size: inherit;
+}
+
+/* Sidebar loops */
+.saved-loop {
+  border-bottom-color: transparent;
+}
+.loop-dot {
+  background: var(--loop-color);
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+.saved-loop small.loop-practice {
+  color: var(--loop-color);
+}
+
+/* Readability */
+.saved-loop small,
+.saved-loop small.loop-practice {
+  font-size: 11px;
+  max-width: 140px;
+}
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 1.2px;
+}
+.workspace-footer {
+  font-size: 12px;
+}
+.score-controls label,
+.score-controls span,
+.score-description,
+.analysis-hint {
+  font-size: 12px;
+}
+.note-status > span:first-child {
+  font-size: 11px;
+}
+.instrument-toolbar strong {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+/* Disabled controls stay readable; the reason is in the tooltip. */
+button:disabled,
+select:disabled,
+input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.button.light:disabled {
+  background: #303b4c;
+  color: #bfc9d8;
+  opacity: 1;
+}
+
+/* Focus view: everything except video, notes and the essential controls is hidden. */
+.app.focus-mode .sidebar,
+.app.focus-mode .area-mobile {
+  display: none;
+}
+.app.focus-mode main {
+  margin-left: 0;
+}
+.app.focus-mode .workspace {
+  max-width: none;
+  padding: 14px 24px;
+}
+.focus-mode .fold.analysis-fold,
+.focus-mode .practice-setup,
+.focus-mode .workspace-footer,
+.focus-mode .loop-bar,
+.focus-mode .practice-detail,
+.focus-mode .fold.score-sync,
+.focus-mode .practice-status {
+  display: none;
+}
+.focus-mode .studio-header .header-actions > :not(.focus-toggle):not(.focus-keep) {
+  display: none;
+}
+.focus-mode .media-stage.video-mode {
+  height: clamp(220px, 48vh, 720px);
+}
+.focus-mode .play-button {
+  width: 68px;
+  height: 68px;
+}
+.focus-mode .icon-button {
+  min-width: 52px;
+  min-height: 52px;
+}
+.focus-mode .playback-time strong {
+  font-size: 28px;
+}
+.focus-mode .lane-loop {
+  height: 32px;
+  font-size: 13px;
+}
+.focus-mode .loop-lane {
+  height: 34px;
+}
+.focus-mode .stepper button {
+  width: 48px;
+  height: 48px;
+}
+.focus-mode .practice-chip {
+  min-height: 52px;
+}
+.focus-mode .fold > summary {
+  min-height: 44px;
+}
+
+/* Analysis in two steps: separate tracks, then optionally detect notes. */
+.analysis-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.analysis-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid #2d3747;
+  border-radius: 10px;
+  background: #14181e;
+}
+.analysis-step > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.analysis-step strong {
+  font-size: 13px;
+}
+.analysis-step small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.analysis-step small .link-button {
+  color: #a3aebf;
+}
+.analysis-step > .button {
+  font-size: 12px;
+  min-height: 40px;
+}
+.analysis-step > .link-button {
+  font-size: 12px;
+  flex-basis: 100%;
+  text-align: left;
+}
+
+/* Detected notes wait for a decision. */
+.detected-notes {
+  border-color: #6d5a2c;
+}
+.detected-notes > summary .fold-title {
+  color: #f2d48a;
+}
+.review-body {
+  padding: 14px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.review-body .score-controls {
+  padding: 0;
+  margin: 0;
+}
+.review-body .analysis-hint {
+  margin: 0;
+}
+.review-preview {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.review-preview .notation-viewport {
+  margin: 0;
+}
+.review-actions .button {
+  font-size: 12px;
+  min-height: 38px;
+}
+.score-restore {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border: 1px dashed #444e5c;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.score-empty .instrument-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.score-empty-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.score-empty-actions .button {
+  font-size: 12px;
+  min-height: 38px;
+}

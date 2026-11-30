@@ -1,0 +1,282 @@
+/* Project home, project cards, save bar. */
+.project-home .workspace {
+  max-width: 1380px;
+}
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 18px 0 24px;
+}
+.project-list-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 32px;
+}
+.project-list-heading h2,
+.project-create h2,
+.project-legacy h2 {
+  font-size: 18px;
+  font-weight: 550;
+  letter-spacing: -0.3px;
+}
+.project-list {
+  display: grid;
+  gap: 12px;
+}
+.project-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid #323c4a;
+  border-radius: 10px;
+  padding: 22px;
+  background: #1a1f27;
+}
+.project-card:hover {
+  border-color: #758bab;
+  background: #1f2733;
+}
+.project-card > svg {
+  color: #f5a524;
+  flex-shrink: 0;
+}
+.project-card > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.project-card strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 550;
+}
+.project-card small {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: #a4acb9;
+  font-size: 11px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.project-card .project-path {
+  font-size: 11px;
+  color: #737e8f;
+}
+.project-card time,
+.project-card > span:last-child:not(:first-of-type) {
+  font-size: 11px;
+  color: #a4acb9;
+}
+.project-empty {
+  padding: 55px 28px;
+  text-align: center;
+  border: 1px dashed #3a4453;
+  border-radius: 12px;
+  color: #7e8ca2;
+  background: #151a21;
+}
+.project-empty svg {
+  color: #f5a524;
+}
+.project-empty h3 {
+  color: #d1d8e3;
+  font-size: 20px;
+  font-weight: 500;
+}
+.project-empty p {
+  font-size: 12px;
+  line-height: 1.8;
+}
+.project-create {
+  padding: 24px;
+  background: #1b212a;
+  border: 1px solid #42536c;
+  border-radius: 12px;
+}
+.project-create h2 {
+  margin-top: 0;
+}
+.project-create form > label {
+  display: block;
+  font-size: 12px;
+  color: #b1bbcb;
+  margin-top: 18px;
+}
+.project-create input {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  background: #141920;
+  border: 1px solid #455060;
+  border-radius: 6px;
+  padding: 12px;
+  color: #e8ecf1;
+  margin-top: 8px;
+}
+.project-path-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.project-path-control input {
+  flex: 1;
+}
+.project-path-control button {
+  margin-top: 8px;
+}
+.project-legacy {
+  margin-top: 32px;
+}
+.project-legacy .project-card {
+  margin-top: 10px;
+}
+.project-footnote {
+  margin-top: 28px;
+  border-top: 1px solid #2b3340;
+  padding-top: 18px;
+}
+.project-save-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border: 1px solid #323c4a;
+  border-radius: 8px;
+  background: #191f29;
+  font-size: 11px;
+}
+.project-save-bar > span:first-child {
+  color: #f5a524;
+  flex-shrink: 0;
+}
+.project-save-bar > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  color: #838d9d;
+}
+.project-save-bar button {
+  margin-left: auto;
+}
+.project-home h1 {
+  font-size: 32px;
+}
+@media (max-width: 1000px) {
+  .project-card {
+    padding: 18px;
+  }
+  .project-path-control {
+    flex-wrap: wrap;
+  }
+  .project-path-control input {
+    flex-basis: 100%;
+  }
+  .project-save-bar {
+    flex-wrap: wrap;
+  }
+}
+
+.project-operation {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #10141adc;
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.project-operation > section {
+  max-width: 520px;
+  width: 100%;
+  padding: 36px;
+  text-align: center;
+  border: 1px solid #4a5d79;
+  background: #1b222c;
+  border-radius: 14px;
+  box-shadow: 0 20px 60px #0005;
+}
+.project-operation svg {
+  color: #f5a524;
+}
+.project-operation h2 {
+  font-size: 22px;
+  font-weight: 500;
+}
+.project-operation p {
+  font-size: 13px;
+  color: #aeb9c9;
+  line-height: 1.7;
+}
+
+/* Project list: menu, deletion and projects whose folder is gone. */
+.project-row-main {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.project-row-main > .button {
+  flex-shrink: 0;
+}
+.project-row.missing .project-card {
+  opacity: 0.6;
+}
+.project-tag {
+  margin-left: 8px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.project-menu,
+.project-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.project-menu small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.project-confirm {
+  flex-direction: column;
+  align-items: stretch;
+}
+.project-confirm p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.project-confirm div {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.button.danger {
+  color: #ff8a80;
+}
+.project-missing-bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}

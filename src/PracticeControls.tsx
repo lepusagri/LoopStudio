@@ -16,6 +16,9 @@ type Props = {
   semitones: number;
   onEngineEnabled: (enabled: boolean) => void;
   onSemitones: (semitones: number) => void;
+  /** Fine tuning of the recording in cents (stored with the song). */
+  cents: number;
+  onCents: (cents: number) => void;
   countIn: CountInSettings;
   /** Loop tempo in BPM, if known. */
   bpm: number | null;
@@ -182,6 +185,39 @@ export function PracticeControls(props: Props) {
                     ? t('No recording loaded.')
                     : t('Off: loop through the player, fixed pitch.')}
         </span>
+      </div>
+      <div
+        className="practice-detail fine-tuning"
+        title={
+          engineReady
+            ? t(
+                'For recordings not tuned to A = 440 Hz. Applies to the original and the tracks; stored with the song.',
+              )
+            : t('Turn on the audio engine to change the pitch.')
+        }
+      >
+        <label className="trainer-field">
+          <span>{t('Fine tuning')}</span>
+          <input
+            type="range"
+            min={-50}
+            max={50}
+            step={1}
+            value={props.cents}
+            disabled={!engineReady}
+            onChange={(event) => props.onCents(Number(event.target.value))}
+          />
+        </label>
+        <span className="muted">
+          {t('{cents} cents', {
+            cents: props.cents > 0 ? `+${props.cents}` : props.cents < 0 ? `−${-props.cents}` : '0',
+          })}
+        </span>
+        {props.cents !== 0 && (
+          <button className="button subtle" onClick={() => props.onCents(0)}>
+            {t('Reset')}
+          </button>
+        )}
       </div>
       {trainer.enabled && (
         <div className="practice-detail">

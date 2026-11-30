@@ -28,6 +28,8 @@ export type RecentProject = {
   mediaName: string;
   loopCount: number;
   updatedAt: number;
+  /** The project file is no longer there (folder moved or deleted). */
+  missing?: boolean;
 };
 export type NewProject = {
   parent: string;
@@ -83,6 +85,18 @@ export const emptyWorkspace = (): ProjectWorkspace => ({
 });
 export async function listProjects(): Promise<RecentProject[]> {
   return isTauri() ? invoke('list_projects') : [];
+}
+/** Removes projects from the list; their folders stay. */
+export async function forgetProjects(paths: string[]): Promise<void> {
+  await invoke('forget_projects', { paths });
+}
+/** Bytes deleting a project would free. */
+export async function projectSize(path: string): Promise<number> {
+  return invoke('project_size', { path });
+}
+/** Moves a project's own files to the recycle bin (on Android: deletes them) and forgets it. */
+export async function deleteProject(path: string): Promise<void> {
+  await invoke('delete_project', { path });
 }
 export async function openProject(path: string): Promise<OpenProject> {
   return invoke('open_project', { path });

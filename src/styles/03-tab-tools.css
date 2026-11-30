@@ -1,0 +1,184 @@
+/* Tab and notation tools area. */
+.tab-tools-host {
+  flex: 1;
+  min-width: 0;
+}
+.tab-tools {
+  min-width: 0;
+  width: 100%;
+}
+.sidebar button.nav-active {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  font: inherit;
+}
+.tool-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.tool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  padding: 24px;
+  border-radius: 12px;
+  border: 1px solid #323c4a;
+  background: #181d25;
+}
+.tool-card strong {
+  font-size: 20px;
+}
+.tool-card span {
+  color: #b0b9c7;
+}
+.tool-card small {
+  color: #8b93a0;
+}
+.tool-card.active {
+  border-color: #f5a524;
+  background: #212a37;
+}
+.tool-panel {
+  margin: 20px 0;
+  overflow: hidden;
+}
+.tool-panel summary {
+  padding: 20px 24px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.tool-path {
+  max-width: 360px;
+  overflow-wrap: anywhere;
+}
+.tool-input-preview {
+  display: block;
+  max-width: calc(100% - 48px);
+  max-height: 360px;
+  object-fit: contain;
+  margin: 20px 24px;
+  background: #fff;
+}
+.tool-frame {
+  position: relative;
+  margin: 20px 24px;
+  touch-action: none;
+  user-select: none;
+}
+.tool-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+.tool-crop {
+  position: absolute;
+  border: 2px solid #f5a524;
+  background: #f5a52418;
+  pointer-events: none;
+}
+.tool-raw {
+  margin: 16px 24px;
+}
+.tool-raw summary {
+  padding: 8px 0;
+}
+.tool-raw pre {
+  white-space: pre-wrap;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 12px;
+}
+.tab-tools a {
+  color: #f5a524;
+}
+.tab-tools .notice {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tab-tools progress {
+  width: 180px;
+}
+.tab-tools .workspace {
+  max-width: 1400px;
+}
+@media (max-width: 1000px) {
+  .tool-cards {
+    grid-template-columns: 1fr;
+  }
+  .tool-card {
+    padding: 18px;
+  }
+}
+.tab-tools-host > main {
+  margin-left: 0;
+  width: auto;
+}
+.area-mobile {
+  display: none;
+}
+.tool-panel > .instrument-toolbar {
+  min-height: 62px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tool-cards button:focus-visible {
+  outline-offset: 4px;
+}
+@media (max-width: 1200px) {
+  .tab-tools-host {
+    margin-left: 208px;
+  }
+}
+@media (max-width: 900px) {
+  .tab-tools-host {
+    margin-left: 64px;
+  }
+  .sidebar > button.nav-active,
+  .sidebar > button.nav-button {
+    display: flex;
+    font-size: 0;
+    justify-content: center;
+    padding: 12px;
+  }
+  .sidebar > button .nav-dot {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .tab-tools-host {
+    margin-left: 0;
+  }
+  .area-mobile {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 25;
+    padding: 8px;
+    gap: 8px;
+    background: #151a21;
+    border-top: 1px solid #323c4a;
+  }
+  .area-mobile button {
+    flex: 1;
+    background: #2e2614;
+    border: 0;
+    padding: 12px;
+    border-radius: 6px;
+  }
+  .app {
+    padding-bottom: 65px;
+  }
+  .tool-panel .instrument-toolbar {
+    padding: 12px;
+  }
+  .tool-frame {
+    margin: 16px 12px;
+  }
+}

@@ -38,6 +38,8 @@ export type ScoreDocument = {
   bars?: ScoreBar[];
   /** Sync points stored in a Guitar Pro 8 file for its audio track. */
   gpSyncPoints?: SyncAnchor[];
+  /** Chord names written in the score (Guitar Pro), in score seconds; see chords.ts. */
+  chords?: { time: number; name: string }[];
   /** Whole-song sync with the recording; the score itself stays unchanged. */
   recordingSync?: ScoreSync;
   variableTiming?: boolean;

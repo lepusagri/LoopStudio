@@ -1,0 +1,238 @@
+/* Analysis card, note track picker, score and notation, note editor. */
+.analysis-card {
+  margin: 22px 0;
+  background: #171c23;
+  border: 1px solid #343c49;
+  border-radius: 16px;
+  padding: 24px;
+}
+.analysis-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.analysis-heading .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.analysis-heading h3 {
+  font-size: 23px;
+  margin: 12px 0 8px;
+  letter-spacing: -0.5px;
+}
+.analysis-heading p,
+.analysis-hint {
+  color: #a7afbb;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.analysis-heading p {
+  margin: 0;
+}
+.analysis-footnote {
+  font-size: 11px;
+  color: #939ba7;
+  margin: 18px 0 0;
+  line-height: 1.7;
+  border-top: 1px solid #303844;
+  padding-top: 12px;
+}
+.analysis-progress {
+  margin-top: 20px;
+  padding: 16px;
+  background: #1f252f;
+  border-radius: 10px;
+}
+.analysis-progress > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.analysis-progress .button {
+  margin-left: auto;
+}
+.analysis-progress progress {
+  width: 100%;
+  height: 6px;
+  accent-color: #f5a524;
+  margin: 15px 0 6px;
+}
+.analysis-progress small {
+  color: #a7afbb;
+  font-size: 11px;
+}
+.analysis-error {
+  color: #ffb5a7;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.note-track-picker {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding: 16px 24px;
+  background: #1d232b;
+  border-bottom: 1px solid #333943;
+  flex-wrap: wrap;
+}
+.note-track-picker label {
+  font-size: 12px;
+  color: #b9c0ca;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.note-track-picker select,
+.note-track-picker input {
+  background: #141921;
+  border: 1px solid #434d5c;
+  color: #dfe4ec;
+  border-radius: 6px;
+  padding: 8px;
+  font: inherit;
+}
+.note-track-picker select {
+  max-width: 310px;
+}
+.note-track-picker input {
+  width: 75px;
+}
+.note-track-picker > span {
+  font-size: 11px;
+  color: #9199a5;
+  margin-left: auto;
+}
+@media (max-width: 1100px) {
+  .analysis-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .note-track-picker {
+    gap: 10px;
+  }
+}
+.score-controls {
+  padding: 14px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.score-controls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.score-controls input[type='number'] {
+  width: 80px;
+}
+.score-controls select,
+.score-controls input[type='number'] {
+  background: #171d26;
+  border: 1px solid #474f5c;
+  color: #e0e5ec;
+  padding: 8px;
+  border-radius: 5px;
+}
+.score-controls span,
+.score-description {
+  font-size: 12px;
+  color: #aeb8c6;
+}
+.score-description {
+  padding: 0 24px;
+}
+.score-seek {
+  accent-color: #f5a524;
+}
+.notation-sheet {
+  background: #fff;
+  color: #161b17;
+}
+.score-controls input {
+  accent-color: #f5a524;
+}
+
+.notation-viewport {
+  position: relative;
+  /* alphaTab gives its cursors z-index 1000; keep them inside the notation, below overlays. */
+  isolation: isolate;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #fff;
+  color: #161b17;
+  border-radius: 8px;
+  margin: 12px 16px;
+  scrollbar-gutter: stable;
+  overscroll-behavior-x: contain;
+}
+.notation-sheet {
+  position: relative;
+  max-height: none;
+  overflow: visible;
+  padding: 8px;
+  margin: 0;
+  border-radius: 0;
+  min-height: 160px;
+}
+.notation-viewport .at-cursor-wrapper {
+  pointer-events: none;
+}
+.notation-viewport .at-cursor-bar {
+  background: rgba(108, 131, 165, 0.12);
+}
+.notation-viewport .at-cursor-beat {
+  background: #9c7634;
+  width: 3px;
+}
+.notation-viewport .at-highlight * {
+  fill: #87652b;
+  stroke: #87652b;
+}
+
+.note-editor {
+  border-top: 1px solid #323c4a;
+}
+.note-edit-form strong {
+  font-size: 12px;
+  color: #e8d2ad;
+}
+.note-edit-form input {
+  width: 85px;
+}
+.note-table {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0 24px;
+}
+.note-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.note-table th {
+  position: sticky;
+  top: 0;
+  background: #212731;
+  text-align: left;
+  color: #9da7b7;
+}
+.note-table td,
+.note-table th {
+  padding: 6px 12px;
+  border-bottom: 1px solid #303843;
+}
+.note-table tr.sounding {
+  background: #caa76a15;
+}
+.note-table tr.selected {
+  background: #caa76a30;
+}
+.instrument-toolbar .tabs {
+  flex-wrap: wrap;
+}

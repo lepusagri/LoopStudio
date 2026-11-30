@@ -1,0 +1,313 @@
+/* Compact analysis, settings, practice room layout, folding sections. */
+.analysis-card.analysis-compact {
+  padding: 18px 24px;
+}
+.analysis-compact .analysis-heading {
+  margin-bottom: 8px;
+}
+.analysis-compact .analysis-heading h3 {
+  font-size: 20px;
+  margin: 0 0 6px;
+}
+.analysis-compact .analysis-heading p {
+  margin: 0;
+}
+.analysis-settings-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #a3abb6;
+  font-size: 12px;
+}
+.settings-workspace {
+  max-width: 1000px;
+}
+.settings-fields {
+  display: grid;
+  gap: 20px;
+  padding: 24px;
+}
+.settings-fields label {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.settings-fields input,
+.settings-fields select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px;
+  background: #181d25;
+  color: inherit;
+  border: 1px solid #3d4754;
+  border-radius: 6px;
+}
+.settings-fields p,
+.settings-fields small {
+  color: #a3abb6;
+  line-height: 1.5;
+  margin: 0;
+}
+.settings-fields .score-controls {
+  padding: 0;
+  margin: 0;
+}
+
+.analysis-fold .analysis-heading h3 {
+  display: none;
+}
+.practice-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.practice-score-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: #aeb8c6;
+}
+.score-practice {
+  margin: 12px 0;
+}
+.score-practice .notation-viewport {
+  margin: 0;
+}
+.practice-session .practice-setup,
+.practice-session > .heading,
+.practice-session > .project-save-bar {
+  display: none;
+}
+.practice-session .loop-bar {
+  display: none;
+}
+.practice-session {
+  padding-top: 16px;
+}
+.practice-session .card-heading {
+  padding: 10px 18px;
+}
+
+/* The Android preview reserves space for system bars and its capability notice. */
+.app.android-preview {
+  padding-top: 108px;
+  padding-bottom: 24px;
+}
+.android-preview-note {
+  position: fixed;
+  top: 24px;
+  left: 8px;
+  right: 8px;
+  z-index: 90;
+  padding: 9px 12px;
+  border: 1px solid #43546d;
+  border-radius: 8px;
+  background: #1c232e;
+  color: #dde2ea;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.android-preview .area-mobile {
+  padding-bottom: 22px;
+}
+
+.trainer-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.trainer-field input,
+.trainer-field select {
+  width: 58px;
+  background: #1b212a;
+  border: 1px solid #2d3747;
+  border-radius: 5px;
+  color: #d9dfe8;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+.trainer-status {
+  margin-left: auto;
+  color: #f0b13d;
+}
+.engine-error {
+  color: #e8a07a;
+}
+.trainer-field select {
+  width: auto;
+  min-width: 58px;
+}
+
+/* Practice room layout: compact header, video on top, full-width folding sections. */
+.studio-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  min-height: 72px;
+  padding: 14px 36px;
+  border-bottom: 1px solid var(--border);
+  background: #131519;
+}
+.studio-title {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.studio-title h1 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  overflow-wrap: anywhere;
+}
+.studio-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+.studio-header .header-actions {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.save-state {
+  font-size: 12px;
+  color: var(--muted);
+}
+.workspace {
+  display: flex;
+  flex-direction: column;
+  padding-top: 20px;
+}
+.workspace > .instrument-card,
+.workspace > .fold,
+.workspace .practice-setup > .instrument-card,
+.workspace .practice-setup > .fold {
+  margin: 0;
+}
+.practice-setup:empty {
+  display: none;
+}
+.notice.toast {
+  position: fixed;
+  top: 84px;
+  right: 28px;
+  z-index: 60;
+  max-width: min(460px, calc(100vw - 56px));
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 10px 30px #00000066;
+}
+.notice.toast button {
+  flex-shrink: 0;
+}
+
+.media-stage.video-mode {
+  min-height: 240px;
+  width: 100%;
+  padding: 0;
+}
+.media-stage.video-mode > video {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+.media-stage:not(.video-mode) {
+  min-height: 0;
+  padding: 18px 26px;
+  gap: 22px;
+}
+.media-stage:not(.video-mode) .record-art {
+  width: 84px;
+  height: 84px;
+  flex-basis: 84px;
+}
+.media-stage:not(.video-mode) .record-label {
+  width: 36px;
+  height: 36px;
+}
+.media-stage:not(.video-mode) .track-info h2 {
+  font-size: 19px;
+  margin: 6px 0;
+}
+.timeline-wrap {
+  padding-top: 12px;
+}
+.icon-button {
+  min-height: 40px;
+}
+.marker-button {
+  min-height: 38px;
+}
+.marker-button kbd {
+  font-size: 11px;
+}
+.save-loop .button.small {
+  font-size: 12px;
+  min-height: 36px;
+}
+
+/* Folding sections */
+.fold {
+  background: #181c22;
+  border: 1px solid #2f353d;
+  border-radius: 11px;
+  overflow: hidden;
+}
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+  user-select: none;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: -2px;
+}
+.fold-chevron {
+  transition: transform 0.15s;
+}
+.fold[open] > summary .fold-chevron {
+  transform: rotate(90deg);
+}
+.fold-meta {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.fold[open] > summary {
+  border-bottom: 1px solid #2b3139;
+}
+.fold-body {
+  min-width: 0;
+}
+.fold.analysis-fold {
+  padding: 0;
+}
+.fold.analysis-fold > .fold-body {
+  padding: 16px 20px 18px;
+}
+.fold.tool-panel {
+  margin: 0;
+}

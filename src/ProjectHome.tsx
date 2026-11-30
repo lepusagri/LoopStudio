@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { FolderOpen, Plus, Play, Repeat2, FileAudio, Server } from 'lucide-react';
+import { FolderOpen, FolderX, Plus, Play, Repeat2, FileAudio, Server, MoreHorizontal } from 'lucide-react';
 import type { Session } from './music';
-import type { NewProject, RecentProject } from './projects';
+import { projectSize, type NewProject, type RecentProject } from './projects';
 import { androidPreview } from './platform';
 import { locale, t } from './i18n';
 import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
@@ -21,7 +21,18 @@ type Props = {
   onCreate: (input: NewProject) => void;
   onDemo: () => void;
   onRefresh: () => void;
+  /** The project open in the studio; it cannot be deleted from here. */
+  openPath?: string;
+  /** Removes projects from the list only. */
+  onForget: (paths: string[]) => void;
+  /** Deletes a project's files (recycle bin) and removes it from the list. */
+  onDelete: (path: string) => void;
 };
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+}
 export function ProjectHome({
   projects,
   legacy,
@@ -33,7 +44,21 @@ export function ProjectHome({
   onCreate,
   onDemo,
   onRefresh,
+  openPath,
+  onForget,
+  onDelete,
 }: Props) {
+  /** The project whose menu is open, and the one waiting for confirmation of its deletion. */
+  const [menu, setMenu] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{ project: RecentProject; size: number | null } | null>(null);
+  const missing = projects.filter((item) => item.missing);
+  function askDelete(project: RecentProject) {
+    setMenu(null);
+    setConfirm({ project, size: null });
+    projectSize(project.path)
+      .then((size) => setConfirm((open) => (open?.project.path === project.path ? { project, size } : open)))
+      .catch(() => {});
+  }
   const [form, setForm] = useState(false),
     [name, setName] = useState('');
   const [source, setSource] = useState(''),
@@ -386,25 +411,113 @@ export function ProjectHome({
             {t('Refresh')}
           </button>
         </div>
+        {!!missing.length && (
+          <div className="project-missing-bar">
+            <span>
+              {missing.length === 1
+                ? t('1 project whose folder is missing')
+                : t('{count} projects whose folder is missing', { count: missing.length })}
+            </span>
+            <button
+              className="button subtle"
+              disabled={!!busy}
+              onClick={() => onForget(missing.map((item) => item.path))}
+            >
+              {t('Remove all from the list')}
+            </button>
+          </div>
+        )}
         <div className="project-list">
           {projects.map((item) => (
-            <button
-              key={item.path}
-              className="project-card"
-              disabled={!!busy}
-              onClick={() => onOpen(item.path)}
-            >
-              <FolderOpen size={24} />
-              <span>
-                <strong>{item.name}</strong>
-                <small>
-                  <FileAudio size={13} /> {item.mediaName} · {item.loopCount}{' '}
-                  {item.loopCount === 1 ? t('loop') : t('loops')}
-                </small>
-                <small className="project-path">{item.path}</small>
-              </span>
-              <time>{new Date(item.updatedAt * 1000).toLocaleDateString(locale())}</time>
-            </button>
+            <div key={item.path} className={item.missing ? 'project-row missing' : 'project-row'}>
+              <div className="project-row-main">
+                <button
+                  className="project-card"
+                  disabled={!!busy || item.missing}
+                  onClick={() => onOpen(item.path)}
+                >
+                  {item.missing ? <FolderX size={24} /> : <FolderOpen size={24} />}
+                  <span>
+                    <strong>
+                      {item.name}
+                      {item.missing && <span className="project-tag">{t('Folder missing')}</span>}
+                    </strong>
+                    <small>
+                      <FileAudio size={13} /> {item.mediaName} · {item.loopCount}{' '}
+                      {item.loopCount === 1 ? t('loop') : t('loops')}
+                    </small>
+                    <small className="project-path">{item.path}</small>
+                  </span>
+                  <time>{new Date(item.updatedAt * 1000).toLocaleDateString(locale())}</time>
+                </button>
+                {item.missing ? (
+                  <button className="button subtle" disabled={!!busy} onClick={() => onForget([item.path])}>
+                    {t('Remove')}
+                  </button>
+                ) : (
+                  <button
+                    className="button subtle project-more"
+                    aria-label={t('More actions')}
+                    aria-expanded={menu === item.path}
+                    disabled={!!busy}
+                    onClick={() => setMenu(menu === item.path ? null : item.path)}
+                  >
+                    <MoreHorizontal size={18} />
+                  </button>
+                )}
+              </div>
+              {menu === item.path && (
+                <div className="project-menu">
+                  <button
+                    className="button subtle"
+                    onClick={() => {
+                      setMenu(null);
+                      onForget([item.path]);
+                    }}
+                  >
+                    {t('Remove from the list')}
+                  </button>
+                  {item.path === openPath ? (
+                    <small>{t('Open in the studio: to delete it, open another project first.')}</small>
+                  ) : (
+                    <button className="button subtle danger" onClick={() => askDelete(item)}>
+                      {t('Delete project …')}
+                    </button>
+                  )}
+                </div>
+              )}
+              {confirm?.project.path === item.path && (
+                <div className="project-confirm" role="alertdialog" aria-label={t('Delete project')}>
+                  <strong>{t('Delete “{name}”?', { name: item.name })}</strong>
+                  <p>
+                    {androidPreview
+                      ? t(
+                          'The recording, tracks and notes of the project ({size}) are deleted for good. Other files in its folder stay.',
+                          { size: confirm.size === null ? '…' : formatSize(confirm.size) },
+                        )
+                      : t(
+                          'The recording, tracks and notes of the project ({size}) go to the recycle bin. Other files in its folder stay.',
+                          { size: confirm.size === null ? '…' : formatSize(confirm.size) },
+                        )}
+                  </p>
+                  <div>
+                    <button className="button subtle" onClick={() => setConfirm(null)}>
+                      {t('Cancel')}
+                    </button>
+                    <button
+                      className="button subtle danger"
+                      disabled={!!busy}
+                      onClick={() => {
+                        setConfirm(null);
+                        onDelete(item.path);
+                      }}
+                    >
+                      {t('Delete')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           ))}
           {!projects.length && (
             <div className="project-empty">

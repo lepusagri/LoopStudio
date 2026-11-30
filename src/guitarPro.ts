@@ -29,6 +29,8 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
   generator.generate();
   type Candidate = { start: number; end: number; position: NonNullable<Note['position']>; id: string };
   const candidates = new Map<string, Candidate[]>();
+  /** Chord names written above beats (first one per tick, any track). */
+  const written = new Map<number, string>();
   for (const bar of generator.tickLookup.masterBars) {
     const seen = new Map<string, Candidate>();
     for (let slice = bar.firstBeat; slice; slice = slice.nextBeat) {
@@ -36,6 +38,8 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
         const beat = item.beat,
           staff = beat.voice.bar.staff;
         const start = bar.start + item.playbackStart;
+        const chord = beat.chord?.name?.trim();
+        if (chord && !written.has(start)) written.set(start, chord);
         for (const note of beat.notes) {
           const id = `${start}:${note.id}`;
           const previous = seen.get(id);
@@ -145,6 +149,13 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
     barCount: generator.tickLookup.masterBars.length,
     bars,
     ...(syncPoints.length ? { gpSyncPoints: syncPoints } : {}),
+    ...(written.size
+      ? {
+          chords: [...written]
+            .sort((a, b) => a[0] - b[0])
+            .map(([tick, name]) => ({ time: seconds(tick), name })),
+        }
+      : {}),
     meter: {
       numerator: score.masterBars[0]?.timeSignatureNumerator ?? 4,
       denominator: score.masterBars[0]?.timeSignatureDenominator ?? 4,

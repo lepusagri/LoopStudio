@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AlphaTabApi } from '@coderline/alphatab';
 import { Minus, Moon, Plus, Sun, Type, X } from 'lucide-react';
 import { karaokeAt } from './karaoke';
@@ -64,6 +64,8 @@ type Props = {
   subtitle?: string;
   lyrics?: LyricLine[];
   duration: number;
+  /** The chord line, if the song has chords. */
+  chords?: ReactNode;
   onClose: () => void;
 };
 
@@ -80,6 +82,7 @@ export function InstrumentView({
   title,
   subtitle,
   lyrics,
+  chords,
   duration,
   onClose,
 }: Props) {
@@ -262,6 +265,7 @@ export function InstrumentView({
         <span className="karaoke-title">
           {title} · <strong>{trackName}</strong>
         </span>
+        {chords}
         <span>
           {[
             subtitle,

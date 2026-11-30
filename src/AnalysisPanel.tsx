@@ -1,9 +1,8 @@
-import { Fold } from './Fold';
-import { StemMixer } from './StemMixer';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { SectionHeading } from './Fold';
 import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { AudioLines, ChevronRight, LoaderCircle, Music, X } from 'lucide-react';
+import { AudioLines, LoaderCircle, Music, X } from 'lucide-react';
 import { models, devices, type GlobalSettings } from './globalSettings';
 import { formatTime } from './music';
 import {
@@ -14,13 +13,13 @@ import {
   instrumentSelections,
   type InstrumentSelection,
   type AnalysisResult,
-  type StemLevel,
   SEPARATE_MAX_SECONDS,
   DETECT_MAX_SECONDS,
 } from './analysis';
 import type { AudioEngine } from './audioEngine';
 import { correctionFor } from './bandTransport';
 import { t } from './i18n';
+import type { StemMix } from './useStemMix';
 
 /** A paused track starts when the video is this close to its position (seconds). */
 const START_EARLY = 0.008;
@@ -46,14 +45,17 @@ type Props = {
   silent?: boolean;
   /** The audio engine while it plays the sound: the tracks then play through it as well. */
   engine?: AudioEngine | null;
-  practiceMode?: boolean;
+  /** Hidden but still playing the tracks: practice view, or another editor section chosen. */
+  hidden?: boolean;
+  /** Shown at the end of the section, e.g. which separated track belongs to each score track. */
+  children?: ReactNode;
   settings: GlobalSettings;
   settingsReady: boolean;
   onSettings: () => void;
-  selected: number | null;
   result: AnalysisResult | null;
   onResult: (result: AnalysisResult) => void | Promise<void>;
-  onSelect: (id: number) => void;
+  /** Mixer state, shown in the side panel; the tracks play from here. */
+  mix: StemMix;
   /** Detected notes that were taken over or discarded can be reviewed again. */
   onReviewNotes?: () => void;
 };
@@ -66,12 +68,10 @@ export function AnalysisPanel(props: Props) {
   const [step, setStep] = useState<Step>('separate');
   const [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
-    [expanded, setExpanded] = useState(!props.result),
     [completed, setCompleted] = useState('');
   const [progress, setProgress] = useState({ message: '', percent: 0 }),
     [error, setError] = useState('');
-  const [mixing, setMixing] = useState(false),
-    [levels, setLevels] = useState<Record<number, StemLevel>>({});
+  const { mixing, levels, setMixing } = props.mix;
   const { transcriber, device, modelPaths, hfToken } = props.settings;
   const modelPath = modelPaths[transcriber] ?? '';
   const job = useRef<string | null>(null),
@@ -249,7 +249,6 @@ export function AnalysisPanel(props: Props) {
     job.current = id;
     setStep(mode);
     setBusy(true);
-    setExpanded(true);
     setCompleted('');
     setError('');
     setProgress({ message: t('Preparing the analysis …'), percent: 0 });
@@ -288,12 +287,8 @@ export function AnalysisPanel(props: Props) {
         },
       });
       if (disposed.current || job.current !== id) return;
-      setLevels(
-        Object.fromEntries(data.stems.map((stem) => [stem.id, { muted: false, solo: false, volume: 1 }])),
-      );
-      setMixing(false);
+      props.mix.reset(data.stems.map((stem) => stem.id));
       await props.onResult(data);
-      if (!disposed.current && mode === 'separate') setExpanded(false);
       if (!disposed.current)
         setCompleted(
           mode === 'separate'
@@ -324,12 +319,6 @@ export function AnalysisPanel(props: Props) {
       setError(String(e));
     }
   }
-  function change(id: number, patch: Partial<StemLevel>) {
-    setLevels((previous) => ({
-      ...previous,
-      [id]: { ...(previous[id] || { muted: false, solo: false, volume: 1 }), ...patch },
-    }));
-  }
   const length = props.start !== null && props.end !== null ? props.end - props.start : 0;
   const tooLongToSeparate = length > SEPARATE_MAX_SECONDS;
   const tooLongForNotes = length > DETECT_MAX_SECONDS;
@@ -349,8 +338,6 @@ export function AnalysisPanel(props: Props) {
     Math.abs(result.end - props.end) < 0.06;
   const separatedHere = samePassage;
   const notesHere = samePassage && hasDetectedNotes(result);
-  const selectionChanged =
-    result && (props.start !== result.start || Math.abs((props.end ?? 0) - result.end) > 0.05);
   const disabledReason = !props.settingsReady
     ? t('Global settings not loaded yet. Please open the settings.')
     : !ready
@@ -367,43 +354,25 @@ export function AnalysisPanel(props: Props) {
     (tooLongForNotes
       ? t('Notes can be detected in passages of up to 3 minutes. Separating tracks works for the whole song.')
       : '');
-  const mixer = result ? (
-    <StemMixer
-      result={result}
-      selected={props.selected}
-      mixing={mixing}
-      levels={levels}
-      onMix={setMixing}
-      onSelect={props.onSelect}
-      onChange={change}
-      selectionChanged={!!selectionChanged}
-      onDetectNotes={
-        separatedHere && !notesHere && !disabledReason ? () => void analyze('detect') : undefined
-      }
-    />
-  ) : null;
   return (
     <>
-      <details
-        className="fold analysis-card analysis-compact analysis-fold"
-        hidden={props.practiceMode}
-        open={expanded}
-        onToggle={(e) => setExpanded(e.currentTarget.open)}
+      <section
+        className="fold fixed analysis-card analysis-compact analysis-fold"
+        hidden={props.hidden}
         aria-label={t('Pick out instruments')}
       >
-        <summary>
-          <ChevronRight size={16} className="fold-chevron" aria-hidden="true" />
-          <span className="fold-title">{t('Pick out instruments')}</span>
-          <span className="fold-meta">
-            {busy
+        <SectionHeading
+          title={t('Pick out instruments')}
+          meta={
+            busy
               ? `${Math.round(progress.percent)} %`
               : result
                 ? `${formatTime(result.start)}–${formatTime(result.end)} · ${
                     hasDetectedNotes(result) ? t('tracks and notes') : t('tracks separated')
                   }`
-                : ''}
-          </span>
-        </summary>
+                : ''
+          }
+        />
         <div className="fold-body">
           <div className="analysis-row">
             <span className="analysis-passage">
@@ -545,18 +514,9 @@ export function AnalysisPanel(props: Props) {
               )}
             </p>
           ) : null}
+          {props.children}
         </div>
-      </details>
-      {mixer && result && (
-        <Fold
-          id="mixer"
-          className="mixer-fold"
-          title={t('Track mixer')}
-          meta={`${formatTime(result.start)}–${formatTime(result.end)} · ${mixing ? t('Hear tracks') : t('Original')}`}
-        >
-          {mixer}
-        </Fold>
-      )}
+      </section>
     </>
   );
 }

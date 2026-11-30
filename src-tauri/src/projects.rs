@@ -620,13 +620,153 @@ fn response(app: &tauri::AppHandle, path: &Path, project: &Project) -> Result<Va
     }
     Ok(json!({"path":path,"mediaPath":media,"snapshot":project,"warnings":warnings}))
 }
+/// A project of the list, and whether its project file is still there.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListedProject {
+    #[serde(flatten)]
+    project: RecentProject,
+    missing: bool,
+}
 #[tauri::command]
 pub fn list_projects(
     app: tauri::AppHandle,
     state: tauri::State<ProjectsState>,
-) -> Result<Vec<RecentProject>, String> {
+) -> Result<Vec<ListedProject>, String> {
     let _guard = state.0.lock().map_err(|e| e.to_string())?;
-    list_recent(&recent(&app)?)
+    Ok(list_recent(&recent(&app)?)?
+        .into_iter()
+        .map(|project| ListedProject {
+            missing: !Path::new(&project.path).is_file(),
+            project,
+        })
+        .collect())
+}
+fn forget(index: &Path, paths: &[String]) -> Result<(), String> {
+    let mut list = list_recent(index)?;
+    let before = list.len();
+    list.retain(|e| !paths.contains(&e.path));
+    if list.len() == before {
+        return Ok(());
+    }
+    atomic_write(
+        index,
+        &serde_json::to_vec_pretty(&list).map_err(|e| e.to_string())?,
+    )
+}
+/// Removes projects from the list; their folders stay as they are.
+#[tauri::command]
+pub fn forget_projects(
+    app: tauri::AppHandle,
+    state: tauri::State<ProjectsState>,
+    paths: Vec<String>,
+) -> Result<(), String> {
+    let _guard = state.0.lock().map_err(|e| e.to_string())?;
+    forget(&recent(&app)?, &paths)
+}
+
+/// What deleting a project removes: the project file, its note data, its assets and its
+/// recording. Anything else in the folder (the user's own files) stays, and so does the folder.
+fn project_parts(manifest: &Path, project: &Project) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    if manifest.file_name().and_then(|n| n.to_str()) != Some(MANIFEST) {
+        return Err(crate::tr!(
+            "Only project folders with a project.loopstudio file can be deleted.",
+            "Löschen geht nur bei Projektordnern mit einer project.loopstudio-Datei."
+        )
+        .into());
+    }
+    let root = manifest
+        .parent()
+        .ok_or(crate::tr!("Project folder missing", "Projektordner fehlt"))?
+        .to_path_buf();
+    let mut parts = vec![manifest.to_path_buf()];
+    for name in ["materials", "assets", ".band-index.json", ".parts"] {
+        let part = root.join(name);
+        if part.exists() {
+            parts.push(part);
+        }
+    }
+    if let Ok(media) = inside(&root, &project.media.file) {
+        parts.push(media);
+    }
+    Ok((root, parts))
+}
+fn size_of(path: &Path) -> u64 {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => fs::read_dir(path)
+            .map(|entries| entries.flatten().map(|e| size_of(&e.path())).sum())
+            .unwrap_or(0),
+        Ok(meta) => meta.len(),
+        Err(_) => 0,
+    }
+}
+/// Bytes a deletion would free, for the question before it.
+#[tauri::command]
+pub async fn project_size(path: String) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (manifest, project) = project_at(Path::new(&path))?;
+        let (_, parts) = project_parts(&manifest, &project)?;
+        Ok(parts.iter().map(|p| size_of(p)).sum())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+fn remove(parts: &[PathBuf]) -> Result<(), String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        trash::delete_all(parts).map_err(|e| {
+            crate::trf!(
+                "The project could not be moved to the recycle bin: {}",
+                "Das Projekt konnte nicht in den Papierkorb verschoben werden: {}",
+                e
+            )
+        })
+    }
+    // No recycle bin on Android: deleted for good (the interface says so before).
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        for part in parts {
+            let result = if part.is_dir() {
+                fs::remove_dir_all(part)
+            } else {
+                fs::remove_file(part)
+            };
+            result.map_err(|e| {
+                crate::trf!(
+                    "The project could not be deleted: {}",
+                    "Das Projekt konnte nicht gelöscht werden: {}",
+                    e
+                )
+            })?;
+        }
+        Ok(())
+    }
+}
+/// Deletes a project (to the recycle bin where there is one) and removes it from the list.
+#[tauri::command]
+pub async fn delete_project(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let index = recent(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ProjectsState>();
+        let _guard = state.0.lock().map_err(|e| e.to_string())?;
+        let (manifest, project) = project_at(Path::new(&path))?;
+        let (root, parts) = project_parts(&manifest, &project)?;
+        remove(&parts)?;
+        // The folders go too once nothing of the user's is left in them.
+        for folder in [root.join("media"), root] {
+            if fs::read_dir(&folder)
+                .map(|mut e| e.next().is_none())
+                .unwrap_or(false)
+            {
+                let _ = fs::remove_dir(&folder);
+            }
+        }
+        let mut paths = vec![path];
+        paths.push(manifest.to_string_lossy().into_owned());
+        forget(&index, &paths)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 pub fn default_project_dir(app: tauri::AppHandle) -> Result<String, String> {
@@ -955,6 +1095,8 @@ mod tests {
             offset: 8.0,
             tempo: None,
             lyrics: None,
+            cents: None,
+            capo: None,
         }
     }
     fn legacy_material(dir: &Path, value: Value) -> String {
@@ -1289,6 +1431,47 @@ mod tests {
         )
         .unwrap();
         (scratch, path, project, cache, allowed)
+    }
+    #[test]
+    fn deleting_takes_only_the_projects_own_files() {
+        let (_scratch, path, project, _cache, _allowed) = cleanup_project("Delete me");
+        let root = path.parent().unwrap().to_path_buf();
+        fs::write(root.join("my notes.txt"), b"keep").unwrap();
+        fs::create_dir_all(root.join("materials")).unwrap();
+        let (folder, parts) = project_parts(&path, &project).unwrap();
+        assert_eq!(folder, root);
+        assert!(parts.contains(&path));
+        assert!(parts.contains(&root.join("materials")));
+        assert!(parts.contains(&root.join("media/recording.wav")));
+        assert!(!parts.contains(&root.join("my notes.txt")));
+        // Any other .loopstudio file is refused: its folder may hold anything.
+        let other = root.join("other.loopstudio");
+        fs::copy(&path, &other).unwrap();
+        assert!(project_parts(&other, &project).is_err());
+    }
+    #[test]
+    fn forgetting_keeps_the_other_projects() {
+        let scratch = tempfile::tempdir().unwrap();
+        let index = scratch.path().join("projects.json");
+        let entry = |path: &str| RecentProject {
+            path: path.into(),
+            name: path.into(),
+            media_name: "song.mp3".into(),
+            loop_count: 0,
+            updated_at: 1,
+        };
+        atomic_write(
+            &index,
+            &serde_json::to_vec(&vec![entry("a"), entry("b"), entry("c")]).unwrap(),
+        )
+        .unwrap();
+        forget(&index, &["b".into(), "gone".into()]).unwrap();
+        let left: Vec<_> = list_recent(&index)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.path)
+            .collect();
+        assert_eq!(left, ["a", "c"]);
     }
     fn stem_material(stem: &Path, offset: f64) -> Value {
         json!({"version":1,"analysis":{"start":0,"end":2,"stems":[{"id":4,"path":stem,"notes":[]}]},"score":null,"scoreState":null,"analysisTrack":4,"offset":offset})

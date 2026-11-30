@@ -1,0 +1,312 @@
+/* Band session, score tracks and separated tracks, karaoke full screen. */
+/* Band session prototype */
+.band-host {
+  display: grid;
+  gap: 12px;
+}
+.band-peers {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.band-peers th,
+.band-peers td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.band-peers th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.band-peers tr.stale td {
+  color: var(--muted);
+}
+.band-stats {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.band-stats dt {
+  color: var(--muted);
+}
+.band-stats dd {
+  margin: 0;
+}
+.band-lab .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.band-lab .check input {
+  width: auto;
+}
+.band-signal {
+  display: grid;
+  place-items: center;
+  height: 180px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #181d25;
+  color: var(--muted);
+  font-size: 72px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.band-signal[data-on='true'] {
+  background: #f5f7fa;
+  color: #0d1015;
+}
+.band-error {
+  color: #ff8a80;
+}
+.band-bar {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #181d25;
+  color: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+}
+.band-bar.warn {
+  border-color: #ff8a80;
+  color: #ff8a80;
+}
+
+/* Score tracks and separated tracks */
+.track-stem-map {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.track-stem-map-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.track-stem-map-heading h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.track-stem-map-heading span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.track-stem-map p {
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.track-stem-map table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.track-stem-map td,
+.track-stem-map th {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.track-stem-map select {
+  width: 100%;
+}
+.band-my-track {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.band-peer-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.band-peer-actions .button + .button {
+  margin-left: 6px;
+}
+
+/* Karaoke full screen for the singer */
+.karaoke-view {
+  --k-bg: #0d1016;
+  --k-text: #ffffff;
+  --k-dim: #ffffff73;
+  --k-muted: #ffffffa6;
+  --k-track: #ffffff1f;
+  --k-accent: var(--lime);
+  --k-size: clamp(30px, 6vw, 72px);
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  padding: max(12px, env(safe-area-inset-top)) 4vw max(16px, env(safe-area-inset-bottom));
+  background: var(--k-bg);
+  color: var(--k-text);
+  user-select: none;
+}
+.karaoke-view.theme-light {
+  --k-bg: #fbfaf7;
+  --k-text: #15181d;
+  --k-dim: #15181d59;
+  --k-muted: #15181d99;
+  --k-track: #15181d14;
+  --k-accent: #2f7d32;
+}
+.karaoke-view.size-0 {
+  --k-size: clamp(24px, 4.5vw, 54px);
+}
+.karaoke-view.size-2 {
+  --k-size: clamp(38px, 8vw, 96px);
+}
+.karaoke-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 14px;
+  color: var(--k-muted);
+}
+.karaoke-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.karaoke-timeline {
+  position: relative;
+  height: 10px;
+  margin: 12px 0 0;
+  border-radius: 5px;
+  background: var(--k-track);
+}
+.karaoke-section,
+.karaoke-loop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 5px;
+}
+.karaoke-section {
+  background: #9f97ef;
+}
+.karaoke-loop {
+  top: -4px;
+  bottom: -4px;
+  border-radius: 3px;
+  background: var(--k-track);
+  outline: 1px solid var(--k-dim);
+}
+.karaoke-position {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--k-text);
+}
+.karaoke-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6em;
+  text-align: center;
+  font-size: var(--k-size);
+  line-height: 1.2;
+  min-height: 0;
+}
+.karaoke-line {
+  font-weight: 700;
+  min-height: 1.2em;
+  max-width: 100%;
+  text-wrap: balance;
+}
+.karaoke-word {
+  display: inline-block;
+  margin: 0 0.14em;
+  background: linear-gradient(90deg, var(--k-accent) var(--sung), var(--k-text) var(--sung));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.karaoke-next {
+  font-size: 0.5em;
+  min-height: 1.2em;
+  color: var(--k-muted);
+}
+.karaoke-next.entry {
+  font-size: 0.6em;
+  color: var(--k-text);
+}
+.karaoke-countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.karaoke-count {
+  font-size: 1.8em;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--k-accent);
+}
+.karaoke-count-label {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--k-muted);
+}
+.karaoke-bar {
+  width: min(320px, 50vw);
+  height: 6px;
+  margin-top: 12px;
+  border-radius: 3px;
+  background: var(--k-track);
+}
+.karaoke-bar > div {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--k-accent);
+}
+.karaoke-empty {
+  font-size: 18px;
+  color: var(--k-muted);
+}
+.karaoke-controls {
+  position: absolute;
+  right: 4vw;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.karaoke-controls.shown {
+  opacity: 1;
+  pointer-events: auto;
+}
+.karaoke-button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid var(--k-dim);
+  background: var(--k-bg);
+  color: var(--k-text);
+}
+.karaoke-button:disabled {
+  opacity: 0.35;
+}

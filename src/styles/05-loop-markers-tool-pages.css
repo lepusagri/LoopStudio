@@ -1,0 +1,167 @@
+/* Loop markers on the waveform, Fretwork dialog, tool video and pages. */
+.waveform {
+  margin-top: 18px;
+  margin-bottom: 16px;
+}
+.waveform button.loop-marker {
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ew-resize;
+  z-index: 3;
+}
+.waveform button.loop-marker:after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 2px solid #f5a524;
+}
+.waveform button.loop-marker > span {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #f5a524;
+  border: 1px solid #f5a524;
+  color: #1b222d;
+  padding: 2px 6px;
+  border-radius: 4px;
+  line-height: 14px;
+}
+.waveform button.loop-marker.b-marker > span {
+  top: auto;
+  bottom: -13px;
+  background: #cad2df;
+  border-color: #cad2df;
+}
+.waveform button.loop-marker:active {
+  transform: translateX(-50%);
+}
+.waveform button.loop-marker:disabled {
+  cursor: default;
+}
+.waveform button.loop-marker:hover:after,
+.waveform button.loop-marker:focus-visible:after {
+  border-left-width: 3px;
+}
+
+.fretwork-dialog {
+  width: min(1500px, 96vw);
+  height: 88vh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid #445266;
+  border-radius: 12px;
+  background: #1c2026;
+  color: #dbe1e9;
+  overflow: hidden;
+}
+.fretwork-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.fretwork-dialog::backdrop {
+  background: #080a0ecc;
+}
+.fretwork-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+}
+.fretwork-heading > div {
+  flex: 1;
+}
+.fretwork-heading small {
+  display: block;
+  color: #9ba7b8;
+  margin-top: 5px;
+}
+.fretwork-dialog iframe {
+  border: 0;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  background: white;
+}
+.fretwork-dialog .notice {
+  margin: 0 12px 10px;
+}
+.tool-video {
+  display: block;
+  width: calc(100% - 48px);
+  max-height: 480px;
+  object-fit: contain;
+  margin: 16px 24px;
+  background: #000;
+}
+.tool-scrub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 24px;
+  flex-wrap: wrap;
+}
+.tool-scrub input[type='range'] {
+  flex: 1;
+  min-width: 180px;
+  accent-color: #f5a524;
+}
+.tool-pages {
+  margin: 20px 24px;
+}
+.tool-page-list {
+  display: grid;
+  gap: 12px;
+}
+.tool-page {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  background: #1f242b;
+  border: 1px solid #323c4a;
+  border-radius: 8px;
+}
+.tool-page img {
+  width: 180px;
+  height: 90px;
+  object-fit: contain;
+  background: white;
+}
+.tool-page span {
+  flex: 1;
+}
+.tool-page .tool-page-pdf {
+  flex: 0 0 180px;
+  height: 90px;
+  display: grid;
+  place-items: center;
+  background: #2a313b;
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  .tool-video {
+    width: calc(100% - 24px);
+    margin: 12px;
+  }
+  .tool-scrub,
+  .tool-pages {
+    margin: 12px;
+  }
+  .tool-page {
+    flex-wrap: wrap;
+  }
+  .tool-page img {
+    width: 100%;
+  }
+}

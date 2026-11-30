@@ -377,7 +377,6 @@ export const de: Record<string, string> = {
     'Bitte warten, bis das Video an der gewählten Position angekommen ist.',
   'Point B must be at least 0.1 seconds after A.': 'Punkt B muss mindestens 0,1 Sekunden hinter A liegen.',
   'Position in the score file': 'Position in Notendatei',
-  'Practice room': 'Übungsraum',
   'Guitar practice studio': 'Gitarren-Übungsstudio',
   'Practice sessions could not be saved. Please check disk space and permissions.':
     'Übungen konnten nicht gespeichert werden. Bitte Speicherplatz und Berechtigungen prüfen.',
@@ -722,7 +721,6 @@ export const de: Record<string, string> = {
   '{count} notes': '{count} Noten',
   '{count} notes without a string position that can be shown. They remain in the piano waterfall and in playback.':
     '{count} Noten ohne darstellbare Saitenposition. Sie bleiben im Piano-Waterfall und bei der Wiedergabe erhalten.',
-  '{count} notes · analysis': '{count} Noten · Analyse',
   '{count} notes · changes are saved with the stored loop.':
     '{count} Noten · Änderungen werden mit dem gespeicherten Loop gesichert.',
   '{count} pages': '{count} Seiten',
@@ -900,10 +898,7 @@ export const de: Record<string, string> = {
   'Ctrl + mouse wheel': 'Strg + Mausrad',
   'Six tracks separated. Listen to them in the track mixer; for notes use “2 · Detect notes”.':
     'Sechs Spuren getrennt. Hör sie dir im Spurmixer an; für Noten „2 · Noten erkennen“ verwenden.',
-  'Audio tracks only, no notes yet. Notes come from step 2 “Detect notes”.':
-    'Nur Audiospuren, noch keine Noten. Noten gibt es über Schritt 2 „Noten erkennen“.',
   '{name} · audio track': '{name} · Audiospur',
-  'Audio track': 'Audiospur',
   'Open from Jellyfin': 'Aus Jellyfin öffnen',
   'Sign out': 'Abmelden',
   'Checking the sign-in …': 'Anmeldung wird geprüft …',
@@ -1227,4 +1222,45 @@ export const de: Record<string, string> = {
     'Das Taktraster erscheint, sobald das Songtempo bekannt ist.',
   'The lyrics over the whole screen, karaoke style, following playback.':
     'Der Songtext bildschirmfüllend wie beim Karaoke, folgt der Wiedergabe.',
+  'Playback source': 'Wiedergabequelle',
+  'Reset mix': 'Mix zurücksetzen',
+  'Practice and mix': 'Üben & Mix',
+  'Show practice and mix (P)': 'Üben & Mix einblenden (P)',
+  'Hide practice and mix (P)': 'Üben & Mix ausblenden (P)',
+  'Practice and mix panel on / off': 'Leiste Üben & Mix ein / aus',
+  'Tempo {percent} %': 'Tempo {percent} %',
+  Tracks: 'Spuren',
+  'No separated tracks yet. Separate them while preparing, under “Pick out instruments”.':
+    'Noch keine getrennten Spuren. Trennen kannst du sie in der Vorbereitung unter „Instrumente heraushören“.',
+  'No separated tracks yet. Separate them under “Pick out instruments”.':
+    'Noch keine getrennten Spuren. Trennen kannst du sie unter „Instrumente heraushören“.',
+  Automatic: 'Automatisch',
+  Editor: 'Editor',
+  'Editor sections': 'Bereiche des Editors',
+  'For recordings not tuned to A = 440 Hz. Applies to the original and the tracks; stored with the song.':
+    'Für Aufnahmen, die nicht auf A = 440 Hz gestimmt sind. Gilt für Original und Spuren; wird mit dem Song gespeichert.',
+  'Fine tuning': 'Feinstimmung',
+  '{cents} cents': '{cents} Cent',
+  Chords: 'Akkorde',
+  'Transposed {semitones} (original {chords})': 'Transponiert {semitones} (Original {chords})',
+  Capo: 'Kapo',
+  '{fret}. fret': '{fret}. Bund',
+  'Small: shapes to play with the capo': 'Klein: Griffe mit Kapo',
+  '1 project whose folder is missing': '1 Projekt, dessen Ordner fehlt',
+  '{count} projects whose folder is missing': '{count} Projekte, deren Ordner fehlt',
+  'Remove all from the list': 'Alle aus der Liste entfernen',
+  'Folder missing': 'Ordner fehlt',
+  'More actions': 'Weitere Aktionen',
+  'Remove from the list': 'Aus Liste entfernen',
+  'Open in the studio: to delete it, open another project first.':
+    'Im Studio geöffnet: Zum Löschen erst ein anderes Projekt öffnen.',
+  'Delete project …': 'Projekt löschen …',
+  'Delete project': 'Projekt löschen',
+  'Delete “{name}”?': '„{name}“ löschen?',
+  'The recording, tracks and notes of the project ({size}) are deleted for good. Other files in its folder stay.':
+    'Aufnahme, Spuren und Noten des Projekts ({size}) werden endgültig gelöscht. Andere Dateien im Ordner bleiben.',
+  'The recording, tracks and notes of the project ({size}) go to the recycle bin. Other files in its folder stay.':
+    'Aufnahme, Spuren und Noten des Projekts ({size}) kommen in den Papierkorb. Andere Dateien im Ordner bleiben.',
+  Delete: 'Löschen',
+  'Deleting the project …': 'Projekt wird gelöscht …',
 };

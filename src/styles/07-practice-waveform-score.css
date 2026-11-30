@@ -1,0 +1,438 @@
+/* Practice settings, waveform with loops, score. */
+/* Practice settings */
+.practice-controls {
+  display: flex;
+  flex-direction: column;
+}
+.practice-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #39404b;
+  border-radius: 10px;
+}
+.stepper-label {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 8px;
+}
+.stepper button {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: #1d2229;
+  display: grid;
+  place-items: center;
+}
+.stepper button:hover:not(:disabled) {
+  background: #29303b;
+}
+.stepper select {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #e8ecf2;
+  font-weight: 600;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-align-last: center;
+  min-width: 82px;
+  padding: 8px 4px;
+  cursor: pointer;
+}
+.stepper select:disabled {
+  color: #7a828d;
+  cursor: not-allowed;
+}
+.stepper select option {
+  background: #181c22;
+}
+.practice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid #39404b;
+  border-radius: 10px;
+  background: transparent;
+  color: #e8ecf2;
+  font-size: 13px;
+  font-weight: 600;
+}
+.practice-chip small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.practice-chip:hover:not(:disabled) {
+  background: #1e232b;
+}
+.practice-chip[aria-pressed='true'] {
+  border-color: var(--lime);
+  background: #181e27;
+  color: var(--lime);
+}
+.practice-chip[aria-pressed='true'] small {
+  color: #ead6b3;
+}
+.practice-status {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.practice-detail {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 0 20px 14px;
+  padding: 12px 14px;
+  border: 1px solid #5b492b;
+  border-radius: 10px;
+  background: #181e27;
+  font-size: 12px;
+  color: #93a1b6;
+}
+.practice-detail .trainer-field input,
+.practice-detail .trainer-field select {
+  font-size: 12px;
+  padding: 6px 8px;
+  min-height: 34px;
+  width: 70px;
+}
+@media (max-width: 900px) {
+  .studio-header {
+    padding: 12px 16px;
+  }
+  .practice-status {
+    margin-left: 0;
+    width: 100%;
+  }
+  .notice.toast {
+    top: 12px;
+    right: 12px;
+  }
+}
+
+/* Waveform with saved loops, playback time, stages */
+.loop-lane {
+  position: relative;
+  height: 26px;
+  margin-top: 10px;
+}
+.lane-loop {
+  position: absolute;
+  top: 0;
+  height: 24px;
+  min-width: 6px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--loop-color);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--loop-color) 14%, transparent);
+  color: var(--loop-color);
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+}
+.lane-loop span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lane-loop:hover:not(:disabled),
+.lane-loop.selected {
+  background: color-mix(in srgb, var(--loop-color) 30%, transparent);
+  color: #f0f2f6;
+}
+.lane-loop.selected {
+  box-shadow: 0 0 0 1px var(--loop-color);
+}
+.playback-time {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.playback-time strong {
+  font-size: 22px;
+  font-weight: 600;
+}
+.playback-time small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.media-stage.audio-mode {
+  display: none;
+}
+.player-card:has(.audio-mode) .waveform {
+  height: 110px;
+}
+.media-stage.empty-mode {
+  min-height: 0;
+  justify-content: center;
+}
+.empty-stage {
+  text-align: center;
+}
+.empty-stage h2 {
+  margin: 0 0 6px;
+}
+.empty-stage p {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+.empty-stage > div {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.time-labels > span:nth-child(2) {
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+
+/* Score */
+.score-studio {
+  margin: 0;
+}
+.score-header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 0 20px;
+  border-bottom: 1px solid #2f353e;
+}
+.score-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 0;
+}
+.score-title h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.score-title span {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.score-tabs {
+  flex: 1;
+  gap: 18px;
+}
+.score-tabs button {
+  font-size: 13px;
+  padding: 16px 2px;
+}
+.score-header > .button {
+  font-size: 12px;
+}
+.score-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 20px 4px;
+  font-size: 13px;
+}
+.score-toolbar .button {
+  font-size: 12px;
+  min-height: 38px;
+}
+.score-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #aeb8c6;
+}
+.score-toolbar select {
+  background: #171d26;
+  border: 1px solid #474f5c;
+  color: #e0e5ec;
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.score-time {
+  font-variant-numeric: tabular-nums;
+  color: #ced6e1;
+}
+.score-volume input {
+  width: 110px;
+}
+.score-seek {
+  width: calc(100% - 40px);
+  margin: 10px 20px;
+}
+.fold.score-sync {
+  margin: 4px 16px 8px;
+  border-color: #2b3139;
+  background: #15191e;
+}
+.fold.score-sync > summary {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 12px;
+}
+.score-sync .score-controls {
+  padding: 10px 14px;
+}
+.song-sync-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 12px 14px 4px;
+}
+.song-sync-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #1b2027;
+}
+.song-sync-metrics span {
+  font-size: 11px;
+  color: #aeb8c6;
+}
+.song-sync-metrics strong {
+  font-size: 18px;
+  font-weight: 500;
+  color: #e0e5ec;
+}
+.song-sync-metrics .song-sync-warn {
+  color: #f5a524;
+}
+.song-sync-rate {
+  width: 160px;
+}
+.song-sync-anchors {
+  width: calc(100% - 28px);
+  margin: 0 14px 6px;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: #e0e5ec;
+}
+.song-sync-anchors td {
+  padding: 4px 6px;
+  border-top: 1px solid #2b3139;
+}
+.song-sync-anchors td:nth-child(3) {
+  color: #aeb8c6;
+}
+.song-sync-anchors td:last-child {
+  text-align: right;
+}
+.notation-viewport,
+.notation-sheet {
+  background: #f4f1ea;
+}
+
+/* Fine tuning in cents: a slim row without the trainer's frame. */
+.practice-detail.fine-tuning {
+  border-color: var(--border);
+  background: transparent;
+}
+.practice-detail.fine-tuning {
+  flex-wrap: nowrap;
+}
+.practice-detail.fine-tuning .trainer-field {
+  flex: 1;
+  min-width: 0;
+}
+.practice-detail.fine-tuning input[type='range'] {
+  flex: 1;
+  min-width: 60px;
+  padding: 0;
+}
+.practice-detail.fine-tuning .button {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+/* Chord line over the waveform and in the full screen views. */
+.chord-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 20px 10px;
+}
+.chord-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.chord {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 52px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text-2);
+  font-family: var(--font-head);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.chord small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.chord.current {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.chord-details {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.chord-details label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.chord-details select {
+  font-size: 12px;
+  padding: 4px 6px;
+}
+.chord-strip.compact {
+  margin: 0;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+.chord-strip.compact .chord-row {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.chord-strip.compact .chord {
+  padding: 2px 8px;
+  font-size: 16px;
+  background: transparent;
+}

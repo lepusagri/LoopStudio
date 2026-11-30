@@ -1,0 +1,334 @@
+/* Practice and mix panel beside the player; track mixer rows; collapsed strip; drawer on narrow screens. */
+.studio-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.studio-main > .studio-header {
+  grid-column: 1 / -1;
+}
+.studio-main > .workspace {
+  width: 100%;
+  min-width: 0;
+}
+.side-panel {
+  position: sticky;
+  top: 0;
+  width: 340px;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+}
+.side-panel.collapsed {
+  width: 56px;
+  padding: 14px 0;
+  align-items: center;
+  gap: 8px;
+}
+.side-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.side-header strong {
+  font-family: var(--font-head);
+  font-size: 16px;
+  font-weight: 600;
+}
+.side-toggle {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text-2);
+}
+.side-toggle:hover {
+  background: var(--hover);
+}
+.side-tempo {
+  width: 44px;
+  height: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.side-tempo small {
+  font-size: 10px;
+  color: #d9b878;
+}
+.side-tempo strong {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.side-divider {
+  width: 28px;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border-strong);
+}
+.side-source {
+  font-size: 10px;
+  color: var(--muted);
+}
+.side-stem {
+  width: 40px;
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--raised);
+}
+.side-stem small {
+  font-size: 10px;
+  font-weight: 700;
+  color: #6f7a8a;
+}
+.side-stem small.mute {
+  color: var(--accent);
+}
+.side-stem small.solo {
+  color: var(--accent-2);
+}
+.side-stem.silent .stem-dot {
+  opacity: 0.4;
+}
+.side-hint {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.side-backdrop {
+  display: none;
+}
+
+/* Practice settings stacked for the narrow panel. */
+.side-practice .practice-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+}
+.side-practice .stepper {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+}
+.side-practice .stepper-label {
+  width: 64px;
+}
+.side-practice .stepper select {
+  flex: 1;
+  min-width: 0;
+}
+.side-practice .practice-chip {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-height: 44px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.side-practice .practice-chip small {
+  font-size: 11px;
+}
+.side-practice .practice-chip:last-of-type {
+  grid-column: 1 / -1;
+}
+.side-practice .practice-status {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 11px;
+}
+.side-practice .practice-detail {
+  margin: 8px 0 0;
+  gap: 10px;
+}
+.focus-mode .side-practice .practice-detail {
+  display: flex;
+}
+.focus-mode .side-practice .stepper button {
+  width: 44px;
+  height: 44px;
+}
+.focus-mode .side-practice .practice-chip {
+  min-height: 44px;
+}
+
+/* Track mixer: one row per track. */
+.stem-mixer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.side-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.side-section-heading strong {
+  font-size: 13px;
+}
+.side-section-heading small {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
+}
+.mix-source {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #0f1318;
+}
+.mix-source button {
+  height: 34px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.mix-source button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.stem-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stem-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--raised);
+}
+.stem-row.chosen {
+  border-color: var(--accent);
+}
+.stem-name {
+  width: 96px;
+  flex: 0 0 96px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+}
+.stem-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.stem-row.silent .stem-name,
+.stem-row.silent .stem-fader {
+  opacity: 0.45;
+}
+.stem-fader {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.stem-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 5px;
+  background: #c2c5c1;
+}
+.stem-dot.guitar {
+  background: #e6bd7c;
+}
+.stem-dot.piano {
+  background: #bf9ce8;
+}
+.stem-dot.vocals {
+  background: #e997c3;
+}
+.stem-dot.drums {
+  background: #ece38f;
+}
+.stem-dot.bass {
+  background: #91c2db;
+}
+.mix-button {
+  width: 36px;
+  height: 32px;
+  flex: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #1f242b;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+.mix-button.mute.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.mix-button.solo.on {
+  border-color: var(--accent-2);
+  background: var(--accent-2);
+  color: #06202a;
+}
+.stem-mixer-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+.stem-mixer .analysis-hint {
+  margin: 0;
+}
+
+/* Narrow windows and tablets: the open panel slides over the content. */
+@media (max-width: 1000px) {
+  .side-panel:not(.collapsed) {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 40;
+    width: min(360px, 92vw);
+    height: auto;
+    box-shadow: -12px 0 40px rgba(0, 0, 0, 0.45);
+  }
+  .side-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: rgba(5, 7, 10, 0.5);
+  }
+}

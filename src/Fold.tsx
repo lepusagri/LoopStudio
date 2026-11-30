@@ -29,12 +29,25 @@ type Props = {
   defaultOpen?: boolean;
   className?: string;
   hidden?: boolean;
+  /** Always open, without folding: a section of the editor chosen in the sidebar. */
+  fixed?: boolean;
   children: ReactNode;
 };
 
 /** A full-width section of the practice room that can be folded away. */
-export function Fold({ id, title, meta, defaultOpen = true, className, hidden, children }: Props) {
+export function Fold({ id, title, meta, defaultOpen = true, className, hidden, fixed, children }: Props) {
   const [open, setOpen] = useState(() => readOpen(id, defaultOpen));
+  if (fixed)
+    return (
+      <section
+        className={`fold fixed ${className ?? ''}`}
+        hidden={hidden}
+        aria-label={typeof title === 'string' ? title : undefined}
+      >
+        <SectionHeading title={title} meta={meta} />
+        <div className="fold-body">{children}</div>
+      </section>
+    );
   return (
     <details
       className={`fold ${className ?? ''}`}
@@ -54,5 +67,15 @@ export function Fold({ id, title, meta, defaultOpen = true, className, hidden, c
       </summary>
       <div className="fold-body">{children}</div>
     </details>
+  );
+}
+
+/** Heading of an always open section, laid out like the summary of a fold. */
+export function SectionHeading({ title, meta }: { title: ReactNode; meta?: ReactNode }) {
+  return (
+    <div className="section-heading">
+      <span className="fold-title">{title}</span>
+      {meta ? <span className="fold-meta">{meta}</span> : null}
+    </div>
   );
 }
