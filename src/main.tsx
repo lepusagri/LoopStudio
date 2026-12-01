@@ -1992,6 +1992,7 @@ function App() {
       editRequest={editRequest}
       document={scoreDocument}
       media={player.ref}
+      mediaTime={webFollowKey ? () => anchorPosition(webFollowKey) : undefined}
       mediaKey={media?.key || ''}
       a={a}
       b={b}
