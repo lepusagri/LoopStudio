@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { SectionHeading } from './Fold';
-import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { fileSrc } from './webClient';
 import { listen } from '@tauri-apps/api/event';
 import { AudioLines, LoaderCircle, Music, X } from 'lucide-react';
 import { models, devices, type GlobalSettings } from './globalSettings';
@@ -153,7 +154,7 @@ export function AnalysisPanel(props: Props) {
     if (!result || silent || stream) return;
     const video = player.current;
     const audio = result.stems.map((stem) => {
-      const element = new Audio(convertFileSrc(stem.path));
+      const element = new Audio(fileSrc(stem.path));
       element.preload = 'auto';
       element.preservesPitch = true;
       element.onerror = () => {

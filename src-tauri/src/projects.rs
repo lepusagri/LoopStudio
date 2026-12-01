@@ -70,11 +70,11 @@ pub struct Project {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentProject {
-    path: String,
-    name: String,
-    media_name: String,
-    loop_count: usize,
-    updated_at: u64,
+    pub(crate) path: String,
+    pub(crate) name: String,
+    pub(crate) media_name: String,
+    pub(crate) loop_count: usize,
+    pub(crate) updated_at: u64,
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -106,7 +106,7 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
     temp.persist(path).map_err(|e| e.to_string())?;
     Ok(())
 }
-fn inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
+pub(crate) fn inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let path = Path::new(relative);
     if relative.is_empty()
         || !path.components().all(|c| matches!(c, Component::Normal(_)))
@@ -247,7 +247,7 @@ pub(crate) fn external_editor_dir(path: &str) -> Result<PathBuf, String> {
         .ok_or(crate::tr!("Notes folder missing", "Notenordner fehlt"))?
         .to_path_buf())
 }
-fn read_material(root: &Path, id: &str) -> Result<Value, String> {
+pub(crate) fn read_material(root: &Path, id: &str) -> Result<Value, String> {
     if !id_ok(id) {
         return Err(crate::tr!("Invalid note data ID", "Ungültige Notendaten-ID").into());
     }
@@ -640,6 +640,15 @@ pub fn list_projects(
             missing: !Path::new(&project.path).is_file(),
             project,
         })
+        .collect())
+}
+/// Projects of the list whose project file is still there; for web access.
+pub(crate) fn existing_projects(app: &tauri::AppHandle) -> Result<Vec<RecentProject>, String> {
+    let state = app.state::<ProjectsState>();
+    let _guard = state.0.lock().map_err(|e| e.to_string())?;
+    Ok(list_recent(&recent(app)?)?
+        .into_iter()
+        .filter(|project| Path::new(&project.path).is_file())
         .collect())
 }
 fn forget(index: &Path, paths: &[String]) -> Result<(), String> {

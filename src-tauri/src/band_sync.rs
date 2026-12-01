@@ -709,7 +709,7 @@ fn share_setlist(shared: &Shared, name: &str, paths: &[String]) -> Result<Value,
 
 /// The addresses other devices in the local network reach this one at. A UDP "connection"
 /// sends nothing; it only asks the system which interface it would route through.
-fn local_addresses() -> Vec<String> {
+pub(crate) fn local_addresses() -> Vec<String> {
     let mut found = Vec::new();
     for probe in ["192.168.0.1:9", "10.0.0.1:9", "172.16.0.1:9", "8.8.8.8:53"] {
         let Ok(socket) = UdpSocket::bind("0.0.0.0:0") else {
@@ -839,6 +839,13 @@ pub async fn band_share_setlist(
     tauri::async_runtime::spawn_blocking(move || share_setlist(&shared, &name, &paths))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Port of the band session's hub while this device is the master; for browsers to join it.
+pub(crate) fn running_port(app: &tauri::AppHandle) -> Option<u16> {
+    let state = app.state::<BandState>();
+    let host = state.host.lock().ok()?;
+    host.as_ref().map(|h| h.port)
 }
 
 pub fn stop(state: tauri::State<BandState>) {

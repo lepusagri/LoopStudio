@@ -32,6 +32,12 @@ type Options = {
   muted?: boolean;
   /** Called each time the loop returns from B to A during playback (one completed pass). */
   onLoopWrap?: () => void;
+  /**
+   * Band session, browser without its own sound: the position to show, straight from the
+   * master's clock (null: use the player's own). The media element is still steered, but a
+   * browser follows those corrections unevenly; score and lyrics should not.
+   */
+  followClock?: () => number | null;
 };
 
 export type EngineStatus =
@@ -62,6 +68,7 @@ export function useMediaPlayer({
   onLoopWrap,
   rateNudge = 1,
   muted = false,
+  followClock,
 }: Options) {
   const ref = useRef<HTMLVideoElement>(null);
   const [clock] = useState(() => createPlaybackClock());
@@ -70,8 +77,10 @@ export function useMediaPlayer({
   const pendingSeek = useRef<number | null>(null);
   const loopValid = validLoop(a, b, duration);
   const loopWrap = useRef(onLoopWrap);
+  const follow = useRef(followClock);
   useEffect(() => {
     loopWrap.current = onLoopWrap;
+    follow.current = followClock;
   });
 
   // --- audio engine -------------------------------------------------------------------
@@ -170,6 +179,15 @@ export function useMediaPlayer({
       last = 0,
       previous = -1;
     const tick = (stamp: number) => {
+      const followed = follow.current?.() ?? null;
+      if (followed !== null) {
+        if (stamp - last > 30) {
+          clock.set(followed);
+          last = stamp;
+        }
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       const video = ref.current,
         active = engineActive ? engine.current : null;
       if (video && !video.paused) {
