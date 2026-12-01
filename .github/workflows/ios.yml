@@ -1,6 +1,6 @@
 name: Build iOS preview
 # Builds LoopStudio for iPhone/iPad on a macOS runner. First stage: check the Rust core for iOS
-# and build an unsigned app for the iOS Simulator (Apple Silicon), uploaded as a workflow artifact.
+# and build unsigned apps for the iOS Simulator (Apple Silicon and Intel Macs), uploaded as artifacts.
 # Signed builds for real devices (TestFlight) follow once a developer account is set up.
 on:
   workflow_dispatch:
@@ -21,7 +21,7 @@ jobs:
           node-version: 22
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
@@ -36,19 +36,23 @@ jobs:
           brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
           npm run tauri ios init -- --ci
           ls src-tauri/gen/apple
-      - name: Build app for the iOS Simulator
-        run: npm run tauri ios build -- --debug --target aarch64-sim --ci
-      - name: Check and collect app
+      - name: Build apps for the iOS Simulator
         run: |
-          app=$(find src-tauri/gen/apple/build -name '*.app' -type d -prune | head -n 1)
-          test -n "$app" || { echo "No .app found"; find src-tauri/gen/apple/build -maxdepth 4; exit 1; }
-          echo "App: $app"
-          plist="$app/Info.plist"
-          for key in NSLocalNetworkUsageDescription NSBonjourServices NSMicrophoneUsageDescription; do
-            /usr/libexec/PlistBuddy -c "Print :$key" "$plist" > /dev/null || { echo "Info.plist is missing $key"; exit 1; }
-          done
           mkdir -p installers/ios-simulator
-          ditto -c -k --keepParent "$app" installers/ios-simulator/LoopStudio-iOS-Simulator.app.zip
+          # aarch64-sim: Macs with Apple chips; x86_64: Intel Macs.
+          for target in aarch64-sim x86_64; do
+            rm -rf src-tauri/gen/apple/build
+            npm run tauri ios build -- --debug --target "$target" --ci
+            app=$(find src-tauri/gen/apple/build -name '*.app' -type d -prune | head -n 1)
+            test -n "$app" || { echo "No .app found for $target"; find src-tauri/gen/apple/build -maxdepth 4; exit 1; }
+            echo "App ($target): $app"
+            lipo -info "$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+            for key in NSLocalNetworkUsageDescription NSBonjourServices NSMicrophoneUsageDescription; do
+              /usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist" > /dev/null || { echo "Info.plist is missing $key"; exit 1; }
+            done
+            case "$target" in aarch64-sim) name=AppleSilicon ;; x86_64) name=Intel ;; esac
+            ditto -c -k --keepParent "$app" "installers/ios-simulator/LoopStudio-iOS-Simulator-$name.app.zip"
+          done
           ls -la installers/ios-simulator
       - uses: actions/upload-artifact@v4
         if: always()
