@@ -15,6 +15,7 @@ local.settings.json
 
 native-analysis/target/
 native-tab-tools/target/
+native-jam/target/
 native-omr/target/
 .runtime-downloads/
 

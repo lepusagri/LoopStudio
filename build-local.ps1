@@ -38,6 +38,11 @@ Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio-analysis.exe') -De
 & cargo build --manifest-path native-tab-tools/Cargo.toml --release --locked
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio-tab-tools.exe') -Destination (Join-Path $ToolsRuntime 'loopstudio-tab-tools.exe') -Force
+# Jam plugin (playing together over the network): its own program, started only for a session.
+& cargo build --manifest-path native-jam/Cargo.toml --release --locked
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+New-Item -ItemType Directory -Force (Join-Path $Output 'LoopStudio-jam') | Out-Null
+Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio-jam.exe') -Destination (Join-Path $Output 'LoopStudio-jam/loopstudio-jam.exe') -Force
 $tauriArguments = @('run','tauri','build','--','--no-bundle')
 $features = @()
 if ($PythonTabTools) { $features += 'python-tab-tools' }

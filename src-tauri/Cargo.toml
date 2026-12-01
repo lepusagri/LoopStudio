@@ -59,6 +59,8 @@ trash = "5"
 midir = "0.11"
 # Monitoring: the input's samples to the output callback without locks (MIT/Apache-2.0).
 rtrb = "0.3"
+# Jam sessions: the audio rings shared with the plugin program loopstudio-jam (MIT/Apache-2.0).
+memmap2 = "0.9"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "=0.56.0"

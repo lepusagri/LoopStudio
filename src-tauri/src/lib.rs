@@ -13,6 +13,14 @@ mod fingering;
 mod fingering_command;
 mod global_settings;
 mod installer;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod jam;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[path = "jam_mobile.rs"]
+mod jam;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[path = "../../shared/jam_ring.rs"]
+mod jam_ring;
 mod jellyfin;
 mod loop_material;
 mod lyrics_align;
@@ -291,6 +299,7 @@ pub fn run() {
         .manage(web_access::WebAccessState::default())
         .manage(stem_audio::StemAudioState::default())
         .manage(native_audio::engine::NativeEngineState::default())
+        .manage(jam::JamState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
@@ -397,7 +406,11 @@ pub fn run() {
             native_audio::engine::native_record_stop,
             native_audio::takes::list_takes,
             native_audio::takes::set_take_good,
-            native_audio::takes::delete_take
+            native_audio::takes::delete_take,
+            jam::jam_available,
+            jam::jam_start,
+            jam::jam_stop,
+            jam::jam_settings
         ])
         .run(tauri::generate_context!())
         .expect(crate::tr!(

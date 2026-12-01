@@ -22,6 +22,10 @@ mod stretch;
 mod take_stretch;
 pub mod takes;
 
+/// For jam sessions (`crate::jam`).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use player::{Command as PlayerCommand, JamLink, JamStats};
+
 #[cfg(any(target_os = "android", target_os = "ios"))]
 #[path = "mobile_devices.rs"]
 pub mod devices;
