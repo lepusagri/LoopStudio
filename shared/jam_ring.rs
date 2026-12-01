@@ -8,14 +8,12 @@
 //! wrap in practice (u64).
 #![allow(dead_code)]
 
-use std::{
-    fs::OpenOptions,
-    path::Path,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
-};
+use std::fs::OpenOptions;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+// Its own group: the app's rustfmt (edition 2021) and the plugin's (2024) sort it differently.
+use std::sync::Arc;
 
 const MAGIC: u32 = 0x4c53_4a4d; // "LSJM"
 const VERSION: u32 = 1;
