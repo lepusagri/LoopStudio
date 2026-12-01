@@ -141,6 +141,7 @@ import './style.css';
 import { androidPreview, webClient } from './platform';
 import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
+import { WebBandPanel } from './WebBandPanel';
 import { WebAccessPanel, restoreWebAccess } from './WebAccessPanel';
 import {
   WEB_AUTH_EVENT,
@@ -217,6 +218,7 @@ function App() {
   const [practiceChoice, setPracticeMode] = useState(false);
   // In a browser only practising is possible; preparing happens on the master.
   const practiceMode = webClient || practiceChoice;
+  const [webBandOpen, setWebBandOpen] = useState(false);
   const [area, setArea] = useState<'projects' | 'studio' | 'tools' | 'settings'>('projects');
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(defaultSettings),
     [globalSettingsReady, setGlobalSettingsReady] = useState(false),
@@ -2107,7 +2109,8 @@ function App() {
           event.target.value = '';
         }}
       />
-      {!webClient && <BandBar onOpen={showSettings} />}
+      <BandBar onOpen={webClient ? () => setWebBandOpen(true) : showSettings} />
+      {webClient && webBandOpen && <WebBandPanel onClose={() => setWebBandOpen(false)} />}
       {karaoke && media && (
         <KaraokeView
           lyrics={lyricLines}
@@ -2183,6 +2186,7 @@ function App() {
           openPath={project?.path}
           onOpen={(path) => void selectProject(path)}
           onRefresh={() => void refreshProjects()}
+          onBand={() => setWebBandOpen(true)}
         />
       )}
       {area === 'projects' && !webClient && (

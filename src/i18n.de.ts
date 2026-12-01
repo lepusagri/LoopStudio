@@ -1426,4 +1426,13 @@ export const de: Record<string, string> = {
   'No browser has joined yet.': 'Noch kein Browser beigetreten.',
   'In a browser there is no recording, no effects and no MIDI, and the app must stay open on this device.':
     'Im Browser gibt es keine Aufnahme, keine Effekte und kein MIDI, und die App muss auf diesem Gerät geöffnet bleiben.',
+  'No band session is running on the master.': 'Auf dem Master läuft keine Band-Session.',
+  'The master chooses the song and controls playback; this browser follows. Your score track and the sound on this device are up to you.':
+    'Der Master wählt den Song und steuert die Wiedergabe, dieser Browser folgt. Notenspur und Ton auf diesem Gerät wählst du selbst.',
+  'Name in the band': 'Name in der Band',
+  'e.g. Bass': 'z. B. Bass',
+  'Sound on this device too': 'Ton auch auf diesem Gerät',
+  'Band session running': 'Band-Session läuft',
+  'Follow the master: it chooses the song and starts playback.':
+    'Dem Master folgen: Er wählt den Song und startet die Wiedergabe.',
 };

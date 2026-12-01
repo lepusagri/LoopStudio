@@ -8,7 +8,8 @@
 //! media element cannot send headers. Code and tokens are kept in `web-access.json`, so joined
 //! browsers stay joined when the app restarts.
 //!
-//! Requests: `GET /api/login?code=…`, `/api/ping`, `/api/projects`, `/api/projects/<id>`,
+//! Requests: `GET /api/login?code=…`, `/api/ping` and `/api/band` (the band session's hub port,
+//! if one runs), `/api/projects`, `/api/projects/<id>`,
 //! `/api/projects/<id>/materials/<sha256>`, `/p/<id>/<path in the project>` (with byte ranges);
 //! everything else comes from the interface's files.
 
@@ -193,7 +194,8 @@ impl Shared {
                 })
                 .unwrap_or_default(),
         };
-        if let (Some(parent), Ok(data)) = (self.store.parent(), serde_json::to_vec_pretty(&stored)) {
+        if let (Some(parent), Ok(data)) = (self.store.parent(), serde_json::to_vec_pretty(&stored))
+        {
             let _ = fs::create_dir_all(parent);
             let _ = fs::write(&self.store, data);
         }
@@ -309,7 +311,12 @@ impl Server {
             running: true,
             port: self.port,
             addresses: crate::band_sync::local_addresses(),
-            code: self.shared.code.lock().map(|c| c.clone()).unwrap_or_default(),
+            code: self
+                .shared
+                .code
+                .lock()
+                .map(|c| c.clone())
+                .unwrap_or_default(),
             devices,
         }
     }
@@ -394,7 +401,10 @@ fn byte_range(value: Option<&str>, size: u64) -> Option<Result<(u64, u64), ()>> 
             .ok()
             .filter(|n| *n > 0)
             .map(|n| (size.saturating_sub(n), size.saturating_sub(1))),
-        (start, "") => start.parse::<u64>().ok().map(|s| (s, size.saturating_sub(1))),
+        (start, "") => start
+            .parse::<u64>()
+            .ok()
+            .map(|s| (s, size.saturating_sub(1))),
         (start, end) => match (start.parse::<u64>(), end.parse::<u64>()) {
             (Ok(s), Ok(e)) => Some((s, e.min(size.saturating_sub(1)))),
             _ => None,
@@ -533,7 +543,10 @@ fn interface_file(app: &tauri::AppHandle, path: &str) -> Option<(Vec<u8>, String
 }
 
 /// Root folder and project file of the listed project with this ID.
-fn find_project(app: &tauri::AppHandle, id: &str) -> Result<(PathBuf, projects::Project, String), String> {
+fn find_project(
+    app: &tauri::AppHandle,
+    id: &str,
+) -> Result<(PathBuf, projects::Project, String), String> {
     let listed = projects::existing_projects(app)?
         .into_iter()
         .find(|p| project_id(&p.path) == id)
@@ -558,7 +571,12 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
         .filter_map(|line| line.split_once(':'))
         .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned()))
         .collect();
-    let header = |name: &str| headers.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
+    let header = |name: &str| {
+        headers
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    };
     let (raw_path, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
     let path = decode(raw_path, false);
     let param = |name: &str| {
@@ -574,7 +592,9 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
     };
     let io = |e: std::io::Error| e.to_string();
     if method != "GET" && method != "HEAD" {
-        return reply.error("405 Method Not Allowed", "GET only").map_err(io);
+        return reply
+            .error("405 Method Not Allowed", "GET only")
+            .map_err(io);
     }
 
     if path == "/api/login" {
@@ -584,10 +604,7 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
             .unwrap_or_else(|| device_name(header("user-agent").unwrap_or("")));
         return match shared.login(&param("code").unwrap_or_default(), name, &address) {
             Some(token) => reply.json(&json!({ "token": token })),
-            None => reply.error(
-                "403 Forbidden",
-                crate::tr!("Wrong code", "Falscher Code"),
-            ),
+            None => reply.error("403 Forbidden", crate::tr!("Wrong code", "Falscher Code")),
         }
         .map_err(io);
     }
@@ -636,7 +653,12 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
                 1,
             );
             reply
-                .bytes("200 OK", &kind, page.as_bytes(), "Cache-Control: no-cache\r\n")
+                .bytes(
+                    "200 OK",
+                    &kind,
+                    page.as_bytes(),
+                    "Cache-Control: no-cache\r\n",
+                )
                 .map_err(io)
         }
         Some((bytes, kind)) => {
@@ -674,8 +696,10 @@ fn route(
     reply: &mut Reply,
 ) -> Result<(), Failure> {
     let app = &shared.app;
-    if path == "/api/ping" {
-        return Ok(reply.json(&json!({ "ok": true }))?);
+    if path == "/api/ping" || path == "/api/band" {
+        // The band session's hub, if one runs: browsers join it like the tablets.
+        let band = crate::band_sync::running_port(app).map(|port| json!({ "port": port }));
+        return Ok(reply.json(&json!({ "ok": true, "band": band }))?);
     }
     if path == "/api/projects" {
         let list: Vec<Value> = projects::existing_projects(app)?
@@ -836,7 +860,10 @@ mod tests {
 
     #[test]
     fn decoding() {
-        assert_eq!(decode("Hotel%20California.mp4", false), "Hotel California.mp4");
+        assert_eq!(
+            decode("Hotel%20California.mp4", false),
+            "Hotel California.mp4"
+        );
         assert_eq!(decode("%C3%9Cbung+1", true), "Übung 1");
         assert_eq!(decode("100%", false), "100%");
     }

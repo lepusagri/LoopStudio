@@ -132,3 +132,45 @@
 .web-device.active .web-dot {
   background: #5fd38d;
 }
+.web-band-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(76, 201, 240, 0.4);
+  border-radius: var(--radius);
+  background: rgba(76, 201, 240, 0.08);
+}
+.web-band-banner > span {
+  flex: 1;
+  display: grid;
+}
+.web-band-banner small {
+  color: var(--muted);
+}
+.web-band-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+.web-band {
+  width: min(440px, 100%);
+  display: grid;
+  gap: 12px;
+}
+.web-band label:not(.check) {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.web-band input,
+.web-band select {
+  font-size: 16px;
+}

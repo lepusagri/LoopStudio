@@ -841,6 +841,13 @@ pub async fn band_share_setlist(
         .map_err(|e| e.to_string())?
 }
 
+/// Port of the band session's hub while this device is the master; for browsers to join it.
+pub(crate) fn running_port(app: &tauri::AppHandle) -> Option<u16> {
+    let state = app.state::<BandState>();
+    let host = state.host.lock().ok()?;
+    host.as_ref().map(|h| h.port)
+}
+
 pub fn stop(state: tauri::State<BandState>) {
     if let Ok(mut host) = state.host.lock() {
         if let Some(host) = host.take() {

@@ -193,3 +193,9 @@ export async function webStorageUsed(): Promise<number | null> {
     return null;
   }
 }
+
+/** Port of the master's band session hub, or null when no band session runs there. */
+export async function webBandPort(): Promise<number | null> {
+  const { band } = (await (await request('/api/band')).json()) as { band: { port: number } | null };
+  return band?.port ?? null;
+}

@@ -5,6 +5,9 @@
  * The master's interface joins its own hub like every other device. When it opens a project, the
  * app calls `shareProject`; the hub tells every slave, and each slave fetches what it lacks into
  * its band cache and opens the project through the opener the app registered.
+ *
+ * A browser (web access, see `webClient.ts`) follows the same way, but copies nothing: it opens the
+ * master's project through the web access, which serves the same project under the same key.
  */
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -12,6 +15,7 @@ import { useSyncExternalStore } from 'react';
 import { BAND_PORT, BandClient, hubUrl, type BandMessage, type BandStats } from './bandSync';
 import { parseAnchor, type Anchor } from './bandTransport';
 import { t } from './i18n';
+import { webClient } from './platform';
 
 export type BandPeer = {
   id: number;
@@ -146,6 +150,8 @@ export function filesToFetch<T extends { path: string }>(files: T[], localAudio:
  * setlist's songs, which were loaded without them.
  */
 async function loadStems(current: BandClient) {
+  // A browser loads the tracks from the master when it plays them.
+  if (webClient) return;
   prefetchToken++;
   if (state.setlist) set({ setlist: { ...state.setlist, ready: [] } });
   report(current);
@@ -420,13 +426,14 @@ function isSong(value: unknown): value is ProjectOpen {
 
 function receiveSetlist(current: BandClient, message: BandMessage) {
   const songs = Array.isArray(message.songs) ? message.songs.filter(isSong) : [];
-  setlistSongs = songs;
+  setlistSongs = webClient ? [] : songs;
   set({
     setlist: songs.length
       ? {
           name: typeof message.name === 'string' ? message.name : '',
           songs: songs.map((song) => ({ key: song.key, name: song.name })),
-          ready: [],
+          // A browser keeps no copies: every song opens straight from the master.
+          ready: webClient ? songs.map((song) => song.key) : [],
         }
       : null,
   });
@@ -495,6 +502,16 @@ async function follow(current: BandClient, message: ProjectOpen, force = false) 
   };
   set({ follow: null });
   update({ key: message.key, name: message.name, state: 'loading', done: 0, total: 0, error: '' });
+  if (webClient) {
+    try {
+      update({ state: 'opening' });
+      if (opener) await opener(`web:${message.key}`);
+      update({ state: 'ready' });
+    } catch (e) {
+      update({ state: 'error', error: String(e) });
+    }
+    return;
+  }
   const unlisten = await listen<{ key: string; done: number; total: number }>(
     'band-fetch-progress',
     (event) => {
