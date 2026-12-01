@@ -388,9 +388,11 @@ export function ScoreStudio({
             )}{' '}
             · {t('follows the video')}
           </span>
-          <button className="button subtle small" onClick={() => onCompactChange?.(false)}>
-            {t('Prepare')}
-          </button>
+          {onCompactChange && (
+            <button className="button subtle small" onClick={() => onCompactChange(false)}>
+              {t('Prepare')}
+            </button>
+          )}
         </div>
       ) : (
         <>

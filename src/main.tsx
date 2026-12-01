@@ -1979,7 +1979,7 @@ function App() {
       projectPath={project?.path}
       externalContext={selectedLoopId ? `loop:${selectedLoopId}` : 'workspace'}
       compact={practiceMode && scoreFollowsLoop}
-      onCompactChange={setPracticeMode}
+      onCompactChange={webClient ? undefined : setPracticeMode}
       key={`${scoreDocument.id}:${scoreVersion}`}
       active={area === 'studio' && !projectTransition.current}
       initialState={scoreState}
