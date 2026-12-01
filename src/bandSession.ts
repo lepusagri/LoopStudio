@@ -13,7 +13,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
 import { BAND_PORT, BandClient, hubUrl, type BandMessage, type BandStats } from './bandSync';
-import { parseAnchor, type Anchor } from './bandTransport';
+import { expectedPosition, parseAnchor, type Anchor } from './bandTransport';
 import { t } from './i18n';
 import { webClient } from './platform';
 
@@ -123,6 +123,15 @@ export function bandClock(): number | null {
 /** Slave: the master's latest playback anchor. */
 export function currentAnchor(): Anchor | null {
   return anchor;
+}
+/**
+ * Slave: where the master is in its song right now by its latest anchor, in s; null before an
+ * anchor for this song has arrived.
+ */
+export function anchorPosition(key: string): number | null {
+  const now = client?.sessionNow() ?? null;
+  if (!anchor || anchor.key !== key || now == null) return null;
+  return expectedPosition(anchor, now);
 }
 /** Master: tell every slave how the song is playing. */
 export function sendAnchor(next: Anchor): void {

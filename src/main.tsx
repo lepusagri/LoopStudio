@@ -163,7 +163,7 @@ import { LyricsPanel } from './LyricsPanel';
 import type { AlignSource } from './lyricsAlign';
 import { MidiSettings } from './MidiSettings';
 import { BandBar } from './BandBar';
-import { setProjectOpener, shareProject, shareSetlist, useBandSession } from './bandSession';
+import { anchorPosition, setProjectOpener, shareProject, shareSetlist, useBandSession } from './bandSession';
 import { useBandTransport } from './useBandTransport';
 import { TrackStemMap } from './TrackStemMap';
 import { SidePanel, loadSidePanelOpen, saveSidePanelOpen } from './SidePanel';
@@ -328,6 +328,8 @@ function App() {
   // a little faster or slower for a moment to stay with the master.
   const [bandNudge, setBandNudge] = useState(1);
   const bandSilent = band.role === 'slave' && !band.localAudio;
+  // A browser without its own sound shows the master's position directly (see useMediaPlayer).
+  const webFollowKey = webClient && bandSilent && band.follow?.state === 'ready' ? band.follow.key : null;
   // Native audio (system audio or ASIO): the sound goes through the Rust engine for recordings
   // that are files on this device; otherwise through the browser as before.
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(defaultAudioSettings);
@@ -351,6 +353,7 @@ function App() {
     nativeSettings: playbackSettingsKey(audioSettings),
     muted: bandSilent,
     rateNudge: bandNudge,
+    followClock: webFollowKey ? () => anchorPosition(webFollowKey) : undefined,
     // The fine tuning of the recording comes on top of the loop's semitones.
     semitones: semitones + cents / 100,
     speed,
