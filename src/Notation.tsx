@@ -59,7 +59,10 @@ export function Notation({
         } else setVoices([]);
         viewport.current.scrollLeft = 0;
         const instance = new at.AlphaTabApi(host.current, {
-          core: { useWorkers: false, fontDirectory: '/fonts/' },
+          // Lazy loading draws parts only once an IntersectionObserver reports them on screen;
+          // inside this horizontally scrolling line some browsers (Safari, Chrome on the Mac)
+          // never report the first parts, and the sheet stays white until a resize redraws it.
+          core: { useWorkers: false, fontDirectory: '/fonts/', enableLazyLoading: false },
           display: {
             layoutMode: at.LayoutMode.Horizontal,
             staveProfile:
