@@ -21,6 +21,18 @@ jobs:
       # Optional: the developer's debug keystore (base64), so APKs from here install over local builds.
       ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
     steps:
+      # The runner's disk runs full (Rust target for Android, Gradle, a 470 MB APK), and the
+      # Rust cache then cannot be saved. Remove preinstalled tools this build does not use.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /usr/local/share/powershell /opt/hostedtoolcache/CodeQL \
+            /usr/local/lib/node_modules /opt/microsoft /opt/google/chrome /usr/lib/firefox
+          # Older NDKs; the one this build needs is installed below.
+          find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 ! -name "$NDK_VERSION" -exec sudo rm -rf {} + || true
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
