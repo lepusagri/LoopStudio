@@ -4,6 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { defaultSettings, models, devices, type GlobalSettings } from './globalSettings';
 import { LANGUAGES, setLanguage, t, useLanguage } from './i18n';
 import { BandSyncLab } from './BandSyncLab';
+import { JamSettings } from './JamSettings';
 export function GlobalSettingsPanel({
   settings,
   onSave,
@@ -111,6 +112,7 @@ export function GlobalSettingsPanel({
         {audio}
         {midi}
         <BandSyncLab />
+        {isTauri() && <JamSettings />}
         {webAccess}
         <section className="instrument-card">
           <div className="instrument-toolbar">

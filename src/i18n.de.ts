@@ -1435,4 +1435,58 @@ export const de: Record<string, string> = {
   'Band session running': 'Band-Session läuft',
   'Follow the master: it chooses the song and starts playback.':
     'Dem Master folgen: Er wählt den Song und startet die Wiedergabe.',
+  'Wait for the other side': 'Auf Gegenseite warten',
+  'Connect to the other side': 'Mit Gegenseite verbinden',
+  'Jam session over the network': 'Jam-Session übers Netz',
+  'Plugin loopstudio-jam not installed': 'Plugin loopstudio-jam nicht installiert',
+  'Plugin loopstudio-jam': 'Plugin loopstudio-jam',
+  'Play together with people in other places. The other side can use LoopStudio or plain JackTrip. The plugin only runs during a session.':
+    'Gemeinsam spielen mit Leuten an anderen Orten. Die Gegenseite kann LoopStudio oder das normale JackTrip nutzen. Das Plugin läuft nur während einer Session.',
+  'Address of the other side': 'Adresse der Gegenseite',
+  'e.g. jam.example.org or 84.152.17.3': 'z. B. jam.example.org oder 84.152.17.3',
+  Port: 'Port',
+  'What is sent': 'Was gesendet wird',
+  'Only my playing': 'Nur mein Spiel',
+  'Rehearsal: everyone has the song themselves': 'Bandprobe: Jeder hat den Song selbst',
+  'Song and my playing': 'Song und mein Spiel',
+  'Lesson: the teacher does not need the project': 'Unterricht: Der Lehrer braucht das Projekt nicht',
+  'Buffer (smaller = less delay, larger = fewer dropouts)':
+    'Puffer (kleiner = weniger Verzögerung, größer = weniger Aussetzer)',
+  'Advanced: packets of {frames} frames · {bits} bit': 'Erweitert: Pakete mit {frames} Frames · {bits} Bit',
+  'Frames per packet': 'Frames pro Paket',
+  'Bits per sample': 'Bit pro Sample',
+  'Both sides must use the same values and the same sample rate.':
+    'Beide Seiten müssen dieselben Werte und dieselbe Abtastrate nutzen.',
+  'End session': 'Session beenden',
+  'Starting …': 'Startet …',
+  Wait: 'Warten',
+  Connect: 'Verbinden',
+  'Needs the native audio engine (Native or ASIO) and an open song. What you hear of your input live is sent: switch on the headphones button for your input under Sound.':
+    'Braucht die native Audio-Engine (Nativ oder ASIO) und einen geöffneten Song. Gesendet wird, was du von deinem Eingang live hörst: Dafür unter „Klang“ den Kopfhörer-Knopf deines Eingangs einschalten.',
+  'Connected with {peer}': 'Verbunden mit {peer}',
+  'Waiting on port {port} …': 'Warte auf Port {port} …',
+  'Connecting to {host} …': 'Verbinde mit {host} …',
+  Lost: 'Verloren',
+  Dropouts: 'Aussetzer',
+  'Other side without LoopStudio: start JackTrip like this':
+    'Gegenseite ohne LoopStudio: JackTrip so starten',
+  Copy: 'Kopieren',
+  Copied: 'Kopiert',
+  'Whoever waits must open UDP port {port} in the router. Replace <IP> with this computer’s internet address.':
+    'Wer wartet, muss UDP-Port {port} im Router freigeben. <IP> durch die Internetadresse dieses Rechners ersetzen.',
+  'The other side waits and must open UDP port {port} in its router.':
+    'Die Gegenseite wartet und muss UDP-Port {port} in ihrem Router freigeben.',
+  'Other side': 'Gegenseite',
+  'not connected': 'nicht verbunden',
+  'Send the song along with your playing (for lessons)':
+    'Den Song mit deinem Spiel mitsenden (für Unterricht)',
+  'Send song along': 'Song mitsenden',
+  'Jam session': 'Jam-Session',
+  'Jam · {problem}': 'Jam · {problem}',
+  'Jam · waiting for the other side (port {port})': 'Jam · warte auf Gegenseite (Port {port})',
+  'Jam · connecting to {host} …': 'Jam · verbinde mit {host} …',
+  'Jam · the other side ended': 'Jam · Gegenseite hat beendet',
+  'Jam · connection interrupted': 'Jam · Verbindung unterbrochen',
+  'Jam · many dropouts – a larger buffer?': 'Jam · viele Aussetzer – Puffer vergrößern?',
+  'Jam · connected with {peer} · {ms} ms': 'Jam · verbunden mit {peer} · {ms} ms',
 };
