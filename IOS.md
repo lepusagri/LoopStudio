@@ -10,7 +10,7 @@ Stand: 1. Dezember 2026. Arbeitszweig `feature/ios`, abgezweigt von `feature/and
   Projekte in der Dateien-App, Wiedergabe bei gesperrtem Bildschirm.
 - Downloads nutzen wie unter Android die Mozilla-Wurzelzertifikate (`webpki-roots`).
 - `.github/workflows/ios.yml`: prüft den Rust-Kern für iOS und baut eine unsignierte App für den
-  iOS-Simulator (Artefakt `LoopStudio-ios-simulator`, je eine ZIP-Datei für Macs mit Apple-Chip und für Intel).
+  iOS-Simulator (Artefakte `LoopStudio-ios-simulator-AppleSilicon` und `-Intel`, jeweils auf einem Runner der passenden Architektur gebaut).
 
 ## Lokal auf dem Mac
 
