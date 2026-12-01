@@ -54,11 +54,15 @@ jobs:
           npm run tauri ios init -- --ci
           ls src-tauri/gen/apple
       - name: Build app for the iOS Simulator
-        run: npm run tauri ios build -- --debug --target ${{ matrix.target }} --ci
+        run: |
+          # For x86_64 Tauri builds the simulator app and then also tries a signed archive, which
+          # fails without a development team. The simulator app is complete by then; the next
+          # step takes it from Xcode's build folder and checks its architecture.
+          npm run tauri ios build -- --debug --target ${{ matrix.target }} --ci || [ "${{ matrix.arch }}" = x86_64 ]
       - name: Check and collect app
         run: |
-          app=$(find src-tauri/gen/apple/build -name '*.app' -type d -prune | head -n 1)
-          test -n "$app" || { echo "No .app found"; find src-tauri/gen/apple/build -maxdepth 4; exit 1; }
+          app=$(find src-tauri/gen/apple/build ~/Library/Developer/Xcode/DerivedData/*/Build/Products/debug-iphonesimulator -maxdepth 3 -name '*.app' -type d -prune 2> /dev/null | head -n 1)
+          test -n "$app" || { echo "No .app found"; exit 1; }
           echo "App: $app"
           binary="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
           lipo -info "$binary"
