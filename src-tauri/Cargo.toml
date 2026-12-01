@@ -17,6 +17,10 @@ python-tab-tools = []
 # CPAL_ASIO_DIR and LLVM for bindgen at build time; build-local.ps1 -Asio sets both up.
 asio = ["cpal/asio"]
 
+# iOS: rustls-native-certs reads no trust store there either; use Mozilla's roots as on Android.
+[target.'cfg(target_os = "ios")'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-webpki-roots"] }
+
 # Android exposes no system CA bundle to rustls-native-certs; ship Mozilla's roots there.
 [target.'cfg(target_os = "android")'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-webpki-roots"] }

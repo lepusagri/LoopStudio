@@ -1,0 +1,59 @@
+name: Build iOS preview
+# Builds LoopStudio for iPhone/iPad on a macOS runner. First stage: check the Rust core for iOS
+# and build an unsigned app for the iOS Simulator (Apple Silicon), uploaded as a workflow artifact.
+# Signed builds for real devices (TestFlight) follow once a developer account is set up.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/ios]
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build interface
+        run: npm run build
+      - name: Check Rust core for iOS devices
+        run: cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --locked
+      - name: Generate Xcode project
+        run: |
+          brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
+          npm run tauri ios init -- --ci
+          ls src-tauri/gen/apple
+      - name: Build app for the iOS Simulator
+        run: npm run tauri ios build -- --debug --target aarch64-sim --ci
+      - name: Check and collect app
+        run: |
+          app=$(find src-tauri/gen/apple/build -name '*.app' -type d -prune | head -n 1)
+          test -n "$app" || { echo "No .app found"; find src-tauri/gen/apple/build -maxdepth 4; exit 1; }
+          echo "App: $app"
+          plist="$app/Info.plist"
+          for key in NSLocalNetworkUsageDescription NSBonjourServices NSMicrophoneUsageDescription; do
+            /usr/libexec/PlistBuddy -c "Print :$key" "$plist" > /dev/null || { echo "Info.plist is missing $key"; exit 1; }
+          done
+          mkdir -p installers/ios-simulator
+          ditto -c -k --keepParent "$app" installers/ios-simulator/LoopStudio-iOS-Simulator.app.zip
+          ls -la installers/ios-simulator
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: LoopStudio-ios-simulator
+          path: installers/ios-simulator/
+          if-no-files-found: ignore
+          retention-days: 14

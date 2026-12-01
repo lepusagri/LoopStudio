@@ -1,0 +1,38 @@
+# iOS (iPhone/iPad)
+
+Stand: 1. Dezember 2026. Arbeitszweig `feature/ios`, abgezweigt von `feature/android` (mobile Linie).
+
+## Aufbau
+
+- `src-tauri/tauri.ios.conf.json`: App-ID `local.loopstudio.ios`, Version, iOS 16 als Mindestversion.
+- `src-tauri/Info.ios.plist`: wird beim Bauen in die Info.plist der App übernommen – lokales Netz
+  und Bonjour-Dienst `_loopstudio._tcp` für die Band-Session, Mikrofon (spätere Aufnahme),
+  Projekte in der Dateien-App, Wiedergabe bei gesperrtem Bildschirm.
+- Downloads nutzen wie unter Android die Mozilla-Wurzelzertifikate (`webpki-roots`).
+- `.github/workflows/ios.yml`: prüft den Rust-Kern für iOS und baut eine unsignierte App für den
+  iOS-Simulator (Artefakt `LoopStudio-ios-simulator`).
+
+## Lokal auf dem Mac
+
+```bash
+xcode-select --install            # bzw. Xcode aus dem App Store
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+brew install xcodegen
+npm ci
+npm run tauri ios init
+npm run tauri ios dev             # Simulator; mit --open in Xcode
+```
+
+Simulator-Artefakt aus GitHub: ZIP entpacken und die `.app` auf das laufende Simulator-Fenster ziehen.
+
+Echtes iPad: in Xcode unter *Signing & Capabilities* das eigene Team wählen (kostenlose Apple-ID:
+App läuft 7 Tage; Developer-Account: dauerhaft und TestFlight).
+
+## Offen
+
+- Native Audio-Engine (CoreAudio über cpal), Aufnahme, Live-Mithören.
+- Effekt-Plugins: auf iOS AUv3 statt VST; NAM läuft intern.
+- ONNX Runtime für iOS (Griffzuordnung, Noten aus Foto, Spurtrennung) – iOS lädt keine
+  nachgeladenen Bibliotheken, die Laufzeit muss fest eingebunden werden.
+- Oberfläche: mobile Kennzeichnung (`src/platform.ts` erkennt bisher nur Android).
+- Signierte Builds und TestFlight in GitHub Actions.
