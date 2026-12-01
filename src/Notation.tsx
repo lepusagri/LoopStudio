@@ -6,6 +6,12 @@ import { notationTex } from './notationData';
 import { assignFingerings } from './fingering';
 import { t } from './i18n';
 
+/** Safari (also every browser on iPhone and iPad), not Chrome or Edge. */
+function isSafari() {
+  const agent = navigator.userAgent;
+  return /Safari\//.test(agent) && !/Chrome\/|Chromium\/|Edg\//.test(agent);
+}
+
 export function Notation({
   doc,
   track,
@@ -118,6 +124,21 @@ export function Notation({
           update();
         });
         instance.renderFinished.on(update);
+        // Safari leaves the first drawing of the line white until the sheet is hidden and shown
+        // again (as when coming back from the full screen notes); do that once, for one frame,
+        // which makes alphaTab draw it anew.
+        let redrawn = false;
+        instance.renderFinished.on(() => {
+          const element = viewport.current;
+          if (redrawn || disposed || !element || !isSafari()) return;
+          redrawn = true;
+          element.style.display = 'none';
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              element.style.display = '';
+            });
+          });
+        });
         // Set up while hidden (e.g. a band song opened from the project list), the sheet has no
         // width and alphaTab draws nothing; draw it again once it can be seen.
         let width = viewport.current.clientWidth;
