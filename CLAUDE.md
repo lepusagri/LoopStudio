@@ -143,6 +143,22 @@ Konzept: https://claude.ai/artifact/YNxXdSd5W624SEPdpSSohF
 - Offen: Bedienung am Slave sperren, Spurauswahl pro Musiker mit Zuordnung GP-Spur → Stem,
   Komfort-Phase (Wiederverbinden, Setlist, mDNS), Karaoke-Vollbild, lokaler Ton am Slave.
 
+## Web-Zugang (Browser-Clients)
+
+Konzept: https://claude.ai/artifact/YCgKLn9Vx2ZCGPpy2QHZpb
+
+- Ein Master (APK oder Desktop) betreibt unter Globale Einstellungen → Web-Zugang einen HTTP-Server
+  auf Port 47810 (`src-tauri/src/web_access.rs`). Er liefert die eingebaute Oberfläche (im
+  Debug-Build aus `dist/` oder `LOOPSTUDIO_WEB_DIST`), `/api/projects`, `/api/projects/<id>`,
+  `/api/projects/<id>/materials/<sha256>` und `/p/<id>/<Pfad>` mit Byte-Bereichen.
+- Beitritt per Code (QR-Code mit `?code=`), danach Token im Browser; Code und Tokens in
+  `web-access.json` in den App-Daten.
+- Die ausgelieferte Seite trägt `<meta name="loopstudio-web">`; daran erkennt `platform.ts` den
+  Web-Client (`webClient`). Projekte werden nur gelesen: Übungsstand, eigene Loops und Notendaten
+  bleiben in IndexedDB (`src/webClient.ts`, Zusammenführung in `src/webPractice.ts`).
+- Im Browser nur die Übungsansicht; kein HTTPS, daher kein `crypto.subtle`, kein Mikrofon, kein
+  Web MIDI (`crypto.randomUUID` wird ergänzt).
+
 ## Automatische Songtext-Synchronisation
 
 - `src-tauri/src/lyrics_align.rs`, `src/lyricsAlign.ts`: MMS-Forced-Aligner (int8-ONNX,

@@ -59,6 +59,7 @@ export type ScoreDocument = {
 export function ScoreStudio({
   document: doc,
   media,
+  mediaTime,
   mediaKey,
   a,
   b,
@@ -98,6 +99,11 @@ export function ScoreStudio({
   onStateChange?: (state: ScorePlaybackState) => void;
   document: ScoreDocument;
   media: RefObject<HTMLVideoElement | null>;
+  /**
+   * Band session, browser without its own sound: the recording's position from the master's
+   * clock, used instead of the media element's (null: not known yet).
+   */
+  mediaTime?: () => number | null;
   mediaKey: string;
   a: number | null;
   b: number | null;
@@ -203,6 +209,7 @@ export function ScoreStudio({
     sampler,
     sync: songFollow ? (doc.recordingSync ?? null) : null,
     practiceSync: doc.recordingSync ?? null,
+    mediaTime,
   });
   controls.current = {
     compact,
@@ -219,6 +226,7 @@ export function ScoreStudio({
     sampler,
     sync: songFollow ? (doc.recordingSync ?? null) : null,
     practiceSync: doc.recordingSync ?? null,
+    mediaTime,
   };
   const previousMedia = useRef(mediaKey);
   useEffect(() => {
@@ -250,17 +258,21 @@ export function ScoreStudio({
       let running = c.playing;
       const follow = c.compact ? c.practiceAlignment : c.linked && !c.sync ? c.alignment : null;
       const songSync = c.compact ? (c.practiceAlignment ? null : c.practiceSync) : c.linked ? c.sync : null;
-      if (follow && media.current) {
-        const video = media.current,
-          m = follow;
-        const inside = video.currentTime >= m.mediaStart && video.currentTime < m.mediaEnd;
-        clock.current = Math.max(0, Math.min(doc.duration, mappedTime(video.currentTime, m)));
-        running = inside && !video.paused && !video.seeking;
-      } else if (songSync && media.current) {
-        const video = media.current,
-          position = scoreTimeAt(songSync, video.currentTime);
+      // The master's clock, when given, stands in for the media element (which then just shows
+      // the picture). The device has no sound of its own then, so the score stays silent too.
+      const external = c.mediaTime?.() ?? null;
+      const video = media.current;
+      const now = external ?? video?.currentTime ?? 0;
+      const moving = external === null && !!video && !video.paused && !video.seeking;
+      if (follow && (video || external !== null)) {
+        const m = follow;
+        const inside = now >= m.mediaStart && now < m.mediaEnd;
+        clock.current = Math.max(0, Math.min(doc.duration, mappedTime(now, m)));
+        running = inside && moving;
+      } else if (songSync && (video || external !== null)) {
+        const position = scoreTimeAt(songSync, now);
         clock.current = Math.max(0, Math.min(doc.duration, position));
-        running = position >= 0 && position < doc.duration && !video.paused && !video.seeking;
+        running = position >= 0 && position < doc.duration && moving;
       } else if (running) {
         clock.current += elapsed * c.speed;
         if (c.loop && c.end > c.start && (clock.current >= c.end || clock.current < c.start))
@@ -376,9 +388,11 @@ export function ScoreStudio({
             )}{' '}
             · {t('follows the video')}
           </span>
-          <button className="button subtle small" onClick={() => onCompactChange?.(false)}>
-            {t('Prepare')}
-          </button>
+          {onCompactChange && (
+            <button className="button subtle small" onClick={() => onCompactChange(false)}>
+              {t('Prepare')}
+            </button>
+          )}
         </div>
       ) : (
         <>

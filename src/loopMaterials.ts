@@ -3,6 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { AnalysisResult } from './analysis';
 import type { ScoreDocument, ScorePlaybackState } from './ScoreStudio';
 import { t } from './i18n';
+import { webClient, webLoadMaterial, webSaveMaterial } from './webClient';
 type SavedScore = Omit<ScoreDocument, 'gp' | 'midi'> & { gp?: string; midi?: string };
 export type LoopMaterial = {
   version: 1;
@@ -36,6 +37,7 @@ export function restoreScore(doc: SavedScore): ScoreDocument {
 }
 export async function saveMaterial(value: LoopMaterial, project?: string | null): Promise<string> {
   const data = JSON.stringify(value);
+  if (webClient) return webSaveMaterial(data);
   if (isTauri())
     return project
       ? invoke('save_project_material', { path: project, data })
@@ -46,11 +48,14 @@ export async function saveMaterial(value: LoopMaterial, project?: string | null)
   return id;
 }
 export async function loadMaterial(id: string, project?: string | null): Promise<LoopMaterial> {
-  const data = isTauri()
-    ? project
-      ? await invoke<string>('load_project_material', { path: project, id })
-      : await invoke<string>('load_loop_material', { id })
-    : localStorage.getItem('loopstudio.material.' + id);
+  const data =
+    webClient && (project || id.startsWith('local-'))
+      ? await webLoadMaterial(id, project ?? '')
+      : isTauri()
+        ? project
+          ? await invoke<string>('load_project_material', { path: project, id })
+          : await invoke<string>('load_loop_material', { id })
+        : localStorage.getItem('loopstudio.material.' + id);
   if (!data) throw new Error(t('Saved note data is missing.'));
   const value = JSON.parse(data) as LoopMaterial;
   if (value.version !== 1) throw new Error(t('Unknown note data format.'));
