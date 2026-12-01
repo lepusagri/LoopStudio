@@ -20,6 +20,7 @@ STAGE = Path(os.environ.get("LOOPSTUDIO_INSTALLER_STAGE", ROOT / ".installer")).
 RES = STAGE / "resources"
 ANALYSIS = RES / "LoopStudio-runtime"
 TOOLS = RES / "LoopStudio-tools-runtime"
+JAM = RES / "LoopStudio-jam"
 CACHE = Path(os.environ.get("LOOPSTUDIO_DOWNLOAD_CACHE", ROOT / ".runtime-downloads" / "installer")).resolve()
 WINDOWS = platform.system() == "Windows"
 PYTHON = {
@@ -72,6 +73,10 @@ def prepare(models):
     suffix = ".exe" if WINDOWS else ""
     copy(target / f"loopstudio-analysis{suffix}", ANALYSIS / f"loopstudio-analysis{suffix}")
     copy(target / f"loopstudio-tab-tools{suffix}", TOOLS / f"loopstudio-tab-tools{suffix}")
+    # The jam plugin: started only for a session.
+    jam = target / f"loopstudio-jam{suffix}"
+    if jam.is_file():
+        copy(jam, JAM / f"loopstudio-jam{suffix}")
     triple, checksum = PYTHON[WINDOWS]
     archive = download(f"https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16%2B20261026-{triple}-install_only_stripped.tar.gz", CACHE / "python.tar.gz", checksum)
     if not (TOOLS / "python").exists():

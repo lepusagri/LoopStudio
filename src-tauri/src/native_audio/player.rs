@@ -11,7 +11,11 @@ use super::feed::STEM_RATE;
 use super::fx::Chain;
 use super::stretch::Stretch;
 use super::take_stretch::{self, TakeStretch};
-use std::sync::Arc;
+use crate::jam_ring::Ring;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+};
 
 /// The tracks' source: `Feed` in the app, something simpler in tests.
 pub trait StemSource: Send + Sync {
@@ -69,6 +73,38 @@ pub enum Command {
     MonitorFx(Vec<Option<Chain>>),
     /// Silences the recording and the tracks (to hear the take alone).
     SongMuted(bool),
+    /// A jam session's rings (see `crate::jam`), or none. Not sent on Android yet.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    Jam(Option<JamLink>),
+    /// Whether the jam sends the whole mix (song and playing) or only the monitored inputs.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    JamSendSong(bool),
+    /// The level of what comes from the network.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    JamGain(f32),
+    /// Frames to keep waiting from the network (the jitter buffer).
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    JamBuffer(usize),
+}
+
+/// A jam session as the player sees it: what it hears goes out through `send`, what the others
+/// play comes in through `receive` (both stereo, at the device's rate).
+#[cfg_attr(target_os = "android", allow(dead_code))]
+pub struct JamLink {
+    pub send: Ring,
+    pub receive: Ring,
+    pub stats: Arc<JamStats>,
+}
+
+/// What the interface shows about the network's side of the jam.
+#[derive(Default)]
+pub struct JamStats {
+    /// Times the network ran dry (heard as a dropout).
+    pub underruns: AtomicU64,
+    /// Times too much was waiting and the oldest audio was dropped.
+    pub skips: AtomicU64,
+    /// Frames waiting from the network at the last block.
+    pub buffered: AtomicU64,
 }
 
 /// Monitoring: the input callback writes the monitored inputs' samples here (interleaved,
@@ -185,6 +221,15 @@ pub struct Player {
     monitor_primed: bool,
     monitor_input: Vec<f32>,
     song_muted: bool,
+    jam: Option<JamLink>,
+    jam_send_song: bool,
+    jam_gain: f32,
+    jam_buffer: usize,
+    /// Whether enough has come from the network to start hearing it.
+    jam_primed: bool,
+    /// The monitored inputs alone, while a jam sends only them.
+    monitor_mix: Vec<f32>,
+    jam_input: Vec<f32>,
 }
 
 fn grow(buffer: &mut Vec<f32>, len: usize) {
@@ -227,6 +272,13 @@ impl Player {
             monitor_primed: false,
             monitor_input: vec![0.0; 2 * 4096],
             song_muted: false,
+            jam: None,
+            jam_send_song: false,
+            jam_gain: 1.0,
+            jam_buffer: 256,
+            jam_primed: false,
+            monitor_mix: Vec::new(),
+            jam_input: Vec::new(),
         }
     }
 
@@ -340,6 +392,21 @@ impl Player {
             }
             Command::MonitorFx(chains) => self.monitor_fx = chains,
             Command::SongMuted(muted) => self.song_muted = muted,
+            Command::Jam(link) => {
+                if link.is_some() {
+                    // Room to work in now, not in the first blocks of the session.
+                    grow(&mut self.monitor_mix, 2 * 4096);
+                    grow(&mut self.jam_input, 2 * 4096);
+                }
+                self.jam = link;
+                self.jam_primed = false;
+            }
+            Command::JamSendSong(send) => self.jam_send_song = send,
+            Command::JamGain(gain) => self.jam_gain = gain.clamp(0.0, 4.0),
+            Command::JamBuffer(frames) => {
+                self.jam_buffer = frames.clamp(32, 16384);
+                self.jam_primed = false;
+            }
             Command::Seek(time) => {
                 // A jump in the song: no tail of the old place in the take's chains.
                 for chain in self.take_fx.iter_mut().flatten() {
@@ -580,7 +647,66 @@ impl Player {
             self.render_song(out);
         }
         // The monitored inputs sound whether the song plays or not.
-        self.mix_monitor(out);
+        if self.jam.is_none() {
+            self.mix_monitor(out);
+            return;
+        }
+        // A jam: the monitored inputs apart first, so that they can go out alone.
+        let mut monitored = std::mem::take(&mut self.monitor_mix);
+        grow(&mut monitored, out.len());
+        let monitored_part = &mut monitored[..out.len()];
+        monitored_part.fill(0.0);
+        self.mix_monitor(monitored_part);
+        for (sample, played) in out.iter_mut().zip(monitored_part.iter()) {
+            *sample += *played;
+        }
+        if let Some(jam) = &self.jam {
+            // What the others hear: never what came from them (no echo).
+            jam.send.write(if self.jam_send_song {
+                &*out
+            } else {
+                &*monitored_part
+            });
+        }
+        self.monitor_mix = monitored;
+        self.mix_jam(out);
+    }
+
+    /// Adds what comes from the network, after `jam_buffer` frames of waiting.
+    fn mix_jam(&mut self, out: &mut [f32]) {
+        let Some(jam) = &self.jam else {
+            return;
+        };
+        let frames = out.len() / 2;
+        let target = self.jam_buffer;
+        let available = jam.receive.available();
+        jam.stats
+            .buffered
+            .store(available as u64, Ordering::Relaxed);
+        if !self.jam_primed {
+            if available < target + frames {
+                return;
+            }
+            self.jam_primed = true;
+        }
+        // A burst, or the other computer's clock runs faster: back to the buffer's size.
+        if available > 2 * (target + frames) {
+            jam.receive.skip_to(target + frames);
+            jam.stats.skips.fetch_add(1, Ordering::Relaxed);
+        }
+        grow(&mut self.jam_input, out.len());
+        let input = &mut self.jam_input[..out.len()];
+        input.fill(0.0);
+        let read = jam.receive.read(input);
+        if read < frames {
+            // Ran dry: wait until the buffer is full again.
+            jam.stats.underruns.fetch_add(1, Ordering::Relaxed);
+            self.jam_primed = false;
+        }
+        let gain = self.jam_gain;
+        for (sample, heard) in out.iter_mut().zip(input.iter()) {
+            *sample += *heard * gain;
+        }
     }
 
     /// Adds the monitored inputs, each through its chain.
@@ -1163,6 +1289,84 @@ mod tests {
         for (pass, t) in found.iter().enumerate() {
             assert!((t - (0.5 + 2.0 * pass as f64)).abs() < 0.006, "{found:?}");
         }
+    }
+
+    #[test]
+    fn a_jam_sends_what_is_played_and_hears_the_others_after_the_buffer() {
+        use crate::jam_ring::{Direction, Region};
+        let dir = tempfile::tempdir().unwrap();
+        let rate = 48_000;
+        let region = Region::create(&dir.path().join("jam.shm"), rate, 2, 2, 8192).unwrap();
+        // The jam program's ends.
+        let to_net = region.ring(Direction::ToNet);
+        let from_net = region.ring(Direction::FromNet);
+        let original = Original {
+            rate,
+            data: Arc::new(vec![0.25; 2 * rate as usize]),
+        };
+        let mut player = Player::new(original, rate);
+        let (mut producer, consumer) = rtrb::RingBuffer::new(8192);
+        player.apply(Command::Monitor(Some(MonitorFeed {
+            consumer,
+            channels: 1,
+        })));
+        player.apply(Command::MonitorFx(vec![None]));
+        let stats = Arc::new(JamStats::default());
+        player.apply(Command::Jam(Some(JamLink {
+            send: region.ring(Direction::ToNet),
+            receive: region.ring(Direction::FromNet),
+            stats: stats.clone(),
+        })));
+        player.apply(Command::JamBuffer(256));
+        let mut out = vec![0f32; 2 * 128];
+        let mut sent = vec![0f32; 2 * 4096];
+
+        // The other side: heard once the buffer (256) and a block are waiting.
+        from_net.write(&[0.5; 2 * 256]);
+        player.render(&mut out);
+        assert!(out.iter().all(|v| *v == 0.0), "still filling the buffer");
+        from_net.write(&[0.5; 2 * 128]);
+        player.render(&mut out);
+        assert!(out.iter().all(|v| (*v - 0.5).abs() < 1e-6));
+        player.render(&mut out);
+        player.render(&mut out);
+        assert!(out.iter().all(|v| (*v - 0.5).abs() < 1e-6));
+        assert_eq!(stats.underruns.load(Ordering::Relaxed), 0);
+        player.render(&mut out);
+        assert_eq!(stats.underruns.load(Ordering::Relaxed), 1);
+
+        // Sending the whole mix (a lesson), louder: never what came in (no echo).
+        player.apply(Command::JamSendSong(true));
+        player.apply(Command::JamGain(2.0));
+        to_net.skip_to(0);
+        from_net.write(&[0.5; 2 * 2000]);
+        player.render(&mut out);
+        assert_eq!(stats.skips.load(Ordering::Relaxed), 1, "too much waiting");
+        assert!(out.iter().all(|v| (*v - 1.0).abs() < 1e-6));
+        let n = to_net.read(&mut sent);
+        assert!(n > 0 && sent[..2 * n].iter().all(|v| *v == 0.0));
+
+        // Playing along with the song, sending only the guitar: the song stays here.
+        player.apply(Command::JamSendSong(false));
+        player.apply(Command::JamGain(0.0));
+        player.apply(Command::Play(0.0));
+        let mut loudest = 0f32;
+        for _ in 0..40 {
+            for _ in 0..128 {
+                producer.push(0.1).unwrap();
+            }
+            player.render(&mut out);
+            loudest = out.iter().fold(loudest, |a, v| a.max(*v));
+            let n = to_net.read(&mut sent);
+            assert_eq!(n, 128);
+            assert!(sent[..2 * n].iter().all(|v| (*v - 0.1).abs() < 1e-6));
+        }
+        assert!(loudest > 0.3, "the song plays here: {loudest}");
+
+        // Session over: nothing more goes out.
+        player.apply(Command::Jam(None));
+        player.render(&mut out);
+        assert_eq!(to_net.available(), 0);
     }
 
     #[test]

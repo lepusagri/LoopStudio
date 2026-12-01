@@ -5,6 +5,7 @@ import { defaultSettings, models, devices, type GlobalSettings } from './globalS
 import { LANGUAGES, setLanguage, t, useLanguage } from './i18n';
 import { androidPreview } from './platform';
 import { BandSyncLab } from './BandSyncLab';
+import { JamSettings } from './JamSettings';
 export function GlobalSettingsPanel({
   settings,
   onSave,
@@ -112,6 +113,7 @@ export function GlobalSettingsPanel({
         {audio}
         {midi}
         <BandSyncLab />
+        {isTauri() && <JamSettings />}
         {webAccess}
         {/* The analysis models (stems, note detection) are not part of the Android version. */}
         {!androidPreview && (

@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [native-analysis, native-tab-tools, native-omr]
+        crate: [native-analysis, native-tab-tools, native-omr, native-jam]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

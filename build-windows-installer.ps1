@@ -43,6 +43,7 @@ try {
     if (-not $SkipNative) {
         Invoke-Step 'Analyseprogramm bauen' { cargo build --manifest-path native-analysis/Cargo.toml --release --locked }
         Invoke-Step 'Tab-Werkzeuge bauen' { cargo build --manifest-path native-tab-tools/Cargo.toml --release --locked }
+        Invoke-Step 'Jam-Plugin bauen' { cargo build --manifest-path native-jam/Cargo.toml --release --locked }
     }
 
     $bundle = Join-Path $root 'src-tauri/target/release/bundle/nsis'

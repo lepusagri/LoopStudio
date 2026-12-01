@@ -6,7 +6,7 @@
 use super::devices::{self, AudioSettings};
 use super::feed::Feed;
 use super::fx::{Chain, ChainSpec};
-use super::player::{Command, MonitorFeed, Original, Player, StemSource, TakeSound};
+use super::player::{Command, JamLink, MonitorFeed, Original, Player, StemSource, TakeSound};
 use super::recorder::{self, Anchor, MonitorTap, Recorder, Timeline};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
@@ -60,6 +60,9 @@ pub struct Engine {
     monitoring: Vec<u16>,
     /// The inputs of the take's tracks, in order.
     take_inputs: Vec<u16>,
+    /// A jam session's shared file, held here so that it is never unmapped on the audio
+    /// thread.
+    jam_region: Option<Arc<crate::jam_ring::Region>>,
 }
 
 /// The effect chain for one input (guitar, vocals), as the interface sends it.
@@ -358,7 +361,10 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         monitor_input: None,
         monitoring: Vec::new(),
         take_inputs: Vec::new(),
+        jam_region: None,
     });
+    // A running jam goes on with the new song.
+    crate::jam::engine_opened(&app);
     // The position for the interface, until the engine is closed.
     let weak = Arc::downgrade(&control);
     let events = app.clone();
@@ -778,4 +784,43 @@ pub fn open_device(app: &tauri::AppHandle) -> Option<(devices::Mode, cpal::Devic
     let engine = state.0.lock().ok()?;
     let engine = engine.as_ref()?;
     Some((engine.settings.mode, engine.output_device.clone()?))
+}
+
+/// The open engine's sample rate, if any.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+pub fn sample_rate(app: &tauri::AppHandle) -> Option<u32> {
+    let state = app.state::<NativeEngineState>();
+    let engine = state.0.lock().ok()?;
+    engine.as_ref().map(|e| e.sample_rate)
+}
+
+/// Gives the open engine a jam session's rings (none: ends the jam there).
+#[cfg_attr(target_os = "android", allow(dead_code))]
+pub fn attach_jam(
+    app: &tauri::AppHandle,
+    link: Option<(JamLink, Arc<crate::jam_ring::Region>)>,
+) -> Result<(), String> {
+    let state = app.state::<NativeEngineState>();
+    let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+    let engine = engine.as_mut().ok_or("no engine")?;
+    match link {
+        Some((link, region)) => {
+            engine.control.send(Command::Jam(Some(link)));
+            engine.jam_region = Some(region);
+        }
+        None => engine.control.send(Command::Jam(None)),
+    }
+    Ok(())
+}
+
+/// Sends a jam setting to the open engine (none open: nothing to do).
+#[cfg_attr(target_os = "android", allow(dead_code))]
+pub fn jam_command(app: &tauri::AppHandle, command: Command) {
+    let state = app.state::<NativeEngineState>();
+    let Ok(engine) = state.0.lock() else {
+        return;
+    };
+    if let Some(engine) = engine.as_ref() {
+        engine.control.send(command);
+    }
 }

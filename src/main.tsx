@@ -101,6 +101,9 @@ import { NativeEngine } from './nativeEngine';
 import { useTakes } from './takes';
 import { TakeBar } from './TakeBar';
 import { TakeMixer } from './TakeMixer';
+import { JamMixer } from './JamMixer';
+import { JamBar } from './JamBar';
+import { useJamSession } from './jam';
 import { chordsOfScore } from './chords';
 import {
   findCachedAnalysis,
@@ -371,6 +374,8 @@ function App() {
     },
   });
   const nativeEngine = player.engine instanceof NativeEngine ? player.engine : null;
+  // A jam session's other side gets a row in the mixer, with or without separated tracks.
+  const jamSession = useJamSession().session;
   const takes = useTakes({
     engine: nativeEngine,
     project: nativeAudio ? (project?.path ?? null) : null,
@@ -2114,6 +2119,7 @@ function App() {
         }}
       />
       <BandBar onOpen={webClient ? () => setWebBandOpen(true) : showSettings} />
+      {!webClient && <JamBar onOpen={showSettings} />}
       {webClient && webBandOpen && <WebBandPanel onClose={() => setWebBandOpen(false)} />}
       {karaoke && media && (
         <KaraokeView
@@ -2832,9 +2838,13 @@ function App() {
                     selectionChanged={a !== analysis.start || Math.abs((b ?? 0) - analysis.end) > 0.05}
                   />
                   <TakeMixer takes={takes} />
+                  <JamMixer />
                 </>
-              ) : takes.take ? (
-                <TakeMixer takes={takes} />
+              ) : takes.take || jamSession != null ? (
+                <>
+                  <TakeMixer takes={takes} />
+                  <JamMixer />
+                </>
               ) : undefined
             }
             mixerHint={
