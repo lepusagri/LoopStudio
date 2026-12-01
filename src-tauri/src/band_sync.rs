@@ -709,7 +709,7 @@ fn share_setlist(shared: &Shared, name: &str, paths: &[String]) -> Result<Value,
 
 /// The addresses other devices in the local network reach this one at. A UDP "connection"
 /// sends nothing; it only asks the system which interface it would route through.
-fn local_addresses() -> Vec<String> {
+pub(crate) fn local_addresses() -> Vec<String> {
     let mut found = Vec::new();
     for probe in ["192.168.0.1:9", "10.0.0.1:9", "172.16.0.1:9", "8.8.8.8:53"] {
         let Ok(socket) = UdpSocket::bind("0.0.0.0:0") else {

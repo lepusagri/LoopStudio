@@ -31,6 +31,7 @@ mod tab_tools;
 #[cfg(feature = "python-tab-tools")]
 #[path = "tab_tools_python.rs"]
 mod tab_tools;
+mod web_access;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -287,6 +288,7 @@ pub fn run() {
         .manage(band_sync::BandState::default())
         .manage(band_fetch::FetchState::default())
         .manage(band_discovery::DiscoveryState::default())
+        .manage(web_access::WebAccessState::default())
         .manage(stem_audio::StemAudioState::default())
         .manage(native_audio::engine::NativeEngineState::default())
         .on_window_event(|window, event| {
@@ -296,6 +298,7 @@ pub fn run() {
                 notes_ocr::stop(window.state::<notes_ocr::NotesState>());
                 band_sync::stop(window.state::<band_sync::BandState>());
                 band_discovery::stop(window.state::<band_discovery::DiscoveryState>());
+                web_access::stop(window.state::<web_access::WebAccessState>());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -346,6 +349,11 @@ pub fn run() {
             band_discovery::band_announce,
             band_discovery::band_announce_stop,
             band_discovery::band_discover,
+            web_access::web_access_start,
+            web_access::web_access_stop,
+            web_access::web_access_status,
+            web_access::web_access_new_code,
+            web_access::web_access_remove,
             jellyfin::jellyfin_status,
             jellyfin::jellyfin_login,
             jellyfin::jellyfin_logout,

@@ -138,7 +138,18 @@ import {
 import { PlaybackTime, Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
-import { androidPreview } from './platform';
+import { androidPreview, webClient } from './platform';
+import { WebProjectHome } from './WebProjectHome';
+import { WebJoin } from './WebJoin';
+import { WebAccessPanel, restoreWebAccess } from './WebAccessPanel';
+import {
+  WEB_AUTH_EVENT,
+  fileSrc,
+  installWebPolyfills,
+  startWebPing,
+  webMasterLoop,
+  webToken,
+} from './webClient';
 import { useMediaPlayer } from './useMediaPlayer';
 import { t, useLanguage } from './i18n';
 import { parseLyrics, parseMelody, summarizeLyrics, timeLyrics } from './lyrics';
@@ -203,7 +214,9 @@ type Media = {
 function App() {
   // Re-render everything when the interface language changes.
   useLanguage();
-  const [practiceMode, setPracticeMode] = useState(false);
+  const [practiceChoice, setPracticeMode] = useState(false);
+  // In a browser only practising is possible; preparing happens on the master.
+  const practiceMode = webClient || practiceChoice;
   const [area, setArea] = useState<'projects' | 'studio' | 'tools' | 'settings'>('projects');
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(defaultSettings),
     [globalSettingsReady, setGlobalSettingsReady] = useState(false),
@@ -925,6 +938,7 @@ function App() {
     if (action && area === 'studio' && !help && !projectBusy) runMidiAction(action);
   });
   function deleteLoop(id: string) {
+    if (webClient && project && webMasterLoop(project.path, id)) return;
     if (selectedLoopId === id || loops.length === 1) {
       restoreGeneration.current++;
       setRestoring(false);
@@ -1587,8 +1601,8 @@ function App() {
         key: 'project:' + loaded.path,
         name: loaded.snapshot.media.name,
         kind: loaded.snapshot.media.kind,
-        url: convertFileSrc(loaded.mediaPath),
-        nativePath: loaded.mediaPath,
+        url: fileSrc(loaded.mediaPath),
+        nativePath: webClient ? undefined : loaded.mediaPath,
       },
       loaded.snapshot.session,
     );
@@ -1899,7 +1913,7 @@ function App() {
     const vocals = song?.stems.find((stem) => stem.path && (stem.id === 3 || /vocal/i.test(stem.name)));
     if (vocals && song && song.start <= 0.5 && playerDuration && song.end >= playerDuration - 0.5)
       return {
-        url: convertFileSrc(vocals.path),
+        url: fileSrc(vocals.path),
         vocals: true,
         offset: song.start - (vocals.audioOffset ?? 0),
       };
@@ -2093,7 +2107,7 @@ function App() {
           event.target.value = '';
         }}
       />
-      <BandBar onOpen={showSettings} />
+      {!webClient && <BandBar onOpen={showSettings} />}
       {karaoke && media && (
         <KaraokeView
           lyrics={lyricLines}
@@ -2124,18 +2138,22 @@ function App() {
       <nav className="area-mobile" aria-label={t('Work area')}>
         <button onClick={showProjects}>{t('Projects')}</button>
         <button onClick={() => setArea('studio')}>{t('Editor')}</button>
-        <button
-          disabled={androidPreview}
-          onClick={() => {
-            player.pause();
-            setArea('tools');
-          }}
-        >
-          {t('Tools')}
-        </button>
-        <button disabled={androidPreview} onClick={showSettings}>
-          {t('Settings')}
-        </button>
+        {!webClient && (
+          <>
+            <button
+              disabled={androidPreview}
+              onClick={() => {
+                player.pause();
+                setArea('tools');
+              }}
+            >
+              {t('Tools')}
+            </button>
+            <button disabled={androidPreview} onClick={showSettings}>
+              {t('Settings')}
+            </button>
+          </>
+        )}
       </nav>
       <Sidebar
         area={area}
@@ -2151,12 +2169,23 @@ function App() {
         onSettings={showSettings}
         onChooseLoop={(loop) => void chooseLoop(loop)}
         onDeleteLoop={deleteLoop}
+        canDelete={(id) => !(webClient && project && webMasterLoop(project.path, id))}
         onHelp={() => setHelp(true)}
-        sections={editorSections}
+        sections={webClient ? [] : editorSections}
         section={editorSection}
         onSection={chooseEditorSection}
       />
-      {area === 'projects' && (
+      {area === 'projects' && webClient && (
+        <WebProjectHome
+          projects={recentProjects}
+          busy={!ready ? t('Loading projects …') : projectBusy || (restoring ? t('Restoring notes …') : '')}
+          error={projectError}
+          openPath={project?.path}
+          onOpen={(path) => void selectProject(path)}
+          onRefresh={() => void refreshProjects()}
+        />
+      )}
+      {area === 'projects' && !webClient && (
         <ProjectHome
           projects={recentProjects}
           legacy={store.current}
@@ -2193,6 +2222,7 @@ function App() {
           <GlobalSettingsPanel
             settings={globalSettings}
             loadError={globalSettingsError}
+            webAccess={<WebAccessPanel />}
             midi={
               <MidiSettings
                 prefs={midiPrefs}
@@ -2267,7 +2297,7 @@ function App() {
                 {projectSaveState}
               </span>
             )}
-            {project && (
+            {project && !webClient && (
               <button className="button subtle" onClick={() => setSaveAttempt((v) => v + 1)}>
                 {t('Save now')}
               </button>
@@ -2283,19 +2313,21 @@ function App() {
                 {t('Save as project')}
               </button>
             )}
-            <button
-              className={`focus-toggle button ${practiceMode ? 'light' : 'subtle'}`}
-              disabled={!media}
-              title={
-                practiceMode
-                  ? t('Back to preparing (Esc)')
-                  : t('Video, notes and the essential controls only (F)')
-              }
-              onClick={() => setPracticeMode(!practiceMode)}
-            >
-              {practiceMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}{' '}
-              {practiceMode ? t('Prepare') : t('Practice view')}
-            </button>
+            {!webClient && (
+              <button
+                className={`focus-toggle button ${practiceMode ? 'light' : 'subtle'}`}
+                disabled={!media}
+                title={
+                  practiceMode
+                    ? t('Back to preparing (Esc)')
+                    : t('Video, notes and the essential controls only (F)')
+                }
+                onClick={() => setPracticeMode(!practiceMode)}
+              >
+                {practiceMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}{' '}
+                {practiceMode ? t('Prepare') : t('Practice view')}
+              </button>
+            )}
             {practiceMode && media && lyricsSummary.lines > 0 && (
               <button
                 className="button subtle focus-keep"
@@ -2848,4 +2880,17 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+/** In a browser: join the master first; the app starts once this browser has a token. */
+function WebRoot() {
+  const [joined, setJoined] = useState(() => !!webToken());
+  useEffect(() => {
+    const lost = () => setJoined(!!webToken());
+    window.addEventListener(WEB_AUTH_EVENT, lost);
+    return () => window.removeEventListener(WEB_AUTH_EVENT, lost);
+  }, []);
+  useEffect(() => (joined ? startWebPing() : undefined), [joined]);
+  return joined ? <App /> : <WebJoin onJoined={() => setJoined(true)} />;
+}
+if (webClient) installWebPolyfills();
+else restoreWebAccess();
+createRoot(document.getElementById('root')!).render(webClient ? <WebRoot /> : <App />);

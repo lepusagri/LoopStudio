@@ -1389,4 +1389,41 @@ export const de: Record<string, string> = {
   'Hear this input live through its chain': 'Diesen Eingang live durch seine Kette hören',
   'Switch off direct monitoring on the interface, or you hear yourself twice.':
     'Direct Monitoring am Interface ausschalten, sonst hörst du dich doppelt.',
+  'Practise with LoopStudio': 'Mit LoopStudio üben',
+  'Enter the code shown on the master under Global settings → Web access, or scan its QR code.':
+    'Gib den Code ein, den der Master unter Globale Einstellungen → Web-Zugang zeigt, oder scanne dort den QR-Code.',
+  Code: 'Code',
+  'Joining …': 'Trete bei …',
+  Master: 'Master',
+  'PRACTICE SETTINGS STAY IN THIS BROWSER': 'ÜBUNGSEINSTELLUNGEN BLEIBEN IN DIESEM BROWSER',
+  'FROM THE MASTER': 'VOM MASTER',
+  'Choose a song to practise.': 'Wähle einen Song zum Üben.',
+  'Projects are prepared on the master. Your speed, loops and practice settings are saved in this browser only.':
+    'Projekte werden am Master vorbereitet. Tempo, Loops und Übungseinstellungen werden nur in diesem Browser gespeichert.',
+  'Search projects': 'Projekte suchen',
+  Opened: 'Geöffnet',
+  'No project matches the search.': 'Kein Projekt passt zur Suche.',
+  'The master has no projects yet. Create them on the master first.':
+    'Der Master hat noch keine Projekte. Lege sie zuerst am Master an.',
+  'Storage used in this browser: {size}': 'Belegter Speicher in diesem Browser: {size}',
+  Practice: 'Üben',
+  'The master answered with an error ({status}).': 'Der Master hat mit einem Fehler geantwortet ({status}).',
+  'The master cannot be reached. Is LoopStudio running there, in the same network?':
+    'Der Master ist nicht erreichbar. Läuft LoopStudio dort, im selben Netzwerk?',
+  'QR code for {address}': 'QR-Code für {address}',
+  'Web access': 'Web-Zugang',
+  'Server on': 'Server an',
+  'Other devices in this network practise with the projects of this device in a browser – phones, tablets and laptops, without installing anything. Projects stay here and are not changed; everyone’s practice settings stay in their own browser.':
+    'Andere Geräte in diesem Netzwerk üben im Browser mit den Projekten dieses Geräts – Handys, Tablets und Laptops, ohne Installation. Die Projekte bleiben hier und werden nicht verändert; die Übungseinstellungen bleiben im Browser des jeweiligen Geräts.',
+  'Scan to open LoopStudio in a browser': 'Scannen, um LoopStudio im Browser zu öffnen',
+  'Network address': 'Netzwerkadresse',
+  'New code': 'Neuer Code',
+  'This device is not connected to a network.': 'Dieses Gerät ist mit keinem Netzwerk verbunden.',
+  'Connected browsers': 'Verbundene Browser',
+  'Practising “{name}”': 'Übt „{name}“',
+  'Choosing a song': 'Wählt einen Song',
+  'Not connected': 'Nicht verbunden',
+  'No browser has joined yet.': 'Noch kein Browser beigetreten.',
+  'In a browser there is no recording, no effects and no MIDI, and the app must stay open on this device.':
+    'Im Browser gibt es keine Aufnahme, keine Effekte und kein MIDI, und die App muss auf diesem Gerät geöffnet bleiben.',
 };
