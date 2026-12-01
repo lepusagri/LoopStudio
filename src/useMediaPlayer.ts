@@ -169,6 +169,27 @@ export function useMediaPlayer({
     let frame = 0,
       last = 0,
       previous = -1;
+    // Browsers advance currentTime only a few times per second on many devices (phones above
+    // all), which makes the score and lyrics move in steps. Between those updates the position
+    // runs on with the frame clock and is pulled gently towards the element's time.
+    let raw = -1,
+      rawStamp = 0,
+      smooth = -1,
+      smoothStamp = 0;
+    const smoothed = (video: HTMLVideoElement, stamp: number) => {
+      const rate = video.playbackRate || 1;
+      if (video.currentTime !== raw) {
+        raw = video.currentTime;
+        rawStamp = stamp;
+      }
+      const estimate = raw + (Math.min(stamp - rawStamp, 500) / 1000) * rate;
+      if (smooth < 0) smooth = estimate;
+      else smooth += ((stamp - smoothStamp) / 1000) * rate;
+      smoothStamp = stamp;
+      const error = estimate - smooth;
+      smooth = Math.abs(error) > 0.15 ? estimate : smooth + error * 0.15;
+      return smooth;
+    };
     const tick = (stamp: number) => {
       const video = ref.current,
         active = engineActive ? engine.current : null;
@@ -193,10 +214,13 @@ export function useMediaPlayer({
           }
         }
         if (stamp - last > 30) {
-          clock.set(time);
+          clock.set(active ? time : smoothed(video, stamp));
           last = stamp;
         }
-      } else previous = -1;
+      } else {
+        previous = -1;
+        smooth = -1;
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
