@@ -1,6 +1,27 @@
 // German texts for the user interface, keyed by the English source text used with t().
 // Placeholders such as {count} must appear in both texts.
 export const de: Record<string, string> = {
+  App: 'App',
+  General: 'Allgemein',
+  'Language of the app.': 'Sprache der App.',
+  Playback: 'Wiedergabe',
+  'How LoopStudio plays the sound: through the browser, natively or with ASIO.':
+    'Wie LoopStudio den Ton ausgibt: über den Browser, nativ oder mit ASIO.',
+  Recording: 'Aufnahme',
+  'Inputs for takes and live monitoring.': 'Eingänge für Takes und Live-Mithören.',
+  'Assign foot switches and controllers.': 'Fußschalter und Controller zuweisen.',
+  'Playing together': 'Zusammenspielen',
+  'Pair tablets in the WLAN as master and slaves.': 'Tablets im WLAN als Master und Slaves koppeln.',
+  'Practise in a browser with the projects of this device.':
+    'Mit den Projekten dieses Geräts im Browser üben.',
+  'Jam over the network': 'Jam über das Netz',
+  'Rehearsals and lessons over JackTrip.': 'Proben und Unterricht über JackTrip.',
+  Analysis: 'Analyse',
+  'Models and detection': 'Modelle und Erkennung',
+  'Models for note detection and stem separation.': 'Modelle für Notenerkennung und Spurtrennung.',
+  'Settings areas': 'Einstellungsbereiche',
+  'Takes are recorded with the native or ASIO playback. Choose it under Playback.':
+    'Takes werden mit der nativen oder der ASIO-Wiedergabe aufgenommen. Wähle sie unter Wiedergabe.',
   '(current recording in the studio)': '(aktuelle Aufnahme im Studio)',
   '0.1 s': '0,1 s',
   '500 loops are already saved for this file.': 'Für diese Datei sind bereits 500 Loops gespeichert.',
@@ -643,8 +664,6 @@ export const de: Record<string, string> = {
   'The whole recognised score is taken over. Loop tempo, time signature and number of bars follow the score; the chosen start counts as its beginning. The previous score can be restored.':
     'Die gesamte erkannte Partitur wird übernommen. Loop-Tempo, Taktart und Taktzahl folgen der Partitur; der gewählte Start gilt als deren Beginn. Die bisherige Partitur bleibt wiederherstellbar.',
   'There are no notes for this passage yet.': 'Für diese Passage sind noch keine Noten vorhanden.',
-  'These settings apply to all projects and are kept after a restart.':
-    'Diese Einstellungen gelten für alle Projekte und bleiben nach dem Neustart erhalten.',
   'This Guitar Pro file contains no playable tracks.':
     'Diese Guitar-Pro-Datei enthält keine spielbaren Tonspuren.',
   'this instrument': 'dieses Instrument',

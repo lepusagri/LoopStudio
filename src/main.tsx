@@ -2251,15 +2251,16 @@ function App() {
                 last={midiLast}
               />
             }
-            audio={
+            audio={(part) => (
               <AudioSettingsPanel
+                part={part}
                 settings={audioSettings}
                 onChange={(next) => {
                   setAudioSettings(next);
                   void saveAudioSettings(next).catch((e: unknown) => setMessage(String(e)));
                 }}
               />
-            }
+            )}
             onSave={async (settings) => {
               await saveGlobalSettings(settings);
               setGlobalSettings(settings);
