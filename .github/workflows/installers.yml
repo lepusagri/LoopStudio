@@ -180,9 +180,65 @@ jobs:
           path: installers/
           compression-level: 0
           retention-days: 30
+  linux-arm64:
+    # Raspberry Pi 5 (Raspberry Pi OS 64-bit, Bookworm or Trixie): light DEB, Rust tab tools.
+    # Ubuntu 22.04 keeps glibc at 2.35, below Bookworm's 2.36.
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: |
+            src-tauri
+            native-analysis -> ../src-tauri/target
+            native-tab-tools -> ../src-tauri/target
+            native-jam -> ../src-tauri/target
+      - name: Linux prerequisites
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libasound2-dev
+      - run: npm ci
+      - name: Build native workers
+        run: |
+          cargo build --manifest-path native-analysis/Cargo.toml --release --locked
+          cargo build --manifest-path native-tab-tools/Cargo.toml --release --locked
+          cargo build --manifest-path native-jam/Cargo.toml --release --locked
+      - name: Stage ARM64 runtime
+        run: python scripts/prepare-arm64.py
+      - name: Build ARM64 DEB
+        run: |
+          npm run tauri build -- --verbose --config .installer/tauri-arm64.json -- --locked
+          mkdir -p installers
+          cp src-tauri/target/release/bundle/deb/*.deb installers/
+      - name: Verify installed DEB
+        run: |
+          sudo apt-get install -y ./installers/*.deb
+          test -x /usr/bin/loopstudio || ls /usr/bin
+          file /usr/lib/LoopStudio/LoopStudio-runtime/loopstudio-analysis | grep -q aarch64
+          /usr/lib/LoopStudio/LoopStudio-runtime/runtime/ffmpeg -hide_banner -version | head -1
+      - name: Package checksums
+        run: cd installers && sha256sum *.deb > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: LoopStudio-Linux-ARM64-installers
+          path: installers/
+          compression-level: 0
+          retention-days: 30
   release:
     if: ${{ inputs.release != 'none' }}
-    needs: [windows, linux]
+    needs: [windows, linux, linux-arm64]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -204,7 +260,7 @@ jobs:
           find dist -type f | while read -r file; do
             name="$(basename "$file")"
             variant="$(basename "$(dirname "$file")")"
-            case "$file" in *Windows*) os=Windows ;; *) os=Linux ;; esac
+            case "$file" in *Windows*) os=Windows ;; *ARM64*) os=Linux-ARM64 ;; *) os=Linux ;; esac
             if [ "$name" = SHA256SUMS.txt ]; then
               name="SHA256SUMS-$os.txt"
             elif [ "$variant" = light ] || [ "$variant" = offline ]; then
