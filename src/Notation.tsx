@@ -12,8 +12,11 @@ export function Notation({
   notes,
   time,
   compact = false,
+  scale = 0.9,
 }: {
   compact?: boolean;
+  /** Size of the notation; larger notes take more height. */
+  scale?: number;
   doc: ScoreDocument;
   track: number;
   notes: Note[];
@@ -26,6 +29,7 @@ export function Notation({
     position = useRef(time);
   const sync = useRef<() => void>(() => {});
   position.current = time;
+  const scaleRef = useRef(scale);
   const [error, setError] = useState(''),
     [staff, setStaff] = useState(notes.some((n) => n.position) ? 'tab' : 'score');
   const [voices, setVoices] = useState<number[]>([]),
@@ -69,7 +73,7 @@ export function Notation({
               staff === 'tab' && (!doc.gp || notes.some((n) => n.position))
                 ? at.StaveProfile.Tab
                 : at.StaveProfile.Score,
-            scale: 0.9,
+            scale: scaleRef.current,
             padding: [12, 12, 12, 12],
           },
           player: {
@@ -148,6 +152,15 @@ export function Notation({
   useEffect(() => {
     sync.current();
   }, [time]);
+  // A new size redraws the sheet in place, without loading the score again.
+  useEffect(() => {
+    scaleRef.current = scale;
+    const instance = api.current;
+    if (!instance || instance.settings.display.scale === scale) return;
+    instance.settings.display.scale = scale;
+    instance.updateSettings();
+    instance.render();
+  }, [scale]);
 
   return (
     <>

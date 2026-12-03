@@ -316,3 +316,8 @@ function sectionGroups(): { label: string; items: { id: SectionId; label: string
     },
   ];
 }
+
+/** Opens the settings on `id` the next time they are shown (e.g. "recording" from the practice room). */
+export function settingsOpenAt(id: SectionId) {
+  rememberArea(SECTION_KEY, id);
+}

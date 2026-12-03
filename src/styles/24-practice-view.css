@@ -1,0 +1,242 @@
+/* Practice view: side panel tabs, fine tuning under the pitch, sound switches, notation size grip
+   and the lyrics full screen view. */
+.side-tabs {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #0f1318;
+}
+.side-tabs button {
+  flex: 1;
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.side-tabs button.active {
+  background: var(--hover);
+  color: var(--accent);
+}
+
+/* Fine tuning sits right under the pitch stepper, as one block. */
+.fine-tuning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+}
+.fine-tuning .trainer-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.side-practice .fine-tuning {
+  grid-column: 1 / -1;
+  margin-top: -6px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.sound-switches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sound-switch-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sound-switch-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sound-switch-track {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 16px;
+  border-radius: 8px;
+  background: #3a414c;
+  transition: background 0.15s;
+}
+.sound-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform 0.15s;
+}
+.sound-switch-button.on {
+  color: var(--text);
+}
+.sound-switch-button.on .sound-switch-track {
+  background: #7bd88f;
+}
+.sound-switch-button.on .sound-switch-track::after {
+  transform: translateX(14px);
+  background: #0d1015;
+}
+.sound-role.empty {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  border-style: dashed;
+  background: transparent;
+}
+.sound-role.empty .sound-role-name,
+.sound-role.empty small {
+  color: var(--muted);
+}
+.sound-role.empty .link-button {
+  margin-left: auto;
+}
+
+/* Grip under the practice notation: drag for larger or smaller notes. */
+.score-scale-handle {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 6px 0;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.score-scale-handle span {
+  width: 64px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+.score-scale-handle:hover span,
+.score-scale-handle:focus-visible span {
+  background: var(--accent);
+}
+.score-scale-handle:focus-visible {
+  outline: none;
+}
+.score-scale-handle small {
+  position: absolute;
+  left: calc(50% + 44px);
+  top: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lyrics-view {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  background: #0a0d11;
+  color: var(--text);
+}
+.lyrics-view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) 24px 12px;
+  border-bottom: 1px solid #1c222b;
+}
+.lyrics-view-head strong {
+  font-family: var(--font-head);
+  font-size: 18px;
+}
+.lyrics-view-spacer {
+  flex: 1;
+}
+.lyrics-view-lines {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--lyrics-size) * 0.3);
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 30vh 24px 40vh;
+  box-sizing: border-box;
+}
+.lyrics-view-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 18px;
+  border: 0;
+  border-left: 4px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-head);
+  font-size: var(--lyrics-size);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+.lyrics-view-line.verse {
+  margin-top: calc(var(--lyrics-size) * 0.8);
+}
+.lyrics-view-line.past {
+  color: #4b5462;
+}
+.lyrics-view-line.current {
+  color: #fff;
+  font-size: calc(var(--lyrics-size) * 1.2);
+  font-weight: 700;
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+.lyrics-view-line:hover {
+  background: #ffffff0d;
+}
+.lyrics-view-chords {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: calc(var(--lyrics-size) * 0.65);
+  font-size: calc(var(--lyrics-size) * 0.5);
+  color: #9a7a3c;
+}
+.lyrics-view-line.current .lyrics-view-chords {
+  color: var(--accent);
+  font-size: calc(var(--lyrics-size) * 0.45);
+}
+.lyrics-view-chords span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+.lyrics-view-empty {
+  margin: auto;
+  color: var(--muted);
+  font-size: 18px;
+}

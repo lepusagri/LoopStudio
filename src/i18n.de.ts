@@ -1,6 +1,26 @@
 // German texts for the user interface, keyed by the English source text used with t().
 // Placeholders such as {count} must appear in both texts.
 export const de: Record<string, string> = {
+  'The sound runs through the browser part of the app. With the audio engine, loops play without a gap and the pitch can be changed; without it the player plays and the pitch stays fixed.':
+    'Der Ton läuft über den Browser-Teil der App. Mit der Audio-Engine spielen Loops ohne Lücke und die Tonhöhe lässt sich ändern; ohne sie spielt der Player und die Tonhöhe bleibt fest.',
+  'Chords on': 'Akkorde an',
+  'Chords off': 'Akkorde aus',
+  'This song has no timed lyrics yet.': 'Dieser Song hat noch keinen synchronisierten Songtext.',
+  'Play from here': 'Ab hier abspielen',
+  'Turn on the audio engine under Settings › Playback to change the pitch.':
+    'Schalte unter Einstellungen › Wiedergabe die Audio-Engine ein, um die Tonhöhe zu ändern.',
+  'follows the song': 'folgt dem Song',
+  'Notation size': 'Notengröße',
+  'Drag to make the notes larger or smaller (double-click: default)':
+    'Ziehen, um die Noten größer oder kleiner zu machen (Doppelklick: Standard)',
+  'No tracks separated yet.': 'Noch keine Spuren getrennt.',
+  'Set up': 'Einrichten',
+  Monitor: 'Mithören',
+  Effects: 'Effekte',
+  'Switch off to hear this role without effects': 'Ausschalten, um diese Rolle ohne Effekte zu hören',
+  'The whole lyrics over the screen, with chords, following playback.':
+    'Der ganze Songtext über den Bildschirm, mit Akkorden, läuft mit der Wiedergabe mit.',
+  'Lyrics full screen': 'Songtext-Vollbild',
   'Effect chains for guitar and vocals': 'Effektketten für Gitarre und Gesang',
   'Effect chains': 'Effektketten',
   'Amp, cabinet and effects for guitar and vocals; presets per loop.':
@@ -1299,8 +1319,6 @@ export const de: Record<string, string> = {
   'Playback through': 'Wiedergabe über',
   Browser: 'Browser',
   Native: 'Nativ',
-  'The sound runs through the browser part of the app, as before; the audio engine (beta) in the practice settings decides about gapless loops and pitch.':
-    'Der Ton läuft wie bisher über den Browser-Teil der App; die Audio-Engine (Beta) in den Übungseinstellungen entscheidet über lückenlose Loops und Tonhöhe.',
   Driver: 'Treiber',
   Device: 'Gerät',
   'No device found': 'Kein Gerät gefunden',
@@ -1348,8 +1366,6 @@ export const de: Record<string, string> = {
   'Project default': 'Standard des Projekts',
   'No input': 'Kein Eingang',
   'Input {number}': 'Eingang {number}',
-  'Hear this role without effects': 'Ohne Effekte hören',
-  Bypass: 'Bypass',
   'Preset for this loop': 'Preset für diesen Loop',
   Preset: 'Preset',
   'No effects': 'Keine Effekte',
@@ -1422,7 +1438,6 @@ export const de: Record<string, string> = {
   Mix: 'Mischung',
   'Room size': 'Raumgröße',
   Damping: 'Dämpfung',
-  On: 'An',
   Off: 'Aus',
   'Hear this input live through its chain': 'Diesen Eingang live durch seine Kette hören',
   'Switch off direct monitoring on the interface, or you hear yourself twice.':

@@ -12,6 +12,9 @@ import { t } from './i18n';
 type Props = {
   /** Which half to show: where the sound goes, or the inputs for takes. */
   part: 'playback' | 'recording';
+  /** The audio engine (beta) for browser playback: gapless loops and adjustable pitch. */
+  engineEnabled: boolean;
+  onEngineEnabled: (enabled: boolean) => void;
   settings: AudioSettings;
   onChange: (settings: AudioSettings) => void;
 };
@@ -20,7 +23,7 @@ type Props = {
  * Where the sound goes: the browser engine, the system's audio API or ASIO, and the device's
  * settings. Kept per device, not in the project.
  */
-export function AudioSettingsPanel({ part, settings, onChange }: Props) {
+export function AudioSettingsPanel({ part, engineEnabled, onEngineEnabled, settings, onChange }: Props) {
   const [hosts, setHosts] = useState<AudioHost[] | null>(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -104,11 +107,21 @@ export function AudioSettingsPanel({ part, settings, onChange }: Props) {
           part === 'recording' ? (
             <p>{t('Takes are recorded with the native or ASIO playback. Choose it under Playback.')}</p>
           ) : (
-            <p>
-              {t(
-                'The sound runs through the browser part of the app, as before; the audio engine (beta) in the practice settings decides about gapless loops and pitch.',
-              )}
-            </p>
+            <>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={engineEnabled}
+                  onChange={(event) => onEngineEnabled(event.target.checked)}
+                />
+                {t('Audio engine (beta)')}
+              </label>
+              <p>
+                {t(
+                  'The sound runs through the browser part of the app. With the audio engine, loops play without a gap and the pitch can be changed; without it the player plays and the pitch stays fixed.',
+                )}
+              </p>
+            </>
           )
         ) : (
           <>
