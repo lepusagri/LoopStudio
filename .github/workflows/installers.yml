@@ -36,6 +36,11 @@ jobs:
             native-tab-tools -> ../src-tauri/target
             native-jam -> ../src-tauri/target
       - run: npm ci
+      - name: Set up ASIO (SDK and LLVM for the native audio engine)
+        run: |
+          . ./scripts/setup-asio.ps1
+          "CPAL_ASIO_DIR=$env:CPAL_ASIO_DIR" >> $env:GITHUB_ENV
+          "LIBCLANG_PATH=$env:LIBCLANG_PATH" >> $env:GITHUB_ENV
       - name: Build native workers
         run: |
           cargo build --manifest-path native-analysis/Cargo.toml --release --locked
@@ -45,7 +50,7 @@ jobs:
         run: python scripts/prepare-installer.py
       - name: Build light Setup.exe
         run: |
-          npm run tauri build -- --verbose --config .installer/tauri-light.json --features python-tab-tools -- --locked
+          npm run tauri build -- --verbose --config .installer/tauri-light.json --features python-tab-tools,asio -- --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory -Force installers/light | Out-Null
@@ -56,7 +61,7 @@ jobs:
         run: python scripts/prepare-installer.py --models
       - name: Build offline Setup.exe
         run: |
-          npm run tauri build -- --verbose --config .installer/tauri-offline.json --features python-tab-tools -- --locked
+          npm run tauri build -- --verbose --config .installer/tauri-offline.json --features python-tab-tools,asio -- --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory -Force installers/offline | Out-Null

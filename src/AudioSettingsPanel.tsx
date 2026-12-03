@@ -10,6 +10,8 @@ import {
 import { t } from './i18n';
 
 type Props = {
+  /** Which half to show: where the sound goes, or the inputs for takes. */
+  part: 'playback' | 'recording';
   settings: AudioSettings;
   onChange: (settings: AudioSettings) => void;
 };
@@ -18,7 +20,7 @@ type Props = {
  * Where the sound goes: the browser engine, the system's audio API or ASIO, and the device's
  * settings. Kept per device, not in the project.
  */
-export function AudioSettingsPanel({ settings, onChange }: Props) {
+export function AudioSettingsPanel({ part, settings, onChange }: Props) {
   const [hosts, setHosts] = useState<AudioHost[] | null>(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -69,7 +71,7 @@ export function AudioSettingsPanel({ settings, onChange }: Props) {
   return (
     <section className="instrument-card audio-settings">
       <div className="instrument-toolbar">
-        <strong>{t('Audio')}</strong>
+        <strong>{part === 'playback' ? t('Playback through') : t('Recording takes')}</strong>
         {isTauri() && (
           <button className="button subtle" onClick={() => setReload((value) => value + 1)}>
             {t('Search devices again')}
@@ -77,29 +79,37 @@ export function AudioSettingsPanel({ settings, onChange }: Props) {
         )}
       </div>
       <div className="settings-fields">
-        <div className="audio-mode">
-          {t('Playback through')}
-          <span className="score-controls" role="radiogroup" aria-label={t('Playback through')}>
-            {modes.map((item) => (
-              <button
-                key={item.mode}
-                role="radio"
-                aria-checked={settings.mode === item.mode}
-                className={settings.mode === item.mode ? 'button light' : 'button subtle'}
-                disabled={!isTauri() && item.mode !== 'browser'}
-                onClick={() => change({ mode: item.mode, device: null, sampleRate: null, bufferSize: null })}
-              >
-                {item.label}
-              </button>
-            ))}
-          </span>
-        </div>
+        {part === 'playback' && (
+          <div className="audio-mode">
+            {t('Playback through')}
+            <span className="score-controls" role="radiogroup" aria-label={t('Playback through')}>
+              {modes.map((item) => (
+                <button
+                  key={item.mode}
+                  role="radio"
+                  aria-checked={settings.mode === item.mode}
+                  className={settings.mode === item.mode ? 'button light' : 'button subtle'}
+                  disabled={!isTauri() && item.mode !== 'browser'}
+                  onClick={() =>
+                    change({ mode: item.mode, device: null, sampleRate: null, bufferSize: null })
+                  }
+                >
+                  {item.label}
+                </button>
+              ))}
+            </span>
+          </div>
+        )}
         {settings.mode === 'browser' ? (
-          <p>
-            {t(
-              'The sound runs through the browser part of the app, as before; the audio engine (beta) in the practice settings decides about gapless loops and pitch.',
-            )}
-          </p>
+          part === 'recording' ? (
+            <p>{t('Takes are recorded with the native or ASIO playback. Choose it under Playback.')}</p>
+          ) : (
+            <p>
+              {t(
+                'The sound runs through the browser part of the app, as before; the audio engine (beta) in the practice settings decides about gapless loops and pitch.',
+              )}
+            </p>
+          )
         ) : (
           <>
             {host?.error && (
@@ -107,81 +117,20 @@ export function AudioSettingsPanel({ settings, onChange }: Props) {
                 {host.error}
               </p>
             )}
-            <label>
-              {settings.mode === 'asio' ? t('Driver') : t('Device')}
-              <select
-                value={device?.id ?? ''}
-                onChange={(event) =>
-                  change({ device: event.target.value || null, sampleRate: null, bufferSize: null })
-                }
-              >
-                {!host?.devices.length && (
-                  <option value="">{hosts ? t('No device found') : t('Searching …')}</option>
-                )}
-                {host?.devices.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                    {item.isDefault ? ` (${t('default')})` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('Sample rate')}
-              <select
-                value={settings.sampleRate ?? ''}
-                onChange={(event) => change({ sampleRate: Number(event.target.value) || null })}
-              >
-                <option value="">
-                  {t('Device default')}
-                  {device?.defaultRate ? ` (${(device.defaultRate / 1000).toLocaleString()} kHz)` : ''}
-                </option>
-                {device?.sampleRates.map((rate) => (
-                  <option key={rate} value={rate}>
-                    {(rate / 1000).toLocaleString()} kHz
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('Buffer')}
-              <select
-                value={settings.bufferSize ?? ''}
-                onChange={(event) => change({ bufferSize: Number(event.target.value) || null })}
-              >
-                <option value="">{t('Driver default')}</option>
-                {bufferSizes(device).map((size) => (
-                  <option key={size} value={size}>
-                    {t('{frames} samples', { frames: size })}
-                    {` (${((size / (settings.sampleRate ?? device?.defaultRate ?? 48000)) * 1000).toFixed(1)} ms)`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('Output')}
-              <select
-                value={settings.output}
-                onChange={(event) => change({ output: Number(event.target.value) })}
-              >
-                {Array.from({ length: pairs }, (_, pair) => (
-                  <option key={pair} value={pair * 2}>
-                    {t('Outputs {a}/{b}', { a: pair * 2 + 1, b: pair * 2 + 2 })}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="audio-recording">
-              <strong>{t('Recording takes')}</strong>
-              {settings.mode === 'native' && (
+            {part === 'playback' && (
+              <>
                 <label>
-                  {t('Input device')}
+                  {settings.mode === 'asio' ? t('Driver') : t('Device')}
                   <select
-                    value={input?.id ?? ''}
-                    onChange={(event) => change({ inputDevice: event.target.value || null })}
+                    value={device?.id ?? ''}
+                    onChange={(event) =>
+                      change({ device: event.target.value || null, sampleRate: null, bufferSize: null })
+                    }
                   >
-                    {!host?.inputs?.length && <option value="">{t('No device found')}</option>}
-                    {host?.inputs?.map((item) => (
+                    {!host?.devices.length && (
+                      <option value="">{hosts ? t('No device found') : t('Searching …')}</option>
+                    )}
+                    {host?.devices.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
                         {item.isDefault ? ` (${t('default')})` : ''}
@@ -189,53 +138,123 @@ export function AudioSettingsPanel({ settings, onChange }: Props) {
                     ))}
                   </select>
                 </label>
-              )}
-              {Array.from({ length: inputChannels }, (_, channel) => (
-                <div key={channel} className="audio-input-row">
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={settings.inputs.includes(channel)}
-                      onChange={(event) => toggleInput(channel, event.target.checked)}
-                    />
-                    {t('Input {n}', { n: channel + 1 })}
+                <label>
+                  {t('Sample rate')}
+                  <select
+                    value={settings.sampleRate ?? ''}
+                    onChange={(event) => change({ sampleRate: Number(event.target.value) || null })}
+                  >
+                    <option value="">
+                      {t('Device default')}
+                      {device?.defaultRate ? ` (${(device.defaultRate / 1000).toLocaleString()} kHz)` : ''}
+                    </option>
+                    {device?.sampleRates.map((rate) => (
+                      <option key={rate} value={rate}>
+                        {(rate / 1000).toLocaleString()} kHz
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t('Buffer')}
+                  <select
+                    value={settings.bufferSize ?? ''}
+                    onChange={(event) => change({ bufferSize: Number(event.target.value) || null })}
+                  >
+                    <option value="">{t('Driver default')}</option>
+                    {bufferSizes(device).map((size) => (
+                      <option key={size} value={size}>
+                        {t('{frames} samples', { frames: size })}
+                        {` (${((size / (settings.sampleRate ?? device?.defaultRate ?? 48000)) * 1000).toFixed(1)} ms)`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t('Output')}
+                  <select
+                    value={settings.output}
+                    onChange={(event) => change({ output: Number(event.target.value) })}
+                  >
+                    {Array.from({ length: pairs }, (_, pair) => (
+                      <option key={pair} value={pair * 2}>
+                        {t('Outputs {a}/{b}', { a: pair * 2 + 1, b: pair * 2 + 2 })}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+            {part === 'recording' && (
+              <div className="audio-recording">
+                {settings.mode === 'native' && (
+                  <label>
+                    {t('Input device')}
+                    <select
+                      value={input?.id ?? ''}
+                      onChange={(event) => change({ inputDevice: event.target.value || null })}
+                    >
+                      {!host?.inputs?.length && <option value="">{t('No device found')}</option>}
+                      {host?.inputs?.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                          {item.isDefault ? ` (${t('default')})` : ''}
+                        </option>
+                      ))}
+                    </select>
                   </label>
-                  <input
-                    type="text"
-                    aria-label={t('Name of input {n}', { n: channel + 1 })}
-                    placeholder={t('Guitar, vocals …')}
-                    value={settings.inputNames[channel] ?? ''}
-                    onChange={(event) => nameInput(channel, event.target.value)}
-                  />
-                </div>
-              ))}
-              {inputChannels === 0 && <p>{t('This device has no inputs.')}</p>}
-              <label>
-                {t('Take offset (ms)')}
-                <input
-                  type="number"
-                  step="1"
-                  min="-500"
-                  max="500"
-                  value={settings.recordOffsetMs}
-                  onChange={(event) =>
-                    change({ recordOffsetMs: Math.max(-500, Math.min(500, Number(event.target.value) || 0)) })
-                  }
-                />
-              </label>
-              <p>
-                {t(
-                  'The device reports its delays, and takes are laid accordingly. If a take still sounds late against the song, enter how many milliseconds it should move earlier.',
                 )}
+                {Array.from({ length: inputChannels }, (_, channel) => (
+                  <div key={channel} className="audio-input-row">
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={settings.inputs.includes(channel)}
+                        onChange={(event) => toggleInput(channel, event.target.checked)}
+                      />
+                      {t('Input {n}', { n: channel + 1 })}
+                    </label>
+                    <input
+                      type="text"
+                      aria-label={t('Name of input {n}', { n: channel + 1 })}
+                      placeholder={t('Guitar, vocals …')}
+                      value={settings.inputNames[channel] ?? ''}
+                      onChange={(event) => nameInput(channel, event.target.value)}
+                    />
+                  </div>
+                ))}
+                {inputChannels === 0 && <p>{t('This device has no inputs.')}</p>}
+                <label>
+                  {t('Take offset (ms)')}
+                  <input
+                    type="number"
+                    step="1"
+                    min="-500"
+                    max="500"
+                    value={settings.recordOffsetMs}
+                    onChange={(event) =>
+                      change({
+                        recordOffsetMs: Math.max(-500, Math.min(500, Number(event.target.value) || 0)),
+                      })
+                    }
+                  />
+                </label>
+                <p>
+                  {t(
+                    'The device reports its delays, and takes are laid accordingly. If a take still sounds late against the song, enter how many milliseconds it should move earlier.',
+                  )}
+                </p>
+              </div>
+            )}
+            {part === 'playback' && (
+              <p>
+                {settings.mode === 'asio'
+                  ? t(
+                      'With ASIO the driver often sets the buffer itself (in its own control panel). If the device is lost, playback goes back to the player and says so.',
+                    )
+                  : t('If the device is lost, playback goes back to the player and says so.')}
               </p>
-            </div>
-            <p>
-              {settings.mode === 'asio'
-                ? t(
-                    'With ASIO the driver often sets the buffer itself (in its own control panel). If the device is lost, playback goes back to the player and says so.',
-                  )
-                : t('If the device is lost, playback goes back to the player and says so.')}
-            </p>
+            )}
           </>
         )}
         {error && (

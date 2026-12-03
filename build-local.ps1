@@ -6,8 +6,10 @@ param(
     [string]$Output = '',
     # Optional: build with the original Python PDF-to-GP5 converter instead of the native Rust tab tools.
     [switch]$PythonTabTools,
-    # Optional: native audio engine with ASIO (downloads the ASIO SDK, needs LLVM).
-    [switch]$Asio
+    # The native audio engine is built with ASIO (downloads the ASIO SDK once, needs LLVM).
+    # -NoAsio leaves it out; -Asio is kept for older calls and changes nothing.
+    [switch]$Asio,
+    [switch]$NoAsio
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -46,7 +48,7 @@ Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio-jam.exe') -Destina
 $tauriArguments = @('run','tauri','build','--','--no-bundle')
 $features = @()
 if ($PythonTabTools) { $features += 'python-tab-tools' }
-if ($Asio) {
+if (-not $NoAsio) {
     . (Join-Path $PSScriptRoot 'scripts/setup-asio.ps1')
     $features += 'asio'
 }

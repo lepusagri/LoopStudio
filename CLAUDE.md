@@ -66,16 +66,16 @@ Im Arbeitsordner (ohne eigene `node_modules` über die des Hauptordners, `../../
 
 ```powershell
 cd C:\Repositories\LoopStudio\.wt\<name>
-npm ci
-$t = "C:\Repositories\LoopStudio\src-tauri\target\release"
-$env:LOOPSTUDIO_RUNTIME = "$t\LoopStudio-runtime"
-$env:LOOPSTUDIO_TOOLS_RUNTIME = "$t\LoopStudio-tools-runtime"
-npm run tauri dev
+.\scripts\dev.ps1            # -Install für npm ci, -NoAsio ohne ASIO
 ```
 
-Native Audio-Engine mit ASIO (Rust-Feature `asio`): einmalig `winget install LLVM.LLVM`, dann im
-Arbeitsordner `. .\scripts\setup-asio.ps1` (lädt das ASIO-SDK, setzt `CPAL_ASIO_DIR` und `LIBCLANG_PATH`)
-und `npm.cmd run tauri dev -- --features asio`. Immer `npm.cmd`, nicht `npm`: Das PowerShell-Skript
+`scripts\dev.ps1` setzt `LOOPSTUDIO_RUNTIME` und `LOOPSTUDIO_TOOLS_RUNTIME` auf die Laufzeiten im
+Hauptordner, richtet ASIO ein und startet `npm.cmd run tauri dev -- --features asio`.
+Auf dem PC wird immer mit ASIO gebaut (Rust-Feature `asio`): auch `build-local.ps1`,
+`build-windows-installer.ps1` und der Windows-Teil von `installers.yml`; abschalten mit `-NoAsio`.
+Voraussetzung einmalig: `winget install LLVM.LLVM`. `scripts\setup-asio.ps1` lädt das ASIO-SDK
+einmal nach `.installer\asio-sdk` im Hauptordner (Arbeitsordner nutzen es mit) und setzt
+`CPAL_ASIO_DIR` und `LIBCLANG_PATH`. Von Hand immer `npm.cmd`, nicht `npm`: Das PowerShell-Skript
 `npm.ps1` verschluckt das erste `--`, dann fehlt das Feature ohne Fehlermeldung.
 
 Die Analyse-Laufzeit (ONNX Runtime, Modelle) liegt nur im Hauptordner; ohne die Variablen

@@ -15,7 +15,9 @@ param(
     # npm ci auslassen (node_modules sind aktuell).
     [switch]$SkipNpm,
     # Analyse- und Tab-Programme nicht neu bauen (native-analysis, native-tab-tools unveraendert).
-    [switch]$SkipNative
+    [switch]$SkipNative,
+    # Ohne ASIO bauen (sonst immer mit ASIO; braucht LLVM, das ASIO-SDK wird einmal geladen).
+    [switch]$NoAsio
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -39,6 +41,12 @@ try {
     $version = (Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
     $python = if (Get-Command python -ErrorAction SilentlyContinue) { 'python' } else { 'py' }
 
+    $features = 'python-tab-tools'
+    if (-not $NoAsio) {
+        . (Join-Path $root 'scripts/setup-asio.ps1')
+        $features += ',asio'
+    }
+
     if (-not $SkipNpm) { Invoke-Step 'npm ci' { npm.cmd ci } }
     if (-not $SkipNative) {
         Invoke-Step 'Analyseprogramm bauen' { cargo build --manifest-path native-analysis/Cargo.toml --release --locked }
@@ -61,7 +69,7 @@ try {
         if (Test-Path $bundle) { Remove-Item (Join-Path $bundle '*.exe') -ErrorAction SilentlyContinue }
         # npm.cmd instead of npm: the PowerShell shim (npm.ps1) swallows the first "--".
         Invoke-Step "Setup bauen ($name)" {
-            npm.cmd run tauri build -- --config ".installer/tauri-$flavor.json" --features python-tab-tools -- --locked
+            npm.cmd run tauri build -- --config ".installer/tauri-$flavor.json" --features $features -- --locked
         }
         $setup = Get-ChildItem (Join-Path $bundle '*.exe') -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $setup) { throw "Kein Setup in $bundle gefunden." }

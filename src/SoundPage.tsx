@@ -1,0 +1,58 @@
+import { useState } from 'react';
+import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
+import { SoundTool } from './SoundTool';
+import { t } from './i18n';
+
+type View = 'chains' | 'library';
+const VIEWS: View[] = ['chains', 'library'];
+const VIEW_KEY = 'loopstudio.sound.section';
+
+/** The Sound area: effect chains for guitar and vocals and the library they draw on. */
+export function SoundPage() {
+  const [view, setView] = useState<View>(() => rememberedArea(VIEW_KEY, VIEWS));
+  const items = [
+    {
+      id: 'chains' as const,
+      label: t('Effect chains'),
+      intro: t('Amp, cabinet and effects for guitar and vocals; presets per loop.'),
+    },
+    {
+      id: 'library' as const,
+      label: t('Library'),
+      intro: t('Amp models and impulse responses that the presets point to.'),
+    },
+  ];
+  const current = items.find((item) => item.id === view) ?? items[0];
+  return (
+    <main className="sound-page">
+      <header className="topbar">
+        <div className="breadcrumb">
+          {t('Sound')} <span>/</span> <strong>{current.label}</strong>
+        </div>
+      </header>
+      <div className="workspace settings-workspace">
+        <SectionLayout
+          nav={
+            <SectionNav
+              label={t('Sound')}
+              groups={[{ items }]}
+              current={current.id}
+              onChoose={(id) => {
+                setView(id);
+                rememberArea(VIEW_KEY, id);
+              }}
+            />
+          }
+        >
+          <section className="heading">
+            <div>
+              <h1>{current.label}</h1>
+              <p>{current.intro}</p>
+            </div>
+          </section>
+          <SoundTool active view={current.id} />
+        </SectionLayout>
+      </div>
+    </main>
+  );
+}

@@ -132,6 +132,7 @@ import { DropOverlay, ProjectBusyOverlay } from './Overlays';
 import { TempoBadge, TempoPanel } from './TempoPanel';
 import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
 import { GlobalSettingsPanel } from './GlobalSettingsPanel';
+import { SoundPage } from './SoundPage';
 import {
   defaultSettings,
   loadGlobalSettings,
@@ -223,7 +224,7 @@ function App() {
   // In a browser only practising is possible; preparing happens on the master.
   const practiceMode = webClient || practiceChoice;
   const [webBandOpen, setWebBandOpen] = useState(false);
-  const [area, setArea] = useState<'projects' | 'studio' | 'tools' | 'settings'>('projects');
+  const [area, setArea] = useState<'projects' | 'studio' | 'tools' | 'sound' | 'settings'>('projects');
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(defaultSettings),
     [globalSettingsReady, setGlobalSettingsReady] = useState(false),
     [globalSettingsError, setGlobalSettingsError] = useState('');
@@ -321,7 +322,6 @@ function App() {
   /** The project's default effect presets; loops without their own use these. */
   const [projectSound, setProjectSound] = useState<LoopSound | undefined>();
   /** Counts up to open the Sound page in the tools. */
-  const [soundRequest, setSoundRequest] = useState(0);
   /** Capo fret for the chord shapes; stored with the song. */
   const [capo, setCapo] = useState(0);
   function changeEngineEnabled(enabled: boolean) {
@@ -2161,6 +2161,7 @@ function App() {
             >
               {t('Tools')}
             </button>
+            {isTauri() && <button onClick={() => setArea('sound')}>{t('Sound')}</button>}
             <button onClick={showSettings}>{t('Settings')}</button>
           </>
         )}
@@ -2176,6 +2177,7 @@ function App() {
           setDragging(false);
           setArea('tools');
         }}
+        onSound={isTauri() ? () => setArea('sound') : undefined}
         onSettings={showSettings}
         onChooseLoop={(loop) => void chooseLoop(loop)}
         onDeleteLoop={deleteLoop}
@@ -2248,15 +2250,16 @@ function App() {
                 last={midiLast}
               />
             }
-            audio={
+            audio={(part) => (
               <AudioSettingsPanel
+                part={part}
                 settings={audioSettings}
                 onChange={(next) => {
                   setAudioSettings(next);
                   void saveAudioSettings(next).catch((e: unknown) => setMessage(String(e)));
                 }}
               />
-            }
+            )}
             onSave={async (settings) => {
               await saveGlobalSettings(settings);
               setGlobalSettings(settings);
@@ -2816,10 +2819,7 @@ function App() {
                   loopSound={selectedLoop?.sound}
                   loopName={selectedLoop?.name ?? null}
                   onChoose={chooseSound}
-                  onEdit={() => {
-                    setArea('tools');
-                    setSoundRequest((n) => n + 1);
-                  }}
+                  onEdit={() => setArea('sound')}
                 />
               ) : undefined
             }
@@ -2864,7 +2864,6 @@ function App() {
       <div className="tab-tools-host" style={{ display: area === 'tools' ? undefined : 'none' }}>
         <TabTools
           active={area === 'tools'}
-          soundRequest={soundRequest}
           onImport={(document) => {
             midiGeneration.current++;
             restoreGeneration.current++;
@@ -2888,6 +2887,7 @@ function App() {
           }}
         />
       </div>
+      {area === 'sound' && <SoundPage />}
       {projectBusy && <ProjectBusyOverlay message={projectBusy} />}
       {dragging && <DropOverlay />}
       {help && <HelpDialog onClose={() => setHelp(false)} />}

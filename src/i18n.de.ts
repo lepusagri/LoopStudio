@@ -1,6 +1,61 @@
 // German texts for the user interface, keyed by the English source text used with t().
 // Placeholders such as {count} must appear in both texts.
 export const de: Record<string, string> = {
+  'Effect chains for guitar and vocals': 'Effektketten für Gitarre und Gesang',
+  'Effect chains': 'Effektketten',
+  'Amp, cabinet and effects for guitar and vocals; presets per loop.':
+    'Amp, Box und Effekte für Gitarre und Gesang; Presets pro Loop.',
+  'Amp models and impulse responses that the presets point to.':
+    'Amp-Modelle und Impulsantworten, auf die die Presets zeigen.',
+  Dynamics: 'Dynamik',
+  Amp: 'Amp',
+  Effect: 'Effekt',
+  'Amp models': 'Amp-Modelle',
+  'Impulse responses': 'Impulsantworten',
+  'NAM captures (.nam, A1 and A2)': 'NAM-Captures (.nam, A1 und A2)',
+  'Impulse responses as .wav': 'Impulsantworten als .wav',
+  'No files yet.': 'Noch keine Dateien.',
+  'Previous preset': 'Vorheriges Preset',
+  'Next preset': 'Nächstes Preset',
+  'Add effects with “+”, then save the chain as a preset.':
+    'Effekte mit „+“ hinzufügen, dann die Kette als Preset speichern.',
+  'Drag blocks to change the order. Switched-off blocks cost no processing time.':
+    'Blöcke ziehen, um die Reihenfolge zu ändern. Ausgeschaltete Blöcke kosten keine Rechenzeit.',
+  'Switch off': 'Ausschalten',
+  'Switch on': 'Einschalten',
+  'Tabs from PDF / image': 'Tabs aus PDF / Bild',
+  'PDF or screenshot → Guitar Pro (PDF-to-GP5).': 'PDF oder Screenshot → Guitar Pro (PDF-to-GP5).',
+  'Tab line (OMR)': 'Tab-Zeile (OMR)',
+  Beta: 'Beta',
+  'A single tab line → recognised notes (Guitar Tab OMR).':
+    'Eine einzelne Tab-Zeile → erkannte Noten (Guitar Tab OMR).',
+  'Tabs from video': 'Tabs aus Video',
+  'Cut tab overlays from a video and recognise them.':
+    'Tab-Einblendungen aus einem Video ausschneiden und erkennen.',
+  'Recognise clips with': 'Ausschnitte erkennen mit',
+  'Drag a PDF or screenshot here': 'PDF oder Screenshot hierher ziehen',
+  'Drag a cleanly cropped tab line here': 'Eine sauber zugeschnittene Tab-Zeile hierher ziehen',
+  App: 'App',
+  General: 'Allgemein',
+  'Language of the app.': 'Sprache der App.',
+  Playback: 'Wiedergabe',
+  'How LoopStudio plays the sound: through the browser, natively or with ASIO.':
+    'Wie LoopStudio den Ton ausgibt: über den Browser, nativ oder mit ASIO.',
+  Recording: 'Aufnahme',
+  'Inputs for takes and live monitoring.': 'Eingänge für Takes und Live-Mithören.',
+  'Assign foot switches and controllers.': 'Fußschalter und Controller zuweisen.',
+  'Playing together': 'Zusammenspielen',
+  'Pair tablets in the WLAN as master and slaves.': 'Tablets im WLAN als Master und Slaves koppeln.',
+  'Practise in a browser with the projects of this device.':
+    'Mit den Projekten dieses Geräts im Browser üben.',
+  'Jam over the network': 'Jam über das Netz',
+  'Rehearsals and lessons over JackTrip.': 'Proben und Unterricht über JackTrip.',
+  Analysis: 'Analyse',
+  'Models and detection': 'Modelle und Erkennung',
+  'Models for note detection and stem separation.': 'Modelle für Notenerkennung und Spurtrennung.',
+  'Settings areas': 'Einstellungsbereiche',
+  'Takes are recorded with the native or ASIO playback. Choose it under Playback.':
+    'Takes werden mit der nativen oder der ASIO-Wiedergabe aufgenommen. Wähle sie unter Wiedergabe.',
   '(current recording in the studio)': '(aktuelle Aufnahme im Studio)',
   '0.1 s': '0,1 s',
   '500 loops are already saved for this file.': 'Für diese Datei sind bereits 500 Loops gespeichert.',
@@ -108,7 +163,6 @@ export const de: Record<string, string> = {
     'Lege ein Projekt mit einer Aufnahme von diesem Computer oder aus Jellyfin an oder öffne eine vorhandene Projektdatei.',
   'Create project': 'Projekt anlegen',
   'Cut out the current frame': 'Aktuelles Standbild ausschneiden',
-  'Cut tablature from a local video': 'Tabulatur aus einem lokalen Video ausschneiden',
   'Delete loop {name}': 'Loop {name} löschen',
   'Delete note': 'Note löschen',
   'Demo notes': 'Demo-Noten',
@@ -155,7 +209,6 @@ export const de: Record<string, string> = {
     'Tonhöhe 0–127, gültigen Anfang, Dauer ab 0,01 s und Lautstärke 0–100 % innerhalb der Notenpassage eingeben.',
   'Estimating rhythm …': 'Rhythmus wird geschätzt …',
   'every … passes': 'alle … Durchläufe',
-  'Experimental model · single image clip': 'Experimentelles Modell · einzelner Bildausschnitt',
   'Falling piano notes of the selected track, five-second preview':
     'Fallende Klaviernoten der gewählten Spur, fünf Sekunden Vorschau',
   'Files stay local. Loops are saved automatically.':
@@ -224,9 +277,6 @@ export const de: Record<string, string> = {
   'Loading the score file …': 'Notendatei wird geladen …',
   'LOCAL FILES · SEPARATE WORKSPACE': 'LOKALE DATEIEN · EIGENER ARBEITSBEREICH',
   'Local model file for {model}': 'Lokale Modelldatei für {model}',
-  'Local music recognition (homr) · always check the result':
-    'Lokale Notenerkennung (homr) · Ergebnis immer prüfen',
-  'Local OCR · always check the result': 'Lokale OCR · Ergebnis immer prüfen',
   'Local video': 'Lokales Video',
   loop: 'Loop',
   'Loop and score are matched to {seconds} s. A: {a} s · B: {b} s. Turn on “Follow recording” in the score player.':
@@ -412,8 +462,6 @@ export const de: Record<string, string> = {
     'Liest PDFs und klare Tab-Bilder mit dem lokalen PDF-to-GP5-Konverter. Bei Bildern können Zahlen und Rhythmus falsch erkannt werden.',
   'Recently used': 'Zuletzt verwendet',
   'Recognise notes': 'Noten erkennen',
-  'Recognise tablature and notes from PDFs, photos and video overlays, listen, check and use them as your own score.':
-    'Tabulaturen und Noten aus PDFs, Fotos und Videoeinblendungen erkennen, anhören, prüfen und als eigene Notenfassung weiterverwenden.',
   'Recognise tabs': 'Tabs erkennen',
   'Recognised from a sheet music image (homr). Please compare with the original.':
     'Aus einem Notenbild erkannt (homr). Bitte mit der Vorlage vergleichen.',
@@ -484,7 +532,6 @@ export const de: Record<string, string> = {
   'Setting up models …': 'Modelle werden eingerichtet …',
   Settings: 'Einstellungen',
   'Sheet music page {n}': 'Notenseite {n}',
-  'Sheet music recognition': 'Notenerkennung',
   'Sheet music recognition is available in the desktop app.':
     'Die Notenerkennung ist in der Desktop-App verfügbar.',
   'Sheet music recognition is not set up yet. Run {script} once in the LoopStudio folder (downloads about 160 MB of models) and restart the app.':
@@ -532,10 +579,7 @@ export const de: Record<string, string> = {
   'Switch project': 'Projekt wechseln',
   'Tab and notation tools': 'Tab- und Notenwerkzeuge',
   'Tab clip {n}': 'Tab-Ausschnitt {n}',
-  'Tab line → recognised notes': 'Tabulaturzeile → erkannte Noten',
-  'Tab recognition': 'Tab-Erkennung',
   Tablature: 'Tabulatur',
-  'TABS AND NOTES FROM IMAGES': 'TABS UND NOTEN AUS BILDERN',
   'Take frame': 'Standbild übernehmen',
   'Take over and link with the loop': 'Übernehmen und mit Loop verknüpfen',
   'Append to the score': 'An Score anhängen',
@@ -655,8 +699,6 @@ export const de: Record<string, string> = {
   'The whole recognised score is taken over. Loop tempo, time signature and number of bars follow the score; the chosen start counts as its beginning. The previous score can be restored.':
     'Die gesamte erkannte Partitur wird übernommen. Loop-Tempo, Taktart und Taktzahl folgen der Partitur; der gewählte Start gilt als deren Beginn. Die bisherige Partitur bleibt wiederherstellbar.',
   'There are no notes for this passage yet.': 'Für diese Passage sind noch keine Noten vorhanden.',
-  'These settings apply to all projects and are kept after a restart.':
-    'Diese Einstellungen gelten für alle Projekte und bleiben nach dem Neustart erhalten.',
   'This Guitar Pro file contains no playable tracks.':
     'Diese Guitar-Pro-Datei enthält keine spielbaren Tonspuren.',
   'this instrument': 'dieses Instrument',
@@ -1350,8 +1392,6 @@ export const de: Record<string, string> = {
     'Amp-Modelle und Impulsantworten liegen in der App; Presets verweisen darauf.',
   'Import amp model…': 'Amp-Modell importieren …',
   'Import impulse response…': 'Impulsantwort importieren …',
-  'No files yet. NAM captures (.nam, A1 and A2) and impulse responses (.wav) work.':
-    'Noch keine Dateien. NAM-Captures (.nam, A1 und A2) und Impulsantworten (.wav) gehen.',
   'Remove “{name}” from the library': '„{name}“ aus der Bibliothek entfernen',
   '{name} on': '{name} an',
   'Unknown effect': 'Unbekannter Effekt',
@@ -1374,8 +1414,6 @@ export const de: Record<string, string> = {
     'Noch keine Loops. Jeder Loop kann seinen eigenen Sound haben.',
   'Takes of a loop always play with the loop’s sound.':
     'Takes eines Loops klingen immer mit dem Sound des Loops.',
-  'Amp, cabinet and effects for guitar and vocals': 'Amp, Box und Effekte für Gitarre und Gesang',
-  'NAM captures (A1, A2) · presets per loop': 'NAM-Captures (A1, A2) · Presets pro Loop',
   'Presets per loop': 'Presets pro Loop',
   'Effects need the native audio engine (audio settings). The choice per loop is kept.':
     'Effekte brauchen die native Audio-Engine (Audio-Einstellungen). Die Auswahl pro Loop bleibt erhalten.',
