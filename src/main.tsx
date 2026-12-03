@@ -2091,15 +2091,6 @@ function App() {
         if (file) void loadFile(file);
       }}
     >
-      {androidPreview && (
-        <aside className="android-preview-note" role="status">
-          <strong>{t('Android preview')}</strong>
-          <br />
-          {t(
-            'Demo, playback, practice tools, projects, Jellyfin, score import with fingering, instrument sounds and sheet music recognition from photos. Analysis, the tab tools and the external editor are not available here yet.',
-          )}
-        </aside>
-      )}
       <input
         ref={mediaInput}
         type="file"

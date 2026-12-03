@@ -103,7 +103,6 @@ export const de: Record<string, string> = {
     'Analysiere eine Passage oder lade MIDI / Guitar Pro dazu.',
   'Analyse an A/B passage of up to 3 minutes to get six instrument tracks and detected notes. Click an instrument in the mixer; its notes follow the player. Use M/S and the faders to hear single tracks. Outside the analysed passage the original plays. Alternatively, load MIDI or Guitar Pro (including GP5) and choose the track to show. “Score start in recording” aligns the notes with the recording. The score player plays MIDI and Guitar Pro independently of the recording. Choose a passage in both players, link them and turn on “Follow recording”. The link adjusts position and tempo. In the score player the track selection also controls the synthesised sound.':
     'Analysiere eine A/B-Passage bis 3 Minuten, um sechs Instrumentenspuren und erkannte Noten zu erhalten. Klicke im Mixer auf ein Instrument; seine Noten folgen dem Player. Mit M/S und den Reglern hörst du einzelne Spuren. Außerhalb der analysierten Passage läuft das Original. Alternativ: MIDI oder Guitar Pro (auch GP5) laden und die angezeigte Spur auswählen. „Notenstart in Aufnahme“ richtet die Noten zur Aufnahme aus. Der eigene Notenplayer spielt MIDI und Guitar Pro unabhängig von der Aufnahme. Wähle in beiden Playern eine Passage, verknüpfe sie und aktiviere „Aufnahme folgen“. Die Zuordnung passt Position und Tempo an. Im Notenplayer steuert die Spurauswahl auch den Syntheseklang.',
-  'Android preview': 'Android-Testversion',
   'Apply & close': 'Übernehmen & schließen',
   'Apply change': 'Änderung übernehmen',
   'At most 200,000 notes per file.': 'Maximal 200.000 Noten pro Datei.',
@@ -186,8 +185,6 @@ export const de: Record<string, string> = {
   'Delete loop {name}': 'Loop {name} löschen',
   'Delete note': 'Note löschen',
   'Demo notes': 'Demo-Noten',
-  'Demo, playback, practice tools, projects, Jellyfin, score import with fingering, instrument sounds and sheet music recognition from photos. Analysis, the tab tools and the external editor are not available here yet.':
-    'Demo, Wiedergabe, Übungswerkzeuge, Projekte, Jellyfin, Notenimport mit Griffen, Instrumentenklänge und Notenerkennung aus Fotos. Analyse, Tab-Werkzeuge und externer Editor sind hier noch nicht verfügbar.',
   'On Android, recordings up to 512 MB can be used for projects.':
     'Auf Android lassen sich Aufnahmen bis 512 MB für Projekte verwenden.',
   'Copied into the project': 'Wird ins Projekt kopiert',

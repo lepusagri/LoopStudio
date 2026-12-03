@@ -93,24 +93,10 @@
   padding: 10px 18px;
 }
 
-/* The Android preview reserves space for system bars and its capability notice. */
+/* Android: room for the system's status bar at the top. */
 .app.android-preview {
-  padding-top: 108px;
+  padding-top: max(24px, env(safe-area-inset-top));
   padding-bottom: 24px;
-}
-.android-preview-note {
-  position: fixed;
-  top: 24px;
-  left: 8px;
-  right: 8px;
-  z-index: 90;
-  padding: 9px 12px;
-  border: 1px solid #43546d;
-  border-radius: 8px;
-  background: #1c232e;
-  color: #dde2ea;
-  font-size: 12px;
-  line-height: 1.45;
 }
 .android-preview .area-mobile {
   padding-bottom: 22px;
