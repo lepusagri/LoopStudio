@@ -10,6 +10,10 @@
 .studio-main > .workspace {
   width: 100%;
   min-width: 0;
+  /* Centred sideways only: "margin: auto" in this grid would also centre it vertically beside the
+     full-height side panel and leave empty space above a short practice view. */
+  margin: 0 auto;
+  align-self: start;
 }
 .side-panel {
   position: sticky;

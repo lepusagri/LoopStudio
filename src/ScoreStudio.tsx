@@ -76,7 +76,7 @@ export function ScoreStudio({
   selectedTrack,
   onTrackChange,
   compact = false,
-  onCompactChange,
+  audioOnly = false,
   projectPath,
   externalContext,
   songDuration = 0,
@@ -90,7 +90,8 @@ export function ScoreStudio({
   projectPath?: string;
   externalContext?: string;
   compact?: boolean;
-  onCompactChange?: (compact: boolean) => void;
+  /** The recording is audio only: the notes follow the song, not a video. */
+  audioOnly?: boolean;
   loadLabel?: string;
   editRequest?: number;
   active?: boolean;
@@ -359,6 +360,15 @@ export function ScoreStudio({
     }
   }, [compact]);
   const candidate = { scoreStart: start, scoreEnd: end, mediaStart: a ?? -1, mediaEnd: b ?? -1 };
+  const [practiceScale, setPracticeScale] = useState(loadPracticeScale);
+  const changePracticeScale = (value: number) => {
+    setPracticeScale(value);
+    try {
+      localStorage.setItem(SCALE_KEY, String(value));
+    } catch {
+      // Without storage the size lasts for this session.
+    }
+  };
   return (
     <section
       className={`score-studio instrument-card ${compact ? 'score-practice' : ''}`}
@@ -386,13 +396,8 @@ export function ScoreStudio({
             ) : (
               (doc.tracks.find((item) => item.id === track)?.name ?? doc.name)
             )}{' '}
-            · {t('follows the video')}
+            · {audioOnly ? t('follows the song') : t('follows the video')}
           </span>
-          {onCompactChange && (
-            <button className="button subtle small" onClick={() => onCompactChange(false)}>
-              {t('Prepare')}
-            </button>
-          )}
         </div>
       ) : (
         <>
@@ -741,8 +746,16 @@ export function ScoreStudio({
       )}
       {error && <p role="alert">{error}</p>}
       {(compact || view === 'notation') && (
-        <Notation compact={compact} doc={doc} track={track} notes={notes} time={time} />
+        <Notation
+          compact={compact}
+          scale={compact ? practiceScale : 0.9}
+          doc={doc}
+          track={track}
+          notes={notes}
+          time={time}
+        />
       )}
+      {compact && <ScaleHandle value={practiceScale} onChange={changePracticeScale} />}
       {!compact &&
         (view === 'guitar' ? (
           <Fretboard notes={notes} time={time} leftHanded={leftHanded} originalPositions={!!doc.gp} />
@@ -769,5 +782,65 @@ export function ScoreStudio({
         <FretworkEditor document={doc} track={track} onSave={onChange} onClose={() => setEditorOpen(false)} />
       )}
     </section>
+  );
+}
+
+const SCALE_KEY = 'loopstudio.practiceScore.scale';
+const MIN_SCALE = 0.7;
+const MAX_SCALE = 1.8;
+function loadPracticeScale(): number {
+  try {
+    const value = Number(localStorage.getItem(SCALE_KEY));
+    if (value >= MIN_SCALE && value <= MAX_SCALE) return value;
+  } catch {
+    // Default size below.
+  }
+  return 0.9;
+}
+
+/** The grip under the practice notation: drag down for larger notes, up for smaller. */
+function ScaleHandle({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const start = useRef<{ y: number; value: number } | null>(null);
+  const [live, setLive] = useState<number | null>(null);
+  const clamp = (v: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(v * 20) / 20));
+  return (
+    <div
+      className="score-scale-handle"
+      role="slider"
+      tabIndex={0}
+      aria-label={t('Notation size')}
+      aria-valuemin={MIN_SCALE * 100}
+      aria-valuemax={MAX_SCALE * 100}
+      aria-valuenow={Math.round((live ?? value) * 100)}
+      aria-valuetext={`${Math.round((live ?? value) * 100)} %`}
+      title={t('Drag to make the notes larger or smaller (double-click: default)')}
+      onPointerDown={(event) => {
+        start.current = { y: event.clientY, value };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        if (start.current) setLive(clamp(start.current.value + (event.clientY - start.current.y) / 200));
+      }}
+      onPointerUp={() => {
+        // The sheet is drawn again only when the grip is let go: alphaTab redraws are slow.
+        if (start.current && live !== null) onChange(live);
+        start.current = null;
+        setLive(null);
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+        setLive(null);
+      }}
+      onDoubleClick={() => onChange(0.9)}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowRight') onChange(clamp(value + 0.1));
+        else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') onChange(clamp(value - 0.1));
+        else return;
+        event.preventDefault();
+      }}
+    >
+      <span />
+      {live !== null && <small>{Math.round(live * 100)} %</small>}
+    </div>
   );
 }

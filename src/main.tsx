@@ -40,6 +40,7 @@ import {
   Save,
   Server,
   MicVocal,
+  ScrollText,
   Volume2,
   X,
 } from 'lucide-react';
@@ -131,7 +132,7 @@ import { HelpDialog } from './HelpDialog';
 import { DropOverlay, ProjectBusyOverlay } from './Overlays';
 import { TempoBadge, TempoPanel } from './TempoPanel';
 import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
-import { GlobalSettingsPanel } from './GlobalSettingsPanel';
+import { GlobalSettingsPanel, settingsOpenAt } from './GlobalSettingsPanel';
 import { SoundPage } from './SoundPage';
 import {
   defaultSettings,
@@ -159,6 +160,7 @@ import { useMediaPlayer } from './useMediaPlayer';
 import { t, useLanguage } from './i18n';
 import { parseLyrics, parseMelody, summarizeLyrics, timeLyrics } from './lyrics';
 import { LyricsOverlay, loadLyricsDisplay, saveLyricsDisplay, type LyricsDisplay } from './LyricsOverlay';
+import { LyricsView } from './LyricsView';
 import { KaraokeView } from './KaraokeView';
 import { InstrumentView } from './InstrumentView';
 import { SetlistBar } from './SetlistBar';
@@ -510,6 +512,8 @@ function App() {
   const [lyricsDisplay, setLyricsDisplay] = useState<LyricsDisplay>(loadLyricsDisplay);
   const [karaoke, setKaraoke] = useState(false);
   const closeKaraoke = useCallback(() => setKaraoke(false), []);
+  const [lyricsView, setLyricsView] = useState(false);
+  const closeLyricsView = useCallback(() => setLyricsView(false), []);
   const [instrumentView, setInstrumentView] = useState(false);
   const closeInstrumentView = useCallback(() => setInstrumentView(false), []);
   function changeLyricsDisplay(next: LyricsDisplay) {
@@ -1986,7 +1990,7 @@ function App() {
       projectPath={project?.path}
       externalContext={selectedLoopId ? `loop:${selectedLoopId}` : 'workspace'}
       compact={practiceMode && scoreFollowsLoop}
-      onCompactChange={webClient ? undefined : setPracticeMode}
+      audioOnly={media?.kind === 'audio'}
       key={`${scoreDocument.id}:${scoreVersion}`}
       active={area === 'studio' && !projectTransition.current}
       initialState={scoreState}
@@ -2121,6 +2125,19 @@ function App() {
       <BandBar onOpen={webClient ? () => setWebBandOpen(true) : showSettings} />
       {!webClient && <JamBar onOpen={showSettings} />}
       {webClient && webBandOpen && <WebBandPanel onClose={() => setWebBandOpen(false)} />}
+      {lyricsView && media && (
+        <LyricsView
+          lyrics={lyricLines}
+          clock={clock}
+          duration={duration}
+          title={project?.snapshot.name || media.name}
+          chords={chords}
+          toScore={scoreTimeOf}
+          semitones={semitones}
+          onSeek={seek}
+          onClose={closeLyricsView}
+        />
+      )}
       {karaoke && media && (
         <KaraokeView
           lyrics={lyricLines}
@@ -2253,6 +2270,8 @@ function App() {
             audio={(part) => (
               <AudioSettingsPanel
                 part={part}
+                engineEnabled={engineEnabled}
+                onEngineEnabled={changeEngineEnabled}
                 settings={audioSettings}
                 onChange={(next) => {
                   setAudioSettings(next);
@@ -2349,6 +2368,15 @@ function App() {
                 onClick={() => setKaraoke(true)}
               >
                 <MicVocal size={16} /> {t('Karaoke full screen')}
+              </button>
+            )}
+            {practiceMode && media && lyricsSummary.lines > 0 && (
+              <button
+                className="button subtle focus-keep"
+                title={t('The whole lyrics over the screen, with chords, following playback.')}
+                onClick={() => setLyricsView(true)}
+              >
+                <ScrollText size={16} /> {t('Lyrics full screen')}
               </button>
             )}
             {practiceMode && media && scoreDocument && (
@@ -2803,7 +2831,7 @@ function App() {
                 semitones={semitones}
                 cents={cents}
                 onCents={setCents}
-                onEngineEnabled={changeEngineEnabled}
+                onEngineEnabled={webClient ? changeEngineEnabled : undefined}
                 onSemitones={setSemitones}
                 countIn={countIn}
                 bpm={rhythm.bpm}
@@ -2820,6 +2848,11 @@ function App() {
                   loopName={selectedLoop?.name ?? null}
                   onChoose={chooseSound}
                   onEdit={() => setArea('sound')}
+                  onSetUpInput={() => {
+                    settingsOpenAt('recording');
+                    setPracticeMode(false);
+                    showSettings();
+                  }}
                 />
               ) : undefined
             }
