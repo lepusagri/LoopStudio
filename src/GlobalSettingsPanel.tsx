@@ -5,6 +5,7 @@ import { defaultSettings, models, devices, type GlobalSettings } from './globalS
 import { LANGUAGES, setLanguage, t, useLanguage } from './i18n';
 import { BandSyncLab } from './BandSyncLab';
 import { JamSettings } from './JamSettings';
+import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
 export function GlobalSettingsPanel({
   settings,
   onSave,
@@ -23,14 +24,10 @@ export function GlobalSettingsPanel({
   /** Audio output (browser, native, ASIO) or recording inputs, owned by the app like MIDI. */
   audio?: (part: AudioPart) => ReactNode;
 }) {
-  const [section, setSection] = useState<SectionId>(rememberedSection);
+  const [section, setSection] = useState<SectionId>(() => rememberedArea(SECTION_KEY, SECTION_IDS));
   function choose(id: SectionId) {
     setSection(id);
-    try {
-      localStorage.setItem(SECTION_KEY, id);
-    } catch {
-      // Only a convenience: without storage the panel opens on the first section.
-    }
+    rememberArea(SECTION_KEY, id);
   }
   const groups = sectionGroups().map((group) => ({
     ...group,
@@ -94,194 +91,179 @@ export function GlobalSettingsPanel({
         </div>
       </header>
       <div className="workspace settings-workspace">
-        <div className="settings-layout">
-          <nav className="settings-nav" aria-label={t('Settings areas')}>
-            {groups.map((group) => (
-              <div key={group.label} className="settings-nav-group">
-                <span className="settings-nav-label">{group.label}</span>
-                {group.items.map((item) => (
+        <SectionLayout
+          nav={
+            <SectionNav label={t('Settings areas')} groups={groups} current={current.id} onChoose={choose} />
+          }
+        >
+          <section className="heading">
+            <div>
+              <h1>{current.label}</h1>
+              <p>{current.intro}</p>
+            </div>
+          </section>
+          {loadError && (
+            <p className="analysis-error" role="alert">
+              {loadError}
+            </p>
+          )}
+          {current.id === 'general' && (
+            <section className="instrument-card">
+              <div className="instrument-toolbar">
+                <strong>{t('Language')}</strong>
+              </div>
+              <div className="score-controls" role="radiogroup" aria-label={t('Language')}>
+                {LANGUAGES.map((item) => (
                   <button
                     key={item.id}
-                    className={item.id === current.id ? 'settings-nav-item active' : 'settings-nav-item'}
-                    aria-current={item.id === current.id ? 'page' : undefined}
-                    onClick={() => choose(item.id)}
+                    role="radio"
+                    aria-checked={language === item.id}
+                    className={language === item.id ? 'button light' : 'button subtle'}
+                    onClick={() => setLanguage(item.id)}
                   >
                     {item.label}
                   </button>
                 ))}
               </div>
-            ))}
-          </nav>
-          <div className="settings-content">
-            <section className="heading">
-              <div>
-                <h1>{current.label}</h1>
-                <p>{current.intro}</p>
-              </div>
+              <p>{t('Changes the whole app at once, including messages from analysis and tools.')}</p>
             </section>
-            {loadError && (
-              <p className="analysis-error" role="alert">
-                {loadError}
-              </p>
-            )}
-            {current.id === 'general' && (
+          )}
+          {current.id === 'playback' && audio?.('playback')}
+          {current.id === 'recording' && audio?.('recording')}
+          {current.id === 'midi' && midi}
+          {current.id === 'band' && <BandSyncLab />}
+          {current.id === 'web' && webAccess}
+          {current.id === 'jam' && <JamSettings />}
+          {current.id === 'models' && (
+            <>
               <section className="instrument-card">
                 <div className="instrument-toolbar">
-                  <strong>{t('Language')}</strong>
+                  <strong>{t('Pick out instruments')}</strong>
                 </div>
-                <div className="score-controls" role="radiogroup" aria-label={t('Language')}>
-                  {LANGUAGES.map((item) => (
-                    <button
-                      key={item.id}
-                      role="radio"
-                      aria-checked={language === item.id}
-                      className={language === item.id ? 'button light' : 'button subtle'}
-                      onClick={() => setLanguage(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-                <p>{t('Changes the whole app at once, including messages from analysis and tools.')}</p>
-              </section>
-            )}
-            {current.id === 'playback' && audio?.('playback')}
-            {current.id === 'recording' && audio?.('recording')}
-            {current.id === 'midi' && midi}
-            {current.id === 'band' && <BandSyncLab />}
-            {current.id === 'web' && webAccess}
-            {current.id === 'jam' && <JamSettings />}
-            {current.id === 'models' && (
-              <>
-                <section className="instrument-card">
-                  <div className="instrument-toolbar">
-                    <strong>{t('Pick out instruments')}</strong>
-                  </div>
-                  <div className="settings-fields">
-                    <label>
-                      {t('Model for note detection')}
-                      <select
-                        disabled={busy}
-                        value={draft.transcriber}
-                        onChange={(e) => change({ transcriber: e.target.value })}
-                      >
-                        {Object.entries(models).map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {t(label)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      {t('Processing')}
-                      <select
-                        disabled={busy}
-                        value={draft.device}
-                        onChange={(e) => change({ device: e.target.value })}
-                      >
-                        {Object.entries(devices).map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {t(label)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {draft.transcriber !== 'basic-pitch' && (
-                      <>
-                        <label>
-                          {t('Local model file for {model}', { model: t(models[draft.transcriber]) })}
-                          <input
-                            readOnly
-                            value={draft.modelPaths[draft.transcriber] || ''}
-                            placeholder={t('Use the existing model cache')}
-                          />
-                        </label>
-                        <div className="score-controls">
-                          <button
-                            className="button subtle"
-                            disabled={busy || !isTauri()}
-                            onClick={() => void chooseModel()}
-                          >
-                            {t('Choose file')}
-                          </button>
-                          <button
-                            className="button subtle"
-                            disabled={busy || !draft.modelPaths[draft.transcriber]}
-                            onClick={() => {
-                              const paths = { ...draft.modelPaths };
-                              delete paths[draft.transcriber];
-                              change({ modelPaths: paths });
-                            }}
-                          >
-                            {t('Use model cache')}
-                          </button>
-                        </div>
-                        <p>
-                          {t(
-                            'Without a local file the existing model cache is used, or the model is downloaded on first use. MuScriptor needs approved model access on Hugging Face (CC BY-NC 4.0).',
-                          )}
-                        </p>
-                      </>
-                    )}
-                    <label>
-                      {t('Hugging Face token')}
-                      <input
-                        type="password"
-                        autoComplete="off"
-                        spellCheck={false}
-                        disabled={busy}
-                        value={draft.hfToken}
-                        onChange={(e) => change({ hfToken: e.target.value })}
-                        placeholder={t('Optional access token')}
-                      />
-                    </label>
-                    <small>
-                      {t(
-                        'Stored encrypted for your Windows user account in the Windows app. To remove it, clear the field and save.',
-                      )}
-                    </small>
-                  </div>
-                  <div className="score-controls">
-                    <button className="button light" disabled={busy} onClick={() => void save()}>
-                      {busy ? t('Saving …') : t('Save settings')}
-                    </button>
-                    <button
-                      className="button subtle"
+                <div className="settings-fields">
+                  <label>
+                    {t('Model for note detection')}
+                    <select
                       disabled={busy}
-                      onClick={() => change({ ...defaultSettings, modelPaths: {} })}
+                      value={draft.transcriber}
+                      onChange={(e) => change({ transcriber: e.target.value })}
                     >
-                      {t('Restore defaults')}
-                    </button>
-                    <span role="status">{saved ? t('Saved. Used for the next analysis.') : ''}</span>
-                  </div>
-                  {error && (
-                    <p className="analysis-error" role="alert">
-                      {error}
-                    </p>
+                      {Object.entries(models).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {t(label)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {t('Processing')}
+                    <select
+                      disabled={busy}
+                      value={draft.device}
+                      onChange={(e) => change({ device: e.target.value })}
+                    >
+                      {Object.entries(devices).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {t(label)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {draft.transcriber !== 'basic-pitch' && (
+                    <>
+                      <label>
+                        {t('Local model file for {model}', { model: t(models[draft.transcriber]) })}
+                        <input
+                          readOnly
+                          value={draft.modelPaths[draft.transcriber] || ''}
+                          placeholder={t('Use the existing model cache')}
+                        />
+                      </label>
+                      <div className="score-controls">
+                        <button
+                          className="button subtle"
+                          disabled={busy || !isTauri()}
+                          onClick={() => void chooseModel()}
+                        >
+                          {t('Choose file')}
+                        </button>
+                        <button
+                          className="button subtle"
+                          disabled={busy || !draft.modelPaths[draft.transcriber]}
+                          onClick={() => {
+                            const paths = { ...draft.modelPaths };
+                            delete paths[draft.transcriber];
+                            change({ modelPaths: paths });
+                          }}
+                        >
+                          {t('Use model cache')}
+                        </button>
+                      </div>
+                      <p>
+                        {t(
+                          'Without a local file the existing model cache is used, or the model is downloaded on first use. MuScriptor needs approved model access on Hugging Face (CC BY-NC 4.0).',
+                        )}
+                      </p>
+                    </>
                   )}
-                </section>
-                <section className="instrument-card">
-                  <div className="instrument-toolbar">
-                    <strong>{t('Set up standard models')}</strong>
-                  </div>
-                  <p>
+                  <label>
+                    {t('Hugging Face token')}
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      disabled={busy}
+                      value={draft.hfToken}
+                      onChange={(e) => change({ hfToken: e.target.value })}
+                      placeholder={t('Optional access token')}
+                    />
+                  </label>
+                  <small>
                     {t(
-                      'For the light installation: download stem separation, tab OMR and fingering (about 450 MB). The offline installation already contains these models. MuScriptor stays separate.',
+                      'Stored encrypted for your Windows user account in the Windows app. To remove it, clear the field and save.',
                     )}
-                  </p>
+                  </small>
+                </div>
+                <div className="score-controls">
+                  <button className="button light" disabled={busy} onClick={() => void save()}>
+                    {busy ? t('Saving …') : t('Save settings')}
+                  </button>
                   <button
                     className="button subtle"
-                    disabled={!isTauri() || installing}
-                    onClick={() => void installModels()}
+                    disabled={busy}
+                    onClick={() => change({ ...defaultSettings, modelPaths: {} })}
                   >
-                    {installing ? t('Setting up models …') : t('Download / check standard models')}
+                    {t('Restore defaults')}
                   </button>
-                  {installMessage && <p role="status">{installMessage}</p>}
-                </section>
-              </>
-            )}
-          </div>
-        </div>
+                  <span role="status">{saved ? t('Saved. Used for the next analysis.') : ''}</span>
+                </div>
+                {error && (
+                  <p className="analysis-error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </section>
+              <section className="instrument-card">
+                <div className="instrument-toolbar">
+                  <strong>{t('Set up standard models')}</strong>
+                </div>
+                <p>
+                  {t(
+                    'For the light installation: download stem separation, tab OMR and fingering (about 450 MB). The offline installation already contains these models. MuScriptor stays separate.',
+                  )}
+                </p>
+                <button
+                  className="button subtle"
+                  disabled={!isTauri() || installing}
+                  onClick={() => void installModels()}
+                >
+                  {installing ? t('Setting up models …') : t('Download / check standard models')}
+                </button>
+                {installMessage && <p role="status">{installMessage}</p>}
+              </section>
+            </>
+          )}
+        </SectionLayout>
       </div>
     </main>
   );
@@ -291,15 +273,6 @@ export type AudioPart = 'playback' | 'recording';
 type SectionId = 'general' | AudioPart | 'midi' | 'band' | 'web' | 'jam' | 'models';
 const SECTION_KEY = 'loopstudio.settings.section';
 const SECTION_IDS: SectionId[] = ['general', 'playback', 'recording', 'midi', 'band', 'web', 'jam', 'models'];
-
-function rememberedSection(): SectionId {
-  try {
-    const saved = localStorage.getItem(SECTION_KEY);
-    return SECTION_IDS.find((id) => id === saved) ?? 'general';
-  } catch {
-    return 'general';
-  }
-}
 
 function sectionGroups(): { label: string; items: { id: SectionId; label: string; intro: string }[] }[] {
   return [

@@ -1,5 +1,14 @@
 import type React from 'react';
-import { FolderOpen, HelpCircle, Music2, Repeat2, Settings, SlidersHorizontal, Trash2 } from 'lucide-react';
+import {
+  AudioWaveform,
+  FolderOpen,
+  HelpCircle,
+  Music2,
+  Repeat2,
+  Settings,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import { formatTime, type Loop } from './music';
 import { practiceSummary } from './loopPractice';
 import { loopColor } from './loopColors';
@@ -7,7 +16,7 @@ import { LANGUAGES, setLanguage, t, useLanguage, type Language } from './i18n';
 import { androidPreview, webClient } from './platform';
 import { BrandLogo } from './BrandLogo';
 
-export type Area = 'projects' | 'studio' | 'tools' | 'settings';
+export type Area = 'projects' | 'studio' | 'tools' | 'sound' | 'settings';
 /** A section of the editor, chosen as a sub-item of "Editor". */
 export type EditorSectionItem<T extends string = string> = { id: T; label: string; badge?: string };
 type Props = {
@@ -17,6 +26,8 @@ type Props = {
   onProjects: () => void;
   onStudio: () => void;
   onTools: () => void;
+  /** Absent where the native audio engine is missing: then there is no Sound page. */
+  onSound?: () => void;
   onSettings: () => void;
   onChooseLoop: (loop: Loop) => void;
   onDeleteLoop: (id: string) => void;
@@ -36,6 +47,7 @@ export function Sidebar({
   onProjects,
   onStudio,
   onTools,
+  onSound,
   onSettings,
   onChooseLoop,
   onDeleteLoop,
@@ -98,6 +110,16 @@ export function Sidebar({
           >
             <Music2 size={18} /> {t('Tools')} {area === 'tools' && <span className="nav-dot" />}
           </button>
+          {onSound && (
+            <button
+              className={area === 'sound' ? 'nav-active' : 'nav-button'}
+              title={t('Effect chains for guitar and vocals')}
+              disabled={androidPreview}
+              onClick={onSound}
+            >
+              <AudioWaveform size={18} /> {t('Sound')} {area === 'sound' && <span className="nav-dot" />}
+            </button>
+          )}
           <button
             className={area === 'settings' ? 'nav-active' : 'nav-button'}
             title={t('Global settings')}
