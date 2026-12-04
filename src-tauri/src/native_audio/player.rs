@@ -9,6 +9,7 @@
 
 use super::feed::STEM_RATE;
 use super::fx::Chain;
+use super::monitor::MonitorFeed;
 use super::stretch::Stretch;
 use super::take_stretch::{self, TakeStretch};
 use crate::jam_ring::Ring;
@@ -105,13 +106,6 @@ pub struct JamStats {
     pub skips: AtomicU64,
     /// Frames waiting from the network at the last block.
     pub buffered: AtomicU64,
-}
-
-/// Monitoring: the input callback writes the monitored inputs' samples here (interleaved,
-/// `channels` per frame); the output callback reads them a block later and mixes them in.
-pub struct MonitorFeed {
-    pub consumer: rtrb::Consumer<f32>,
-    pub channels: usize,
 }
 
 /// A take as the player mixes it in: mono tracks at their own rate, laid at the song time they
@@ -216,9 +210,6 @@ pub struct Player {
     fx_right: Vec<f32>,
     monitor: Option<MonitorFeed>,
     monitor_fx: Vec<Option<Chain>>,
-    /// Whether a block of input is waiting; until then (and after running dry) nothing is
-    /// read, so that the input arrives in whole blocks.
-    monitor_primed: bool,
     monitor_input: Vec<f32>,
     song_muted: bool,
     jam: Option<JamLink>,
@@ -269,7 +260,6 @@ impl Player {
             fx_right: vec![0.0; 4096],
             monitor: None,
             monitor_fx: Vec::new(),
-            monitor_primed: false,
             monitor_input: vec![0.0; 2 * 4096],
             song_muted: false,
             jam: None,
@@ -386,10 +376,7 @@ impl Player {
             }
             Command::TakeGains(gains) => self.take_gains = gains,
             Command::TakeFx(chains) => self.take_fx = chains,
-            Command::Monitor(feed) => {
-                self.monitor = feed;
-                self.monitor_primed = false;
-            }
+            Command::Monitor(feed) => self.monitor = feed,
             Command::MonitorFx(chains) => self.monitor_fx = chains,
             Command::SongMuted(muted) => self.song_muted = muted,
             Command::Jam(link) => {
@@ -715,36 +702,11 @@ impl Player {
             return;
         };
         let frames = out.len() / 2;
-        let channels = feed.channels.max(1);
-        let mut available = feed.consumer.slots() / channels;
-        if !self.monitor_primed {
-            if available < frames {
-                return;
-            }
-            self.monitor_primed = true;
-        }
-        // The input runs ahead (two devices, two clocks): drop down to one block of delay.
-        if available > 3 * frames {
-            if let Ok(chunk) = feed.consumer.read_chunk((available - frames) * channels) {
-                chunk.commit_all();
-            }
-            available = frames;
-        }
-        let read = available.min(frames);
-        if read < frames {
-            // Ran dry: wait for a whole block again.
-            self.monitor_primed = false;
-        }
+        let channels = feed.channels;
         grow(&mut self.monitor_input, frames * channels);
         let input = &mut self.monitor_input[..frames * channels];
-        input.fill(0.0);
-        if read > 0 {
-            if let Ok(chunk) = feed.consumer.read_chunk(read * channels) {
-                let (first, second) = chunk.as_slices();
-                input[..first.len()].copy_from_slice(first);
-                input[first.len()..first.len() + second.len()].copy_from_slice(second);
-                chunk.commit_all();
-            }
+        if !feed.read(input) {
+            return;
         }
         grow(&mut self.fx_left, frames);
         grow(&mut self.fx_right, frames);
@@ -1306,10 +1268,7 @@ mod tests {
         };
         let mut player = Player::new(original, rate);
         let (mut producer, consumer) = rtrb::RingBuffer::new(8192);
-        player.apply(Command::Monitor(Some(MonitorFeed {
-            consumer,
-            channels: 1,
-        })));
+        player.apply(Command::Monitor(Some(MonitorFeed::new(consumer, 1))));
         player.apply(Command::MonitorFx(vec![None]));
         let stats = Arc::new(JamStats::default());
         player.apply(Command::Jam(Some(JamLink {
@@ -1378,10 +1337,7 @@ mod tests {
         };
         let mut player = Player::new(original, rate);
         let (mut producer, consumer) = rtrb::RingBuffer::new(4096);
-        player.apply(Command::Monitor(Some(MonitorFeed {
-            consumer,
-            channels: 2,
-        })));
+        player.apply(Command::Monitor(Some(MonitorFeed::new(consumer, 2))));
         let spec = super::super::fx::ChainSpec {
             links: Vec::new(),
             level_db: -6.0206,
@@ -1402,9 +1358,9 @@ mod tests {
         player.render(&mut out);
         assert!((out[10] - 0.3).abs() < 1e-3, "{}", out[10]);
         assert!((out[11] - 0.3).abs() < 1e-3, "{}", out[11]);
-        // Far too much waiting (a faster input clock): only the last block is heard.
-        for i in 0..1000 {
-            producer.push(if i < 744 { 9.0 } else { 0.2 }).unwrap();
+        // A larger input burst plays from the beginning through the same chain.
+        for i in 0..1024 {
+            producer.push(if i < 128 { 0.2 } else { 0.6 }).unwrap();
             producer.push(0.0).unwrap();
         }
         player.render(&mut out);
