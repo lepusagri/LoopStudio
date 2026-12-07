@@ -1,0 +1,169 @@
+import { useEffect, useState } from 'react';
+import { t } from './i18n';
+import {
+  startUsbAudio,
+  stopUsbAudio,
+  usbAudioDevices,
+  usbAudioStatus,
+  type UsbAudioOptions,
+  type UsbAudioStatus,
+} from './usbAudio';
+
+/** Buffer presets: packets per transfer (8 = 1 ms at high speed) and transfers in flight. */
+const buffers: { id: string; label: string; packets: number; transfers: number }[] = [
+  { id: 'small', label: 'small · 0.5 ms × 2', packets: 4, transfers: 2 },
+  { id: 'medium', label: 'medium · 1 ms × 3', packets: 8, transfers: 3 },
+  { id: 'large', label: 'large · 2 ms × 4', packets: 16, transfers: 4 },
+];
+
+/**
+ * Android: the USB audio driver in the app (test). Passes an input of the USB interface
+ * straight to its outputs, past Android's audio stack, and shows the driver's counters.
+ */
+export function UsbDirectPanel() {
+  const [input, setInput] = useState<number | null>(0);
+  const [gain, setGain] = useState(0.5);
+  const [buffer, setBuffer] = useState('medium');
+  const [info, setInfo] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<UsbAudioStatus | null>(null);
+  const devices = usbAudioDevices();
+
+  useEffect(() => {
+    let cancelled = false;
+    const poll = () =>
+      usbAudioStatus()
+        .then((found) => {
+          if (!cancelled) setStatus(found);
+        })
+        .catch(() => undefined);
+    void poll();
+    const timer = window.setInterval(() => void poll(), 500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const running = !!status?.running;
+  const start = async () => {
+    const preset = buffers.find((item) => item.id === buffer) ?? buffers[1];
+    const options: UsbAudioOptions = { packets: preset.packets, transfers: preset.transfers, gain };
+    if (input !== null) options.input = input;
+    setBusy(true);
+    setError('');
+    try {
+      setInfo(await startUsbAudio(options));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const stop = async () => {
+    setBusy(true);
+    try {
+      await stopUsbAudio();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details className="instrument-card usb-direct">
+      <summary>
+        <strong>{t('USB direct (test)')}</strong>
+      </summary>
+      <div className="settings-fields">
+        <p>
+          {t(
+            'Drives the USB interface itself, past Android’s audio: the chosen input goes straight to the interface’s outputs. Start with headphones and a low volume.',
+          )}
+        </p>
+        <p>
+          {t('Device')}: {devices.length ? devices.map((d) => d.name).join(', ') : t('No device found')}
+        </p>
+        <div className="audio-mode">
+          {t('Input')}
+          <span className="score-controls" role="radiogroup" aria-label={t('Input')}>
+            {[0, 1, null].map((value) => (
+              <button
+                key={String(value)}
+                role="radio"
+                aria-checked={input === value}
+                className={input === value ? 'button light' : 'button subtle'}
+                disabled={running}
+                onClick={() => setInput(value)}
+              >
+                {value === null ? t('both') : String(value + 1)}
+              </button>
+            ))}
+          </span>
+        </div>
+        <label>
+          {t('Volume')}
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={gain}
+            disabled={running}
+            onChange={(event) => setGain(Number(event.target.value))}
+          />
+        </label>
+        <div className="audio-mode">
+          {t('Buffer')}
+          <span className="score-controls" role="radiogroup" aria-label={t('Buffer')}>
+            {buffers.map((item) => (
+              <button
+                key={item.id}
+                role="radio"
+                aria-checked={buffer === item.id}
+                className={buffer === item.id ? 'button light' : 'button subtle'}
+                disabled={running}
+                onClick={() => setBuffer(item.id)}
+              >
+                {t(item.label)}
+              </button>
+            ))}
+          </span>
+        </div>
+        <div className="audio-mode">
+          <button className="button light" disabled={busy || running} onClick={() => void start()}>
+            {t('Start')}
+          </button>
+          <button className="button subtle" disabled={busy || !running} onClick={() => void stop()}>
+            {t('Stop')}
+          </button>
+        </div>
+        {error && (
+          <p className="analysis-error" role="alert">
+            {error}
+          </p>
+        )}
+        {running && status && (
+          <>
+            <p>
+              {status.highSpeed ? 'High Speed' : 'Full Speed'} · {(status.rate / 1000).toLocaleString()} kHz ·{' '}
+              {t('Out {channels} × {bits} bit', { channels: status.outputChannels, bits: status.outputBits })}{' '}
+              · {t('In {channels} × {bits} bit', { channels: status.inputChannels, bits: status.inputBits })}
+            </p>
+            <p>
+              {t('Latency ≈ {ms} ms', { ms: status.latencyMs.toFixed(1) })} ·{' '}
+              {t('dropouts {n}', { n: status.underrunFrames })} ·{' '}
+              {t('dropped {n}', { n: status.droppedFrames })} ·{' '}
+              {t('packet errors {n}', { n: status.packetErrors })} ·{' '}
+              {t('feedback {value}', {
+                value: status.feedbackPackets ? status.feedback.toFixed(4) : t('none'),
+              })}
+            </p>
+            {info && <p className="usb-direct-info">{info}</p>}
+          </>
+        )}
+      </div>
+    </details>
+  );
+}

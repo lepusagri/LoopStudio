@@ -8,6 +8,8 @@ import {
   type AudioSettings,
 } from './nativeAudio';
 import { t } from './i18n';
+import { UsbDirectPanel } from './UsbDirectPanel';
+import { usbAudioAvailable } from './usbAudio';
 
 type Props = {
   /** Which half to show: where the sound goes, or the inputs for takes. */
@@ -276,6 +278,7 @@ export function AudioSettingsPanel({ part, engineEnabled, onEngineEnabled, setti
           </p>
         )}
       </div>
+      {part === 'playback' && usbAudioAvailable() && <UsbDirectPanel />}
     </section>
   );
 }
