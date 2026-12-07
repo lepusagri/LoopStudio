@@ -1,4 +1,5 @@
-//! MIDI input through the operating system (WinMM on Windows, ALSA on Linux, CoreMIDI on macOS).
+//! MIDI input through the operating system (WinMM on Windows, ALSA on Linux, CoreMIDI on macOS
+//! and iOS).
 //!
 //! The web view's own Web MIDI needs a permission prompt that the embedded web view may not show,
 //! so the desktop app listens here and forwards every message to the interface as a
@@ -15,7 +16,7 @@ pub struct MidiState {
     running: Mutex<Option<Arc<AtomicBool>>>,
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 mod desktop {
     use super::*;
     use midir::{Ignore, MidiInput, MidiInputConnection};
@@ -103,11 +104,11 @@ mod desktop {
 
 #[tauri::command]
 pub fn midi_start(app: tauri::AppHandle, state: tauri::State<MidiState>) -> Result<(), String> {
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(target_os = "android"))]
     {
         desktop::start(app, &state)
     }
-    #[cfg(any(target_os = "android", target_os = "ios"))]
+    #[cfg(target_os = "android")]
     {
         let _ = (app, state);
         Err("unsupported".into())

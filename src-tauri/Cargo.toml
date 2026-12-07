@@ -22,6 +22,8 @@ asio = ["cpal/asio"]
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-webpki-roots"] }
 # Native audio engine on CoreAudio; the audio session (record and play, buffer) via AVFAudio.
 cpal = "0.18"
+# MIDI input over CoreMIDI (USB-C controllers and foot switches), as on the desktop.
+midir = "0.11"
 objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }
 
 [target.'cfg(target_os = "android")'.dependencies]

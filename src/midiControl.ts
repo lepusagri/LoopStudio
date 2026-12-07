@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { noteName } from './music';
-import { mobileApp } from './platform';
+import { androidPreview } from './platform';
 
 /**
  * Control from MIDI devices (foot switches, pads, keyboards). A binding maps one control to one
@@ -167,15 +167,15 @@ type Listener = (data: Uint8Array) => void;
 type DevicesListener = (names: string[]) => void;
 
 /**
- * Listens to every MIDI input, also devices plugged in later. The desktop app uses the operating
- * system's MIDI through Rust (no permission prompt in the web view); elsewhere, or if that fails,
+ * Listens to every MIDI input, also devices plugged in later. The desktop and iOS apps use the
+ * operating system's MIDI through Rust (iOS's web view has no Web MIDI); elsewhere, or if that fails,
  * the web view's Web MIDI. Returns a function that stops listening.
  */
 export type MidiConnection = { stop: () => void; backend: 'system' | 'web'; note?: string };
 
 export async function listenToMidi(onMessage: Listener, onDevices: DevicesListener): Promise<MidiConnection> {
   let note: string | undefined;
-  if (isTauri() && !mobileApp) {
+  if (isTauri() && !androidPreview) {
     try {
       return { stop: await listenNative(onMessage, onDevices), backend: 'system' };
     } catch (error) {
