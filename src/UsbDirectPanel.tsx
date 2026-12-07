@@ -14,6 +14,7 @@ import {
 const buffers: { id: string; label: string; packets: number; transfers: number }[] = [
   { id: 'small', label: 'small · 0.5 ms × 2', packets: 4, transfers: 2 },
   { id: 'medium', label: 'medium · 1 ms × 3', packets: 8, transfers: 3 },
+  { id: 'fine', label: 'fine · 0.5 ms × 6', packets: 4, transfers: 6 },
   { id: 'large', label: 'large · 2 ms × 4', packets: 16, transfers: 4 },
 ];
 
@@ -209,7 +210,7 @@ export function UsbDirectPanel() {
               {t('Latency ≈ {ms} ms', { ms: status.latencyMs.toFixed(1) })} ·{' '}
               {t('dropouts {n}', { n: status.underrunFrames })} ·{' '}
               {t('dropped {n}', { n: status.droppedFrames })} ·{' '}
-              {t('packet errors {n}', { n: status.packetErrors })} ·{' '}
+              {t('packet errors {n}', { n: status.packetErrors })} · {t('late {n}', { n: status.late })} ·{' '}
               {t('feedback {value}', {
                 value: status.feedbackPackets
                   ? status.feedback.toFixed(4)

@@ -53,6 +53,8 @@ enum {
 #define MAX_TRANSFERS 16
 #define MAX_PACKETS 64
 #define RING_FRAMES 16384
+/* frames over which a jump in the input (frames dropped) is cross-faded */
+#define XFADE_FRAMES 32
 
 enum Stat {
     S_RUNNING,
@@ -77,6 +79,7 @@ enum Stat {
     S_CPU,      /* the core the last playback transfer was filled on */
     S_HINT,     /* 1 while a performance hint session runs */
     S_IMPLICIT, /* frames per playback packet from the input (16.16) while it sets the rate */
+    S_LATE,     /* playback completions handled so late that the queue had run empty */
     S_STAT_COUNT
 };
 
@@ -137,6 +140,8 @@ struct engine {
     int window_frames;
 
     float *in_block, *out_block;
+    float *xfade; /* XFADE_FRAMES input frames: where the input went on before a drop */
+    int64_t last_play_ns; /* when the last playback completion was handled */
 
     ua_process_fn process;
     void *user;
@@ -469,6 +474,7 @@ static void fill_playback(struct engine *e, struct libusb_transfer *t) {
      * is normal: only what stayed over the target through a whole window (a quarter second)
      * is dropped, the slow drift between the two clocks. Far too much (10 ms over) goes at
      * once. Dropping at every burst cut the signal again and again: heard as noise. */
+    int xfade_frames = 0;
     if (in_ch) {
         int spare = e->ring_fill - total;
         int far = e->target + e->rate / 100;
@@ -485,6 +491,12 @@ static void fill_playback(struct engine *e, struct libusb_transfer *t) {
             }
         }
         if (drop > 0) {
+            /* keep where the input would have gone on, to fade from it into the new place */
+            xfade_frames = e->ring_fill < XFADE_FRAMES ? e->ring_fill : XFADE_FRAMES;
+            for (int f = 0; f < xfade_frames; f++) {
+                memcpy(e->xfade + (size_t)f * in_ch, e->ring + (size_t)((e->ring_read + f) % e->ring_frames) * in_ch,
+                       sizeof(float) * in_ch);
+            }
             e->ring_read = (e->ring_read + drop) % e->ring_frames;
             e->ring_fill -= drop;
             stat_add(S_DROPPED_FRAMES, drop);
@@ -499,6 +511,15 @@ static void fill_playback(struct engine *e, struct libusb_transfer *t) {
             e->ring_read = (e->ring_read + 1) % e->ring_frames;
         }
         e->ring_fill -= got;
+        /* after a drop: from the old place to the new one, instead of a jump (a click) */
+        int n = xfade_frames < got ? xfade_frames : got;
+        for (int f = 0; f < n; f++) {
+            float w = (float)(f + 1) / (float)(n + 1);
+            for (int c = 0; c < in_ch; c++) {
+                size_t i = (size_t)f * in_ch + c;
+                in[i] = e->xfade[i] * (1.0f - w) + in[i] * w;
+            }
+        }
         if (got < total) {
             memset(in + (size_t)got * in_ch, 0, sizeof(float) * in_ch * (total - got));
             stat_add(S_UNDERRUN_FRAMES, total - got);
@@ -539,7 +560,7 @@ static void fill_playback(struct engine *e, struct libusb_transfer *t) {
 
 static void LIBUSB_CALL playback_done(struct libusb_transfer *t) {
     struct engine *e = t->user_data;
-    int64_t started = e->hint ? now_ns() : 0;
+    int64_t started = now_ns();
     if (t->status == LIBUSB_TRANSFER_CANCELLED || t->status == LIBUSB_TRANSFER_NO_DEVICE ||
         atomic_load(&e->stop)) {
         atomic_fetch_sub(&e->active, 1);
@@ -549,6 +570,13 @@ static void LIBUSB_CALL playback_done(struct libusb_transfer *t) {
         if (t->iso_packet_desc[i].status != LIBUSB_TRANSFER_COMPLETED) stat_add(S_PACKET_ERRORS, 1);
     }
     stat_add(S_OUT_PACKETS, t->num_iso_packets);
+    /* Handled later than all queued transfers last: the queue ran empty and the bus sent no
+       playback packets for a while (no error is reported for that; heard as a click). */
+    int64_t now = now_ns();
+    int64_t transfer_ns = (int64_t)e->packets * packet_every(e, e->play.interval) *
+                          (e->speed >= LIBUSB_SPEED_HIGH ? 125000 : 1000000);
+    if (e->last_play_ns && now - e->last_play_ns > transfer_ns * e->ntransfers) stat_add(S_LATE, 1);
+    e->last_play_ns = now;
     fill_playback(e, t);
     if (libusb_submit_transfer(t) < 0) atomic_fetch_sub(&e->active, 1);
     stat_set(S_CPU, sched_getcpu());
@@ -601,6 +629,7 @@ static void free_engine(struct engine *e) {
     if (e->ctx) libusb_exit(e->ctx);
     free(e->ring);
     free(e->in_block);
+    free(e->xfade);
     free(e->out_block);
     free(e);
 }
@@ -664,8 +693,9 @@ int ua_start(int fd, int rate, int packets, int transfers, int target, ua_proces
     int in_ch = e->have_capture ? e->cap.channels : 1;
     e->ring = calloc((size_t)RING_FRAMES * in_ch, sizeof(float));
     e->in_block = calloc((size_t)MAX_PACKETS * 64 * in_ch, sizeof(float));
+    e->xfade = calloc((size_t)XFADE_FRAMES * (in_ch > 0 ? in_ch : 1), sizeof(float));
     e->out_block = calloc((size_t)MAX_PACKETS * 64 * e->play.channels, sizeof(float));
-    if (!e->ring || !e->in_block || !e->out_block) { r = UA_ERR_MEMORY; goto fail; }
+    if (!e->ring || !e->in_block || !e->out_block || !e->xfade) { r = UA_ERR_MEMORY; goto fail; }
     atomic_store(&e->frames_per_packet_q16, (unsigned)nominal_q16(e, e->play.interval));
 
     for (int i = 0; i < e->ntransfers; i++) {
