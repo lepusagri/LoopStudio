@@ -83,11 +83,38 @@ impl Chain {
         }
     }
 
+    /// The kind of every link, in order (bypassed ones too).
+    pub fn kinds(&self) -> Vec<&'static str> {
+        self.links.iter().map(|link| link.plugin.kind()).collect()
+    }
+
     /// Runs the mono signal in `left` through the chain; `right` gets the second channel.
     /// Both slices must have the same length; `right`'s content on entry does not matter.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+        self.process_with(left, right, |_, run| run());
+    }
+
+    /// Like [`Self::process`], adding each link's time in seconds to `spent` (one entry per
+    /// link, as [`Self::kinds`] lists them; bypassed links add nothing). No allocation.
+    pub fn process_measured(&mut self, left: &mut [f32], right: &mut [f32], spent: &mut [f64]) {
+        self.process_with(left, right, |i, run| {
+            let started = std::time::Instant::now();
+            run();
+            if let Some(s) = spent.get_mut(i) {
+                *s += started.elapsed().as_secs_f64();
+            }
+        });
+    }
+
+    #[inline(always)]
+    fn process_with(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        mut around: impl FnMut(usize, &mut dyn FnMut()),
+    ) {
         let mut mono = true;
-        for link in &mut self.links {
+        for (i, link) in self.links.iter_mut().enumerate() {
             if link.bypass {
                 continue;
             }
@@ -95,7 +122,7 @@ impl Chain {
                 right.copy_from_slice(left);
                 mono = false;
             }
-            link.plugin.process(left, right);
+            around(i, &mut || link.plugin.process(left, right));
         }
         if mono {
             right.copy_from_slice(left);
@@ -119,6 +146,31 @@ mod tests {
             params: params.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
             files: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn measured_processing_sounds_the_same_and_times_each_link() {
+        let mut off = link("reverb", &[]);
+        off.bypass = true;
+        let spec = ChainSpec {
+            links: vec![link("gate", &[]), link("eq", &[]), off, link("reverb", &[])],
+            level_db: -3.0,
+        };
+        let mut plain = Chain::build(&spec, 48_000).unwrap();
+        let mut measured = Chain::build(&spec, 48_000).unwrap();
+        assert_eq!(measured.kinds(), vec!["gate", "eq", "reverb", "reverb"]);
+        let signal: Vec<f32> = (0..4_800).map(|i| (i as f32 * 0.03).sin() * 0.3).collect();
+        let (mut l1, mut r1) = (signal.clone(), vec![0.0; 4_800]);
+        let (mut l2, mut r2) = (signal, vec![0.0; 4_800]);
+        let mut spent = vec![0.0; 4];
+        plain.process(&mut l1, &mut r1);
+        measured.process_measured(&mut l2, &mut r2, &mut spent);
+        assert_eq!((l1, r1), (l2, r2));
+        assert!(
+            spent[0] > 0.0 && spent[1] > 0.0 && spent[3] > 0.0,
+            "{spent:?}"
+        );
+        assert_eq!(spent[2], 0.0, "a bypassed link takes no time");
     }
 
     #[test]

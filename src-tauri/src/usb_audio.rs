@@ -64,6 +64,7 @@ mod fx_path {
     use crate::native_audio::fx::Chain;
     use std::ffi::{c_int, c_void};
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::time::Instant;
 
     /// Frames processed at a time; longer calls are taken in pieces.
@@ -76,7 +77,21 @@ mod fx_path {
         left: Vec<f32>,
         right: Vec<f32>,
         rate: f64,
+        /// Each link's time in this call, in seconds.
+        spent: Vec<f64>,
+        links: Arc<Vec<LinkLoad>>,
     }
+
+    /// One link's load since the status was last read: summed time in microseconds and its
+    /// busiest call (time over the call's audio, in thousandths).
+    #[derive(Default)]
+    pub struct LinkLoad {
+        pub busy_us: AtomicU64,
+        pub peak: AtomicU64,
+    }
+
+    /// The kinds of the running chain's links and their loads, for the status.
+    pub static LINKS: Mutex<Option<(Vec<&'static str>, Arc<Vec<LinkLoad>>)>> = Mutex::new(None);
 
     /// The callback's busiest moment since the status was last read: time spent over the
     /// audio's own duration, in thousandths.
@@ -87,6 +102,12 @@ mod fx_path {
 
     impl Processor {
         pub fn new(chain: Chain, input: usize, gain: f32, rate: u32) -> Self {
+            let kinds = chain.kinds();
+            let links: Arc<Vec<LinkLoad>> =
+                Arc::new(kinds.iter().map(|_| LinkLoad::default()).collect());
+            if let Ok(mut slot) = LINKS.lock() {
+                *slot = Some((kinds.clone(), links.clone()));
+            }
             Self {
                 chain,
                 input,
@@ -94,11 +115,14 @@ mod fx_path {
                 left: vec![0.0; BLOCK],
                 right: vec![0.0; BLOCK],
                 rate: rate as f64,
+                spent: vec![0.0; kinds.len()],
+                links,
             }
         }
 
         fn run(&mut self, input: &[f32], in_channels: usize, out: &mut [f32], out_channels: usize) {
             let frames = out.len() / out_channels.max(1);
+            self.spent.fill(0.0);
             let mut done = 0;
             while done < frames {
                 let n = (frames - done).min(BLOCK);
@@ -111,7 +135,7 @@ mod fx_path {
                         0.0
                     };
                 }
-                self.chain.process(left, right);
+                self.chain.process_measured(left, right, &mut self.spent);
                 for i in 0..n {
                     let frame = &mut out[(done + i) * out_channels..(done + i + 1) * out_channels];
                     for (c, sample) in frame.iter_mut().enumerate() {
@@ -120,6 +144,13 @@ mod fx_path {
                     }
                 }
                 done += n;
+            }
+            let audio = frames as f64 / self.rate;
+            for (spent, load) in self.spent.iter().zip(self.links.iter()) {
+                load.busy_us
+                    .fetch_add((spent * 1e6) as u64, Ordering::Relaxed);
+                load.peak
+                    .fetch_max((spent / audio * 1000.0) as u64, Ordering::Relaxed);
             }
         }
     }
@@ -275,7 +306,46 @@ pub fn usb_audio_stop() {
         unsafe { ffi::ua_stop() };
         // No more callbacks: the chain can go.
         slot.take();
+        if let Ok(mut links) = fx_path::LINKS.lock() {
+            links.take();
+        }
     }
+}
+
+/// The driver's counters into `v`, and the effects: whether they run, their load (peak and
+/// mean, in percent) and each link's.
+#[cfg(target_os = "android")]
+fn effects_status(v: &mut [i64; 21]) -> (bool, f64, f64, Vec<serde_json::Value>) {
+    use std::sync::atomic::Ordering;
+    // SAFETY: room for the 21 counters asked for.
+    unsafe { ffi::ua_status(v.as_mut_ptr(), v.len() as i32) };
+    let fx = PROCESSOR.lock().map(|p| p.is_some()).unwrap_or(false);
+    let peak = fx_path::PEAK_LOAD.swap(0, Ordering::Relaxed) as f64 / 10.0;
+    let busy = fx_path::BUSY_US.swap(0, Ordering::Relaxed) as f64;
+    let audio = fx_path::AUDIO_US.swap(0, Ordering::Relaxed) as f64;
+    let percent = |busy: f64| {
+        if audio > 0.0 {
+            busy / audio * 100.0
+        } else {
+            0.0
+        }
+    };
+    let mut links = Vec::new();
+    if fx {
+        if let Ok(slot) = fx_path::LINKS.lock() {
+            if let Some((kinds, loads)) = slot.as_ref() {
+                for (kind, load) in kinds.iter().zip(loads.iter()) {
+                    let busy = load.busy_us.swap(0, Ordering::Relaxed) as f64;
+                    links.push(serde_json::json!({
+                        "kind": kind,
+                        "loadMean": percent(busy),
+                        "loadPeak": load.peak.swap(0, Ordering::Relaxed) as f64 / 10.0,
+                    }));
+                }
+            }
+        }
+    }
+    (fx, peak, percent(busy), links)
 }
 
 /// The driver's counters (all zero while it does not run).
@@ -283,23 +353,10 @@ pub fn usb_audio_stop() {
 pub fn usb_audio_status() -> serde_json::Value {
     #[allow(unused_mut)]
     let mut v = [0i64; 21];
-    #[allow(unused_mut)]
-    let (mut fx, mut peak, mut mean) = (false, 0.0, 0.0);
     #[cfg(target_os = "android")]
-    {
-        use std::sync::atomic::Ordering;
-        // SAFETY: room for the 21 counters asked for.
-        unsafe { ffi::ua_status(v.as_mut_ptr(), v.len() as i32) };
-        fx = PROCESSOR.lock().map(|p| p.is_some()).unwrap_or(false);
-        peak = fx_path::PEAK_LOAD.swap(0, Ordering::Relaxed) as f64 / 10.0;
-        let busy = fx_path::BUSY_US.swap(0, Ordering::Relaxed) as f64;
-        let audio = fx_path::AUDIO_US.swap(0, Ordering::Relaxed) as f64;
-        mean = if audio > 0.0 {
-            busy / audio * 100.0
-        } else {
-            0.0
-        };
-    }
+    let (fx, peak, mean, links) = effects_status(&mut v);
+    #[cfg(not(target_os = "android"))]
+    let (fx, peak, mean, links) = (false, 0.0, 0.0, Vec::<serde_json::Value>::new());
     serde_json::json!({
         "running": v[0] != 0,
         "rate": v[1],
@@ -325,5 +382,6 @@ pub fn usb_audio_status() -> serde_json::Value {
         "effects": fx,
         "loadPeak": peak,
         "loadMean": mean,
+        "links": links,
     })
 }

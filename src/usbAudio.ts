@@ -56,6 +56,8 @@ export type UsbAudioStatus = {
   /** Time in the chain over the audio's duration since the last status, in percent. */
   loadPeak: number;
   loadMean: number;
+  /** Each effect's load, in the chain's order (bypassed ones at 0). */
+  links: { kind: string; loadMean: number; loadPeak: number }[];
 };
 
 function bridge(): UsbBridge | undefined {

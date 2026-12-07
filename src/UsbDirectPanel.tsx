@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { t } from './i18n';
-import { loadPresets, roleName, type Preset } from './sound';
+import { loadBuiltins, loadPresets, nativeText, roleName, type Preset } from './sound';
 import {
   startUsbAudio,
   stopUsbAudio,
@@ -44,12 +44,19 @@ export function UsbDirectPanel() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<UsbAudioStatus | null>(null);
   const [presets, setPresets] = useState<Preset[]>([]);
+  /** Effect names by kind, in the interface language. */
+  const [names, setNames] = useState<Record<string, string>>({});
   /** The preset whose chain the input runs through; '' = dry. */
   const [fxPreset, setFxPreset] = useState('');
   const devices = usbAudioDevices();
 
   useEffect(() => {
     let cancelled = false;
+    loadBuiltins()
+      .then((found) => {
+        if (!cancelled) setNames(Object.fromEntries(found.map((b) => [b.kind, nativeText(b.name)])));
+      })
+      .catch(() => undefined);
     loadPresets()
       .then((found) => {
         if (cancelled) return;
@@ -221,6 +228,19 @@ export function UsbDirectPanel() {
                   peak: status.loadPeak.toFixed(0),
                 })}
               </p>
+            )}
+            {status.effects && status.links.length > 0 && (
+              <ul className="usb-direct-links">
+                {status.links.map((link, i) => (
+                  <li key={i}>
+                    {names[link.kind] ?? link.kind}:{' '}
+                    {t('{mean} % (peak {peak} %)', {
+                      mean: link.loadMean.toFixed(1),
+                      peak: link.loadPeak.toFixed(0),
+                    })}
+                  </li>
+                ))}
+              </ul>
             )}
             {info && <p className="usb-direct-info">{info}</p>}
           </>
