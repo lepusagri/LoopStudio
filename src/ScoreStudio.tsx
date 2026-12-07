@@ -99,7 +99,7 @@ export function ScoreStudio({
   initialState?: ScorePlaybackState | null;
   onStateChange?: (state: ScorePlaybackState) => void;
   document: ScoreDocument;
-  media: RefObject<HTMLVideoElement | null>;
+  media: RefObject<HTMLMediaElement | null>;
   /**
    * Band session, browser without its own sound: the recording's position from the master's
    * clock, used instead of the media element's (null: not known yet).

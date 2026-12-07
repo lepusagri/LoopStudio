@@ -31,7 +31,7 @@ const MIN_LEAD = 0.05;
 const MAX_LEAD = 1.5;
 
 type Props = {
-  player: RefObject<HTMLVideoElement | null>;
+  player: RefObject<HTMLMediaElement | null>;
   /** Mutes the original recording while the separated tracks play; falls back to muting the element. */
   onOriginalMuted?: (muted: boolean) => void;
   nativePath?: string;

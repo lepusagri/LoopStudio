@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AudioEngine, type PlaybackEngine } from './audioEngine';
 import { NativeEngine } from './nativeEngine';
 import { loopTarget, validLoop } from './music';
@@ -71,7 +71,12 @@ export function useMediaPlayer({
   muted = false,
   followClock,
 }: Options) {
-  const ref = useRef<HTMLVideoElement>(null);
+  // <video> for videos, <audio> for audio files: iOS pauses a muted video that is not visible.
+  const ref = useRef<HTMLMediaElement>(null);
+  /** Callback ref, so the same props fit both elements. */
+  const attach = useCallback((element: HTMLMediaElement | null) => {
+    ref.current = element;
+  }, []);
   const [clock] = useState(() => createPlaybackClock());
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -302,7 +307,7 @@ export function useMediaPlayer({
   const active = () => (engineActive ? engine.current : null);
   /** Event handlers for the <video> element (spread onto it together with `ref`). */
   const mediaProps = {
-    ref,
+    ref: attach,
     onLoadedMetadata: syncMetadata,
     onDurationChange: syncMetadata,
     onPlay: () => {

@@ -2043,6 +2043,13 @@ function App() {
     </section>
   );
 
+  const mediaError = () => {
+    if (media)
+      setMessage(
+        t('This media format could not be opened. MP3/WAV and MP4 with H.264/AAC are good starting formats.'),
+      );
+  };
+
   const editorSections: EditorSectionItem<EditorSection>[] = media
     ? [
         ...(mobileApp
@@ -2521,21 +2528,26 @@ function App() {
             <div
               className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
             >
-              <video
-                key={sourceVersion}
-                {...player.mediaProps}
-                src={media?.url}
-                playsInline
-                preload="metadata"
-                onError={() => {
-                  if (media)
-                    setMessage(
-                      t(
-                        'This media format could not be opened. MP3/WAV and MP4 with H.264/AAC are good starting formats.',
-                      ),
-                    );
-                }}
-              />
+              {/* Audio files get an <audio> element: iOS pauses a muted, hidden <video> at once,
+                  which stopped playback whenever an audio engine made the sound. */}
+              {media?.kind === 'audio' ? (
+                <audio
+                  key={sourceVersion}
+                  {...player.mediaProps}
+                  src={media.url}
+                  preload="metadata"
+                  onError={mediaError}
+                />
+              ) : (
+                <video
+                  key={sourceVersion}
+                  {...player.mediaProps}
+                  src={media?.url}
+                  playsInline
+                  preload="metadata"
+                  onError={mediaError}
+                />
+              )}
               {media?.kind === 'video' && (
                 <LyricsOverlay lines={timedLyrics} clock={clock} display={lyricsDisplay} placement="video" />
               )}
