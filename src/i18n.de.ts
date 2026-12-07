@@ -264,6 +264,7 @@ export const de: Record<string, string> = {
     'Bildausschnitt übernommen. Jetzt die Erkennung starten.',
   'Included demo notes': 'Mitgelieferte Demo-Noten',
   'Input image for tab recognition': 'Eingabebild der Tab-Erkennung',
+  Instrument: 'Instrument',
   'Instrument of the notes': 'Instrument der Noten',
   Instruments: 'Instrumentauswahl',
   'Intel GPU · OpenVINO': 'Intel-GPU · OpenVINO',

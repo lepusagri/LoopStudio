@@ -90,6 +90,73 @@
   color: var(--k-accent);
 }
 
+/* Full screen notes: instrument choice, side panel and transport */
+.instrument-track {
+  max-width: 40vw;
+  padding: 2px 6px;
+  border: 1px solid var(--k-dim);
+  border-radius: 8px;
+  background: var(--k-bg);
+  color: var(--k-text);
+  font: inherit;
+  font-weight: 700;
+}
+.instrument-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  /* The side panel reaches the right edge of the screen. */
+  margin-right: -2vw;
+}
+.instrument-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.instrument-view .side-panel {
+  position: relative;
+  top: auto;
+  height: auto;
+  border-radius: 10px 0 0 10px;
+}
+.instrument-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.instrument-playback,
+.instrument-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.instrument-time {
+  min-width: 96px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--k-muted);
+}
+.karaoke-button.play {
+  width: 56px;
+  height: 56px;
+  border-color: var(--k-text);
+  background: var(--k-text);
+  color: var(--k-bg);
+}
+@media (max-width: 1000px) {
+  /* On tablets the open panel slides over the notes, as in the practice view. */
+  .instrument-view .side-panel:not(.collapsed) {
+    position: fixed;
+    border-radius: 0;
+  }
+}
+
 /* Band session: masters found in the WLAN */
 .band-found {
   display: grid;
