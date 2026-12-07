@@ -316,10 +316,10 @@ pub fn run() {
     write_panics_to_documents();
     tauri::Builder::default()
         .setup(|app| {
-            platform_paths::install_resources(
-                &app.path().resource_dir()?,
-                &app.path().app_data_dir()?,
-            )?;
+            // iOS has no resource folder for Tauri ("unknown path"); no runtimes ship there.
+            if let Ok(resources) = app.path().resource_dir() {
+                platform_paths::install_resources(&resources, &app.path().app_data_dir()?)?;
+            }
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
