@@ -4,7 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { FolderOpen, FolderX, Plus, Play, Repeat2, FileAudio, Server, MoreHorizontal } from 'lucide-react';
 import type { Session } from './music';
 import { projectSize, type NewProject, type RecentProject } from './projects';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 import { locale, t } from './i18n';
 import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
 import { mediaFileName } from './projects';
@@ -145,7 +145,7 @@ export function ProjectHome({
     }
   }
   async function chooseSource() {
-    if (androidPreview) {
+    if (mobileApp) {
       fileInput.current?.click();
       return;
     }
@@ -231,7 +231,7 @@ export function ProjectHome({
           >
             <Plus size={17} /> {t('New project')}
           </button>
-          {!androidPreview && (
+          {!mobileApp && (
             <button
               className="button subtle"
               disabled={!!busy || !isTauri()}
@@ -324,7 +324,7 @@ export function ProjectHome({
                         <small>{t('Copied into the project')}</small>
                       </span>
                     </span>
-                  ) : androidPreview && !inheritCurrent ? (
+                  ) : mobileApp && !inheritCurrent ? (
                     <span className="analysis-hint">{t('No recording chosen yet')}</span>
                   ) : (
                     <input
@@ -355,7 +355,7 @@ export function ProjectHome({
                   )}
                 </div>
               </label>
-              {androidPreview ? (
+              {mobileApp ? (
                 <p className="analysis-hint">{t('Projects are kept in the app storage on this device.')}</p>
               ) : (
                 <label>
@@ -493,7 +493,7 @@ export function ProjectHome({
                 <div className="project-confirm" role="alertdialog" aria-label={t('Delete project')}>
                   <strong>{t('Delete “{name}”?', { name: item.name })}</strong>
                   <p>
-                    {androidPreview
+                    {mobileApp
                       ? t(
                           'The recording, tracks and notes of the project ({size}) are deleted for good. Other files in its folder stay.',
                           { size: confirm.size === null ? '…' : formatSize(confirm.size) },
@@ -577,7 +577,7 @@ export function ProjectHome({
           )}
         </p>
       </div>
-      {androidPreview && (
+      {mobileApp && (
         <input
           ref={fileInput}
           type="file"

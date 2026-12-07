@@ -3,7 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { defaultSettings, models, devices, type GlobalSettings } from './globalSettings';
 import { LANGUAGES, setLanguage, t, useLanguage } from './i18n';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 import { BandSyncLab } from './BandSyncLab';
 import { JamSettings } from './JamSettings';
 import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
@@ -35,7 +35,7 @@ export function GlobalSettingsPanel({
       ...group,
       // The analysis models (stems, note detection) are not part of the Android version.
       items: group.items.filter(
-        (item) => (item.id !== 'jam' || isTauri()) && (item.id !== 'models' || !androidPreview),
+        (item) => (item.id !== 'jam' || isTauri()) && (item.id !== 'models' || !mobileApp),
       ),
     }))
     .filter((group) => group.items.length > 0);

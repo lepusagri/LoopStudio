@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { noteName } from './music';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 
 /**
  * Control from MIDI devices (foot switches, pads, keyboards). A binding maps one control to one
@@ -175,7 +175,7 @@ export type MidiConnection = { stop: () => void; backend: 'system' | 'web'; note
 
 export async function listenToMidi(onMessage: Listener, onDevices: DevicesListener): Promise<MidiConnection> {
   let note: string | undefined;
-  if (isTauri() && !androidPreview) {
+  if (isTauri() && !mobileApp) {
     try {
       return { stop: await listenNative(onMessage, onDevices), backend: 'system' };
     } catch (error) {

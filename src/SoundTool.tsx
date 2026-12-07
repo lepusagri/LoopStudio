@@ -23,7 +23,7 @@ import {
   type Role,
 } from './sound';
 import { inputName } from './nativeAudio';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 import { pickAndStage } from './stageMedia';
 import { t } from './i18n';
 
@@ -122,7 +122,7 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
     });
   /** A file for the library: the system dialog, on Android the web view's chooser. */
   async function pickLibraryFile(kind: LibraryKind): Promise<{ path: string; name?: string } | null> {
-    if (androidPreview) return pickAndStage(kind === 'ir' ? '.wav,audio/wav,audio/x-wav' : '');
+    if (mobileApp) return pickAndStage(kind === 'ir' ? '.wav,audio/wav,audio/x-wav' : '');
     const path = await open({
       multiple: false,
       filters: [

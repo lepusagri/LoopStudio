@@ -8,7 +8,7 @@ import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './Scor
 import { SheetMusicTool } from './SheetMusicTool';
 import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
 import { t } from './i18n';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 
 type Crop = { x: number; y: number; width: number; height: number };
 type Result = {
@@ -30,7 +30,7 @@ type Work = {
 type Clip = { id: string; path: string; time: number };
 type Tool = 'pdf' | 'omr' | 'video' | 'notes';
 // Android: only the sheet music recognition runs inside the app so far.
-const TOOLS: Tool[] = androidPreview ? ['notes'] : ['pdf', 'omr', 'video', 'notes'];
+const TOOLS: Tool[] = mobileApp ? ['notes'] : ['pdf', 'omr', 'video', 'notes'];
 const TOOL_KEY = 'loopstudio.tools.section';
 const full: Crop = { x: 0, y: 0, width: 1, height: 1 };
 export function TabTools({ onImport, active }: { active: boolean; onImport: (doc: ScoreDocument) => void }) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 import { Drum, Gauge, Hand, X } from 'lucide-react';
 import type { Loop, LoopRhythm } from './music';
 import {
@@ -160,7 +160,7 @@ export function TempoPanel(props: Props) {
     setProposal(null);
     try {
       let result: Proposal;
-      if (androidPreview) {
+      if (mobileApp) {
         result = await invoke<Proposal>('estimate_rhythm_samples', await loopSamples(props.a, props.b));
       } else {
         const path = props.source ?? (props.blob ? await stageMedia(props.blob) : null);

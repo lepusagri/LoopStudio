@@ -5,7 +5,7 @@ import { save } from '@tauri-apps/plugin-dialog';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { SHEET_INSTRUMENTS, sheetMusicDocument, type SheetInstrument } from './sheetMusic';
 import { t } from './i18n';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 
 type Page = { id: string; path: string; kind: string; name: string };
 type Recognition = {
@@ -457,7 +457,7 @@ export function SheetMusicTool({
             <span>
               {t('{count} staves', { count: recognition.staves })} · {Math.round(recognition.seconds)} s
             </span>
-            {!androidPreview && (
+            {!mobileApp && (
               <button className="button subtle" disabled={busy} onClick={() => void saveMusicXml()}>
                 {t('Save MusicXML')}
               </button>

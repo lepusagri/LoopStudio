@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 
 /** Size of one piece on Android (before base64). */
 const PIECE = 2 * 1024 * 1024;
@@ -17,7 +17,7 @@ function base64(bytes: Uint8Array): string {
  * file goes over in pieces.
  */
 export async function stageMedia(blob: Blob): Promise<string> {
-  if (!androidPreview) return invoke<string>('stage_media', await blob.arrayBuffer());
+  if (!mobileApp) return invoke<string>('stage_media', await blob.arrayBuffer());
   const upload = crypto.randomUUID().replace(/-/g, '');
   for (let offset = 0; ; offset += PIECE) {
     const piece = new Uint8Array(await blob.slice(offset, offset + PIECE).arrayBuffer());

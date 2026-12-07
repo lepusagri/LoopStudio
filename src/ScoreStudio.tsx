@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Trash2 } from 'lucide-react';
 import { FretworkEditor } from './FretworkEditor';
 import { ExternalScoreEditor } from './ExternalScoreEditor';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 import { reconcileScoreState, type ScoreOrigin, type ScoreSource } from './gp7Document';
 import { Notation } from './Notation';
 import { Fretboard, Waterfall } from './Instrument';
@@ -726,7 +726,7 @@ export function ScoreStudio({
               </span>
             </div>
           </Fold>
-          {!androidPreview && (
+          {!mobileApp && (
             <ExternalScoreEditor
               document={doc}
               project={projectPath}

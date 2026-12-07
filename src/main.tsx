@@ -143,7 +143,7 @@ import {
 import { PlaybackTime, Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
-import { androidPreview, webClient } from './platform';
+import { mobileApp, webClient } from './platform';
 import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
 import { WebBandPanel } from './WebBandPanel';
@@ -1327,7 +1327,7 @@ function App() {
       showProjects();
       return;
     }
-    if (!isTauri() || androidPreview) {
+    if (!isTauri() || mobileApp) {
       mediaInput.current?.click();
       return;
     }
@@ -1699,7 +1699,7 @@ function App() {
         if (project || !media) throw new Error(t('Please open a recording without a project first.'));
         let source = media.nativePath;
         if (!source && media.blob) {
-          if (media.blob.size > 512 * 1024 * 1024 && androidPreview)
+          if (media.blob.size > 512 * 1024 * 1024 && mobileApp)
             throw new Error(t('On Android, recordings up to 512 MB can be used for projects.'));
           if (media.blob.size > 512 * 1024 * 1024) {
             setProjectBusy(t('Please choose the original recording for this project …'));
@@ -2045,7 +2045,7 @@ function App() {
 
   const editorSections: EditorSectionItem<EditorSection>[] = media
     ? [
-        ...(androidPreview
+        ...(mobileApp
           ? []
           : [
               {
@@ -2120,7 +2120,7 @@ function App() {
         ) : undefined
       }
       mixer={
-        analysis && !androidPreview ? (
+        analysis && !mobileApp ? (
           <>
             <StemMixer
               result={analysis}
@@ -2144,13 +2144,13 @@ function App() {
         ) : undefined
       }
       mixerHint={
-        androidPreview
+        mobileApp
           ? undefined
           : practiceMode
             ? t('No separated tracks yet. Separate them while preparing, under “Pick out instruments”.')
             : t('No separated tracks yet. Separate them under “Pick out instruments”.')
       }
-      result={androidPreview ? null : analysis}
+      result={mobileApp ? null : analysis}
       levels={stemMix.levels}
       mixing={stemMix.mixing}
       onChange={stemMix.change}
@@ -2158,7 +2158,7 @@ function App() {
   ) : null;
   return (
     <div
-      className={`app ${androidPreview ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''}`}
+      className={`app ${mobileApp ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''}`}
       onDragOver={(event) => {
         event.preventDefault();
         if (area !== 'studio') return;
@@ -2746,7 +2746,7 @@ function App() {
               ))}
             </div>
           )}
-          {media && !androidPreview && (
+          {media && !mobileApp && (
             <AnalysisPanel
               hidden={practiceMode || editorSection !== 'analysis'}
               settings={globalSettings}
@@ -2786,26 +2786,23 @@ function App() {
                 )}
             </AnalysisPanel>
           )}
-          {showSection('analysis') &&
-            analysis &&
-            !androidPreview &&
-            notesPending(analysis, !!scoreDocument) && (
-              <DetectedNotesReview
-                key={`${analysis.start}:${analysis.end}`}
-                analysis={analysis}
-                rhythm={validBpm(rhythm.bpm) ? rhythm : undefined}
-                activeDocument={scoreDocument}
-                onTakeOver={async (document, range, target) => {
-                  await takeOverScore(document, range, target);
-                  setNotesReview('taken');
-                  setMessage(t('Detected notes taken over. The previous score can be restored.'));
-                }}
-                onDiscard={() => {
-                  setNotesReview('discarded');
-                  setMessage(t('Detected notes discarded. The tracks stay in the mixer.'));
-                }}
-              />
-            )}
+          {showSection('analysis') && analysis && !mobileApp && notesPending(analysis, !!scoreDocument) && (
+            <DetectedNotesReview
+              key={`${analysis.start}:${analysis.end}`}
+              analysis={analysis}
+              rhythm={validBpm(rhythm.bpm) ? rhythm : undefined}
+              activeDocument={scoreDocument}
+              onTakeOver={async (document, range, target) => {
+                await takeOverScore(document, range, target);
+                setNotesReview('taken');
+                setMessage(t('Detected notes taken over. The previous score can be restored.'));
+              }}
+              onDiscard={() => {
+                setNotesReview('discarded');
+                setMessage(t('Detected notes discarded. The tracks stay in the mixer.'));
+              }}
+            />
+          )}
           {media && showSection('lyrics') && (
             <Fold
               id="lyrics"
@@ -2866,7 +2863,7 @@ function App() {
           {practiceMode ? !scoreDocument && scoreCard : showSection('score') && scoreCard}
           {showSection('score') && (
             <div className="practice-setup">
-              {!androidPreview && selectedLoop && media?.kind === 'video' && !restoring && (
+              {!mobileApp && selectedLoop && media?.kind === 'video' && !restoring && (
                 <LoopTabTool
                   onResize={resizeLoopToScore}
                   mediaDuration={duration}
