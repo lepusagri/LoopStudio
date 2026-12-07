@@ -143,7 +143,7 @@ import {
 import { PlaybackTime, Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
-import { mobileApp, webClient } from './platform';
+import { fileAccept, mobileApp, webClient } from './platform';
 import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
 import { WebBandPanel } from './WebBandPanel';
@@ -2178,7 +2178,7 @@ function App() {
       <input
         ref={mediaInput}
         type="file"
-        accept="audio/*,video/*,.mid,.midi,.gp3,.gp4,.gp5,.gpx,.gp"
+        accept={fileAccept('audio/*,video/*,.mid,.midi,.gp3,.gp4,.gp5,.gpx,.gp')}
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -2189,7 +2189,7 @@ function App() {
       <input
         ref={midiInput}
         type="file"
-        accept=".mid,.midi,.gp3,.gp4,.gp5,.gpx,.gp"
+        accept={fileAccept('.mid,.midi,.gp3,.gp4,.gp5,.gpx,.gp')}
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0];

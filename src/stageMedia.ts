@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { mobileApp } from './platform';
+import { fileAccept, mobileApp } from './platform';
 
 /** Size of one piece on Android (before base64). */
 const PIECE = 2 * 1024 * 1024;
@@ -43,7 +43,8 @@ export function pickAndStage(accept: string): Promise<{ path: string; name: stri
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
-    if (accept) input.accept = accept;
+    const filter = accept && fileAccept(accept);
+    if (filter) input.accept = filter;
     input.addEventListener('change', () => {
       const file = input.files?.[0];
       if (!file) return resolve(null);

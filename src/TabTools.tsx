@@ -8,7 +8,7 @@ import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './Scor
 import { SheetMusicTool } from './SheetMusicTool';
 import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
 import { t } from './i18n';
-import { mobileApp } from './platform';
+import { fileAccept, mobileApp } from './platform';
 
 type Crop = { x: number; y: number; width: number; height: number };
 type Result = {
@@ -545,7 +545,9 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                   hidden
                   ref={input}
                   type="file"
-                  accept={engine === 'pdf' ? '.pdf,.png,.jpg,.jpeg,.webp' : '.png,.jpg,.jpeg,.webp'}
+                  accept={fileAccept(
+                    engine === 'pdf' ? '.pdf,.png,.jpg,.jpeg,.webp' : '.png,.jpg,.jpeg,.webp',
+                  )}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) void load(file);

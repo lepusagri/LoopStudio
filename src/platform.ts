@@ -26,3 +26,12 @@ export const iosApp =
  * projects live in the app's storage, and the desktop's analysis runtime is missing.
  */
 export const mobileApp = androidPreview || iosApp;
+
+/**
+ * The `accept` filter for a file chooser. iOS turns it into file types and greys out every
+ * file in the Files app (even plain MP3s), so there the chooser offers everything and the
+ * caller's own check decides.
+ */
+export function fileAccept(accept: string): string | undefined {
+  return iosApp ? undefined : accept;
+}

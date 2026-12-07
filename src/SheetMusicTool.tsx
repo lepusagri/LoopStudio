@@ -5,7 +5,7 @@ import { save } from '@tauri-apps/plugin-dialog';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { SHEET_INSTRUMENTS, sheetMusicDocument, type SheetInstrument } from './sheetMusic';
 import { t } from './i18n';
-import { mobileApp } from './platform';
+import { fileAccept, mobileApp } from './platform';
 
 type Page = { id: string; path: string; kind: string; name: string };
 type Recognition = {
@@ -313,7 +313,7 @@ export function SheetMusicTool({
           ref={input}
           type="file"
           multiple
-          accept=".png,.jpg,.jpeg,.pdf"
+          accept={fileAccept('.png,.jpg,.jpeg,.pdf')}
           onChange={(e) => {
             if (e.target.files?.length) void add(e.target.files);
             e.target.value = '';

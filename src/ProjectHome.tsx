@@ -4,7 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { FolderOpen, FolderX, Plus, Play, Repeat2, FileAudio, Server, MoreHorizontal } from 'lucide-react';
 import type { Session } from './music';
 import { projectSize, type NewProject, type RecentProject } from './projects';
-import { mobileApp } from './platform';
+import { fileAccept, mobileApp } from './platform';
 import { locale, t } from './i18n';
 import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
 import { mediaFileName } from './projects';
@@ -581,7 +581,7 @@ export function ProjectHome({
         <input
           ref={fileInput}
           type="file"
-          accept="audio/*,video/*"
+          accept={fileAccept('audio/*,video/*')}
           hidden
           onChange={(event) => {
             const file = event.target.files?.[0];
