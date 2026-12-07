@@ -85,11 +85,23 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 [profile.dev]
 opt-level = 1
 
+# Without the debug checks too: in the DSP crates they only cost time on the audio thread (the
+# Android APK is a debug build; the checks made NAM about a third slower).
 [profile.dev.package.nam-rs]
 opt-level = 3
+debug-assertions = false
+overflow-checks = false
 
 [profile.dev.package.realfft]
 opt-level = 3
+debug-assertions = false
+overflow-checks = false
 
 [profile.dev.package.rustfft]
 opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
+# nam-rs with a fused multiply-add on aarch64 (NEON fmla) for Android: vendor/nam-rs/PATCH.md.
+[patch.crates-io]
+nam-rs = { path = "vendor/nam-rs" }
