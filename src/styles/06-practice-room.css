@@ -156,6 +156,8 @@
   background: #131519;
 }
 .studio-title {
+  /* The song title keeps room for itself; the buttons move to the next line before it squeezes. */
+  flex: 1 1 320px;
   display: flex;
   align-items: baseline;
   gap: 14px;

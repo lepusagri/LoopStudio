@@ -304,36 +304,38 @@ export function InstrumentView({
       role="dialog"
       aria-label={t('Full screen notes')}
     >
-      <header className="karaoke-head">
-        <span className="karaoke-title instrument-title">
-          {title} ·{' '}
-          {doc.tracks.length > 1 ? (
-            <select
-              className="instrument-track"
-              aria-label={t('Instrument')}
-              value={trackId}
-              onChange={(event) => onTrack(+event.target.value)}
-            >
-              {doc.tracks.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <strong>{trackName}</strong>
-          )}
-        </span>
-        {chords}
-        <span>
-          {[
-            subtitle,
-            bar && bar.total ? t('Bar {bar}/{bars}', { bar: bar.index, bars: bar.total }) : '',
-            bar?.section,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
+      <header className="karaoke-head with-title">
+        <h1 className="fullscreen-title">{title}</h1>
+        <div className="karaoke-meta">
+          <span className="karaoke-title instrument-title">
+            {doc.tracks.length > 1 ? (
+              <select
+                className="instrument-track"
+                aria-label={t('Instrument')}
+                value={trackId}
+                onChange={(event) => onTrack(+event.target.value)}
+              >
+                {doc.tracks.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <strong>{trackName}</strong>
+            )}
+          </span>
+          {chords}
+          <span>
+            {[
+              subtitle,
+              bar && bar.total ? t('Bar {bar}/{bars}', { bar: bar.index, bars: bar.total }) : '',
+              bar?.section,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </div>
       </header>
       <div className="instrument-progress" aria-hidden="true">
         <div style={{ width: `${Math.round(progress * 1000) / 10}%` }} />

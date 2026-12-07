@@ -169,6 +169,7 @@ import { LyricsPanel } from './LyricsPanel';
 import type { AlignSource } from './lyricsAlign';
 import { MidiSettings } from './MidiSettings';
 import { BandBar } from './BandBar';
+import { MasterButton } from './MasterButton';
 import { anchorPosition, setProjectOpener, shareProject, shareSetlist, useBandSession } from './bandSession';
 import { useBandTransport } from './useBandTransport';
 import { TrackStemMap } from './TrackStemMap';
@@ -2443,6 +2444,7 @@ function App() {
                 {t('Save as project')}
               </button>
             )}
+            <MasterButton onError={setMessage} />
             {!webClient && (
               <button
                 className={`focus-toggle button ${practiceMode ? 'light' : 'subtle'}`}

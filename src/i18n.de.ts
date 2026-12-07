@@ -1449,6 +1449,18 @@ export const de: Record<string, string> = {
   Code: 'Code',
   'Joining …': 'Trete bei …',
   Master: 'Master',
+  'Master · {count} devices': 'Master · {count} Geräte',
+  'This device is the master': 'Dieses Gerät ist der Master',
+  'This device is the master. Show the join code or stop the master.':
+    'Dieses Gerät ist der Master. Beitrittscode zeigen oder Master beenden.',
+  'Make this device the master: tablets and browsers in the WLAN can follow it.':
+    'Dieses Gerät zum Master machen: Tablets und Browser im WLAN können ihm folgen.',
+  'Tablets with LoopStudio: {count}': 'Tablets mit LoopStudio: {count}',
+  'Browsers: {count}': 'Browser: {count}',
+  'Web access is not running.': 'Der Web-Zugang läuft nicht.',
+  'Web access could not be started: {reason}': 'Der Web-Zugang konnte nicht starten: {reason}',
+  'Tablets with LoopStudio join under Band session in the settings or find the master by themselves.':
+    'Tablets mit LoopStudio treten unter Band-Session in den Einstellungen bei oder finden den Master von selbst.',
   'PRACTICE SETTINGS STAY IN THIS BROWSER': 'ÜBUNGSEINSTELLUNGEN BLEIBEN IN DIESEM BROWSER',
   'FROM THE MASTER': 'VOM MASTER',
   'Choose a song to practise.': 'Wähle einen Song zum Üben.',

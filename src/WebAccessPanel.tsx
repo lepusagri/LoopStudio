@@ -10,7 +10,7 @@ type WebDevice = {
   seenMsAgo: number | null;
   project: string | null;
 };
-type WebAccessInfo = {
+export type WebAccessInfo = {
   running: boolean;
   port: number;
   addresses: string[];
@@ -22,7 +22,8 @@ const SETTING = 'loopstudio.webAccess.on';
 /** A browser counts as connected while it reports in (every 30 s). */
 const ACTIVE_MS = 75_000;
 
-function wanted(): boolean {
+/** Whether web access is switched on in the settings (and so comes back after a restart). */
+export function webAccessWanted(): boolean {
   try {
     return localStorage.getItem(SETTING) === '1';
   } catch {
@@ -39,14 +40,19 @@ function setWanted(on: boolean) {
 
 /** Switches web access back on at start if it was on when the app closed. */
 export function restoreWebAccess() {
-  if (isTauri() && wanted()) void invoke('web_access_start').catch(() => {});
+  if (isTauri() && webAccessWanted()) void invoke('web_access_start').catch(() => {});
+}
+
+/** The browsers that reported in lately. */
+export function activeBrowsers(info: WebAccessInfo | null): WebDevice[] {
+  return (info?.devices ?? []).filter((d) => d.seenMsAgo !== null && d.seenMsAgo < ACTIVE_MS);
 }
 
 export function joinUrl(info: Pick<WebAccessInfo, 'port' | 'code'>, address: string) {
   return `http://${address}:${info.port}/?code=${encodeURIComponent(info.code)}`;
 }
 
-function QrCode({ text }: { text: string }) {
+export function QrCode({ text }: { text: string }) {
   const cells = useMemo(() => {
     const qr = qrcode(0, 'M');
     qr.addData(text);
@@ -101,7 +107,7 @@ export function WebAccessPanel() {
   if (!isTauri()) return null;
   const running = !!info?.running;
   const shownAddress = info?.addresses.includes(address) ? address : (info?.addresses[0] ?? '');
-  const active = (info?.devices ?? []).filter((d) => d.seenMsAgo !== null && d.seenMsAgo < ACTIVE_MS);
+  const active = activeBrowsers(info);
   const known = (info?.devices ?? []).filter((d) => !active.includes(d));
   return (
     <section className="instrument-card web-access">
