@@ -14,6 +14,12 @@
  *   fills a ring, each playback transfer takes as many frames as the feedback asks for, has them
  *   processed (a callback, or a plain pass-through of one input) and sends them.
  *
+ * The streaming loop runs, where Android allows it, on the callback thread of a silent AAudio
+ * stream: Android gives that thread real-time priority (SCHED_FIFO), which an app cannot get for
+ * a thread of its own; otherwise on a thread of its own at the highest normal priority. Without
+ * real-time priority the thread was now and then held for more than the 3 ms queued, the
+ * playback queue ran empty and it clicked.
+ *
  * The thread runs on the fastest cores only (where the device has faster and slower ones) and
  * tells Android how long its work may take (performance hints, Android 13), so that it is not
  * moved to a slow core or clocked down in the middle of a song.
@@ -80,6 +86,7 @@ enum Stat {
     S_HINT,     /* 1 while a performance hint session runs */
     S_IMPLICIT, /* frames per playback packet from the input (16.16) while it sets the rate */
     S_LATE,     /* playback completions handled so late that the queue had run empty */
+    S_REALTIME, /* 1: the loop runs with real-time priority (on AAudio's callback thread) */
     S_STAT_COUNT
 };
 
@@ -149,6 +156,12 @@ struct engine {
     float gain;
 
     pthread_t thread;
+    /* where the loop runs: 0 not decided yet, 1 on AAudio's callback thread, 2 on `thread` */
+    atomic_int mode;
+    void *aaudio; /* the silent AAudio stream whose callback thread is borrowed, or NULL */
+    pthread_mutex_t lock;
+    pthread_cond_t changed; /* `mode` decided, or the loop done */
+    int loop_done;
     void *hint; /* APerformanceHintSession, created and used on the thread only */
     atomic_int stop;
     int cancelled;
@@ -583,10 +596,11 @@ static void LIBUSB_CALL playback_done(struct libusb_transfer *t) {
     if (e->hint) hint_report(e->hint, now_ns() - started);
 }
 
-static void *event_thread(void *arg) {
-    struct engine *e = arg;
+static void event_loop(struct engine *e) {
     /* THREAD_PRIORITY_URGENT_AUDIO, as Android allows apps for audio threads */
     setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -19);
+    int policy = sched_getscheduler(0);
+    stat_set(S_REALTIME, policy == SCHED_FIFO || policy == SCHED_RR);
     hold_to_fast_cores();
     start_hint(e);
     while (!atomic_load(&e->stop) || atomic_load(&e->active) > 0) {
@@ -610,7 +624,124 @@ static void *event_thread(void *arg) {
         e->hint = NULL;
     }
     stat_set(S_HINT, 0);
+    pthread_mutex_lock(&e->lock);
+    e->loop_done = 1;
+    pthread_cond_broadcast(&e->changed);
+    pthread_mutex_unlock(&e->lock);
+}
+
+static void *event_thread(void *arg) {
+    event_loop(arg);
     return NULL;
+}
+
+/* ---------- a real-time thread, borrowed from AAudio ---------- */
+
+/* AAudio (NDK, API 26), looked up at run time. */
+typedef int32_t (*aa_callback_fn)(void *stream, void *user, void *data, int32_t frames);
+static int (*aa_create_builder)(void **builder);
+static void (*aa_set_performance)(void *builder, int32_t mode);
+static void (*aa_set_format)(void *builder, int32_t format);
+static void (*aa_set_channels)(void *builder, int32_t count);
+static void (*aa_set_callback)(void *builder, aa_callback_fn callback, void *user);
+static int (*aa_open)(void *builder, void **stream);
+static int (*aa_delete_builder)(void *builder);
+static int (*aa_start)(void *stream);
+static int (*aa_stop)(void *stream);
+static int (*aa_close)(void *stream);
+
+static int aaudio_available(void) {
+    static int looked;
+    if (!looked) {
+        looked = 1;
+        void *lib = dlopen("libaaudio.so", RTLD_NOW | RTLD_LOCAL);
+        if (lib) {
+            aa_create_builder = (int (*)(void **))dlsym(lib, "AAudio_createStreamBuilder");
+            aa_set_performance = (void (*)(void *, int32_t))dlsym(lib, "AAudioStreamBuilder_setPerformanceMode");
+            aa_set_format = (void (*)(void *, int32_t))dlsym(lib, "AAudioStreamBuilder_setFormat");
+            aa_set_channels = (void (*)(void *, int32_t))dlsym(lib, "AAudioStreamBuilder_setChannelCount");
+            aa_set_callback = (void (*)(void *, aa_callback_fn, void *))dlsym(lib, "AAudioStreamBuilder_setDataCallback");
+            aa_open = (int (*)(void *, void **))dlsym(lib, "AAudioStreamBuilder_openStream");
+            aa_delete_builder = (int (*)(void *))dlsym(lib, "AAudioStreamBuilder_delete");
+            aa_start = (int (*)(void *))dlsym(lib, "AAudioStream_requestStart");
+            aa_stop = (int (*)(void *))dlsym(lib, "AAudioStream_requestStop");
+            aa_close = (int (*)(void *))dlsym(lib, "AAudioStream_close");
+        }
+    }
+    return aa_create_builder && aa_set_performance && aa_set_format && aa_set_channels && aa_set_callback &&
+           aa_open && aa_delete_builder && aa_start && aa_stop && aa_close;
+}
+
+static void decide(struct engine *e, int mode) {
+    pthread_mutex_lock(&e->lock);
+    int expected = 0;
+    atomic_compare_exchange_strong(&e->mode, &expected, mode);
+    pthread_cond_broadcast(&e->changed);
+    pthread_mutex_unlock(&e->lock);
+}
+
+/* The first callback with real-time priority keeps the thread and runs the loop in it until the
+ * driver stops; the stream only ever gets silence. Without real-time priority it gives up. */
+static int32_t aaudio_callback(void *stream, void *user, void *data, int32_t frames) {
+    (void)stream;
+    struct engine *e = user;
+    memset(data, 0, sizeof(float) * (size_t)(frames > 0 ? frames : 0));
+    int policy = sched_getscheduler(0);
+    int realtime = policy == SCHED_FIFO || policy == SCHED_RR;
+    int expected = 0;
+    if (!realtime) {
+        decide(e, 2);
+        return 1; /* AAUDIO_CALLBACK_RESULT_STOP */
+    }
+    pthread_mutex_lock(&e->lock);
+    int taken = atomic_compare_exchange_strong(&e->mode, &expected, 1);
+    pthread_cond_broadcast(&e->changed);
+    pthread_mutex_unlock(&e->lock);
+    if (taken) event_loop(e);
+    return 1; /* AAUDIO_CALLBACK_RESULT_STOP */
+}
+
+static void close_aaudio(struct engine *e) {
+    if (!e->aaudio) return;
+    aa_stop(e->aaudio);
+    aa_close(e->aaudio);
+    e->aaudio = NULL;
+}
+
+/* Starts the loop: on AAudio's callback thread when it comes with real-time priority within
+ * half a second, otherwise on a thread of its own. Returns 0 or UA_ERR_MEMORY. */
+static int start_loop(struct engine *e) {
+    if (aaudio_available()) {
+        void *builder = NULL;
+        if (aa_create_builder(&builder) == 0 && builder) {
+            aa_set_performance(builder, 12); /* AAUDIO_PERFORMANCE_MODE_LOW_LATENCY */
+            aa_set_format(builder, 2);       /* AAUDIO_FORMAT_PCM_FLOAT */
+            aa_set_channels(builder, 1);
+            aa_set_callback(builder, aaudio_callback, e);
+            if (aa_open(builder, &e->aaudio) != 0) e->aaudio = NULL;
+            aa_delete_builder(builder);
+            if (e->aaudio && aa_start(e->aaudio) != 0) {
+                aa_close(e->aaudio);
+                e->aaudio = NULL;
+            }
+        }
+    }
+    if (e->aaudio) {
+        struct timespec until;
+        clock_gettime(CLOCK_REALTIME, &until);
+        until.tv_nsec += 500000000;
+        if (until.tv_nsec >= 1000000000) { until.tv_sec++; until.tv_nsec -= 1000000000; }
+        pthread_mutex_lock(&e->lock);
+        while (atomic_load(&e->mode) == 0) {
+            if (pthread_cond_timedwait(&e->changed, &e->lock, &until) != 0) break;
+        }
+        pthread_mutex_unlock(&e->lock);
+    }
+    decide(e, 2); /* no effect if the callback took the loop */
+    if (atomic_load(&e->mode) == 1) return 0;
+    close_aaudio(e);
+    if (pthread_create(&e->thread, NULL, event_thread, e) != 0) return UA_ERR_MEMORY;
+    return 0;
 }
 
 static void free_engine(struct engine *e) {
@@ -631,6 +762,8 @@ static void free_engine(struct engine *e) {
     free(e->in_block);
     free(e->xfade);
     free(e->out_block);
+    pthread_cond_destroy(&e->changed);
+    pthread_mutex_destroy(&e->lock);
     free(e);
 }
 
@@ -659,6 +792,8 @@ int ua_start(int fd, int rate, int packets, int transfers, int target, ua_proces
     if (running) { pthread_mutex_unlock(&running_lock); return UA_ERR_RUNNING; }
     struct engine *e = calloc(1, sizeof *e);
     if (!e) { pthread_mutex_unlock(&running_lock); return UA_ERR_MEMORY; }
+    pthread_mutex_init(&e->lock, NULL);
+    pthread_cond_init(&e->changed, NULL);
     int r;
     e->rate = rate > 0 ? rate : 48000;
     e->packets = packets < 1 ? 8 : packets > MAX_PACKETS ? MAX_PACKETS : packets;
@@ -736,7 +871,7 @@ int ua_start(int fd, int rate, int packets, int transfers, int target, ua_proces
         if ((r = libusb_submit_transfer(e->play_tx[i])) < 0) goto fail_running;
         atomic_fetch_add(&e->active, 1);
     }
-    if (pthread_create(&e->thread, NULL, event_thread, e) != 0) { r = UA_ERR_MEMORY; goto fail_running; }
+    if ((r = start_loop(e)) != 0) goto fail_running;
     stat_set(S_RUNNING, 1);
     if (info && info_len > 0) {
         snprintf(info, (size_t)info_len,
@@ -767,7 +902,15 @@ void ua_stop(void) {
     pthread_mutex_unlock(&running_lock);
     if (!e) return;
     atomic_store(&e->stop, 1);
-    pthread_join(e->thread, NULL);
+    if (atomic_load(&e->mode) == 1) {
+        /* the loop runs on AAudio's callback thread: wait for it, then close the stream */
+        pthread_mutex_lock(&e->lock);
+        while (!e->loop_done) pthread_cond_wait(&e->changed, &e->lock);
+        pthread_mutex_unlock(&e->lock);
+        close_aaudio(e);
+    } else {
+        pthread_join(e->thread, NULL);
+    }
     free_engine(e);
     stat_set(S_RUNNING, 0);
 }

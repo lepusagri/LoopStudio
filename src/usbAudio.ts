@@ -53,6 +53,8 @@ export type UsbAudioStatus = {
   implicitFeedback: number;
   /** How often the playback queue ran empty (handled too late; heard as a click). */
   late: number;
+  /** Whether the driver's thread has real-time priority (borrowed from AAudio). */
+  realtime: boolean;
   /** Whether Android gets performance hints for the thread. */
   hint: boolean;
   /** Whether the input runs through an effect chain. */

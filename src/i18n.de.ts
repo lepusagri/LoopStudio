@@ -1583,8 +1583,8 @@ export const de: Record<string, string> = {
   'packet errors {n}': 'Paketfehler {n}',
   'feedback {value}': 'Feedback {value}',
   'none (dry)': 'keine (trocken)',
-  'Cores {cores} · now on {cpu} · performance hint {hint}':
-    'Kerne {cores} · gerade auf {cpu} · Leistungshinweis {hint}',
+  'Real time {realtime} · cores {cores} · now on {cpu} · performance hint {hint}':
+    'Echtzeit {realtime} · Kerne {cores} · gerade auf {cpu} · Leistungshinweis {hint}',
   all: 'alle',
   'Effects load {mean} % (peak {peak} %)': 'Effekt-Last {mean} % (Spitze {peak} %)',
   '{mean} % (peak {peak} %)': '{mean} % (Spitze {peak} %)',

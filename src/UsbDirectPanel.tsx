@@ -220,7 +220,8 @@ export function UsbDirectPanel() {
               })}
             </p>
             <p>
-              {t('Cores {cores} · now on {cpu} · performance hint {hint}', {
+              {t('Real time {realtime} · cores {cores} · now on {cpu} · performance hint {hint}', {
+                realtime: status.realtime ? t('on') : t('off'),
                 cores: coreList(status.cpuMask) || t('all'),
                 cpu: status.cpu,
                 hint: status.hint ? t('on') : t('off'),
