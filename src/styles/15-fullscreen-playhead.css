@@ -102,12 +102,10 @@
   font-weight: 700;
 }
 .instrument-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 12px;
-  /* The side panel reaches the right edge of the screen. */
-  margin-right: -2vw;
 }
 .instrument-main {
   flex: 1;
@@ -116,18 +114,50 @@
   flex-direction: column;
   gap: 8px;
 }
+/* Transport and side panel lie over the notes and show after a touch on the sheet. */
+.instrument-side,
+.instrument-bar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.instrument-side.shown,
+.instrument-bar.shown {
+  opacity: 1;
+  pointer-events: auto;
+}
+.instrument-side {
+  position: absolute;
+  top: 0;
+  /* Reaches the right edge of the screen and stops above the transport. */
+  right: -2vw;
+  bottom: 76px;
+  z-index: 4;
+  display: flex;
+}
 .instrument-view .side-panel {
   position: relative;
   top: auto;
   height: auto;
   border-radius: 10px 0 0 10px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.3);
 }
 .instrument-bar {
+  position: absolute;
+  left: 2vw;
+  right: 2vw;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--k-dim);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--k-bg) 94%, transparent);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
 }
 .instrument-playback,
 .instrument-settings {

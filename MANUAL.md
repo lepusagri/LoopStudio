@@ -356,8 +356,8 @@ Oben rechts:
 - **Songtext-Vollbild** – ganzer Text mit Akkorden.
 - **Noten im Vollbild** – die eigene Spur bildschirmfüllend, Seite für Seite, für die
   Instrumentalisten.
-  Oben wechselst du das Instrument, unten steuerst du die Wiedergabe (±5 s, Play, Loop), und
-  rechts lässt sich das Panel Üben & Mix ein- und ausklappen (**P**).
+  Oben wechselst du das Instrument. Ein Tipp auf die Noten blendet die Wiedergabe (±5 s, Play,
+  Loop) und rechts das Panel Üben & Mix (**P** klappt es ein und aus) für zwei Sekunden ein.
 
 ---
 

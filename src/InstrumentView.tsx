@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import type { AlphaTabApi } from '@coderline/alphatab';
 import { ArrowLeft, ArrowRight, Minus, Moon, Pause, Play, Plus, Repeat2, Sun, Type, X } from 'lucide-react';
 import { karaokeAt } from './karaoke';
@@ -18,6 +18,8 @@ export type InstrumentSettings = {
 };
 const KEY = 'loopstudio.instrumentView';
 const SCALES = [1, 1.3, 1.7];
+/** How long the transport and the side panel stay over the notes after the last touch. */
+const HIDE_AFTER = 2000;
 
 export function loadInstrumentSettings(): InstrumentSettings {
   try {
@@ -128,9 +130,41 @@ export function InstrumentView({
     saveInstrumentSettings(next);
   }
 
+  // Transport and side panel lie over the notes: a touch on the sheet shows them, they hide again
+  // shortly after, but not while a finger or the mouse is on them or a list of choices is open.
+  const [controls, setControls] = useState(true);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef({ pointer: false, select: false });
+  const showControls = useCallback(() => {
+    setControls(true);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current =
+      held.current.pointer || held.current.select ? null : setTimeout(() => setControls(false), HIDE_AFTER);
+  }, []);
+  function hideControls() {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    setControls(false);
+  }
+  function hold(kind: 'pointer' | 'select', on: boolean) {
+    held.current[kind] = on;
+    showControls();
+  }
+  const overlay = {
+    onPointerEnter: () => hold('pointer', true),
+    onPointerLeave: () => hold('pointer', false),
+    onFocus: (event: FocusEvent) =>
+      event.target instanceof HTMLSelectElement ? hold('select', true) : showControls(),
+    onBlur: (event: FocusEvent) => {
+      if (event.target instanceof HTMLSelectElement) hold('select', false);
+    },
+  };
+
   useEffect(() => {
+    // The controls start shown and hide after a moment, as after a touch.
+    hideTimer.current = setTimeout(() => setControls(false), HIDE_AFTER);
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
+      else showControls();
     };
     window.addEventListener('keydown', close);
     let lock: { release: () => Promise<void> } | null = null;
@@ -147,10 +181,11 @@ export function InstrumentView({
       .catch(() => {});
     return () => {
       closed = true;
+      if (hideTimer.current) clearTimeout(hideTimer.current);
       window.removeEventListener('keydown', close);
       void lock?.release().catch(() => {});
     };
-  }, [onClose]);
+  }, [onClose, showControls]);
 
   useEffect(() => {
     let disposed = false,
@@ -304,16 +339,20 @@ export function InstrumentView({
         <div style={{ width: `${Math.round(progress * 1000) / 10}%` }} />
       </div>
       <div className="instrument-body">
-        <div className="instrument-main">
+        <div className="instrument-main" onClick={() => (controls ? hideControls() : showControls())}>
           {error && <p className="instrument-error">{error}</p>}
           <div className="instrument-sheet" ref={viewport}>
             <div ref={host} />
           </div>
           {lyricLine && <div className="instrument-lyrics">{lyricLine}</div>}
         </div>
-        {side}
+        {side && (
+          <div className={`instrument-side${controls ? ' shown' : ''}`} {...overlay}>
+            {side}
+          </div>
+        )}
       </div>
-      <div className="instrument-bar">
+      <div className={`instrument-bar${controls ? ' shown' : ''}`} {...overlay}>
         <div className="instrument-playback">
           <button className="karaoke-button" title={t('Back 5 seconds (←)')} onClick={() => onSeek(-5)}>
             <ArrowLeft size={20} />
