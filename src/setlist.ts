@@ -137,6 +137,28 @@ export function moveSong(id: string, from: number, to: number) {
   set({ setlists: value.setlists.map((s) => (s.id === id ? { ...s, songs } : s)), running });
 }
 
+/**
+ * A setlist from an export file: a setlist of the same name is updated (its songs replaced), else
+ * a new one is created. Returns its id.
+ */
+export function importSetlist(name: string, songs: SetlistSong[]): string {
+  const value = current();
+  const trimmed = name.trim().slice(0, 80);
+  const songsLimited = songs.slice(0, MAX_SONGS);
+  const existing = value.setlists.find((s) => s.name === trimmed);
+  if (existing) {
+    const running = value.running?.id === existing.id ? null : value.running;
+    set({
+      setlists: value.setlists.map((s) => (s.id === existing.id ? { ...s, songs: songsLimited } : s)),
+      running,
+    });
+    return existing.id;
+  }
+  const id = crypto.randomUUID();
+  set({ ...value, setlists: [...value.setlists, { id, name: trimmed, songs: songsLimited }] });
+  return id;
+}
+
 /** Runs a setlist from a song; returns the path to open. */
 export function startSetlist(id: string, index = 0): string | null {
   const value = current();

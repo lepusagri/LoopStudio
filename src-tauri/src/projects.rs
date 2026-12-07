@@ -568,7 +568,7 @@ fn list_recent(path: &Path) -> Result<Vec<RecentProject>, String> {
         )
     })
 }
-fn remember(app: &tauri::AppHandle, path: &Path, project: &Project) -> Result<(), String> {
+pub(crate) fn remember(app: &tauri::AppHandle, path: &Path, project: &Project) -> Result<(), String> {
     let index = recent(app)?;
     let mut list = list_recent(&index)?;
     let entry = RecentProject {
@@ -699,6 +699,155 @@ fn project_parts(manifest: &Path, project: &Project) -> Result<(PathBuf, Vec<Pat
         parts.push(media);
     }
     Ok((root, parts))
+}
+/// The files a project passes on in an export, with paths relative to its folder ('/' separated):
+/// the project file, the recording, the note data it refers to, the separated tracks they use and
+/// the rest of `assets/` (recorded takes only with `with_takes`). Hidden and temporary files and
+/// the user's own other files in the folder stay out. Missing tracks are reported, not fatal.
+pub(crate) struct ExportParts {
+    pub(crate) root: PathBuf,
+    pub(crate) name: String,
+    pub(crate) folder: String,
+    pub(crate) files: Vec<(String, PathBuf, u64)>,
+    pub(crate) takes_bytes: u64,
+    pub(crate) warnings: Vec<String>,
+}
+pub(crate) fn export_parts(manifest: &Path, with_takes: bool) -> Result<ExportParts, String> {
+    let (manifest, project) = project_at(manifest)?;
+    let root = manifest
+        .parent()
+        .ok_or(crate::tr!("Project folder missing", "Projektordner fehlt"))?
+        .to_path_buf();
+    let mut files: Vec<(String, PathBuf, u64)> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut warnings = Vec::new();
+    let mut add = |relative: String, path: PathBuf, files: &mut Vec<(String, PathBuf, u64)>| {
+        if seen.insert(relative.clone()) {
+            let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            files.push((relative, path, size));
+        }
+    };
+    let manifest_name = manifest
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or(crate::tr!("Invalid project file", "Ungültige Projektdatei"))?
+        .to_owned();
+    add(manifest_name, manifest.clone(), &mut files);
+    add(
+        project.media.file.clone(),
+        inside(&root, &project.media.file)?,
+        &mut files,
+    );
+    let mut stems = HashSet::new();
+    for id in refs(&project).collect::<HashSet<_>>() {
+        let relative = format!("materials/{id}.json");
+        add(relative.clone(), inside(&root, &relative)?, &mut files);
+        let value = read_material(&root, id)?;
+        for stem in value["analysis"]["stems"].as_array().into_iter().flatten() {
+            if let Some(path) = stem["path"].as_str() {
+                stems.insert(path.replace('\\', "/"));
+            }
+        }
+    }
+    let mut stems: Vec<_> = stems.into_iter().collect();
+    stems.sort();
+    for relative in stems {
+        match inside(&root, &relative) {
+            Ok(path) => add(relative, path, &mut files),
+            Err(_) => warnings.push(crate::trf!(
+                "{}: a separated track is missing on this device and is left out.",
+                "{}: Eine getrennte Spur fehlt auf diesem Gerät und wird ausgelassen.",
+                project.name
+            )),
+        }
+    }
+    let mut rest = Vec::new();
+    collect_assets(&root, &root.join("assets"), 0, &mut rest)?;
+    let mut takes_bytes = 0;
+    for (relative, path, size) in rest {
+        if relative.starts_with("assets/audio/") {
+            continue;
+        }
+        if relative.starts_with("assets/takes/") {
+            takes_bytes += size;
+            if !with_takes {
+                continue;
+            }
+        }
+        add(relative, path, &mut files);
+    }
+    let folder = root
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&project.name)
+        .to_owned();
+    Ok(ExportParts {
+        root,
+        name: project.name.clone(),
+        folder,
+        files,
+        takes_bytes,
+        warnings,
+    })
+}
+fn collect_assets(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<(String, PathBuf, u64)>,
+) -> Result<(), String> {
+    if depth > 8 {
+        return Ok(());
+    }
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name.starts_with('.') || name.ends_with(".tmp") || name.ends_with(".part") {
+            continue;
+        }
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        if metadata.is_dir() {
+            collect_assets(root, &path, depth + 1, out)?;
+        } else if metadata.is_file() {
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|e| e.to_string())?
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            out.push((relative, path, metadata.len()));
+        }
+    }
+    Ok(())
+}
+/// What makes two copies of a project the same song version: name, recording and loops. The
+/// workspace (last position, view) and the save time may differ.
+pub(crate) fn same_content(a: &Path, b: &[u8]) -> bool {
+    let Ok((_, mine)) = project_at(a) else {
+        return false;
+    };
+    let Ok(theirs) = serde_json::from_slice::<Project>(b) else {
+        return false;
+    };
+    let key = |p: &Project| {
+        let mut session = serde_json::to_value(&p.session).unwrap_or(Value::Null);
+        if let Some(session) = session.as_object_mut() {
+            // Practice speed and the key of the original recording are not part of the song.
+            session.remove("key");
+            session.remove("speed");
+        }
+        json!([p.name, p.media, session])
+    };
+    key(&mine) == key(&theirs)
 }
 fn size_of(path: &Path) -> u64 {
     match fs::symlink_metadata(path) {
@@ -877,7 +1026,7 @@ pub async fn save_project(
     .await
     .map_err(|e| e.to_string())?
 }
-fn folder_name(name: &str) -> Result<&str, String> {
+pub(crate) fn folder_name(name: &str) -> Result<&str, String> {
     let name = name.trim();
     let base = name.split('.').next().unwrap_or("").to_ascii_uppercase();
     if name.is_empty()

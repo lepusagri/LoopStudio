@@ -124,6 +124,20 @@ C:\Repositories\LoopStudio\.installer\android\sdk\platform-tools\adb.exe install
   verwenden.
 - Songtexte als LRC mit `[mm:ss.xx]` pro Zeile und `<mm:ss.xx>` pro Wort (`src/lyrics.ts`).
 
+## Export und Import (.lspack)
+
+- `src-tauri/src/project_exchange.rs`, `src/projectExchange.ts`, `src/ExchangePanels.tsx`: Ein
+  Projekt oder eine Setlist mit allen Projekten als eine `.lspack`-Datei (ZIP, ungepackt
+  gespeichert, Crate `zip` ohne Features). Darin `pack.json` (Projektliste mit SHA-256 je Datei,
+  Setlist als Indizes) und `projects/<n>/<relativer Pfad>`.
+- Welche Dateien mitgehen, bestimmt `projects::export_parts`: Projektdatei, Aufnahme, referenzierte
+  `materials/`, deren Stems und der Rest von `assets/`; Takes nur auf Wunsch, eigene Dateien des
+  Nutzers und versteckte Dateien nie.
+- Import: neue Projekte entstehen in einem versteckten `.import-*`-Ordner und werden erst am Ende
+  umbenannt. „Gleicher Stand“ = gleicher Name, gleiche Aufnahme, gleiche Session (ohne `key` und
+  `speed`) und alle Dateien gleich. Eine Setlist gleichen Namens wird aktualisiert.
+- Auf Android noch ausgeblendet: dort gibt es bisher keine Dateiauswahl (content-URIs).
+
 ## Band-Session
 
 Konzept: https://claude.ai/artifact/YNxXdSd5W624SEPdpSSohF

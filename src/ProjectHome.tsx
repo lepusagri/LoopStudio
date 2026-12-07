@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { FolderOpen, FolderX, Plus, Play, Repeat2, FileAudio, Server, MoreHorizontal } from 'lucide-react';
+import {
+  FolderOpen,
+  FolderX,
+  Plus,
+  Play,
+  Repeat2,
+  FileAudio,
+  Server,
+  MoreHorizontal,
+  PackageOpen,
+} from 'lucide-react';
 import type { Session } from './music';
 import { projectSize, type NewProject, type RecentProject } from './projects';
 import { androidPreview } from './platform';
@@ -10,6 +20,7 @@ import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
 import { mediaFileName } from './projects';
 import { SetlistPanel } from './SetlistPanel';
 import { MasterButton } from './MasterButton';
+import { ExportPanel, ImportPanel, choosePack } from './ExchangePanels';
 
 type Props = {
   projects: RecentProject[];
@@ -53,6 +64,9 @@ export function ProjectHome({
   const [menu, setMenu] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ project: RecentProject; size: number | null } | null>(null);
   const missing = projects.filter((item) => item.missing);
+  /** The project being exported, and the export file being imported. */
+  const [exporting, setExporting] = useState<string | null>(null);
+  const [importing, setImporting] = useState<string | null>(null);
   function askDelete(project: RecentProject) {
     setMenu(null);
     setConfirm({ project, size: null });
@@ -111,6 +125,14 @@ export function ProjectHome({
         filters: [{ name: t('LoopStudio project'), extensions: ['loopstudio'] }],
       });
       if (typeof path === 'string') onOpen(path);
+    } catch (e) {
+      setLocalError(String(e));
+    }
+  }
+  async function chooseImport() {
+    try {
+      const path = await choosePack();
+      if (path) setImporting(path);
     } catch (e) {
       setLocalError(String(e));
     }
@@ -202,6 +224,14 @@ export function ProjectHome({
             onClick={() => void chooseProject()}
           >
             <FolderOpen size={17} /> {t('Open project')}
+          </button>
+          <button
+            className="button subtle"
+            disabled={!!busy || !isTauri() || androidPreview}
+            title={t('Import projects or a setlist that someone exported')}
+            onClick={() => void chooseImport()}
+          >
+            <PackageOpen size={17} /> {t('Import …')}
           </button>
           <MasterButton onError={setLocalError} />
           {current && (
@@ -343,6 +373,15 @@ export function ProjectHome({
             </form>
           </section>
         )}
+        {importing && (
+          <ImportPanel
+            key={importing}
+            path={importing}
+            parent={parent}
+            onDone={onRefresh}
+            onClose={() => setImporting(null)}
+          />
+        )}
         {busy && (
           <div className="notice" role="status">
             {busy}
@@ -426,6 +465,17 @@ export function ProjectHome({
                   >
                     {t('Remove from the list')}
                   </button>
+                  {!androidPreview && (
+                    <button
+                      className="button subtle"
+                      onClick={() => {
+                        setMenu(null);
+                        setExporting(item.path);
+                      }}
+                    >
+                      {t('Export …')}
+                    </button>
+                  )}
                   {item.path === openPath ? (
                     <small>{t('Open in the studio: to delete it, open another project first.')}</small>
                   ) : (
@@ -434,6 +484,14 @@ export function ProjectHome({
                     </button>
                   )}
                 </div>
+              )}
+              {exporting === item.path && (
+                <ExportPanel
+                  paths={[item.path]}
+                  setlistName={null}
+                  name={item.name}
+                  onClose={() => setExporting(null)}
+                />
               )}
               {confirm?.project.path === item.path && (
                 <div className="project-confirm" role="alertdialog" aria-label={t('Delete project')}>
