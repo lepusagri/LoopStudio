@@ -601,11 +601,20 @@ static void LIBUSB_CALL playback_done(struct libusb_transfer *t) {
     if (e->hint) hint_report(e->hint, now_ns() - started);
 }
 
+/* The scheduling policy without SCHED_RESET_ON_FORK, which Android sets on the real-time
+ * threads it hands out (0x40000001: SCHED_FIFO with that flag). */
+#ifndef SCHED_RESET_ON_FORK
+#define SCHED_RESET_ON_FORK 0x40000000
+#endif
+static int realtime_policy(int policy) {
+    policy &= ~SCHED_RESET_ON_FORK;
+    return policy == SCHED_FIFO || policy == SCHED_RR;
+}
+
 static void event_loop(struct engine *e) {
     /* THREAD_PRIORITY_URGENT_AUDIO, as Android allows apps for audio threads */
     setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -19);
-    int policy = sched_getscheduler(0);
-    stat_set(S_REALTIME, policy == SCHED_FIFO || policy == SCHED_RR);
+    stat_set(S_REALTIME, realtime_policy(sched_getscheduler(0)));
     hold_to_fast_cores();
     start_hint(e);
     while (!atomic_load(&e->stop) || atomic_load(&e->active) > 0) {
@@ -707,9 +716,9 @@ static int32_t aaudio_callback(void *stream, void *user, void *data, int32_t fra
     struct engine *e = user;
     memset(data, 0, sizeof(float) * (size_t)(frames > 0 ? frames : 0));
     int policy = sched_getscheduler(0);
-    int realtime = policy == SCHED_FIFO || policy == SCHED_RR;
+    int realtime = realtime_policy(policy);
     int expected = 0;
-    stat_set(S_RT_POLICY, policy);
+    stat_set(S_RT_POLICY, policy & ~SCHED_RESET_ON_FORK);
     if (!realtime) {
         /* give the stream up; start_loop tries the next or its own thread */
         pthread_mutex_lock(&e->lock);
