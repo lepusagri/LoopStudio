@@ -1566,4 +1566,8 @@ export const de: Record<string, string> = {
   'Jam · connection interrupted': 'Jam · Verbindung unterbrochen',
   'Jam · many dropouts – a larger buffer?': 'Jam · viele Aussetzer – Puffer vergrößern?',
   'Jam · connected with {peer} · {ms} ms': 'Jam · verbunden mit {peer} · {ms} ms',
+  'USB audio needs the Android app.': 'USB-Audio braucht die Android-App.',
+  'No USB audio interface is connected.': 'Es ist kein USB-Audio-Interface angeschlossen.',
+  'LoopStudio was not allowed to use the USB interface.':
+    'LoopStudio hat keine Erlaubnis für das USB-Interface bekommen.',
 };

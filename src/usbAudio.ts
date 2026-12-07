@@ -1,0 +1,99 @@
+import { invoke } from '@tauri-apps/api/core';
+import { t } from './i18n';
+
+/**
+ * Android: the USB audio driver in the app (prototype, see src-tauri/src/usb_audio.rs). The
+ * device is opened by MainActivity (scripts/android/MainActivity.kt), which takes its audio
+ * interfaces from Android; the driver then streams past Android's audio stack.
+ */
+type UsbBridge = {
+  usbAudioDevices?(): string;
+  requestUsbAudio?(): void;
+  openUsbAudio?(): number;
+  closeUsbAudio?(): void;
+};
+
+export type UsbAudioDevice = { name: string; vendor: number; product: number };
+
+export type UsbAudioOptions = {
+  packets?: number;
+  transfers?: number;
+  target?: number;
+  input?: number;
+  gain?: number;
+};
+
+export type UsbAudioStatus = {
+  running: boolean;
+  rate: number;
+  inputChannels: number;
+  outputChannels: number;
+  inputBits: number;
+  outputBits: number;
+  highSpeed: boolean;
+  packetsPerTransfer: number;
+  transfers: number;
+  inputPackets: number;
+  outputPackets: number;
+  underrunFrames: number;
+  droppedFrames: number;
+  feedback: number;
+  ringFill: number;
+  packetErrors: number;
+  latencyMs: number;
+  feedbackPackets: number;
+};
+
+function bridge(): UsbBridge | undefined {
+  return (globalThis as { LoopStudioAndroid?: UsbBridge }).LoopStudioAndroid;
+}
+
+/** Whether this build can drive USB audio itself (Android with a current APK). */
+export function usbAudioAvailable(): boolean {
+  const b = bridge();
+  return !!(b?.usbAudioDevices && b.openUsbAudio);
+}
+
+/** The attached USB audio devices. */
+export function usbAudioDevices(): UsbAudioDevice[] {
+  try {
+    return JSON.parse(bridge()?.usbAudioDevices?.() ?? '[]') as UsbAudioDevice[];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Asks Android for the device (its own dialog, up to a minute), opens it and starts the driver.
+ * Returns what the driver found.
+ */
+export async function startUsbAudio(options: UsbAudioOptions = {}): Promise<string> {
+  const b = bridge();
+  if (!b?.openUsbAudio || !b.requestUsbAudio) throw new Error(t('USB audio needs the Android app.'));
+  let fd = b.openUsbAudio();
+  if (fd < 0) {
+    if (usbAudioDevices().length === 0) throw new Error(t('No USB audio interface is connected.'));
+    b.requestUsbAudio();
+    for (let waited = 0; fd < 0 && waited < 60_000; waited += 250) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      fd = b.openUsbAudio();
+    }
+    if (fd < 0) throw new Error(t('LoopStudio was not allowed to use the USB interface.'));
+  }
+  try {
+    return await invoke<string>('usb_audio_start', { fd, options });
+  } catch (error) {
+    b.closeUsbAudio?.();
+    throw error;
+  }
+}
+
+/** Stops the driver and gives the device back to Android. */
+export async function stopUsbAudio(): Promise<void> {
+  await invoke('usb_audio_stop');
+  bridge()?.closeUsbAudio?.();
+}
+
+export function usbAudioStatus(): Promise<UsbAudioStatus> {
+  return invoke<UsbAudioStatus>('usb_audio_status');
+}

@@ -19,5 +19,42 @@ fn main() {
         }
         build.compile("signalsmith_stretch");
     }
+    // Android: libusb (LGPL-2.1) and the USB audio driver on it (src/usb_audio.rs).
+    if target == "android" {
+        println!("cargo:rerun-if-changed=vendor/libusb");
+        println!("cargo:rerun-if-changed=vendor/usb_audio");
+        let mut build = cc::Build::new();
+        build
+            .include("vendor/libusb/android")
+            .include("vendor/libusb/libusb")
+            .include("vendor/libusb/libusb/os")
+            .flag("-fvisibility=hidden")
+            .flag("-pthread")
+            .opt_level(2)
+            .warnings(false);
+        for file in [
+            "core.c",
+            "descriptor.c",
+            "hotplug.c",
+            "io.c",
+            "sync.c",
+            "strerror.c",
+            "os/linux_usbfs.c",
+            "os/events_posix.c",
+            "os/threads_posix.c",
+            "os/linux_netlink.c",
+        ] {
+            build.file(format!("vendor/libusb/libusb/{file}"));
+        }
+        build.compile("usb1");
+        cc::Build::new()
+            .include("vendor/libusb/libusb")
+            .file("vendor/usb_audio/usb_audio.c")
+            .flag("-std=c11")
+            .define("_GNU_SOURCE", None)
+            .opt_level(3)
+            .compile("usb_audio");
+        println!("cargo:rustc-link-lib=log");
+    }
     tauri_build::build()
 }

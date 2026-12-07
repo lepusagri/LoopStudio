@@ -42,6 +42,7 @@ mod tab_tools;
 #[cfg(feature = "python-tab-tools")]
 #[path = "tab_tools_python.rs"]
 mod tab_tools;
+mod usb_audio;
 mod web_access;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -402,6 +403,9 @@ pub fn run() {
             native_audio::engine::native_engine_take,
             native_audio::engine::native_engine_fx,
             native_audio::engine::native_monitor,
+            usb_audio::usb_audio_start,
+            usb_audio::usb_audio_stop,
+            usb_audio::usb_audio_status,
             native_audio::fx::commands::native_fx_builtins,
             native_audio::fx::commands::fx_presets,
             native_audio::fx::commands::fx_preset_save,
