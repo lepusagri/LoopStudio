@@ -58,12 +58,14 @@ try {
     $activity=Get-ChildItem (Join-Path $root 'src-tauri/gen/android/app/src/main/java') -Recurse -Filter MainActivity.kt | Select-Object -First 1
     if(-not $activity){throw 'MainActivity.kt not found in the Android project'}
     $activityText=[IO.File]::ReadAllText($activity.FullName)
-    # Rewritten when the bridge lacks a newer part (here: the microphone), also in an existing project.
-    if($activityText -notmatch 'hasMicrophone'){
-        $package=([regex]'(?m)^package\s+[\w.]+').Match($activityText).Value
-        if(-not $package){throw 'MainActivity.kt has no package line'}
-        $body=[IO.File]::ReadAllText((Join-Path $root 'scripts/android/MainActivity.kt'))
-        [IO.File]::WriteAllText($activity.FullName,$package+"`n`n"+$body)
+    # Rewritten whenever it differs from scripts/android/MainActivity.kt, also in an existing
+    # project (a check for one newer part missed later additions such as the USB bridge).
+    $package=([regex]'(?m)^package\s+[\w.]+').Match($activityText).Value
+    if(-not $package){throw 'MainActivity.kt has no package line'}
+    $body=[IO.File]::ReadAllText((Join-Path $root 'scripts/android/MainActivity.kt'))
+    $wanted=$package+"`n`n"+$body
+    if($activityText -ne $wanted){
+        [IO.File]::WriteAllText($activity.FullName,$wanted)
     }
     # ONNX Runtime for Android (MIT) supplies libonnxruntime.so for the fingering model.
     # Keep the version in step with setup-analysis.ps1 (desktop runtime).
