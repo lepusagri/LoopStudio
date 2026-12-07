@@ -43,9 +43,17 @@ App läuft 7 Tage; Developer-Account: dauerhaft und TestFlight).
 Grenzen der kostenlosen Apple-ID: App läuft 7 Tage (danach in Sideloadly neu installieren,
 Daten bleiben), höchstens 3 selbst signierte Apps gleichzeitig.
 
+## Native Audio-Engine
+
+Läuft wie unter Android über cpal, hier auf CoreAudio (`src-tauri/src/native_audio/`). Vor dem
+ersten Stream stellt `ios_session.rs` die Audiositzung auf Wiedergabe + Aufnahme
+(PlayAndRecord, Lautsprecher statt Hörmuschel, 48 kHz bevorzugt). Ein USB-C-Interface
+(z. B. Scarlett Solo) wird dann für Ein- und Ausgabe genutzt; iOS kennt nur ein Gerät, die
+Eingänge erscheinen als Kanäle. Puffergröße aus den Audio-Einstellungen geht als bevorzugte
+IO-Dauer an die Sitzung. In der App: Globale Einstellungen → Audio → Modus „Native“.
+
 ## Offen
 
-- Native Audio-Engine (CoreAudio über cpal), Aufnahme, Live-Mithören.
 - Effekt-Plugins: auf iOS AUv3 statt VST; NAM läuft intern.
 - ONNX Runtime für iOS (Griffzuordnung, Noten aus Foto, Spurtrennung) – iOS lädt keine
   nachgeladenen Bibliotheken, die Laufzeit muss fest eingebunden werden.

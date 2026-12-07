@@ -18,8 +18,7 @@ mod jam;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 #[path = "jam_mobile.rs"]
 mod jam;
-// The engine's side of a jam lives in the player, which also runs on Android.
-#[cfg(not(target_os = "ios"))]
+// The engine's side of a jam lives in the player, which also runs on Android and iOS.
 #[path = "../../shared/jam_ring.rs"]
 mod jam_ring;
 mod jellyfin;

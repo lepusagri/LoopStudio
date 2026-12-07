@@ -449,7 +449,7 @@ fn open_input(
     let config = cpal::StreamConfig {
         channels,
         sample_rate,
-        buffer_size: if settings.mode == Mode::Asio || cfg!(target_os = "android") {
+        buffer_size: if settings.mode == Mode::Asio || cfg!(any(target_os = "android", target_os = "ios")) {
             settings
                 .buffer_size
                 .map(cpal::BufferSize::Fixed)

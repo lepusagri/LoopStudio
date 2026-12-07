@@ -2449,6 +2449,7 @@ dependencies = [
  "memmap2",
  "midir",
  "nam-rs",
+ "objc2-avf-audio",
  "ort",
  "realfft",
  "reqwest 0.12.28",

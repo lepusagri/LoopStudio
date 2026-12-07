@@ -788,7 +788,7 @@ pub fn open_device(app: &tauri::AppHandle) -> Option<(devices::Mode, cpal::Devic
 }
 
 /// The open engine's sample rate, if any.
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 pub fn sample_rate(app: &tauri::AppHandle) -> Option<u32> {
     let state = app.state::<NativeEngineState>();
     let engine = state.0.lock().ok()?;
@@ -796,7 +796,7 @@ pub fn sample_rate(app: &tauri::AppHandle) -> Option<u32> {
 }
 
 /// Gives the open engine a jam session's rings (none: ends the jam there).
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 pub fn attach_jam(
     app: &tauri::AppHandle,
     link: Option<(JamLink, Arc<crate::jam_ring::Region>)>,
@@ -815,7 +815,7 @@ pub fn attach_jam(
 }
 
 /// Sends a jam setting to the open engine (none open: nothing to do).
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 pub fn jam_command(app: &tauri::AppHandle, command: Command) {
     let state = app.state::<NativeEngineState>();
     let Ok(engine) = state.0.lock() else {

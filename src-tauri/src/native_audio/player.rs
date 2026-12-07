@@ -75,22 +75,22 @@ pub enum Command {
     /// Silences the recording and the tracks (to hear the take alone).
     SongMuted(bool),
     /// A jam session's rings (see `crate::jam`), or none. Not sent on Android yet.
-    #[cfg_attr(target_os = "android", allow(dead_code))]
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
     Jam(Option<JamLink>),
     /// Whether the jam sends the whole mix (song and playing) or only the monitored inputs.
-    #[cfg_attr(target_os = "android", allow(dead_code))]
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
     JamSendSong(bool),
     /// The level of what comes from the network.
-    #[cfg_attr(target_os = "android", allow(dead_code))]
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
     JamGain(f32),
     /// Frames to keep waiting from the network (the jitter buffer).
-    #[cfg_attr(target_os = "android", allow(dead_code))]
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
     JamBuffer(usize),
 }
 
 /// A jam session as the player sees it: what it hears goes out through `send`, what the others
 /// play comes in through `receive` (both stereo, at the device's rate).
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 pub struct JamLink {
     pub send: Ring,
     pub receive: Ring,
