@@ -210,11 +210,9 @@ pub fn usb_audio_start(fd: i32, options: Option<UsbAudioOptions>) -> Result<Stri
         };
         let mut slot = PROCESSOR.lock().map_err(|e| e.to_string())?;
         if slot.is_some() {
-            return Err(crate::tr!(
-                "USB audio is already running.",
-                "USB-Audio läuft bereits."
-            )
-            .into());
+            return Err(
+                crate::tr!("USB audio is already running.", "USB-Audio läuft bereits.").into(),
+            );
         }
         reset_load();
         let mut info = vec![0u8; 256];
@@ -284,19 +282,23 @@ pub fn usb_audio_stop() {
 #[tauri::command]
 pub fn usb_audio_status() -> serde_json::Value {
     #[allow(unused_mut)]
-    let mut v = [0i64; 18];
+    let mut v = [0i64; 21];
     #[allow(unused_mut)]
     let (mut fx, mut peak, mut mean) = (false, 0.0, 0.0);
     #[cfg(target_os = "android")]
     {
         use std::sync::atomic::Ordering;
-        // SAFETY: room for the 18 counters asked for.
+        // SAFETY: room for the 21 counters asked for.
         unsafe { ffi::ua_status(v.as_mut_ptr(), v.len() as i32) };
         fx = PROCESSOR.lock().map(|p| p.is_some()).unwrap_or(false);
         peak = fx_path::PEAK_LOAD.swap(0, Ordering::Relaxed) as f64 / 10.0;
         let busy = fx_path::BUSY_US.swap(0, Ordering::Relaxed) as f64;
         let audio = fx_path::AUDIO_US.swap(0, Ordering::Relaxed) as f64;
-        mean = if audio > 0.0 { busy / audio * 100.0 } else { 0.0 };
+        mean = if audio > 0.0 {
+            busy / audio * 100.0
+        } else {
+            0.0
+        };
     }
     serde_json::json!({
         "running": v[0] != 0,
@@ -317,6 +319,9 @@ pub fn usb_audio_status() -> serde_json::Value {
         "packetErrors": v[15],
         "latencyMs": v[16] as f64 / 1000.0,
         "feedbackPackets": v[17],
+        "cpuMask": v[18],
+        "cpu": v[19],
+        "hint": v[20] != 0,
         "effects": fx,
         "loadPeak": peak,
         "loadMean": mean,

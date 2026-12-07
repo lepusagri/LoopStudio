@@ -17,6 +17,20 @@ const buffers: { id: string; label: string; packets: number; transfers: number }
   { id: 'large', label: 'large · 2 ms × 4', packets: 16, transfers: 4 },
 ];
 
+/** The cores in a bit mask, as "4–7" or "3, 5". */
+function coreList(mask: number): string {
+  const cores: number[] = [];
+  for (let c = 0; c < 53; c++) if (Math.floor(mask / 2 ** c) % 2 === 1) cores.push(c);
+  const ranges: string[] = [];
+  for (let i = 0; i < cores.length;) {
+    let j = i;
+    while (j + 1 < cores.length && cores[j + 1] === cores[j] + 1) j++;
+    ranges.push(j > i ? `${cores[i]}–${cores[j]}` : String(cores[i]));
+    i = j + 1;
+  }
+  return ranges.join(', ');
+}
+
 /**
  * Android: the USB audio driver in the app (test). Passes an input of the USB interface
  * straight to its outputs, past Android's audio stack, and shows the driver's counters.
@@ -191,6 +205,13 @@ export function UsbDirectPanel() {
               {t('packet errors {n}', { n: status.packetErrors })} ·{' '}
               {t('feedback {value}', {
                 value: status.feedbackPackets ? status.feedback.toFixed(4) : t('none'),
+              })}
+            </p>
+            <p>
+              {t('Cores {cores} · now on {cpu} · performance hint {hint}', {
+                cores: coreList(status.cpuMask) || t('all'),
+                cpu: status.cpu,
+                hint: status.hint ? t('on') : t('off'),
               })}
             </p>
             {status.effects && (

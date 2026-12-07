@@ -14,14 +14,20 @@
  *   fills a ring, each playback transfer takes as many frames as the feedback asks for, has them
  *   processed (a callback, or a plain pass-through of one input) and sends them.
  *
+ * The thread runs on the fastest cores only (where the device has faster and slower ones) and
+ * tells Android how long its work may take (performance hints, Android 13), so that it is not
+ * moved to a slow core or clocked down in the middle of a song.
+ *
  * Prototype: one device at a time, 32/24/16-bit PCM, high or full speed.
  */
 
 #include <libusb.h>
 
+#include <dlfcn.h>
 #include <errno.h>
 #include <math.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -29,6 +35,7 @@
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
+#include <time.h>
 #include <unistd.h>
 
 typedef void (*ua_process_fn)(void *user, const float *in, int in_channels, float *out,
@@ -65,6 +72,9 @@ enum Stat {
     S_PACKET_ERRORS,
     S_LATENCY_US,
     S_FEEDBACK_PACKETS,
+    S_CPU_MASK, /* the cores the thread is held to; 0: all (not pinned) */
+    S_CPU,      /* the core the last playback transfer was filled on */
+    S_HINT,     /* 1 while a performance hint session runs */
     S_STAT_COUNT
 };
 
@@ -122,6 +132,7 @@ struct engine {
     float gain;
 
     pthread_t thread;
+    void *hint; /* APerformanceHintSession, created and used on the thread only */
     atomic_int stop;
     int cancelled;
 };
@@ -321,6 +332,83 @@ static void LIBUSB_CALL feedback_done(struct libusb_transfer *t) {
     if (libusb_submit_transfer(t) < 0) atomic_fetch_sub(&e->active, 1);
 }
 
+/* Android's performance hints (NDK, API 33), looked up at run time: older systems lack them. */
+static void *(*hint_manager)(void);
+static void *(*hint_create)(void *manager, const int32_t *tids, size_t count, int64_t target_ns);
+static int (*hint_report)(void *session, int64_t actual_ns);
+static void (*hint_close)(void *session);
+
+static int hints_available(void) {
+    static int looked;
+    if (!looked) {
+        looked = 1;
+        void *lib = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
+        if (lib) {
+            hint_manager = (void *(*)(void))dlsym(lib, "APerformanceHint_getManager");
+            hint_create = (void *(*)(void *, const int32_t *, size_t, int64_t))dlsym(
+                lib, "APerformanceHint_createSession");
+            hint_report = (int (*)(void *, int64_t))dlsym(lib, "APerformanceHint_reportActualWorkDuration");
+            hint_close = (void (*)(void *))dlsym(lib, "APerformanceHint_closeSession");
+        }
+    }
+    return hint_manager && hint_create && hint_report && hint_close;
+}
+
+static int64_t now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+}
+
+/* The cores of all but the slowest cluster, by their highest clock; 0 when all are alike. */
+static uint64_t fast_cores(void) {
+    long freq[64];
+    long top = 0, low = 0;
+    for (int c = 0; c < 64; c++) {
+        char path[96];
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", c);
+        freq[c] = 0;
+        FILE *f = fopen(path, "r");
+        if (!f) continue;
+        if (fscanf(f, "%ld", &freq[c]) != 1) freq[c] = 0;
+        fclose(f);
+        if (freq[c] <= 0) continue;
+        if (freq[c] > top) top = freq[c];
+        if (low == 0 || freq[c] < low) low = freq[c];
+    }
+    if (top == 0 || top == low) return 0;
+    uint64_t mask = 0;
+    for (int c = 0; c < 64; c++) {
+        if (freq[c] > low) mask |= (uint64_t)1 << c;
+    }
+    return mask;
+}
+
+static void hold_to_fast_cores(void) {
+    uint64_t mask = fast_cores();
+    if (mask) {
+        cpu_set_t set;
+        CPU_ZERO(&set);
+        for (int c = 0; c < 64; c++) {
+            if (mask & ((uint64_t)1 << c)) CPU_SET(c, &set);
+        }
+        if (sched_setaffinity(0, sizeof set, &set) != 0) mask = 0;
+    }
+    stat_set(S_CPU_MASK, (int64_t)mask);
+}
+
+/* A hint session for this thread: one playback transfer's worth of audio per cycle. */
+static void start_hint(struct engine *e) {
+    stat_set(S_HINT, 0);
+    if (!hints_available()) return;
+    void *manager = hint_manager();
+    if (!manager) return;
+    int32_t tid = (int32_t)syscall(SYS_gettid);
+    int64_t interval_ns = e->speed >= LIBUSB_SPEED_HIGH ? 125000 : 1000000;
+    e->hint = hint_create(manager, &tid, 1, interval_ns * e->packets);
+    stat_set(S_HINT, e->hint ? 1 : 0);
+}
+
 /* Fills a playback transfer: frames per packet from the feedback, input from the ring. */
 static void fill_playback(struct engine *e, struct libusb_transfer *t) {
     int out_ch = e->play.channels;
@@ -393,6 +481,7 @@ static void fill_playback(struct engine *e, struct libusb_transfer *t) {
 
 static void LIBUSB_CALL playback_done(struct libusb_transfer *t) {
     struct engine *e = t->user_data;
+    int64_t started = e->hint ? now_ns() : 0;
     if (t->status == LIBUSB_TRANSFER_CANCELLED || t->status == LIBUSB_TRANSFER_NO_DEVICE ||
         atomic_load(&e->stop)) {
         atomic_fetch_sub(&e->active, 1);
@@ -404,12 +493,16 @@ static void LIBUSB_CALL playback_done(struct libusb_transfer *t) {
     stat_add(S_OUT_PACKETS, t->num_iso_packets);
     fill_playback(e, t);
     if (libusb_submit_transfer(t) < 0) atomic_fetch_sub(&e->active, 1);
+    stat_set(S_CPU, sched_getcpu());
+    if (e->hint) hint_report(e->hint, now_ns() - started);
 }
 
 static void *event_thread(void *arg) {
     struct engine *e = arg;
     /* THREAD_PRIORITY_URGENT_AUDIO, as Android allows apps for audio threads */
     setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -19);
+    hold_to_fast_cores();
+    start_hint(e);
     while (!atomic_load(&e->stop) || atomic_load(&e->active) > 0) {
         struct timeval tv = {0, 100000};
         int r = libusb_handle_events_timeout_completed(e->ctx, &tv, NULL);
@@ -426,6 +519,11 @@ static void *event_thread(void *arg) {
             }
         }
     }
+    if (e->hint) {
+        hint_close(e->hint);
+        e->hint = NULL;
+    }
+    stat_set(S_HINT, 0);
     return NULL;
 }
 

@@ -45,6 +45,12 @@ export type UsbAudioStatus = {
   packetErrors: number;
   latencyMs: number;
   feedbackPackets: number;
+  /** The cores the driver's thread is held to, as a bit mask; 0: all of them. */
+  cpuMask: number;
+  /** The core it ran on last. */
+  cpu: number;
+  /** Whether Android gets performance hints for the thread. */
+  hint: boolean;
   /** Whether the input runs through an effect chain. */
   effects: boolean;
   /** Time in the chain over the audio's duration since the last status, in percent. */

@@ -1583,6 +1583,9 @@ export const de: Record<string, string> = {
   'packet errors {n}': 'Paketfehler {n}',
   'feedback {value}': 'Feedback {value}',
   'none (dry)': 'keine (trocken)',
+  'Cores {cores} · now on {cpu} · performance hint {hint}':
+    'Kerne {cores} · gerade auf {cpu} · Leistungshinweis {hint}',
+  all: 'alle',
   'Effects load {mean} % (peak {peak} %)': 'Effekt-Last {mean} % (Spitze {peak} %)',
   'Drives the USB interface itself, past Android’s audio: the chosen input goes to the interface’s outputs, through the chosen effects. Start with headphones and a low volume.':
     'Steuert das USB-Interface selbst an, an Androids Audio vorbei: Der gewählte Eingang geht durch die gewählten Effekte auf die Ausgänge des Interfaces. Mit Kopfhörern und niedriger Lautstärke beginnen.',
