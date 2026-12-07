@@ -2450,7 +2450,6 @@ dependencies = [
  "memmap2",
  "midir",
  "nam-rs",
- "ndk",
  "ort",
  "realfft",
  "reqwest 0.12.28",

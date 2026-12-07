@@ -3,7 +3,9 @@
 //! "LoopStudio Native Audio und ASIO". Not on iOS: there the commands answer that the engine is
 //! unavailable, and the app keeps the browser engine.
 
+// Android: the engine on Oboe; `engine.rs` and `recorder.rs` use it as `android_duplex`.
 #[cfg(target_os = "android")]
+#[path = "android_oboe.rs"]
 mod android_duplex;
 #[cfg(not(target_os = "ios"))]
 mod decode;
