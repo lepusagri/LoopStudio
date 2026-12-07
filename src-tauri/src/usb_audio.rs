@@ -315,9 +315,9 @@ pub fn usb_audio_stop() {
 /// The driver's counters into `v`, and the effects: whether they run, their load (peak and
 /// mean, in percent) and each link's.
 #[cfg(target_os = "android")]
-fn effects_status(v: &mut [i64; 24]) -> (bool, f64, f64, Vec<serde_json::Value>) {
+fn effects_status(v: &mut [i64; 28]) -> (bool, f64, f64, Vec<serde_json::Value>) {
     use std::sync::atomic::Ordering;
-    // SAFETY: room for the 24 counters asked for.
+    // SAFETY: room for the 28 counters asked for.
     unsafe { ffi::ua_status(v.as_mut_ptr(), v.len() as i32) };
     let fx = PROCESSOR.lock().map(|p| p.is_some()).unwrap_or(false);
     let peak = fx_path::PEAK_LOAD.swap(0, Ordering::Relaxed) as f64 / 10.0;
@@ -352,7 +352,7 @@ fn effects_status(v: &mut [i64; 24]) -> (bool, f64, f64, Vec<serde_json::Value>)
 #[tauri::command]
 pub fn usb_audio_status() -> serde_json::Value {
     #[allow(unused_mut)]
-    let mut v = [0i64; 24];
+    let mut v = [0i64; 28];
     #[cfg(target_os = "android")]
     let (fx, peak, mean, links) = effects_status(&mut v);
     #[cfg(not(target_os = "android"))]
@@ -382,6 +382,10 @@ pub fn usb_audio_status() -> serde_json::Value {
         "implicitFeedback": v[21] as f64 / 65536.0,
         "late": v[22],
         "realtime": v[23] != 0,
+        "realtimeReason": v[24],
+        "realtimePerformance": v[25],
+        "realtimeSharing": v[26],
+        "realtimePolicy": v[27],
         "effects": fx,
         "loadPeak": peak,
         "loadMean": mean,

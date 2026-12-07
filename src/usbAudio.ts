@@ -55,6 +55,16 @@ export type UsbAudioStatus = {
   late: number;
   /** Whether the driver's thread has real-time priority (borrowed from AAudio). */
   realtime: boolean;
+  /**
+   * How the real-time thread went: 0 not tried, 1 no AAudio, 2 no stream opened, 3 no callback,
+   * 4 callbacks without real time, 5 running on it.
+   */
+  realtimeReason: number;
+  /** The last AAudio stream's performance mode (12: low latency), sharing mode (0 exclusive,
+   *  1 shared) and the scheduling policy of its callback thread (0 normal, 1 FIFO, 2 RR); -1 none. */
+  realtimePerformance: number;
+  realtimeSharing: number;
+  realtimePolicy: number;
   /** Whether Android gets performance hints for the thread. */
   hint: boolean;
   /** Whether the input runs through an effect chain. */

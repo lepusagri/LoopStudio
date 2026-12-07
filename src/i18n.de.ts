@@ -1589,6 +1589,18 @@ export const de: Record<string, string> = {
   'Effects load {mean} % (peak {peak} %)': 'Effekt-Last {mean} % (Spitze {peak} %)',
   '{mean} % (peak {peak} %)': '{mean} % (Spitze {peak} %)',
   '{value} from the input': '{value} vom Eingang',
+  'Real time: AAudio is missing.': 'Echtzeit: AAudio fehlt.',
+  'Real time: no AAudio stream could be opened.': 'Echtzeit: Es ließ sich kein AAudio-Stream öffnen.',
+  'Real time: the AAudio stream sent no callback.':
+    'Echtzeit: Der AAudio-Stream hat keinen Callback geschickt.',
+  'Real time: Android ran the AAudio callback without real-time priority.':
+    'Echtzeit: Android hat den AAudio-Callback ohne Echtzeit-Priorität ausgeführt.',
+  'Real time: not tried.': 'Echtzeit: nicht versucht.',
+  'low latency': 'niedrige Latenz',
+  'normal path': 'normaler Pfad',
+  exclusive: 'exklusiv',
+  shared: 'geteilt',
+  'policy {policy}': 'Policy {policy}',
   'fine · 0.5 ms × 6': 'fein · 0,5 ms × 6',
   'late {n}': 'zu spät {n}',
   'Drives the USB interface itself, past Android’s audio: the chosen input goes to the interface’s outputs, through the chosen effects. Start with headphones and a low volume.':

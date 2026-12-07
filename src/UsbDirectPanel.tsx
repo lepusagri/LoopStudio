@@ -18,6 +18,21 @@ const buffers: { id: string; label: string; packets: number; transfers: number }
   { id: 'large', label: 'large · 2 ms × 4', packets: 16, transfers: 4 },
 ];
 
+/** Why the driver did not get a real-time thread, with what AAudio gave. */
+function realtimeWhy(status: UsbAudioStatus): string {
+  const reasons: Record<number, () => string> = {
+    1: () => t('Real time: AAudio is missing.'),
+    2: () => t('Real time: no AAudio stream could be opened.'),
+    3: () => t('Real time: the AAudio stream sent no callback.'),
+    4: () => t('Real time: Android ran the AAudio callback without real-time priority.'),
+  };
+  const why = reasons[status.realtimeReason]?.() ?? t('Real time: not tried.');
+  if (status.realtimePerformance < 0) return why;
+  const path = status.realtimePerformance === 12 ? t('low latency') : t('normal path');
+  const sharing = status.realtimeSharing === 0 ? t('exclusive') : t('shared');
+  return `${why} (${path}, ${sharing}, ${t('policy {policy}', { policy: status.realtimePolicy })})`;
+}
+
 /** The cores in a bit mask, as "4–7" or "3, 5". */
 function coreList(mask: number): string {
   const cores: number[] = [];
@@ -219,6 +234,7 @@ export function UsbDirectPanel() {
                     : t('none'),
               })}
             </p>
+            {!status.realtime && <p>{realtimeWhy(status)}</p>}
             <p>
               {t('Real time {realtime} · cores {cores} · now on {cpu} · performance hint {hint}', {
                 realtime: status.realtime ? t('on') : t('off'),
