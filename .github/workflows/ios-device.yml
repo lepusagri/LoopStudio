@@ -41,8 +41,8 @@ jobs:
           for pbx in src-tauri/gen/apple/*.xcodeproj/project.pbxproj; do
             # Drop the project's own signing settings (also the [sdk=...] variants), then switch
             # signing off in every build settings block.
-            perl -ni -e 'print unless /^\s*"?(CODE_SIGN_IDENTITY|CODE_SIGN_ENTITLEMENTS|CODE_SIGN_STYLE|PROVISIONING_PROFILE\w*)(\[[^\]]*\])?"? = .*;\s*$/' "$pbx"
-            perl -0pi -e 's/buildSettings = \{/buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n\t\t\t\tCODE_SIGN_IDENTITY = "";\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = "";/g' "$pbx"
+            perl -ni -e 'print unless /^\s*"?(CODE_SIGN_IDENTITY|CODE_SIGN_ENTITLEMENTS|CODE_SIGN_STYLE|STRIP_INSTALLED_PRODUCT|DEPLOYMENT_POSTPROCESSING|PROVISIONING_PROFILE\w*)(\[[^\]]*\])?"? = .*;\s*$/' "$pbx"
+            perl -0pi -e 's/buildSettings = \{/buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n\t\t\t\tCODE_SIGN_IDENTITY = "";\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = "";\n\t\t\t\tSTRIP_INSTALLED_PRODUCT = NO;\n\t\t\t\tDEPLOYMENT_POSTPROCESSING = NO;/g' "$pbx"
             grep -c 'CODE_SIGNING_ALLOWED = NO' "$pbx"
           done
       - name: Build app for iPhone (arm64, release)

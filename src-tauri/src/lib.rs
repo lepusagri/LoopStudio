@@ -277,8 +277,43 @@ fn save_sessions(
     fs::rename(temporary, path).map_err(|e| e.to_string())
 }
 
+/// iOS shows no panic message anywhere: write it with its backtrace to
+/// Documents/LoopStudio-crash.txt, which the Files app shows under "On My iPhone".
+#[cfg(target_os = "ios")]
+fn write_panics_to_documents() {
+    use std::io::Write;
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(home) = std::env::var_os("HOME") {
+            let folder = std::path::Path::new(&home).join("Documents");
+            let _ = std::fs::create_dir_all(&folder);
+            let time = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or_default();
+            let thread = std::thread::current();
+            let text = format!(
+                "LoopStudio {} panic at unix time {time} in thread {:?}:\n{info}\n\n{}\n\n",
+                env!("CARGO_PKG_VERSION"),
+                thread.name().unwrap_or("?"),
+                std::backtrace::Backtrace::force_capture()
+            );
+            if let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(folder.join("LoopStudio-crash.txt"))
+            {
+                let _ = file.write_all(text.as_bytes());
+            }
+        }
+        default(info);
+    }));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "ios")]
+    write_panics_to_documents();
     tauri::Builder::default()
         .setup(|app| {
             platform_paths::install_resources(
