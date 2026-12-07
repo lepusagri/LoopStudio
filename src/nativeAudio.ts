@@ -1,7 +1,13 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 
-/** Where the sound goes: the browser engine, the system's audio API, or ASIO (Windows). */
-export type AudioMode = 'browser' | 'native' | 'asio';
+/**
+ * Where the sound goes: the browser engine, the system's audio API, ASIO (Windows), or the app's
+ * own USB audio driver (Android, "USB direct").
+ */
+export type AudioMode = 'browser' | 'native' | 'asio' | 'usb';
+
+/** USB direct: the buffer presets, from the shortest to the safest. */
+export type UsbBuffer = 'small' | 'fine' | 'medium' | 'large';
 
 /** Stored per device by the Rust side (`audio-settings.json`), not in the project. */
 export type AudioSettings = {
@@ -21,6 +27,8 @@ export type AudioSettings = {
   inputNames: string[];
   /** Takes are laid this many milliseconds earlier than the device's latencies say. */
   recordOffsetMs: number;
+  /** USB direct: the buffer preset. */
+  usbBuffer: UsbBuffer;
 };
 
 export type AudioInput = { id: string; name: string; channels: number; isDefault: boolean };
@@ -55,12 +63,13 @@ export const defaultAudioSettings: AudioSettings = {
   inputs: [0],
   inputNames: [],
   recordOffsetMs: 0,
+  usbBuffer: 'medium',
 };
 
 /** The settings that need the device opened again when they change (not the recording ones). */
 export function playbackSettingsKey(settings: AudioSettings): string {
-  const { mode, device, sampleRate, bufferSize, output } = settings;
-  return JSON.stringify({ mode, device, sampleRate, bufferSize, output });
+  const { mode, device, sampleRate, bufferSize, output, usbBuffer } = settings;
+  return JSON.stringify({ mode, device, sampleRate, bufferSize, output, usbBuffer });
 }
 
 /** The name of input `channel` (0-based) from the settings, or "Input n". */

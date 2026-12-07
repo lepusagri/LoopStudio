@@ -4,6 +4,8 @@ import type { EngineLoop, PlaybackEngine } from './audioEngine';
 import type { StemSource } from './stemStream';
 import type { InputChain } from './sound';
 import { ensureMicrophone } from './microphone';
+import { loadAudioSettings } from './nativeAudio';
+import { attachUsbAudio, usbAudioAvailable } from './usbAudio';
 import { t } from './i18n';
 
 type Opened = { id: number; duration: number; sampleRate: number; bufferSize: number | null; device: string };
@@ -56,6 +58,8 @@ export class NativeEngine implements PlaybackEngine {
   }
 
   static async create(path: string, signal: AbortSignal): Promise<NativeEngine> {
+    // USB direct: the engine plays through the app's own driver on the interface opened here.
+    if (usbAudioAvailable() && (await loadAudioSettings()).mode === 'usb') await attachUsbAudio();
     const opened = await invoke<Opened>('native_engine_open', { path });
     const engine = new NativeEngine(opened);
     if (signal.aborted) {

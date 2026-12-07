@@ -67,7 +67,7 @@ export type UsbAudioStatus = {
   realtimePolicy: number;
   /** Whether Android gets performance hints for the thread. */
   hint: boolean;
-  /** Whether the input runs through an effect chain. */
+  /** Whether audio work runs in the driver's callback (the engine, or the test box's chain). */
   effects: boolean;
   /** Time in the chain over the audio's duration since the last status, in percent. */
   loadPeak: number;
@@ -118,6 +118,39 @@ export async function startUsbAudio(options: UsbAudioOptions = {}): Promise<stri
     b.closeUsbAudio?.();
     throw error;
   }
+}
+
+/**
+ * USB direct: opens the USB interface (asking Android for it the first time, up to a minute) and
+ * hands it to the native engine, which then plays through the app's own driver.
+ */
+export async function attachUsbAudio(): Promise<void> {
+  const b = bridge();
+  if (!b?.openUsbAudio || !b.requestUsbAudio) throw new Error(t('USB audio needs the Android app.'));
+  let fd = b.openUsbAudio();
+  if (fd < 0) {
+    if (usbAudioDevices().length === 0) throw new Error(t('No USB audio interface is connected.'));
+    b.requestUsbAudio();
+    for (let waited = 0; fd < 0 && waited < 60_000; waited += 250) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      fd = b.openUsbAudio();
+    }
+    if (fd < 0) throw new Error(t('LoopStudio was not allowed to use the USB interface.'));
+  }
+  await invoke('usb_audio_attach', { fd });
+}
+
+/**
+ * USB direct: gives the interface back to Android once the engine has let go of it (after the
+ * mode changed, the engine is opened again in the new mode; at most three seconds).
+ */
+export async function detachUsbAudio(): Promise<void> {
+  await invoke('usb_audio_attach', { fd: -1 });
+  for (let waited = 0; waited < 3000; waited += 100) {
+    if (!(await usbAudioStatus()).running) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (!(await usbAudioStatus()).running) bridge()?.closeUsbAudio?.();
 }
 
 /** Stops the driver and gives the device back to Android. */

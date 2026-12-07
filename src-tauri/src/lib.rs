@@ -406,6 +406,7 @@ pub fn run() {
             usb_audio::usb_audio_start,
             usb_audio::usb_audio_stop,
             usb_audio::usb_audio_status,
+            usb_audio::usb_audio_attach,
             native_audio::fx::commands::native_fx_builtins,
             native_audio::fx::commands::fx_presets,
             native_audio::fx::commands::fx_preset_save,

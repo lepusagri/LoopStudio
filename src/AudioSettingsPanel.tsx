@@ -8,8 +8,8 @@ import {
   type AudioSettings,
 } from './nativeAudio';
 import { t } from './i18n';
-import { UsbDirectPanel } from './UsbDirectPanel';
-import { usbAudioAvailable } from './usbAudio';
+import { UsbPlaybackSettings, useUsbStatus } from './UsbSettings';
+import { detachUsbAudio, usbAudioAvailable, usbAudioDevices } from './usbAudio';
 
 type Props = {
   /** Which half to show: where the sound goes, or the inputs for takes. */
@@ -43,10 +43,16 @@ export function AudioSettingsPanel({ part, engineEnabled, onEngineEnabled, setti
     };
   }, [reload]);
 
+  const usb = settings.mode === 'usb';
+  const usbStatus = useUsbStatus(usb);
   const modes: { mode: AudioMode; label: string }[] = [
     { mode: 'browser', label: t('Browser') },
     { mode: 'native', label: t('Native') },
     ...(hosts?.some((host) => host.mode === 'asio') ? [{ mode: 'asio' as const, label: 'ASIO' }] : []),
+    // Android with an interface attached (or already chosen): the app's own USB driver.
+    ...(usbAudioAvailable() && (usb || usbAudioDevices().length > 0)
+      ? [{ mode: 'usb' as const, label: t('USB direct') }]
+      : []),
   ];
   const host = hosts?.find((item) => item.mode === settings.mode);
   const device =
@@ -58,7 +64,13 @@ export function AudioSettingsPanel({ part, engineEnabled, onEngineEnabled, setti
     host?.inputs?.find((item) => item.isDefault);
   const inputChannels = Math.min(
     8,
-    settings.mode === 'asio' ? (device?.inputChannels ?? 0) : (input?.channels ?? 0),
+    usb
+      ? usbStatus?.running
+        ? usbStatus.inputChannels
+        : 2
+      : settings.mode === 'asio'
+        ? (device?.inputChannels ?? 0)
+        : (input?.channels ?? 0),
   );
   const toggleInput = (channel: number, on: boolean) =>
     change({
@@ -95,9 +107,10 @@ export function AudioSettingsPanel({ part, engineEnabled, onEngineEnabled, setti
                   aria-checked={settings.mode === item.mode}
                   className={settings.mode === item.mode ? 'button light' : 'button subtle'}
                   disabled={!isTauri() && item.mode !== 'browser'}
-                  onClick={() =>
-                    change({ mode: item.mode, device: null, sampleRate: null, bufferSize: null })
-                  }
+                  onClick={() => {
+                    if (usb && item.mode !== 'usb') void detachUsbAudio().catch(() => undefined);
+                    change({ mode: item.mode, device: null, sampleRate: null, bufferSize: null });
+                  }}
                 >
                   {item.label}
                 </button>
@@ -125,6 +138,35 @@ export function AudioSettingsPanel({ part, engineEnabled, onEngineEnabled, setti
               </p>
             </>
           )
+        ) : usb && part === 'playback' ? (
+          <UsbPlaybackSettings settings={settings} change={change} status={usbStatus} />
+        ) : usb ? (
+          <div className="audio-recording">
+            {Array.from({ length: inputChannels }, (_, channel) => (
+              <div key={channel} className="audio-input-row">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={settings.inputs.includes(channel)}
+                    onChange={(event) => toggleInput(channel, event.target.checked)}
+                  />
+                  {t('Input {n}', { n: channel + 1 })}
+                </label>
+                <input
+                  type="text"
+                  aria-label={t('Name of input {n}', { n: channel + 1 })}
+                  placeholder={t('Guitar, vocals …')}
+                  value={settings.inputNames[channel] ?? ''}
+                  onChange={(event) => nameInput(channel, event.target.value)}
+                />
+              </div>
+            ))}
+            <p>
+              {t(
+                'With USB direct you hear these inputs live through their sound; takes cannot be recorded with it yet.',
+              )}
+            </p>
+          </div>
         ) : (
           <>
             {host?.error && (
@@ -278,7 +320,6 @@ export function AudioSettingsPanel({ part, engineEnabled, onEngineEnabled, setti
           </p>
         )}
       </div>
-      {part === 'playback' && usbAudioAvailable() && <UsbDirectPanel />}
     </section>
   );
 }

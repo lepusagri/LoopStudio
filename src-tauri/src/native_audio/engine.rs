@@ -64,7 +64,13 @@ pub struct Engine {
     /// A jam session's shared file, held here so that it is never unmapped on the audio
     /// thread.
     jam_region: Option<Arc<crate::jam_ring::Region>>,
+    /// "USB direct": where monitoring hands the driver the ring for the monitored inputs. The
+    /// input then comes from the same callback that plays, not from a stream of its own.
+    usb_tap: Option<UsbTap>,
 }
+
+/// The monitored inputs' ring for the USB driver's callback (none: nothing monitored).
+type UsbTap = Arc<Mutex<Option<MonitorTap>>>;
 
 /// The effect chain for one input (guitar, vocals), as the interface sends it.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -128,6 +134,8 @@ pub struct Opened {
     /// and while it is, cpal cannot list or find any other.
     #[serde(skip)]
     output_device: Option<cpal::Device>,
+    #[serde(skip)]
+    usb_tap: Option<UsbTap>,
 }
 
 fn stream_error(e: impl std::fmt::Display) -> String {
@@ -146,6 +154,20 @@ fn run_stream(
     stop: mpsc::Receiver<()>,
     opened: mpsc::Sender<Result<Opened, String>>,
 ) {
+    if settings.mode == devices::Mode::Usb {
+        #[cfg(target_os = "android")]
+        run_usb(settings, original, control, stop, opened);
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (original, control, stop);
+            let _ = opened.send(Err(crate::tr!(
+                "USB direct exists on Android only.",
+                "USB direkt gibt es nur unter Android."
+            )
+            .into()));
+        }
+        return;
+    }
     let result = (|| -> Result<(cpal::Stream, Opened), String> {
         let host = devices::host_for(settings.mode)?;
         let device = devices::output_device(&host, settings.device.as_deref())?;
@@ -203,6 +225,7 @@ fn run_stream(
                 buffer_size: settings.buffer_size,
                 device: name,
                 output_device: Some(device.clone()),
+                usb_tap: None,
             },
         ))
     })();
@@ -216,6 +239,137 @@ fn run_stream(
             let _ = opened.send(Err(error));
         }
     }
+}
+
+/// "USB direct": the player runs in the app's own USB driver's real-time callback
+/// (`crate::usb_audio`), and the monitored inputs come from the same callback, so hearing
+/// oneself adds no stream and no latency of its own. Until `stop`, or until the device is gone.
+#[cfg(target_os = "android")]
+fn run_usb(
+    settings: AudioSettings,
+    original: Original,
+    control: Arc<Control>,
+    stop: mpsc::Receiver<()>,
+    opened: mpsc::Sender<Result<Opened, String>>,
+) {
+    let rate = settings.sample_rate.unwrap_or(48_000);
+    let (packets, transfers) = devices::usb_buffer(&settings.usb_buffer);
+    let mut player = Player::new(original, rate);
+    let duration = player.duration();
+    let tap: UsbTap = Arc::new(Mutex::new(None));
+    // What is queued for the device: the transfers in flight (no device timestamps here).
+    let latency = (transfers * packets) as f64 / 8000.0;
+    let output = settings.output as usize;
+    let mut stereo = vec![0f32; 2 * 8192];
+    let callback_control = control.clone();
+    let callback_tap = tap.clone();
+    let work: crate::usb_audio::HostFn = Box::new(
+        move |input: &[f32], in_channels: usize, out: &mut [f32], out_channels: usize| {
+            let control = &callback_control;
+            if let Ok(mut queue) = control.commands.try_lock() {
+                for command in queue.drain(..) {
+                    player.apply(command);
+                }
+            }
+            let frames = out.len() / out_channels.max(1);
+            // The monitored inputs, before rendering: heard in this very block.
+            if in_channels > 0 {
+                if let Ok(mut slot) = callback_tap.try_lock() {
+                    if let Some(tap) = slot.as_mut() {
+                        let width = tap.inputs.len().max(1);
+                        let room = frames.min(tap.producer.slots() / width);
+                        if room > 0 {
+                            if let Ok(chunk) = tap.producer.write_chunk_uninit(room * width) {
+                                let inputs = &tap.inputs;
+                                chunk.fill_from_iter(
+                                    input.chunks(in_channels).take(room).flat_map(|frame| {
+                                        inputs.iter().map(move |&c| {
+                                            frame.get(c as usize).copied().unwrap_or(0.0)
+                                        })
+                                    }),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            let frames = frames.min(stereo.len() / 2);
+            player.render(&mut stereo[..2 * frames]);
+            for (i, frame) in out.chunks_mut(out_channels).take(frames).enumerate() {
+                for (c, sample) in frame.iter_mut().enumerate() {
+                    let value = if c == output {
+                        stereo[2 * i]
+                    } else if c == output + 1 {
+                        stereo[2 * i + 1]
+                    } else {
+                        0.0
+                    };
+                    *sample = value.clamp(-1.0, 1.0);
+                }
+            }
+            let latency = latency + frames as f64 / rate as f64;
+            control
+                .device_latency
+                .store(latency.to_bits(), Ordering::Relaxed);
+            control
+                .position
+                .store(player.position().to_bits(), Ordering::Relaxed);
+            control.playing.store(player.playing(), Ordering::Relaxed);
+            control
+                .count_in
+                .store(player.count_in_left(), Ordering::Relaxed);
+            control
+                .take_audible
+                .store(player.take_audible(), Ordering::Relaxed);
+            control.timeline.push(Anchor {
+                t: recorder::clock() + latency,
+                pos: player.position(),
+                rate: player.rate(),
+                playing: player.playing(),
+                loop_range: player.loop_range(),
+                semitones: player.semitones(),
+            });
+            if player.stems_failed().is_some() {
+                control.stems_failed.store(true, Ordering::Relaxed);
+            }
+        },
+    );
+    let device = match crate::usb_audio::start_host(rate, packets, transfers, work) {
+        Ok(info) => info,
+        Err(error) => {
+            let _ = opened.send(Err(error));
+            return;
+        }
+    };
+    let _ = opened.send(Ok(Opened {
+        id: 0,
+        duration,
+        sample_rate: rate,
+        buffer_size: Some(packets * rate / 8000),
+        device: format!("USB · {device}"),
+        output_device: None,
+        usb_tap: Some(tap),
+    }));
+    loop {
+        match stop.recv_timeout(Duration::from_millis(500)) {
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if !crate::usb_audio::running() {
+                    if let Ok(mut failed) = control.failed.lock() {
+                        failed.get_or_insert_with(|| {
+                            crate::tr!(
+                                "The USB audio interface was lost.",
+                                "Das USB-Audio-Interface ist weg."
+                            )
+                            .into()
+                        });
+                    }
+                    break;
+                }
+            }
+            _ => break,
+        }
+    }
+    crate::usb_audio::usb_audio_stop();
 }
 
 fn build<T: SizedSample + FromSample<f32>>(
@@ -308,6 +462,16 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
     }
     let settings = devices::load(&app);
     let stream_settings = settings.clone();
+    if settings.mode == devices::Mode::Usb {
+        // One driver for one device: the previous engine lets go of it first.
+        let old = app
+            .state::<NativeEngineState>()
+            .0
+            .lock()
+            .ok()
+            .and_then(|mut engine| engine.take());
+        drop(old);
+    }
     let decoded = tauri::async_runtime::spawn_blocking(move || {
         super::decode::decode_file(&PathBuf::from(path))
     })
@@ -366,6 +530,7 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         monitoring: Vec::new(),
         take_inputs: Vec::new(),
         jam_region: None,
+        usb_tap: info.usb_tap.take(),
     });
     // A running jam goes on with the new song.
     crate::jam::engine_opened(&app);
@@ -534,6 +699,13 @@ pub async fn native_record_start(
         let state = app.state::<NativeEngineState>();
         let mut engine = state.0.lock().map_err(|e| e.to_string())?;
         let engine = engine.as_mut().ok_or("no engine")?;
+        if engine.usb_tap.is_some() {
+            return Err(crate::tr!(
+                "Takes cannot be recorded with USB direct yet.",
+                "Mit USB direkt lassen sich noch keine Takes aufnehmen."
+            )
+            .into());
+        }
         engine.recorder.take();
         // Only one input stream at a time (with ASIO one driver): the recording's own stream
         // takes over monitoring.
@@ -605,6 +777,30 @@ fn monitor_tap(inputs: &[u16], rate: u32) -> Option<(MonitorTap, MonitorFeed)> {
     ))
 }
 
+/// "USB direct": hands the driver's callback a ring for the monitored inputs and the player
+/// its other end, with the inputs' chains.
+fn monitor_usb(engine: &mut Engine, slot: &UsbTap) -> Result<(), String> {
+    let tap_and_feed = monitor_tap(&engine.monitoring, engine.sample_rate);
+    let (tap, feed) = tap_and_feed.unzip();
+    if let Ok(mut slot) = slot.lock() {
+        *slot = tap;
+    }
+    let Some(feed) = feed else {
+        return Ok(());
+    };
+    engine.control.send(Command::Monitor(Some(feed)));
+    match engine.chains_for(&engine.monitoring) {
+        Ok(chains) => {
+            engine.control.send(Command::MonitorFx(chains));
+            Ok(())
+        }
+        Err(error) => {
+            engine.control.send(Command::MonitorFx(Vec::new()));
+            Err(error)
+        }
+    }
+}
+
 /// Opens the input for monitoring alone, as the engine's `monitoring` says (nothing while a
 /// recording runs: it monitors itself).
 async fn restart_monitor(app: &tauri::AppHandle) -> Result<(), String> {
@@ -619,6 +815,9 @@ async fn restart_monitor(app: &tauri::AppHandle) -> Result<(), String> {
         }
         engine.monitor_input.take();
         engine.control.send(Command::Monitor(None));
+        if let Some(slot) = engine.usb_tap.clone() {
+            return monitor_usb(engine, &slot);
+        }
         if engine.monitoring.is_empty() {
             return Ok(());
         }

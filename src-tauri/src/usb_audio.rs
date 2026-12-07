@@ -4,10 +4,10 @@
 //! opened it through UsbManager and claimed its audio interfaces from the kernel driver. The
 //! driver itself is `vendor/usb_audio/usb_audio.c` on libusb (`vendor/libusb`, LGPL-2.1): it
 //! streams with isochronous transfers, follows the device's clock through its feedback
-//! endpoint and passes one input to the outputs: straight, or through an effect chain (NAM and
-//! the other built-in plugins, `native_audio::fx`) run in the driver's own callback. These
-//! commands start and stop it and report its counters. Elsewhere than on Android they answer
-//! that it is not there.
+//! endpoint and runs audio work in its own real-time callback: for "USB direct" the native
+//! engine's whole output (`native_audio::engine`, through [`start_host`]), for the test box one
+//! input straight or through an effect chain. These commands start and stop it and report its
+//! counters. Elsewhere than on Android they answer that it is not there.
 
 #[cfg(target_os = "android")]
 mod ffi {
@@ -70,7 +70,27 @@ mod fx_path {
     /// Frames processed at a time; longer calls are taken in pieces.
     const BLOCK: usize = 1024;
 
+    /// Work in the driver's callback: interleaved input frames (with their channel count) to
+    /// interleaved output frames (with theirs).
+    pub type HostFn = Box<dyn FnMut(&[f32], usize, &mut [f32], usize) + Send>;
+
+    /// What the callback runs, and the rate it runs at (for the load).
     pub struct Processor {
+        work: HostFn,
+        rate: f64,
+    }
+
+    impl Processor {
+        pub fn new(work: HostFn, rate: u32) -> Self {
+            Self {
+                work,
+                rate: rate as f64,
+            }
+        }
+    }
+
+    /// The test box's work: one input through a chain, measured link by link.
+    pub struct ChainWork {
         chain: Chain,
         input: usize,
         gain: f32,
@@ -100,7 +120,7 @@ mod fx_path {
     pub static BUSY_US: AtomicU64 = AtomicU64::new(0);
     pub static AUDIO_US: AtomicU64 = AtomicU64::new(0);
 
-    impl Processor {
+    impl ChainWork {
         pub fn new(chain: Chain, input: usize, gain: f32, rate: u32) -> Self {
             let kinds = chain.kinds();
             let links: Arc<Vec<LinkLoad>> =
@@ -120,7 +140,13 @@ mod fx_path {
             }
         }
 
-        fn run(&mut self, input: &[f32], in_channels: usize, out: &mut [f32], out_channels: usize) {
+        pub fn run(
+            &mut self,
+            input: &[f32],
+            in_channels: usize,
+            out: &mut [f32],
+            out_channels: usize,
+        ) {
             let frames = out.len() / out_channels.max(1);
             self.spent.fill(0.0);
             let mut done = 0;
@@ -185,7 +211,7 @@ mod fx_path {
                 std::slice::from_raw_parts_mut(out, frames * out_channels),
             )
         };
-        processor.run(input, in_channels, out, out_channels);
+        (processor.work)(input, in_channels, out, out_channels);
         let busy = started.elapsed().as_secs_f64() * 1e6;
         let audio = frames as f64 * 1e6 / processor.rate;
         BUSY_US.fetch_add(busy as u64, Ordering::Relaxed);
@@ -205,8 +231,128 @@ fn error_text(code: i32) -> String {
     format!("{} ({code})", text.to_string_lossy())
 }
 
-/// Starts the driver on the USB device behind `fd`; returns what it found (speed, rate,
-/// channels, bits, interfaces).
+/// Starts the driver; `processor` (none: the plain pass-through of `input` at `gain`) is kept
+/// until [`usb_audio_stop`] has stopped it. Returns what the driver found.
+#[cfg(target_os = "android")]
+#[allow(clippy::too_many_arguments)]
+fn start_driver(
+    fd: i32,
+    rate: u32,
+    packets: u32,
+    transfers: u32,
+    target: u32,
+    input: i32,
+    gain: f32,
+    mut processor: Option<Box<fx_path::Processor>>,
+) -> Result<String, String> {
+    let (process, user): (ffi::ProcessFn, *mut std::ffi::c_void) = match processor.as_mut() {
+        Some(p) => (
+            Some(fx_path::process),
+            (&mut **p as *mut fx_path::Processor).cast(),
+        ),
+        None => (None, std::ptr::null_mut()),
+    };
+    let mut slot = PROCESSOR.lock().map_err(|e| e.to_string())?;
+    if slot.is_some() {
+        return Err(crate::tr!("USB audio is already running.", "USB-Audio läuft bereits.").into());
+    }
+    reset_load();
+    let mut info = vec![0u8; 256];
+    // SAFETY: `info` has room for 256 bytes; the processor (if any) is kept in PROCESSOR
+    // until `usb_audio_stop` has stopped the driver.
+    let result = unsafe {
+        ffi::ua_start(
+            fd,
+            rate as i32,
+            packets as i32,
+            transfers as i32,
+            target as i32,
+            process,
+            user,
+            input,
+            gain,
+            info.as_mut_ptr().cast(),
+            info.len() as i32,
+        )
+    };
+    if result != 0 {
+        return Err(crate::trf!(
+            "USB audio could not start: {}",
+            "USB-Audio konnte nicht starten: {}",
+            error_text(result)
+        ));
+    }
+    *slot = processor;
+    let end = info.iter().position(|&b| b == 0).unwrap_or(info.len());
+    Ok(String::from_utf8_lossy(&info[..end]).into_owned())
+}
+
+#[cfg(target_os = "android")]
+pub use fx_path::HostFn;
+
+/// "USB direct": runs `work` in the driver's real-time callback on the device the interface
+/// attached (see [`usb_audio_attach`]), at `rate`, with `packets` per transfer and `transfers`
+/// in flight. Stop it with [`usb_audio_stop`].
+#[cfg(target_os = "android")]
+pub fn start_host(rate: u32, packets: u32, transfers: u32, work: HostFn) -> Result<String, String> {
+    let fd = attached_fd().ok_or_else(|| {
+        crate::tr!(
+            "No USB audio interface is open. Connect it and choose USB direct again.",
+            "Kein USB-Audio-Interface geöffnet. Interface anschließen und USB direkt erneut wählen."
+        )
+        .to_string()
+    })?;
+    // The previous song's engine stops on its own thread: give it a moment to let go.
+    for _ in 0..40 {
+        if PROCESSOR.lock().map(|p| p.is_none()).unwrap_or(true) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    if let Ok(mut links) = fx_path::LINKS.lock() {
+        links.take();
+    }
+    let packets = packets.clamp(1, 64);
+    start_driver(
+        fd,
+        rate,
+        packets,
+        transfers.clamp(2, 16),
+        (rate / 8000 * packets).min(8192),
+        -1,
+        1.0,
+        Some(Box::new(fx_path::Processor::new(work, rate))),
+    )
+}
+
+/// Whether the driver streams (false once the device is gone).
+#[cfg(target_os = "android")]
+pub fn running() -> bool {
+    let mut v = [0i64; 1];
+    // SAFETY: room for the one counter asked for.
+    unsafe { ffi::ua_status(v.as_mut_ptr(), 1) };
+    v[0] != 0
+}
+
+/// The file descriptor of the USB device the interface opened, for "USB direct" (-1: none).
+static ATTACHED_FD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
+/// The attached device's file descriptor, if any.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn attached_fd() -> Option<i32> {
+    let fd = ATTACHED_FD.load(std::sync::atomic::Ordering::Relaxed);
+    (fd >= 0).then_some(fd)
+}
+
+/// Remembers the USB device the interface opened (MainActivity's file descriptor), for the
+/// native engine in "USB direct" mode; -1 forgets it.
+#[tauri::command]
+pub fn usb_audio_attach(fd: i32) {
+    ATTACHED_FD.store(fd.max(-1), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Starts the driver on the USB device behind `fd` (the test box); returns what it found
+/// (speed, rate, channels, bits, interfaces).
 #[tauri::command]
 pub fn usb_audio_start(fd: i32, options: Option<UsbAudioOptions>) -> Result<String, String> {
     let options = options.unwrap_or_default();
@@ -220,62 +366,20 @@ pub fn usb_audio_start(fd: i32, options: Option<UsbAudioOptions>) -> Result<Stri
         let input = options.input.map_or(-1, |i| i.min(63) as i32);
         let gain = options.gain.unwrap_or(1.0).clamp(0.0, 4.0);
         // Built here, outside the audio thread (it loads the amp model).
-        let mut processor = match &options.chain {
+        let processor = match &options.chain {
             Some(spec) => {
                 let chain = crate::native_audio::fx::Chain::build(spec, rate)?;
-                Some(Box::new(fx_path::Processor::new(
-                    chain,
-                    input.max(0) as usize,
-                    gain,
-                    rate,
-                )))
+                let mut work = fx_path::ChainWork::new(chain, input.max(0) as usize, gain, rate);
+                let run: HostFn = Box::new(
+                    move |input: &[f32], in_ch: usize, out: &mut [f32], out_ch: usize| {
+                        work.run(input, in_ch, out, out_ch)
+                    },
+                );
+                Some(Box::new(fx_path::Processor::new(run, rate)))
             }
             None => None,
         };
-        let (process, user): (ffi::ProcessFn, *mut std::ffi::c_void) = match processor.as_mut() {
-            Some(p) => (
-                Some(fx_path::process),
-                (&mut **p as *mut fx_path::Processor).cast(),
-            ),
-            None => (None, std::ptr::null_mut()),
-        };
-        let mut slot = PROCESSOR.lock().map_err(|e| e.to_string())?;
-        if slot.is_some() {
-            return Err(
-                crate::tr!("USB audio is already running.", "USB-Audio läuft bereits.").into(),
-            );
-        }
-        reset_load();
-        let mut info = vec![0u8; 256];
-        // SAFETY: `info` has room for 256 bytes; the processor (if any) is kept in PROCESSOR
-        // until `usb_audio_stop` has stopped the driver.
-        let result = unsafe {
-            ffi::ua_start(
-                fd,
-                rate as i32,
-                packets as i32,
-                transfers as i32,
-                target as i32,
-                process,
-                user,
-                input,
-                gain,
-                info.as_mut_ptr().cast(),
-                info.len() as i32,
-            )
-        };
-        if result == 0 {
-            *slot = processor;
-        }
-        if result != 0 {
-            return Err(crate::trf!(
-                "USB audio could not start: {}",
-                "USB-Audio konnte nicht starten: {}",
-                error_text(result)
-            ));
-        }
-        let end = info.iter().position(|&b| b == 0).unwrap_or(info.len());
-        Ok(String::from_utf8_lossy(&info[..end]).into_owned())
+        start_driver(fd, rate, packets, transfers, target, input, gain, processor)
     }
     #[cfg(not(target_os = "android"))]
     {
