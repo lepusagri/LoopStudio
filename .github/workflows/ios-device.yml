@@ -8,7 +8,9 @@ on:
     branches: [feature/ios]
 jobs:
   ipa:
-    runs-on: macos-15
+    # Intel Macs: the Apple Silicon runners were often unavailable for 15 minutes and more.
+    # Building for the iPhone (arm64) works the same from either.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     permissions:
       contents: read
