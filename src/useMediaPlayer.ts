@@ -136,6 +136,13 @@ export function useMediaPlayer({
       ? loaded.status
       : { state: engineSource ? 'loading' : 'off' };
   const engineActive = engineStatus.state === 'ready';
+  /**
+   * iOS, native engine: the engine is the transport. WebKit must play nothing there: it ends a
+   * muted video at once, and an audible one takes the app's audio session away from the
+   * engine ("Audio route changed"). The element only shows the picture, moved along.
+   */
+  const driven = iosApp && engineActive && !!nativePath;
+  const drivenPlaying = useRef(false);
   useEffect(() => {
     debugLog('engine status', {
       ...engineStatus,
@@ -155,7 +162,8 @@ export function useMediaPlayer({
     if (video) {
       video.volume = volume;
       const quiet = muted || !!active || originalMuted.current;
-      video.muted = quiet && !(iosApp && active && silence(video));
+      // The silent route is for the browser engine; with the native engine the element never plays.
+      video.muted = quiet && !(iosApp && active && !nativePath && silence(video));
     }
     active?.setVolume(originalMuted.current ? 0 : volume);
   }
@@ -202,14 +210,31 @@ export function useMediaPlayer({
     pause();
     pendingSeek.current = at;
     setElementKey((key) => key + 1);
+    // pause() only reads refs and the engine.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engineActive]);
+
+  // Engine as transport (iOS): it stopped (e.g. a lost device), the element takes the place over.
+  useEffect(() => {
+    if (driven || !drivenPlaying.current) return;
+    drivenPlaying.current = false;
+    setPlaying(false);
+    const video = ref.current;
+    if (video) video.currentTime = clock.get();
+    debugLog('engine transport ended', { at: clock.get() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driven]);
 
   // Hand over between element sound and engine sound when the engine (de)activates.
   useEffect(() => {
     const video = ref.current,
       active = engineActive ? engine.current : null;
     applyOutput();
-    if (active && video && !video.paused) void active.play(video.currentTime);
+    if (active && video && !video.paused && driven) {
+      const at = video.currentTime;
+      video.pause();
+      drivenStart(at);
+    } else if (active && video && !video.paused) void active.play(video.currentTime);
     // applyOutput reads the current volume; it is re-applied by the effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engineActive, source]);
@@ -237,6 +262,7 @@ export function useMediaPlayer({
     let frame = 0,
       last = 0,
       logged = 0,
+      picture = 0,
       previous = -1;
     const tick = (stamp: number) => {
       const followed = follow.current?.() ?? null;
@@ -254,6 +280,42 @@ export function useMediaPlayer({
       }
       const video = ref.current,
         active = engineActive ? engine.current : null;
+      if (driven && active) {
+        if (drivenPlaying.current) {
+          const time = active.time;
+          if (looping && loopValid && previous >= b! - 0.25 && time < previous - 0.05) loopWrap.current?.();
+          previous = time;
+          if (!(looping && loopValid) && time >= active.duration - 0.02) {
+            debugLog('engine transport at end', { time });
+            drivenStop();
+          }
+          if (stamp - last > 30) {
+            clock.set(time);
+            last = stamp;
+          }
+          // The picture follows in steps (a paused element; nothing for audio files).
+          if (
+            video instanceof HTMLVideoElement &&
+            video.videoWidth > 0 &&
+            !video.seeking &&
+            stamp - picture > 200 &&
+            Math.abs(video.currentTime - time) > 0.1
+          ) {
+            picture = stamp;
+            seeks.current.startSync(stamp);
+            video.currentTime = time;
+          }
+          if (stamp - logged > 1000) {
+            debugLog('engine transport', {
+              time,
+              running: active instanceof NativeEngine && active.isRunning,
+            });
+            logged = stamp;
+          }
+        } else previous = -1;
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       if (video && !video.paused) {
         let time = video.currentTime;
         if (active) {
@@ -290,19 +352,38 @@ export function useMediaPlayer({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [clock, looping, loopValid, a, b, engineActive]);
+  }, [clock, looping, loopValid, a, b, engineActive, driven]);
 
   function seek(value: number) {
     debugLog('seek', { to: value, duration, element: !!ref.current });
     if (ref.current && duration) {
       const next = Math.max(0, Math.min(duration, value));
-      seeks.current.startUser();
+      if (driven) {
+        engine.current?.seek(next);
+        seeks.current.startSync(performance.now());
+      } else seeks.current.startUser();
       ref.current.currentTime = next;
       clock.set(next);
     }
   }
   function pause() {
+    if (driven || drivenPlaying.current) drivenStop();
     ref.current?.pause();
+    setPlaying(false);
+  }
+  /** Engine as transport: start at `from`, unless a count-in already started the engine. */
+  function drivenStart(from: number) {
+    const active = engine.current;
+    if (!active) return;
+    drivenPlaying.current = true;
+    setPlaying(true);
+    const running = active instanceof NativeEngine && active.isRunning;
+    debugLog('engine transport play', { from, running });
+    if (!running) void active.play(from);
+  }
+  function drivenStop() {
+    engine.current?.pause();
+    drivenPlaying.current = false;
     setPlaying(false);
   }
   /** Stop playback and forget the previous recording's position and length. */
@@ -335,6 +416,16 @@ export function useMediaPlayer({
     const video = ref.current;
     debugLog('togglePlay', { ...mediaState(video), source: !!source, engine: engineStatus.state });
     if (!video || !source) return;
+    if (driven && engine.current) {
+      if (drivenPlaying.current) return drivenStop();
+      const active = engine.current;
+      let from = active.time;
+      if (from >= active.duration - 0.05) {
+        from = looping && a !== null ? a : 0;
+        seek(from);
+      }
+      return drivenStart(from);
+    }
     if (video.paused) {
       if (video.ended) seek(looping && a !== null ? a : 0);
       // Inside the tap, so iOS lets the silent route's context run.
@@ -351,6 +442,10 @@ export function useMediaPlayer({
   /** Start playback (no-op while playing); used by the band session. */
   async function play() {
     const video = ref.current;
+    if (driven && engine.current) {
+      if (!drivenPlaying.current) drivenStart(engine.current.time);
+      return;
+    }
     if (!video || !source || !video.paused) return;
     void silencer.current?.ctx.resume();
     try {
@@ -363,10 +458,12 @@ export function useMediaPlayer({
   function position(): number {
     const active = engineActive ? engine.current : null;
     const video = ref.current;
+    if (driven && active) return active.time;
     if (active && video && !video.paused) return active.time;
     return video?.currentTime ?? 0;
   }
   function isPlaying(): boolean {
+    if (driven) return drivenPlaying.current;
     return !!ref.current && !ref.current.paused;
   }
   /** The stem mixer replaces the original sound inside the analysed passage. */
@@ -383,25 +480,36 @@ export function useMediaPlayer({
     onLoadedMetadata: syncMetadata,
     onDurationChange: syncMetadata,
     onPlay: () => {
-      setPlaying(true);
       const video = ref.current;
+      if (driven) {
+        // Nothing may play the element here; whatever did, the engine takes over.
+        if (video) {
+          const at = video.currentTime;
+          video.pause();
+          drivenStart(at);
+        }
+        return;
+      }
+      setPlaying(true);
       debugLog('engine play', { from: video?.currentTime, engine: !!active() });
       if (video) void active()?.play(video.currentTime);
     },
     onPause: () => {
+      if (driven) return;
       setPlaying(false);
       debugLog('engine pause', { engine: !!active() });
       active()?.pause();
     },
     onSeeked: () => {
-      const follow = seeks.current.finished();
+      const follow = seeks.current.finished() && !driven;
       debugLog('seeked', { follow, t: ref.current?.currentTime, engine: !!active() });
       if (follow && ref.current) active()?.seek(ref.current.currentTime);
     },
     onTimeUpdate: () => {
-      if (ref.current?.paused) clock.set(ref.current.currentTime);
+      if (ref.current?.paused && !driven) clock.set(ref.current.currentTime);
     },
     onEnded: () => {
+      if (driven) return;
       active()?.pause();
       if (looping && loopValid) {
         seek(a!);

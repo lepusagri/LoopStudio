@@ -10,12 +10,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
-/// Sets the category once and activates the session. The buffer size follows per stream (cpal
-/// asks the session for the chosen size).
+/// Switches the session to record-and-play and activates it, unless it already is. Called
+/// before every stream: WebKit switches the app's one session to plain playback whenever the
+/// web view plays something audible, so a once-only setup would not hold. The buffer size
+/// follows per stream (cpal asks the session for the chosen size).
 pub fn prepare() -> Result<(), String> {
-    if ACTIVE.load(Ordering::Acquire) {
-        return Ok(());
-    }
     // SAFETY: the shared session is a process-wide singleton; the constants are provided by
     // AVFAudio, which is linked into every iOS app that uses audio.
     unsafe {
@@ -24,6 +23,12 @@ pub fn prepare() -> Result<(), String> {
             .ok_or_else(|| "AVAudioSessionCategoryPlayAndRecord missing".to_string())?;
         let mode = AVAudioSessionModeDefault
             .ok_or_else(|| "AVAudioSessionModeDefault missing".to_string())?;
+        if ACTIVE.load(Ordering::Acquire)
+            && *session.category() == *category
+            && *session.mode() == *mode
+        {
+            return Ok(());
+        }
         session
             .setCategory_mode_options_error(
                 category,

@@ -53,6 +53,10 @@ export class NativeEngine implements PlaybackEngine {
   get duration(): number {
     return this.opened.duration;
   }
+  /** Whether the engine reports itself playing (also after a count-in it started by itself). */
+  get isRunning(): boolean {
+    return this.running;
+  }
   /** The device and its settings, as opened. */
   get info(): Opened {
     return this.opened;
