@@ -13,6 +13,15 @@ mod fingering;
 mod fingering_command;
 mod global_settings;
 mod installer;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod jam;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[path = "jam_mobile.rs"]
+mod jam;
+// The engine's side of a jam lives in the player, which also runs on Android.
+#[cfg(not(target_os = "ios"))]
+#[path = "../../shared/jam_ring.rs"]
+mod jam_ring;
 mod jellyfin;
 mod loop_material;
 mod lyrics_align;
@@ -33,6 +42,7 @@ mod tab_tools;
 #[cfg(feature = "python-tab-tools")]
 #[path = "tab_tools_python.rs"]
 mod tab_tools;
+mod web_access;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -289,8 +299,10 @@ pub fn run() {
         .manage(band_sync::BandState::default())
         .manage(band_fetch::FetchState::default())
         .manage(band_discovery::DiscoveryState::default())
+        .manage(web_access::WebAccessState::default())
         .manage(stem_audio::StemAudioState::default())
         .manage(native_audio::engine::NativeEngineState::default())
+        .manage(jam::JamState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 analysis::stop(window.state::<analysis::AnalysisState>());
@@ -298,6 +310,7 @@ pub fn run() {
                 notes_ocr::stop(window.state::<notes_ocr::NotesState>());
                 band_sync::stop(window.state::<band_sync::BandState>());
                 band_discovery::stop(window.state::<band_discovery::DiscoveryState>());
+                web_access::stop(window.state::<web_access::WebAccessState>());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -349,6 +362,11 @@ pub fn run() {
             band_discovery::band_announce,
             band_discovery::band_announce_stop,
             band_discovery::band_discover,
+            web_access::web_access_start,
+            web_access::web_access_stop,
+            web_access::web_access_status,
+            web_access::web_access_new_code,
+            web_access::web_access_remove,
             jellyfin::jellyfin_status,
             jellyfin::jellyfin_login,
             jellyfin::jellyfin_logout,
@@ -369,6 +387,7 @@ pub fn run() {
             fingering_command::assign_fingerings,
             analysis::analysis_ready,
             analysis::stage_media,
+            analysis::stage_media_chunk,
             analysis::analyze_passage,
             analysis::cancel_analysis,
             stem_audio::stem_audio,
@@ -394,7 +413,11 @@ pub fn run() {
             native_audio::engine::native_record_stop,
             native_audio::takes::list_takes,
             native_audio::takes::set_take_good,
-            native_audio::takes::delete_take
+            native_audio::takes::delete_take,
+            jam::jam_available,
+            jam::jam_start,
+            jam::jam_stop,
+            jam::jam_settings
         ])
         .run(tauri::generate_context!())
         .expect(crate::tr!(

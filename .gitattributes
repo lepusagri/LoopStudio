@@ -1,1 +1,2 @@
 native-tab-tools/tests/fixtures/*.pdf binary
+scripts/*.sh text eol=lf

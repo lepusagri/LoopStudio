@@ -310,7 +310,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.flac");
         fs::write(&path, bytes).unwrap();
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(target_os = "ios"))]
         {
             let decoded = super::super::decode::decode_file(&path).unwrap();
             assert_eq!(decoded.rate, 48_000);

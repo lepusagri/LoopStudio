@@ -4,13 +4,15 @@ name: Build Android preview
 on:
   workflow_dispatch:
   push:
-    branches: [feature/android]
+    # feature/android-engine: the native engine on Android, built for testing before it joins.
+    branches: [feature/android, feature/android-engine]
 jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
-      contents: read
+      # write: a feature branch's APK goes out as a pre-release (see the last step).
+      contents: write
     env:
       NDK_VERSION: 28.2.13676358
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
@@ -19,6 +21,18 @@ jobs:
       # Optional: the developer's debug keystore (base64), so APKs from here install over local builds.
       ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
     steps:
+      # The runner's disk runs full (Rust target for Android, Gradle, a 470 MB APK), and the
+      # Rust cache then cannot be saved. Remove preinstalled tools this build does not use.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /usr/local/share/powershell /opt/hostedtoolcache/CodeQL \
+            /usr/local/lib/node_modules /opt/microsoft /opt/google/chrome /usr/lib/firefox
+          # Older NDKs; the one this build needs is installed below.
+          find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 ! -name "$NDK_VERSION" -exec sudo rm -rf {} + || true
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -51,6 +65,8 @@ jobs:
           gradle=src-tauri/gen/android/app/build.gradle.kts
           sed -i '0,/^dependencies {/s//dependencies {\n    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")/' "$gradle"
           grep -q onnxruntime-android "$gradle"
+          # The native audio engine uses AAudio: Android 8.0 (API 26) and newer.
+          sed -i 's/minSdk = 24/minSdk = 26/' "$gradle"
           # Band session: Android 17 blocks the local network for apps targeting SDK 37 unless
           # ACCESS_LOCAL_NETWORK is declared and granted; MainActivity lets the interface ask for it.
           manifest=src-tauri/gen/android/app/src/main/AndroidManifest.xml
@@ -59,6 +75,11 @@ jobs:
           # The band session finds the master by mDNS, which needs a multicast lock.
           grep -q CHANGE_WIFI_MULTICAST_STATE "$manifest" || sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|&<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />|' "$manifest"
           grep -q CHANGE_WIFI_MULTICAST_STATE "$manifest"
+          # Native audio engine: recording and monitoring open the input.
+          for permission in RECORD_AUDIO MODIFY_AUDIO_SETTINGS; do
+            grep -q "$permission" "$manifest" || sed -i "s|<uses-permission android:name=\"android.permission.INTERNET\" />|&<uses-permission android:name=\"android.permission.$permission\" />|" "$manifest"
+            grep -q "$permission" "$manifest"
+          done
           activity=$(find src-tauri/gen/android/app/src/main/java -name MainActivity.kt | head -n 1)
           test -n "$activity"
           { grep -m1 '^package ' "$activity"; echo; cat scripts/android/MainActivity.kt; } > MainActivity.kt.new
@@ -100,7 +121,21 @@ jobs:
           (cd installers/android-preview && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
           ls -la installers/android-preview
       - uses: actions/upload-artifact@v4
+        # A full artifact quota must not hide a good build; feature branches also get a release.
+        continue-on-error: true
         with:
           name: LoopStudio-android-preview-aarch64
           path: installers/android-preview/
           retention-days: 14
+      # Feature branches: the APK as a pre-release (releases do not count against the artifact
+      # quota), replaced by every new build of the branch.
+      - name: Pre-release for a feature branch
+        if: github.ref_name != 'feature/android'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="preview-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$tag" --yes --cleanup-tag || true
+          gh release create "$tag" installers/android-preview/* --prerelease --target "$GITHUB_SHA" \
+            --title "Android preview: $GITHUB_REF_NAME" \
+            --notes "Debug build of $GITHUB_REF_NAME at ${GITHUB_SHA::7}. Not for general use."

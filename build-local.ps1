@@ -6,8 +6,10 @@ param(
     [string]$Output = '',
     # Optional: build with the original Python PDF-to-GP5 converter instead of the native Rust tab tools.
     [switch]$PythonTabTools,
-    # Optional: native audio engine with ASIO (downloads the ASIO SDK, needs LLVM).
-    [switch]$Asio
+    # The native audio engine is built with ASIO (downloads the ASIO SDK once, needs LLVM).
+    # -NoAsio leaves it out; -Asio is kept for older calls and changes nothing.
+    [switch]$Asio,
+    [switch]$NoAsio
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -38,10 +40,15 @@ Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio-analysis.exe') -De
 & cargo build --manifest-path native-tab-tools/Cargo.toml --release --locked
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio-tab-tools.exe') -Destination (Join-Path $ToolsRuntime 'loopstudio-tab-tools.exe') -Force
+# Jam plugin (playing together over the network): its own program, started only for a session.
+& cargo build --manifest-path native-jam/Cargo.toml --release --locked
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+New-Item -ItemType Directory -Force (Join-Path $Output 'LoopStudio-jam') | Out-Null
+Copy-Item -LiteralPath (Join-Path $target 'release/loopstudio-jam.exe') -Destination (Join-Path $Output 'LoopStudio-jam/loopstudio-jam.exe') -Force
 $tauriArguments = @('run','tauri','build','--','--no-bundle')
 $features = @()
 if ($PythonTabTools) { $features += 'python-tab-tools' }
-if ($Asio) {
+if (-not $NoAsio) {
     . (Join-Path $PSScriptRoot 'scripts/setup-asio.ps1')
     $features += 'asio'
 }

@@ -12,8 +12,11 @@ export function Notation({
   notes,
   time,
   compact = false,
+  scale = 0.9,
 }: {
   compact?: boolean;
+  /** Size of the notation; larger notes take more height. */
+  scale?: number;
   doc: ScoreDocument;
   track: number;
   notes: Note[];
@@ -26,6 +29,7 @@ export function Notation({
     position = useRef(time);
   const sync = useRef<() => void>(() => {});
   position.current = time;
+  const scaleRef = useRef(scale);
   const [error, setError] = useState(''),
     [staff, setStaff] = useState(notes.some((n) => n.position) ? 'tab' : 'score');
   const [voices, setVoices] = useState<number[]>([]),
@@ -34,7 +38,8 @@ export function Notation({
 
   useEffect(() => {
     let disposed = false,
-      scrollFrame = 0;
+      scrollFrame = 0,
+      resize: ResizeObserver | null = null;
     loaded.current = false;
     setError('');
     if (!singleTrack) return;
@@ -58,14 +63,17 @@ export function Notation({
         } else setVoices([]);
         viewport.current.scrollLeft = 0;
         const instance = new at.AlphaTabApi(host.current, {
-          core: { useWorkers: false, fontDirectory: '/fonts/' },
+          // Lazy loading draws parts only once an IntersectionObserver reports them on screen;
+          // inside this horizontally scrolling line some browsers (Safari, Chrome on the Mac)
+          // never report the first parts, and the sheet stays white until a resize redraws it.
+          core: { useWorkers: false, fontDirectory: '/fonts/', enableLazyLoading: false },
           display: {
             layoutMode: at.LayoutMode.Horizontal,
             staveProfile:
               staff === 'tab' && (!doc.gp || notes.some((n) => n.position))
                 ? at.StaveProfile.Tab
                 : at.StaveProfile.Score,
-            scale: 0.9,
+            scale: scaleRef.current,
             padding: [12, 12, 12, 12],
           },
           player: {
@@ -114,6 +122,15 @@ export function Notation({
           update();
         });
         instance.renderFinished.on(update);
+        // Set up while hidden (e.g. a band song opened from the project list), the sheet has no
+        // width and alphaTab draws nothing; draw it again once it can be seen.
+        let width = viewport.current.clientWidth;
+        resize = new ResizeObserver(() => {
+          const next = viewport.current?.clientWidth ?? 0;
+          if (!disposed && width === 0 && next > 0 && instance.score) instance.render();
+          width = next;
+        });
+        resize.observe(viewport.current);
         if (doc.gp && !doc.edited)
           instance.load(new Uint8Array(doc.gp), [track < 0 ? doc.tracks[0].id : track]);
         else instance.tex(notationTex(renderedNotes, doc.bpm, doc.duration, staff === 'tab'));
@@ -124,6 +141,7 @@ export function Notation({
     return () => {
       disposed = true;
       cancelAnimationFrame(scrollFrame);
+      resize?.disconnect();
       sync.current = () => {};
       loaded.current = false;
       api.current?.destroy();
@@ -134,6 +152,15 @@ export function Notation({
   useEffect(() => {
     sync.current();
   }, [time]);
+  // A new size redraws the sheet in place, without loading the score again.
+  useEffect(() => {
+    scaleRef.current = scale;
+    const instance = api.current;
+    if (!instance || instance.settings.display.scale === scale) return;
+    instance.settings.display.scale = scale;
+    instance.updateSettings();
+    instance.render();
+  }, [scale]);
 
   return (
     <>

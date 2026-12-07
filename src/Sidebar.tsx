@@ -1,12 +1,22 @@
 import type React from 'react';
-import { FolderOpen, HelpCircle, Music2, Repeat2, Settings, SlidersHorizontal, Trash2 } from 'lucide-react';
+import {
+  AudioWaveform,
+  FolderOpen,
+  HelpCircle,
+  Music2,
+  Repeat2,
+  Settings,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import { formatTime, type Loop } from './music';
 import { practiceSummary } from './loopPractice';
 import { loopColor } from './loopColors';
 import { LANGUAGES, setLanguage, t, useLanguage, type Language } from './i18n';
+import { webClient } from './platform';
 import { BrandLogo } from './BrandLogo';
 
-export type Area = 'projects' | 'studio' | 'tools' | 'settings';
+export type Area = 'projects' | 'studio' | 'tools' | 'sound' | 'settings';
 /** A section of the editor, chosen as a sub-item of "Editor". */
 export type EditorSectionItem<T extends string = string> = { id: T; label: string; badge?: string };
 type Props = {
@@ -16,9 +26,13 @@ type Props = {
   onProjects: () => void;
   onStudio: () => void;
   onTools: () => void;
+  /** Absent where the native audio engine is missing: then there is no Sound page. */
+  onSound?: () => void;
   onSettings: () => void;
   onChooseLoop: (loop: Loop) => void;
   onDeleteLoop: (id: string) => void;
+  /** False for loops that cannot be deleted here (in a browser: the master's loops). */
+  canDelete?: (id: string) => boolean;
   onHelp: () => void;
   sections?: EditorSectionItem[];
   section?: string;
@@ -33,9 +47,11 @@ export function Sidebar({
   onProjects,
   onStudio,
   onTools,
+  onSound,
   onSettings,
   onChooseLoop,
   onDeleteLoop,
+  canDelete = () => true,
   onHelp,
   sections = [],
   section,
@@ -66,7 +82,8 @@ export function Sidebar({
         title={t('Editor')}
         onClick={onStudio}
       >
-        <SlidersHorizontal size={18} /> {t('Editor')} {area === 'studio' && <span className="nav-dot" />}
+        <SlidersHorizontal size={18} /> {webClient ? t('Practice') : t('Editor')}{' '}
+        {area === 'studio' && <span className="nav-dot" />}
       </button>
       {area === 'studio' && sections.length > 0 && (
         <div className="editor-nav" role="tablist" aria-label={t('Editor sections')}>
@@ -83,20 +100,34 @@ export function Sidebar({
           ))}
         </div>
       )}
-      <button
-        className={area === 'tools' ? 'nav-active' : 'nav-button'}
-        title={t('Tab and notation tools')}
-        onClick={onTools}
-      >
-        <Music2 size={18} /> {t('Tools')} {area === 'tools' && <span className="nav-dot" />}
-      </button>
-      <button
-        className={area === 'settings' ? 'nav-active' : 'nav-button'}
-        title={t('Global settings')}
-        onClick={onSettings}
-      >
-        <Settings size={18} /> {t('Global settings')} {area === 'settings' && <span className="nav-dot" />}
-      </button>
+      {!webClient && (
+        <>
+          <button
+            className={area === 'tools' ? 'nav-active' : 'nav-button'}
+            title={t('Tab and notation tools')}
+            onClick={onTools}
+          >
+            <Music2 size={18} /> {t('Tools')} {area === 'tools' && <span className="nav-dot" />}
+          </button>
+          {onSound && (
+            <button
+              className={area === 'sound' ? 'nav-active' : 'nav-button'}
+              title={t('Effect chains for guitar and vocals')}
+              onClick={onSound}
+            >
+              <AudioWaveform size={18} /> {t('Sound')} {area === 'sound' && <span className="nav-dot" />}
+            </button>
+          )}
+          <button
+            className={area === 'settings' ? 'nav-active' : 'nav-button'}
+            title={t('Global settings')}
+            onClick={onSettings}
+          >
+            <Settings size={18} /> {t('Global settings')}{' '}
+            {area === 'settings' && <span className="nav-dot" />}
+          </button>
+        </>
+      )}
       <div style={{ display: area === 'studio' ? undefined : 'none' }}>
         <div className="sidebar-caption section-gap">
           {t('SAVED LOOPS')} <span>{loops.length.toString().padStart(2, '0')}</span>
@@ -132,13 +163,15 @@ export function Sidebar({
                     )}
                   </span>
                 </button>
-                <button
-                  className="delete"
-                  title={t('Delete loop {name}', { name: loop.name })}
-                  onClick={() => onDeleteLoop(loop.id)}
-                >
-                  <Trash2 size={13} />
-                </button>
+                {canDelete(loop.id) && (
+                  <button
+                    className="delete"
+                    title={t('Delete loop {name}', { name: loop.name })}
+                    onClick={() => onDeleteLoop(loop.id)}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
               </div>
             ))
           )}
@@ -163,7 +196,10 @@ export function Sidebar({
           </select>
         </label>
         <small>
-          LoopStudio <span>{__APP_VERSION__} · Local Studio</span>
+          LoopStudio{' '}
+          <span>
+            {__APP_VERSION__} · {webClient ? t('Browser') : 'Local Studio'}
+          </span>
         </small>
       </div>
     </aside>

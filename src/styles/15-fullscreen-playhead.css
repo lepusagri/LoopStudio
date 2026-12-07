@@ -90,6 +90,103 @@
   color: var(--k-accent);
 }
 
+/* Full screen notes: instrument choice, side panel and transport */
+.instrument-track {
+  max-width: 40vw;
+  padding: 2px 6px;
+  border: 1px solid var(--k-dim);
+  border-radius: 8px;
+  background: var(--k-bg);
+  color: var(--k-text);
+  font: inherit;
+  font-weight: 700;
+}
+.instrument-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.instrument-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* Transport and side panel lie over the notes and show after a touch on the sheet. */
+.instrument-side,
+.instrument-bar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.instrument-side.shown,
+.instrument-bar.shown {
+  opacity: 1;
+  pointer-events: auto;
+}
+.instrument-side {
+  position: absolute;
+  top: 0;
+  /* Reaches the right edge of the screen and stops above the transport. */
+  right: -2vw;
+  bottom: 76px;
+  z-index: 4;
+  display: flex;
+}
+.instrument-view .side-panel {
+  position: relative;
+  top: auto;
+  height: auto;
+  border-radius: 10px 0 0 10px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.3);
+}
+.instrument-bar {
+  position: absolute;
+  left: 2vw;
+  right: 2vw;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--k-dim);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--k-bg) 94%, transparent);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+}
+.instrument-playback,
+.instrument-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.instrument-time {
+  min-width: 96px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--k-muted);
+}
+.karaoke-button.play {
+  width: 56px;
+  height: 56px;
+  border-color: var(--k-text);
+  background: var(--k-text);
+  color: var(--k-bg);
+}
+@media (max-width: 1000px) {
+  /* On tablets the open panel slides over the notes, as in the practice view. */
+  .instrument-view .side-panel:not(.collapsed) {
+    position: fixed;
+    border-radius: 0;
+  }
+}
+
 /* Band session: masters found in the WLAN */
 .band-found {
   display: grid;
@@ -197,4 +294,41 @@
 .workspace.practice-session .player-card .timeline-wrap {
   padding-top: 8px;
   padding-bottom: 6px;
+}
+
+/* The song title as the heading of every full screen view */
+.karaoke-head.with-title {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+}
+.karaoke-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+.fullscreen-title {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: clamp(22px, 3vw, 36px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.3px;
+  color: var(--k-text, inherit);
+  overflow-wrap: anywhere;
+}
+
+/* Master in one tap */
+.button.master-toggle.on {
+  border-color: var(--lime);
+  background: color-mix(in srgb, var(--lime) 16%, transparent);
+  color: var(--lime);
+}
+.master-modal h2 {
+  margin: 0 0 6px;
+}
+.master-modal > p {
+  margin: 0 0 8px;
 }

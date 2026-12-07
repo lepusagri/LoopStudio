@@ -186,6 +186,53 @@ pub fn stage_media(
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Android: the web view cannot hand binary data to a command, so a picked file arrives in
+/// pieces (base64) and is put together in the cache. `offset` 0 starts a new upload; the last
+/// piece (`done`) answers the file's path, as `stage_media` does.
+#[tauri::command]
+pub fn stage_media_chunk(
+    app: tauri::AppHandle,
+    upload: String,
+    offset: u64,
+    data: String,
+    done: bool,
+) -> Result<Option<String>, String> {
+    use base64::Engine as _;
+    use std::io::{Seek, SeekFrom, Write};
+    if upload.len() != 32 || !upload.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(crate::tr!("Invalid upload", "Ungültige Übertragung").into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|e| e.to_string())?;
+    if offset + bytes.len() as u64 > 512 * 1024 * 1024 {
+        return Err(crate::tr!("The file is too large.", "Die Datei ist zu groß.").into());
+    }
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("imports");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let part = dir.join(format!("{upload}.part"));
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(offset == 0)
+        .open(&part)
+        .map_err(|e| e.to_string())?;
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|e| e.to_string())?;
+    file.write_all(&bytes).map_err(|e| e.to_string())?;
+    drop(file);
+    if !done {
+        return Ok(None);
+    }
+    let path = dir.join(format!("{upload}.media"));
+    fs::rename(&part, &path).map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 #[tauri::command]
 pub async fn analyze_passage(
     app: tauri::AppHandle,

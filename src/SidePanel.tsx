@@ -1,10 +1,20 @@
-import type React from 'react';
+import { useState, type ReactNode } from 'react';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import type { AnalysisResult, StemLevel } from './analysis';
 import { DEFAULT_LEVEL } from './useStemMix';
 import { t } from './i18n';
 
 const KEY = 'loopstudio.sidePanel.open';
+const TAB_KEY = 'loopstudio.sidePanel.tab';
+type Tab = 'practice' | 'mix';
+
+function loadTab(): Tab {
+  try {
+    return localStorage.getItem(TAB_KEY) === 'mix' ? 'mix' : 'practice';
+  } catch {
+    return 'practice';
+  }
+}
 
 export function loadSidePanelOpen(): boolean {
   try {
@@ -30,11 +40,11 @@ type Props = {
   /** Tempo in percent, shown on the collapsed strip. */
   speed: number;
   /** Practice settings: tempo, pitch, count-in, speed trainer. */
-  practice: React.ReactNode;
+  practice: ReactNode;
   /** Effects: the presets of this loop per role. */
-  sound?: React.ReactNode;
+  sound?: ReactNode;
   /** The track mixer, once tracks were separated. */
-  mixer?: React.ReactNode;
+  mixer?: ReactNode;
   /** Shown instead of the mixer while no tracks are separated; nothing when omitted. */
   mixerHint?: string;
   /** For the collapsed strip: the separated tracks and their levels. */
@@ -50,6 +60,15 @@ type Props = {
  */
 export function SidePanel(props: Props) {
   const { open, result, levels } = props;
+  const [tab, setTab] = useState<Tab>(loadTab);
+  const choose = (next: Tab) => {
+    setTab(next);
+    try {
+      localStorage.setItem(TAB_KEY, next);
+    } catch {
+      // Without storage the panel opens on "Practice".
+    }
+  };
   const anySolo = !!result?.stems.some((stem) => levels[stem.id]?.solo);
   if (!open)
     return (
@@ -113,11 +132,34 @@ export function SidePanel(props: Props) {
             <PanelRightClose size={18} />
           </button>
         </div>
-        <section className="side-practice" aria-label={t('Practice settings')}>
-          {props.practice}
-        </section>
-        {props.sound}
-        {props.mixer ?? (props.mixerHint && <p className="side-hint">{props.mixerHint}</p>)}
+        <div className="side-tabs" role="tablist" aria-label={t('Practice and mix')}>
+          {(
+            [
+              ['practice', t('Practice')],
+              ['mix', t('Mix')],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={tab === id}
+              className={tab === id ? 'active' : ''}
+              onClick={() => choose(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === 'practice' ? (
+          <>
+            <section className="side-practice" aria-label={t('Practice settings')}>
+              {props.practice}
+            </section>
+            {props.sound}
+          </>
+        ) : (
+          (props.mixer ?? <p className="side-hint">{props.mixerHint || t('No tracks separated yet.')}</p>)
+        )}
       </aside>
     </>
   );

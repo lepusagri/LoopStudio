@@ -1,0 +1,58 @@
+import { invoke } from '@tauri-apps/api/core';
+import { androidPreview } from './platform';
+
+/** Size of one piece on Android (before base64). */
+const PIECE = 2 * 1024 * 1024;
+
+function base64(bytes: Uint8Array): string {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+/**
+ * Copies a picked file (or recording) into the app's cache and answers its path, for the
+ * native side to read. On Android the web view cannot hand binary data to a command, so the
+ * file goes over in pieces.
+ */
+export async function stageMedia(blob: Blob): Promise<string> {
+  if (!androidPreview) return invoke<string>('stage_media', await blob.arrayBuffer());
+  const upload = crypto.randomUUID().replace(/-/g, '');
+  for (let offset = 0; ; offset += PIECE) {
+    const piece = new Uint8Array(await blob.slice(offset, offset + PIECE).arrayBuffer());
+    const done = offset + PIECE >= blob.size;
+    const path = await invoke<string | null>('stage_media_chunk', {
+      upload,
+      offset,
+      data: base64(piece),
+      done,
+    });
+    if (done) {
+      if (!path) throw new Error('stage_media_chunk');
+      return path;
+    }
+  }
+}
+
+/**
+ * Lets the user pick a file with the web view's own chooser (on Android the system dialog
+ * answers no file path), staged into the cache. Resolves to null when nothing was picked.
+ */
+export function pickAndStage(accept: string): Promise<{ path: string; name: string } | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    if (accept) input.accept = accept;
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (!file) return resolve(null);
+      stageMedia(file).then(
+        (path) => resolve({ path, name: file.name.replace(/\.[^.]+$/, '') }),
+        (error: unknown) => reject(error instanceof Error ? error : new Error(String(error))),
+      );
+    });
+    input.addEventListener('cancel', () => resolve(null));
+    input.click();
+  });
+}

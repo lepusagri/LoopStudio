@@ -30,6 +30,9 @@
     }
   },
   "bundle": {
-    "active": false
+    "active": false,
+    "android": {
+      "minSdkVersion": 26
+    }
   }
 }

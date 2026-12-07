@@ -9,6 +9,8 @@ import { locale, t } from './i18n';
 import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
 import { mediaFileName } from './projects';
 import { SetlistPanel } from './SetlistPanel';
+import { stageMedia } from './stageMedia';
+import { MasterButton } from './MasterButton';
 
 type Props = {
   projects: RecentProject[];
@@ -81,7 +83,7 @@ export function ProjectHome({
     }
     setStaging(true);
     try {
-      const path = await invoke<string>('stage_media', await file.arrayBuffer());
+      const path = await stageMedia(file);
       const fileName = file.name.replace(/\.[^.]+$/, '');
       setSource(path);
       setLocalFile(mediaFileName(file.name, file.name));
@@ -238,6 +240,7 @@ export function ProjectHome({
               <FolderOpen size={17} /> {t('Open project')}
             </button>
           )}
+          <MasterButton onError={setLocalError} />
           {current && (
             <button
               className="button subtle"

@@ -1,0 +1,174 @@
+/* Jam sessions: settings card, mixer row and status pill */
+.jam-settings .instrument-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.jam-plugin {
+  color: var(--muted);
+  font-size: 12px;
+}
+.jam-group {
+  display: grid;
+  gap: 8px;
+}
+.jam-group > small {
+  letter-spacing: 0.04em;
+}
+.jam-address {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(90px, 1fr);
+  gap: 12px;
+}
+.jam-address .jam-port:only-child {
+  grid-column: 2;
+}
+.jam-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.jam-choice {
+  display: grid;
+  gap: 3px;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--raised);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.jam-choice.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.jam-choice.selected strong {
+  color: var(--accent);
+}
+.jam-range-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.jam-settings input[type='range'] {
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
+}
+.jam-advanced summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+}
+.jam-advanced[open] {
+  display: grid;
+  gap: 12px;
+}
+.jam-running {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent-2);
+  background: rgba(76, 201, 240, 0.06);
+}
+.jam-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.jam-stats div {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+.jam-stats dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.jam-stats dd {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.jam-command {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.jam-command code {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .jam-address,
+  .jam-choices,
+  .jam-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.stem-dot.jam {
+  background: var(--accent-2);
+}
+.jam-mixer {
+  border: 1px solid rgba(76, 201, 240, 0.5);
+  border-radius: var(--radius);
+  padding-bottom: 10px;
+}
+.jam-send-song {
+  margin: 0 12px;
+}
+.jam-send-song.selected {
+  border-color: var(--accent-2);
+  color: var(--accent-2);
+}
+
+.jam-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.jam-bar.stacked {
+  bottom: 60px;
+}
+.jam-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.jam-bar.ok {
+  border-color: var(--accent-2);
+}
+.jam-bar.ok .jam-dot {
+  background: var(--accent-2);
+}
+.jam-bar.warn {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.jam-bar.warn .jam-dot {
+  background: var(--accent);
+}
+.jam-bar.error {
+  border-color: #ff8a80;
+  color: #ff8a80;
+}
+.jam-bar.error .jam-dot {
+  background: #ff8a80;
+}

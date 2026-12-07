@@ -54,3 +54,9 @@ Nach `python scripts/prepare-installer.py` baut `tauri-light.json` unter Linux n
 Die Installation von Light und Offline wurde lokal in einer frischen Ubuntu-24.04-WSL-Umgebung mit apt getestet. Die installierte Anwendung wurde zusätzlich als normaler Benutzer über WebDriver geprüft: Startseite, Demo, PDF/OCR und Offline-OMR. Weitere Integrationstests prüften CPU-Audioanalyse und native Griffzuordnung. Android-Build und verbleibende Portierungsarbeiten sind in `ANDROID.md` beschrieben.
 
 Die Installer verwenden das Cargo-Feature `python-tab-tools`, damit der ursprüngliche PDF/OCR-Konverter erhalten bleibt. Native Rust-Hilfsprogramme sind ebenfalls enthalten. Der Paketbau prüft Imports und einen tatsächlichen OCR-Durchlauf; diese Prüfungen ersetzen keinen Installationstest auf einem frischen Zielsystem.
+
+## Raspberry Pi 5 (Linux ARM64)
+
+Der Workflow *Build installers* baut zusätzlich im Job `linux-arm64` ein leichtes DEB für Raspberry Pi OS 64-Bit (Bookworm oder Trixie), gedacht als Band-Master mit Web-Clients. Es enthält keine Python-Laufzeit; die Tab-Erkennung nutzt die Rust-Werkzeuge, Modelle lädt die App bei Bedarf nach. Installation auf dem Pi: `sudo apt install ./LoopStudio_<version>_arm64.deb`.
+
+Für einen schnellen Test direkt auf dem Pi: `scripts/build-pi.sh` (dauert auf dem Pi deutlich länger als in GitHub Actions). Spurtrennung und Notenerkennung laufen auf dem Pi langsam; Projekte besser am PC vorbereiten.

@@ -66,16 +66,16 @@ Im Arbeitsordner (ohne eigene `node_modules` über die des Hauptordners, `../../
 
 ```powershell
 cd C:\Repositories\LoopStudio\.wt\<name>
-npm ci
-$t = "C:\Repositories\LoopStudio\src-tauri\target\release"
-$env:LOOPSTUDIO_RUNTIME = "$t\LoopStudio-runtime"
-$env:LOOPSTUDIO_TOOLS_RUNTIME = "$t\LoopStudio-tools-runtime"
-npm run tauri dev
+.\scripts\dev.ps1            # -Install für npm ci, -NoAsio ohne ASIO
 ```
 
-Native Audio-Engine mit ASIO (Rust-Feature `asio`): einmalig `winget install LLVM.LLVM`, dann im
-Arbeitsordner `. .\scripts\setup-asio.ps1` (lädt das ASIO-SDK, setzt `CPAL_ASIO_DIR` und `LIBCLANG_PATH`)
-und `npm.cmd run tauri dev -- --features asio`. Immer `npm.cmd`, nicht `npm`: Das PowerShell-Skript
+`scripts\dev.ps1` setzt `LOOPSTUDIO_RUNTIME` und `LOOPSTUDIO_TOOLS_RUNTIME` auf die Laufzeiten im
+Hauptordner, richtet ASIO ein und startet `npm.cmd run tauri dev -- --features asio`.
+Auf dem PC wird immer mit ASIO gebaut (Rust-Feature `asio`): auch `build-local.ps1`,
+`build-windows-installer.ps1` und der Windows-Teil von `installers.yml`; abschalten mit `-NoAsio`.
+Voraussetzung einmalig: `winget install LLVM.LLVM`. `scripts\setup-asio.ps1` lädt das ASIO-SDK
+einmal nach `.installer\asio-sdk` im Hauptordner (Arbeitsordner nutzen es mit) und setzt
+`CPAL_ASIO_DIR` und `LIBCLANG_PATH`. Von Hand immer `npm.cmd`, nicht `npm`: Das PowerShell-Skript
 `npm.ps1` verschluckt das erste `--`, dann fehlt das Feature ohne Fehlermeldung.
 
 Die Analyse-Laufzeit (ONNX Runtime, Modelle) liegt nur im Hauptordner; ohne die Variablen
@@ -142,6 +142,22 @@ Konzept: https://claude.ai/artifact/YNxXdSd5W624SEPdpSSohF
   `bandTransport.ts`, `useBandTransport.ts`, `BandSyncLab.tsx`, `BandBar.tsx`.
 - Offen: Bedienung am Slave sperren, Spurauswahl pro Musiker mit Zuordnung GP-Spur → Stem,
   Komfort-Phase (Wiederverbinden, Setlist, mDNS), Karaoke-Vollbild, lokaler Ton am Slave.
+
+## Web-Zugang (Browser-Clients)
+
+Konzept: https://claude.ai/artifact/YCgKLn9Vx2ZCGPpy2QHZpb
+
+- Ein Master (APK oder Desktop) betreibt unter Globale Einstellungen → Web-Zugang einen HTTP-Server
+  auf Port 47810 (`src-tauri/src/web_access.rs`). Er liefert die eingebaute Oberfläche (im
+  Debug-Build aus `dist/` oder `LOOPSTUDIO_WEB_DIST`), `/api/projects`, `/api/projects/<id>`,
+  `/api/projects/<id>/materials/<sha256>` und `/p/<id>/<Pfad>` mit Byte-Bereichen.
+- Beitritt per Code (QR-Code mit `?code=`), danach Token im Browser; Code und Tokens in
+  `web-access.json` in den App-Daten.
+- Die ausgelieferte Seite trägt `<meta name="loopstudio-web">`; daran erkennt `platform.ts` den
+  Web-Client (`webClient`). Projekte werden nur gelesen: Übungsstand, eigene Loops und Notendaten
+  bleiben in IndexedDB (`src/webClient.ts`, Zusammenführung in `src/webPractice.ts`).
+- Im Browser nur die Übungsansicht; kein HTTPS, daher kein `crypto.subtle`, kein Mikrofon, kein
+  Web MIDI (`crypto.randomUUID` wird ergänzt).
 
 ## Automatische Songtext-Synchronisation
 

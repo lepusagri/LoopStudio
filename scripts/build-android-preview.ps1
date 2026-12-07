@@ -44,12 +44,22 @@ try {
         if($manifestText -notmatch 'ACCESS_LOCAL_NETWORK'){throw 'The local network permission could not be added to the Android manifest'}
         [IO.File]::WriteAllText($manifest,$manifestText)
     }
+    # Native audio engine: recording and monitoring open the input (RECORD_AUDIO); the engine
+    # may switch to an attached USB interface (MODIFY_AUDIO_SETTINGS).
+    foreach($permission in @('RECORD_AUDIO','MODIFY_AUDIO_SETTINGS')){
+        if($manifestText -notmatch $permission){
+            $manifestText=$manifestText.Replace('<uses-permission android:name="android.permission.INTERNET" />',"<uses-permission android:name=`"android.permission.INTERNET`" /><uses-permission android:name=`"android.permission.$permission`" />")
+            if($manifestText -notmatch $permission){throw "The permission $permission could not be added to the Android manifest"}
+            [IO.File]::WriteAllText($manifest,$manifestText)
+        }
+    }
     # Band session: a small bridge lets the interface check and request that permission
     # (window.LoopStudioAndroid in the web view), so no adb grant is needed.
     $activity=Get-ChildItem (Join-Path $root 'src-tauri/gen/android/app/src/main/java') -Recurse -Filter MainActivity.kt | Select-Object -First 1
     if(-not $activity){throw 'MainActivity.kt not found in the Android project'}
     $activityText=[IO.File]::ReadAllText($activity.FullName)
-    if($activityText -notmatch 'LoopStudioAndroid'){
+    # Rewritten when the bridge lacks a newer part (here: the microphone), also in an existing project.
+    if($activityText -notmatch 'hasMicrophone'){
         $package=([regex]'(?m)^package\s+[\w.]+').Match($activityText).Value
         if(-not $package){throw 'MainActivity.kt has no package line'}
         $body=[IO.File]::ReadAllText((Join-Path $root 'scripts/android/MainActivity.kt'))
@@ -59,6 +69,12 @@ try {
     # Keep the version in step with setup-analysis.ps1 (desktop runtime).
     $gradle=Join-Path $root 'src-tauri/gen/android/app/build.gradle.kts'
     $gradleText=[IO.File]::ReadAllText($gradle)
+    # The native audio engine uses AAudio: Android 8.0 (API 26) and newer. tauri.conf.json says
+    # so for new projects; an existing one still has the old minimum.
+    if($gradleText -match 'minSdk = 24'){
+        $gradleText=$gradleText.Replace('minSdk = 24','minSdk = 26')
+        [IO.File]::WriteAllText($gradle,$gradleText)
+    }
     if($gradleText -notmatch 'onnxruntime-android'){
         $gradleText=([regex]'dependencies \{(\r?\n)').Replace($gradleText,'dependencies {$1    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")$1',1)
         if($gradleText -notmatch 'onnxruntime-android'){throw 'ONNX Runtime could not be added to the Android Gradle project'}

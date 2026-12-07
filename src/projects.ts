@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { Session } from './music';
+import { webClient, webListProjects, webOpenProject, webSaveProject } from './webClient';
 
 export type ProjectWorkspace = {
   materialId: string | null;
@@ -84,6 +85,7 @@ export const emptyWorkspace = (): ProjectWorkspace => ({
   volume: 0.7,
 });
 export async function listProjects(): Promise<RecentProject[]> {
+  if (webClient) return webListProjects();
   return isTauri() ? invoke('list_projects') : [];
 }
 /** Removes projects from the list; their folders stay. */
@@ -99,6 +101,7 @@ export async function deleteProject(path: string): Promise<void> {
   await invoke('delete_project', { path });
 }
 export async function openProject(path: string): Promise<OpenProject> {
+  if (webClient) return webOpenProject(path);
   return invoke('open_project', { path });
 }
 export async function createProject(
@@ -120,5 +123,6 @@ export async function saveProject(
   session: Session,
   workspace: ProjectWorkspace,
 ): Promise<void> {
+  if (webClient) return webSaveProject(path, session, workspace);
   return invoke('save_project', { path, session, workspace });
 }

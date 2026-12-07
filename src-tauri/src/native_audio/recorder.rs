@@ -252,7 +252,7 @@ pub fn input_name(settings: &AudioSettings, channel: u16) -> String {
 
 type Block = (f64, Vec<f32>);
 
-/// The monitored inputs and where their samples go (see `player::MonitorFeed`).
+/// The monitored inputs and where their samples go (see `monitor::MonitorFeed`).
 pub struct MonitorTap {
     pub inputs: Vec<u16>,
     pub producer: rtrb::Producer<f32>,
@@ -307,6 +307,9 @@ where
                 let _ = blocks.try_send((t0, out));
             },
             move |error| {
+                if super::stream_still_running(&error) {
+                    return;
+                }
                 if let Ok(mut failed) = failed.lock() {
                     failed.get_or_insert_with(|| input_error(error));
                 }
@@ -446,7 +449,7 @@ fn open_input(
     let config = cpal::StreamConfig {
         channels,
         sample_rate,
-        buffer_size: if settings.mode == Mode::Asio {
+        buffer_size: if settings.mode == Mode::Asio || cfg!(target_os = "android") {
             settings
                 .buffer_size
                 .map(cpal::BufferSize::Fixed)

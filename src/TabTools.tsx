@@ -6,7 +6,7 @@ import { parseGuitarPro } from './guitarPro';
 import { TabStringSelection } from './TabStringSelection';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { SheetMusicTool } from './SheetMusicTool';
-import { SoundTool } from './SoundTool';
+import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
 import { t } from './i18n';
 import { androidPreview } from './platform';
 
@@ -28,21 +28,16 @@ type Work = {
   state?: ScorePlaybackState;
 };
 type Clip = { id: string; path: string; time: number };
-type Tool = 'pdf' | 'omr' | 'notes' | 'sound';
+type Tool = 'pdf' | 'omr' | 'video' | 'notes';
+// Android: only the sheet music recognition runs inside the app so far.
+const TOOLS: Tool[] = androidPreview ? ['notes'] : ['pdf', 'omr', 'video', 'notes'];
+const TOOL_KEY = 'loopstudio.tools.section';
 const full: Crop = { x: 0, y: 0, width: 1, height: 1 };
-export function TabTools({
-  onImport,
-  active,
-  soundRequest,
-}: {
-  active: boolean;
-  onImport: (doc: ScoreDocument) => void;
-  /** Counts up to open the Sound page (from the practice room). */
-  soundRequest?: number;
-}) {
-  // Android: only the sheet music recognition runs inside the app so far.
-  const [tool, setTool] = useState<Tool>(androidPreview ? 'notes' : 'pdf'),
-    engine: 'pdf' | 'omr' = tool === 'omr' ? 'omr' : 'pdf',
+export function TabTools({ onImport, active }: { active: boolean; onImport: (doc: ScoreDocument) => void }) {
+  const [tool, setTool] = useState<Tool>(() => rememberedArea(TOOL_KEY, TOOLS)),
+    // Clips from a video go onto one PDF page (PDF-to-GP5) or, one at a time, to Guitar Tab OMR.
+    [videoEngine, setVideoEngine] = useState<'pdf' | 'omr'>('pdf'),
+    engine: 'pdf' | 'omr' = tool === 'omr' ? 'omr' : tool === 'video' ? videoEngine : 'pdf',
     [work, setWork] = useState<Partial<Record<'pdf' | 'omr', Work>>>({});
   const [status, setStatus] = useState({
       pdf: false,
@@ -87,14 +82,30 @@ export function TabTools({
       if (job.current) void invoke('cancel_tab_tool', { jobId: job.current });
     };
   }, []);
-  // A request from the practice room opens the Sound page (adjusted while rendering).
-  const [seenSoundRequest, setSeenSoundRequest] = useState(soundRequest);
-  if (soundRequest !== seenSoundRequest) {
-    setSeenSoundRequest(soundRequest);
-    setTool('sound');
-  }
+  const toolList: { id: Tool; label: string; intro: string; badge?: string }[] = [
+    {
+      id: 'pdf',
+      label: t('Tabs from PDF / image'),
+      intro: t('PDF or screenshot → Guitar Pro (PDF-to-GP5).'),
+    },
+    {
+      id: 'omr',
+      label: t('Tab line (OMR)'),
+      badge: t('Beta'),
+      intro: t('A single tab line → recognised notes (Guitar Tab OMR).'),
+    },
+    {
+      id: 'video',
+      label: t('Tabs from video'),
+      intro: t('Cut tab overlays from a video and recognise them.'),
+    },
+    { id: 'notes', label: t('Notes from photo'), intro: t('Piano / guitar sheet music → playable score') },
+  ];
+  const shown = toolList.filter((item) => TOOLS.includes(item.id));
+  const toolInfo = shown.find((item) => item.id === tool) ?? shown[0];
   function changeEngine(next: Tool) {
     setTool(next);
+    rememberArea(TOOL_KEY, next);
     setError('');
     setMessage('');
   }
@@ -296,421 +307,414 @@ export function TabTools({
     >
       <header className="topbar">
         <div className="breadcrumb">
-          {t('Tools')} <span>/</span>{' '}
-          <strong>
-            {tool === 'sound'
-              ? t('Sound')
-              : tool === 'notes'
-                ? t('Sheet music recognition')
-                : t('Tab recognition')}
-          </strong>
+          {t('Tools')} <span>/</span> <strong>{toolInfo.label}</strong>
         </div>
         <span className="privacy">{t('LOCAL FILES · SEPARATE WORKSPACE')}</span>
       </header>
       <div className="workspace">
-        <section className="heading">
-          <div>
-            <div className="eyebrow">{t('TABS AND NOTES FROM IMAGES')}</div>
-            <h1>{t('Tools')}</h1>
-            <p>
-              {t(
-                'Recognise tablature and notes from PDFs, photos and video overlays, listen, check and use them as your own score.',
-              )}
-            </p>
+        <SectionLayout
+          nav={
+            <SectionNav
+              label={t('Tools')}
+              groups={[{ items: shown }]}
+              current={tool}
+              onChoose={changeEngine}
+              disabled={busy}
+            />
+          }
+        >
+          <section className="heading">
+            <div>
+              <h1>{toolInfo.label}</h1>
+              <p>{toolInfo.intro}</p>
+            </div>
+          </section>
+          {/* Bleibt beim Wechsel zwischen den Werkzeugen erhalten, damit das Erkennungsergebnis nicht verloren geht. */}
+          <div hidden={tool !== 'notes'}>
+            <SheetMusicTool active={active && tool === 'notes'} onImport={onImport} />
           </div>
-        </section>
-        <div className="tool-cards">
-          <button
-            className={tool === 'pdf' ? 'tool-card active' : 'tool-card'}
-            disabled={busy || androidPreview}
-            onClick={() => changeEngine('pdf')}
-          >
-            <strong>PDF-to-GP5</strong>
-            <span>PDF / Screenshot → Guitar Pro</span>
-            <small>{t('Local OCR · always check the result')}</small>
-          </button>
-          <button
-            className={tool === 'omr' ? 'tool-card active' : 'tool-card'}
-            disabled={busy || androidPreview}
-            onClick={() => changeEngine('omr')}
-          >
-            <strong>Guitar Tab OMR</strong>
-            <span>{t('Tab line → recognised notes')}</span>
-            <small>{t('Experimental model · single image clip')}</small>
-          </button>
-          <button
-            className={tool === 'notes' ? 'tool-card active' : 'tool-card'}
-            disabled={busy}
-            onClick={() => changeEngine('notes')}
-          >
-            <strong>{t('Notes from photo')}</strong>
-            <span>{t('Piano / guitar sheet music → playable score')}</span>
-            <small>{t('Local music recognition (homr) · always check the result')}</small>
-          </button>
-          <button
-            className={tool === 'sound' ? 'tool-card active' : 'tool-card'}
-            disabled={busy || androidPreview}
-            onClick={() => changeEngine('sound')}
-          >
-            <strong>{t('Sound')}</strong>
-            <span>{t('Amp, cabinet and effects for guitar and vocals')}</span>
-            <small>{t('NAM captures (A1, A2) · presets per loop')}</small>
-          </button>
-        </div>
-        {/* Bleibt beim Wechsel zwischen den Werkzeugen erhalten, damit das Erkennungsergebnis nicht verloren geht. */}
-        <div hidden={tool !== 'notes'}>
-          <SheetMusicTool active={active && tool === 'notes'} onImport={onImport} />
-        </div>
-        {tool === 'sound' && <SoundTool active={active && tool === 'sound'} />}
-        {(tool === 'pdf' || tool === 'omr') && (
-          <>
-            <section className="instrument-card tool-panel">
-              <div className="instrument-toolbar">
-                <strong>{engine === 'pdf' ? 'PDF-to-GP5' : 'Guitar Tab OMR'}</strong>
-                <button className="button subtle" disabled={busy} onClick={() => input.current?.click()}>
-                  {engine === 'pdf' ? t('Choose PDF / image') : t('Choose tab image')}
-                </button>
-              </div>
-              <input
-                hidden
-                ref={input}
-                type="file"
-                accept={engine === 'pdf' ? '.pdf,.png,.jpg,.jpeg,.webp' : '.png,.jpg,.jpeg,.webp'}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void load(file);
-                  e.target.value = '';
-                }}
-              />
-              <div className="score-controls">
-                <label>
-                  Tempo (BPM){' '}
-                  <input
-                    aria-label={t('Tool tempo')}
-                    type="number"
-                    min="20"
-                    max="400"
-                    value={bpm}
-                    disabled={busy}
-                    onChange={(e) => setBpm(+e.target.value)}
-                  />
-                </label>
-                <span>
-                  {engine === 'pdf' && clips.length
-                    ? t('{count} clips on one PDF page', { count: clips.length })
-                    : current?.name || t('No file chosen yet')}
-                </span>
-                <button
-                  className="button light"
-                  disabled={
-                    busy ||
-                    (!current && !(engine === 'pdf' && clips.length)) ||
-                    !status[engine] ||
-                    (engine === 'omr' && current?.kind === 'pdf')
-                  }
-                  onClick={() => void run()}
-                >
-                  {t('Start recognition')}
-                </button>
-                {busy && job.current && (
-                  <button className="button subtle" onClick={() => void cancel()}>
-                    {t('Cancel')}
-                  </button>
-                )}
-              </div>
-              {engine === 'pdf' && (
-                <div className="score-controls">
-                  <TabStringSelection value={strings} onChange={setStrings} disabled={busy} />
-                </div>
-              )}
-              {!status[engine] && (
-                <p className="analysis-hint score-description">
-                  {isTauri()
-                    ? t('The optional tool runtime is missing. Run {script} once.', {
-                        script: status.setupScript,
-                      })
-                    : t('Recognition needs the local desktop app.')}
-                </p>
-              )}
-              <p className="analysis-hint score-description">
-                {engine === 'pdf'
-                  ? t(
-                      'Reads PDFs and clear tab images with the local PDF-to-GP5 converter. In images, numbers and rhythm may be misread.',
-                    )
-                  : t(
-                      'Reads a single, cleanly cropped tab line with the published Guitar Tab OMR model. Always check output and bar lines. Currently CPU; separate optional test runtime.',
-                    )}
-              </p>
-              {current && current.kind !== 'pdf' && (
-                <img
-                  className="tool-input-preview"
-                  src={convertFileSrc(current.path)}
-                  alt={t('Input image for tab recognition')}
-                />
-              )}
-            </section>
-            <details className="instrument-card tool-panel" open>
-              <summary>{t('Cut tablature from a local video')}</summary>
-              <div className="score-controls">
-                <button
-                  className="button subtle"
-                  disabled={busy || !isTauri()}
-                  onClick={() => void chooseVideo()}
-                >
-                  {t('Choose video')}
-                </button>
-                <span className="tool-path">{video || t('Separate video choice for the tab tools')}</span>
-              </div>
-              {video && (
-                <>
-                  <video
-                    className="tool-video"
-                    ref={videoPlayer}
-                    src={convertFileSrc(video)}
-                    controls
-                    preload="metadata"
-                    onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-                    onTimeUpdate={(e) => {
-                      setTime(e.currentTarget.currentTime);
-                      setFrame('');
-                    }}
-                  />
-                  <div className="tool-scrub">
-                    <button className="button subtle" disabled={busy} onClick={() => seek(time - 0.1)}>
-                      −{t('0.1 s')}
-                    </button>
-                    <input
-                      aria-label={t('Video position')}
-                      type="range"
-                      min="0"
-                      max={duration || 1}
-                      step=".04"
-                      value={Math.min(time, duration || 1)}
-                      disabled={busy || !duration}
-                      onChange={(e) => seek(+e.target.value)}
-                    />
-                    <button className="button subtle" disabled={busy} onClick={() => seek(time + 0.1)}>
-                      +{t('0.1 s')}
-                    </button>
-                    <span>{time.toFixed(2)} s</span>
-                    <button className="button light" disabled={busy} onClick={() => void getFrame()}>
-                      {t('Take frame')}
-                    </button>
-                  </div>
-                </>
-              )}
-              {frame && (
-                <>
-                  <p className="analysis-hint score-description">
-                    {t(
-                      'Drag a rectangle around a complete tab line in the image. Leave out cut-off bars if possible.',
-                    )}
-                  </p>
-                  <div className="tool-frame">
-                    <img
-                      draggable={false}
-                      src={convertFileSrc(frame)}
-                      alt={t('Video frame for choosing the tab area')}
-                      onPointerDown={(e) => {
-                        drag.current = coordinate(e);
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                      }}
-                      onPointerMove={(e) => {
-                        if (drag.current) {
-                          const end = coordinate(e);
-                          setCrop({
-                            x: Math.min(drag.current.x, end.x),
-                            y: Math.min(drag.current.y, end.y),
-                            width: Math.max(0.01, Math.abs(end.x - drag.current.x)),
-                            height: Math.max(0.01, Math.abs(end.y - drag.current.y)),
-                          });
-                        }
-                      }}
-                      onPointerCancel={() => {
-                        drag.current = null;
-                      }}
-                      onPointerUp={() => {
-                        drag.current = null;
-                      }}
-                    />
-                    <div
-                      className="tool-crop"
-                      style={{
-                        left: `${crop.x * 100}%`,
-                        top: `${crop.y * 100}%`,
-                        width: `${crop.width * 100}%`,
-                        height: `${crop.height * 100}%`,
-                      }}
-                    />
+          {tool !== 'notes' && (
+            <>
+              {tool === 'video' && (
+                <section className="instrument-card tool-panel">
+                  <div className="instrument-toolbar">
+                    <strong>{t('Video')}</strong>
+                    <span className="score-controls" role="radiogroup" aria-label={t('Recognise clips with')}>
+                      {(['pdf', 'omr'] as const).map((item) => (
+                        <button
+                          key={item}
+                          role="radio"
+                          aria-checked={videoEngine === item}
+                          className={videoEngine === item ? 'button light' : 'button subtle'}
+                          disabled={busy}
+                          onClick={() => setVideoEngine(item)}
+                        >
+                          {item === 'pdf' ? 'PDF-to-GP5' : 'Guitar Tab OMR'}
+                        </button>
+                      ))}
+                    </span>
                   </div>
                   <div className="score-controls">
                     <button
-                      className="button light"
-                      disabled={busy || (engine === 'pdf' && clips.length >= 8)}
-                      onClick={() => void applyCrop()}
+                      className="button subtle"
+                      disabled={busy || !isTauri()}
+                      onClick={() => void chooseVideo()}
                     >
-                      {engine === 'pdf' ? t('Add to PDF page') : t('Use for Guitar Tab OMR')}
+                      {t('Choose video')}
                     </button>
-                    <button className="button subtle" onClick={() => setCrop(full)}>
-                      {t('Whole image')}
-                    </button>
+                    <span className="tool-path">{video || t('Separate video choice for the tab tools')}</span>
                   </div>
-                </>
-              )}
-              {engine === 'pdf' && clips.length > 0 && (
-                <section className="tool-pages">
-                  <div className="score-controls">
-                    <strong>Ausschnitte von oben nach unten ({clips.length}/8)</strong>
-                    <button className="button subtle" disabled={busy} onClick={() => void exportPdf()}>
-                      {t('Save PDF')}
-                    </button>
-                  </div>
-                  <div className="tool-page-list">
-                    {clips.map((item, index) => (
-                      <div className="tool-page" key={item.id}>
-                        <img src={convertFileSrc(item.path)} alt={t('Clip {n}', { n: index + 1 })} />
-                        <span>
-                          {t('Clip {n}', { n: index + 1 })} · {item.time.toFixed(2)} s
-                        </span>
-                        <button
-                          className="button subtle"
-                          disabled={busy || index === 0}
-                          onClick={() => {
-                            setClips((old) => {
-                              const next = [...old];
-                              [next[index - 1], next[index]] = [next[index], next[index - 1]];
-                              return next;
-                            });
-                            setWork((old) => ({ ...old, pdf: undefined }));
-                          }}
-                        >
-                          ↑
+                  {video && (
+                    <>
+                      <video
+                        className="tool-video"
+                        ref={videoPlayer}
+                        src={convertFileSrc(video)}
+                        controls
+                        preload="metadata"
+                        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+                        onTimeUpdate={(e) => {
+                          setTime(e.currentTarget.currentTime);
+                          setFrame('');
+                        }}
+                      />
+                      <div className="tool-scrub">
+                        <button className="button subtle" disabled={busy} onClick={() => seek(time - 0.1)}>
+                          −{t('0.1 s')}
                         </button>
-                        <button
-                          className="button subtle"
-                          disabled={busy || index === clips.length - 1}
-                          onClick={() => {
-                            setClips((old) => {
-                              const next = [...old];
-                              [next[index], next[index + 1]] = [next[index + 1], next[index]];
-                              return next;
-                            });
-                            setWork((old) => ({ ...old, pdf: undefined }));
-                          }}
-                        >
-                          ↓
+                        <input
+                          aria-label={t('Video position')}
+                          type="range"
+                          min="0"
+                          max={duration || 1}
+                          step=".04"
+                          value={Math.min(time, duration || 1)}
+                          disabled={busy || !duration}
+                          onChange={(e) => seek(+e.target.value)}
+                        />
+                        <button className="button subtle" disabled={busy} onClick={() => seek(time + 0.1)}>
+                          +{t('0.1 s')}
                         </button>
-                        <button
-                          className="button subtle"
-                          disabled={busy}
-                          onClick={() => {
-                            setClips((old) => old.filter((clip) => clip.id !== item.id));
-                            setWork((old) => ({ ...old, pdf: undefined }));
-                          }}
-                        >
-                          {t('Remove')}
+                        <span>{time.toFixed(2)} s</span>
+                        <button className="button light" disabled={busy} onClick={() => void getFrame()}>
+                          {t('Take frame')}
                         </button>
                       </div>
-                    ))}
-                  </div>
+                    </>
+                  )}
+                  {frame && (
+                    <>
+                      <p className="analysis-hint score-description">
+                        {t(
+                          'Drag a rectangle around a complete tab line in the image. Leave out cut-off bars if possible.',
+                        )}
+                      </p>
+                      <div className="tool-frame">
+                        <img
+                          draggable={false}
+                          src={convertFileSrc(frame)}
+                          alt={t('Video frame for choosing the tab area')}
+                          onPointerDown={(e) => {
+                            drag.current = coordinate(e);
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          }}
+                          onPointerMove={(e) => {
+                            if (drag.current) {
+                              const end = coordinate(e);
+                              setCrop({
+                                x: Math.min(drag.current.x, end.x),
+                                y: Math.min(drag.current.y, end.y),
+                                width: Math.max(0.01, Math.abs(end.x - drag.current.x)),
+                                height: Math.max(0.01, Math.abs(end.y - drag.current.y)),
+                              });
+                            }
+                          }}
+                          onPointerCancel={() => {
+                            drag.current = null;
+                          }}
+                          onPointerUp={() => {
+                            drag.current = null;
+                          }}
+                        />
+                        <div
+                          className="tool-crop"
+                          style={{
+                            left: `${crop.x * 100}%`,
+                            top: `${crop.y * 100}%`,
+                            width: `${crop.width * 100}%`,
+                            height: `${crop.height * 100}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="score-controls">
+                        <button
+                          className="button light"
+                          disabled={busy || (engine === 'pdf' && clips.length >= 8)}
+                          onClick={() => void applyCrop()}
+                        >
+                          {engine === 'pdf' ? t('Add to PDF page') : t('Use for Guitar Tab OMR')}
+                        </button>
+                        <button className="button subtle" onClick={() => setCrop(full)}>
+                          {t('Whole image')}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                  {engine === 'pdf' && clips.length > 0 && (
+                    <section className="tool-pages">
+                      <div className="score-controls">
+                        <strong>Ausschnitte von oben nach unten ({clips.length}/8)</strong>
+                        <button className="button subtle" disabled={busy} onClick={() => void exportPdf()}>
+                          {t('Save PDF')}
+                        </button>
+                      </div>
+                      <div className="tool-page-list">
+                        {clips.map((item, index) => (
+                          <div className="tool-page" key={item.id}>
+                            <img src={convertFileSrc(item.path)} alt={t('Clip {n}', { n: index + 1 })} />
+                            <span>
+                              {t('Clip {n}', { n: index + 1 })} · {item.time.toFixed(2)} s
+                            </span>
+                            <button
+                              className="button subtle"
+                              disabled={busy || index === 0}
+                              onClick={() => {
+                                setClips((old) => {
+                                  const next = [...old];
+                                  [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                                  return next;
+                                });
+                                setWork((old) => ({ ...old, pdf: undefined }));
+                              }}
+                            >
+                              ↑
+                            </button>
+                            <button
+                              className="button subtle"
+                              disabled={busy || index === clips.length - 1}
+                              onClick={() => {
+                                setClips((old) => {
+                                  const next = [...old];
+                                  [next[index], next[index + 1]] = [next[index + 1], next[index]];
+                                  return next;
+                                });
+                                setWork((old) => ({ ...old, pdf: undefined }));
+                              }}
+                            >
+                              ↓
+                            </button>
+                            <button
+                              className="button subtle"
+                              disabled={busy}
+                              onClick={() => {
+                                setClips((old) => old.filter((clip) => clip.id !== item.id));
+                                setWork((old) => ({ ...old, pdf: undefined }));
+                              }}
+                            >
+                              {t('Remove')}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                 </section>
               )}
-            </details>
-            {message && (
-              <div className="notice" role="status">
-                {message}
-                {busy && <progress max="100" value={progress} />}
-              </div>
-            )}
-            {error && (
-              <p className="analysis-error" role="alert">
-                {error}
-              </p>
-            )}
-            {current?.result && (
               <section className="instrument-card tool-panel">
-                <div className="score-controls">
-                  <strong>{t('Check and use')}</strong>
-                  <span>
-                    {t('{entries} entries · {bars} bars', {
-                      entries: current.result.report.notes ?? '—',
-                      bars: current.result.report.measures ?? current.result.report.bars ?? '—',
-                    })}
-                  </span>
-                  <button className="button subtle" onClick={() => void exportResult('gp5')}>
-                    {t('Save recognised GP5')}
-                  </button>
-                  <button className="button subtle" onClick={() => void exportResult('json')}>
-                    {t('Save check report')}
-                  </button>
-                  {current.result.tokens && (
-                    <button className="button subtle" onClick={() => void exportResult('tokens')}>
-                      {t('Save raw OMR data')}
+                <div className="instrument-toolbar">
+                  <strong>{engine === 'pdf' ? 'PDF-to-GP5' : 'Guitar Tab OMR'}</strong>
+                  {tool !== 'video' && current && (
+                    <button className="button subtle" disabled={busy} onClick={() => input.current?.click()}>
+                      {engine === 'pdf' ? t('Choose PDF / image') : t('Choose tab image')}
                     </button>
                   )}
+                </div>
+                {tool !== 'video' && !current && (
+                  <div className="tool-drop">
+                    <span>
+                      {engine === 'pdf'
+                        ? t('Drag a PDF or screenshot here')
+                        : t('Drag a cleanly cropped tab line here')}
+                    </span>
+                    <button className="button subtle" disabled={busy} onClick={() => input.current?.click()}>
+                      {engine === 'pdf' ? t('Choose PDF / image') : t('Choose tab image')}
+                    </button>
+                  </div>
+                )}
+                <input
+                  hidden
+                  ref={input}
+                  type="file"
+                  accept={engine === 'pdf' ? '.pdf,.png,.jpg,.jpeg,.webp' : '.png,.jpg,.jpeg,.webp'}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void load(file);
+                    e.target.value = '';
+                  }}
+                />
+                <div className="score-controls">
+                  <label>
+                    Tempo (BPM){' '}
+                    <input
+                      aria-label={t('Tool tempo')}
+                      type="number"
+                      min="20"
+                      max="400"
+                      value={bpm}
+                      disabled={busy}
+                      onChange={(e) => setBpm(+e.target.value)}
+                    />
+                  </label>
+                  <span>
+                    {engine === 'pdf' && clips.length
+                      ? t('{count} clips on one PDF page', { count: clips.length })
+                      : current?.name || t('No file chosen yet')}
+                  </span>
                   <button
                     className="button light"
-                    disabled={!current.document}
-                    onClick={() => {
-                      if (current.document) onImport({ ...current.document, id: crypto.randomUUID() });
-                    }}
+                    disabled={
+                      busy ||
+                      (!current && !(engine === 'pdf' && clips.length)) ||
+                      !status[engine] ||
+                      (engine === 'omr' && current?.kind === 'pdf')
+                    }
+                    onClick={() => void run()}
                   >
-                    {t('Open edited version in the practice room')}
+                    {t('Start recognition')}
                   </button>
-                </div>
-                {current.result.report.warnings?.map((warning, i) => (
-                  <p key={i} className="analysis-hint score-description">
-                    {warning}
-                  </p>
-                ))}
-                <p className="analysis-hint score-description">
-                  {t(
-                    'The GP5 file contains the direct recognition result. Corrections in the preview are passed on as a loop version when you explicitly take it over.',
+                  {busy && job.current && (
+                    <button className="button subtle" onClick={() => void cancel()}>
+                      {t('Cancel')}
+                    </button>
                   )}
+                </div>
+                {engine === 'pdf' && (
+                  <div className="score-controls">
+                    <TabStringSelection value={strings} onChange={setStrings} disabled={busy} />
+                  </div>
+                )}
+                {!status[engine] && (
+                  <p className="analysis-hint score-description">
+                    {isTauri()
+                      ? t('The optional tool runtime is missing. Run {script} once.', {
+                          script: status.setupScript,
+                        })
+                      : t('Recognition needs the local desktop app.')}
+                  </p>
+                )}
+                <p className="analysis-hint score-description">
+                  {engine === 'pdf'
+                    ? t(
+                        'Reads PDFs and clear tab images with the local PDF-to-GP5 converter. In images, numbers and rhythm may be misread.',
+                      )
+                    : t(
+                        'Reads a single, cleanly cropped tab line with the published Guitar Tab OMR model. Always check output and bar lines. Currently CPU; separate optional test runtime.',
+                      )}
                 </p>
-                {current.result.tokens && (
-                  <details className="tool-raw">
-                    <summary>{t('Show recognised OMR symbols')}</summary>
-                    <pre>{current.result.tokens}</pre>
-                  </details>
+                {current && current.kind !== 'pdf' && (
+                  <img
+                    className="tool-input-preview"
+                    src={convertFileSrc(current.path)}
+                    alt={t('Input image for tab recognition')}
+                  />
                 )}
               </section>
-            )}
-            {current?.document && (
-              <ScoreStudio
-                loadLabel={t('Choose another PDF / tab image')}
-                active={active}
-                key={current.document.id}
-                document={current.document}
-                media={noMedia}
-                mediaKey="tab-tools"
-                a={null}
-                b={null}
-                onLoad={() => input.current?.click()}
-                initialState={current.state}
-                onStateChange={rememberState}
-                onChange={(document) =>
-                  setWork((old) => ({ ...old, [engine]: { ...old[engine]!, document } }))
-                }
-              />
-            )}
-          </>
-        )}
-        <p className="analysis-hint">
-          {t('Tools')}:{' '}
-          <a href="https://github.com/F100Pilot/PDF-to-GP5" target="_blank" rel="noreferrer">
-            PDF-to-GP5 (MIT)
-          </a>{' '}
-          ·{' '}
-          <a href="https://huggingface.co/kk9293/guitar-tab-omr" target="_blank" rel="noreferrer">
-            {t('Guitar Tab OMR (experimental, model licence “other”)')}
-          </a>{' '}
-          ·{' '}
-          <a href="https://github.com/liebharc/homr" target="_blank" rel="noreferrer">
-            homr (AGPL-3.0)
-          </a>
-          . {t('Model weights are downloaded separately to this computer.')}
-        </p>
+              {message && (
+                <div className="notice" role="status">
+                  {message}
+                  {busy && <progress max="100" value={progress} />}
+                </div>
+              )}
+              {error && (
+                <p className="analysis-error" role="alert">
+                  {error}
+                </p>
+              )}
+              {current?.result && (
+                <section className="instrument-card tool-panel">
+                  <div className="score-controls">
+                    <strong>{t('Check and use')}</strong>
+                    <span>
+                      {t('{entries} entries · {bars} bars', {
+                        entries: current.result.report.notes ?? '—',
+                        bars: current.result.report.measures ?? current.result.report.bars ?? '—',
+                      })}
+                    </span>
+                    <button className="button subtle" onClick={() => void exportResult('gp5')}>
+                      {t('Save recognised GP5')}
+                    </button>
+                    <button className="button subtle" onClick={() => void exportResult('json')}>
+                      {t('Save check report')}
+                    </button>
+                    {current.result.tokens && (
+                      <button className="button subtle" onClick={() => void exportResult('tokens')}>
+                        {t('Save raw OMR data')}
+                      </button>
+                    )}
+                    <button
+                      className="button light"
+                      disabled={!current.document}
+                      onClick={() => {
+                        if (current.document) onImport({ ...current.document, id: crypto.randomUUID() });
+                      }}
+                    >
+                      {t('Open edited version in the practice room')}
+                    </button>
+                  </div>
+                  {current.result.report.warnings?.map((warning, i) => (
+                    <p key={i} className="analysis-hint score-description">
+                      {warning}
+                    </p>
+                  ))}
+                  <p className="analysis-hint score-description">
+                    {t(
+                      'The GP5 file contains the direct recognition result. Corrections in the preview are passed on as a loop version when you explicitly take it over.',
+                    )}
+                  </p>
+                  {current.result.tokens && (
+                    <details className="tool-raw">
+                      <summary>{t('Show recognised OMR symbols')}</summary>
+                      <pre>{current.result.tokens}</pre>
+                    </details>
+                  )}
+                </section>
+              )}
+              {current?.document && (
+                <ScoreStudio
+                  loadLabel={t('Choose another PDF / tab image')}
+                  active={active}
+                  key={current.document.id}
+                  document={current.document}
+                  media={noMedia}
+                  mediaKey="tab-tools"
+                  a={null}
+                  b={null}
+                  onLoad={() => input.current?.click()}
+                  initialState={current.state}
+                  onStateChange={rememberState}
+                  onChange={(document) =>
+                    setWork((old) => ({ ...old, [engine]: { ...old[engine]!, document } }))
+                  }
+                />
+              )}
+            </>
+          )}
+          <p className="analysis-hint">
+            {t('Tools')}:{' '}
+            <a href="https://github.com/F100Pilot/PDF-to-GP5" target="_blank" rel="noreferrer">
+              PDF-to-GP5 (MIT)
+            </a>{' '}
+            ·{' '}
+            <a href="https://huggingface.co/kk9293/guitar-tab-omr" target="_blank" rel="noreferrer">
+              {t('Guitar Tab OMR (experimental, model licence “other”)')}
+            </a>{' '}
+            ·{' '}
+            <a href="https://github.com/liebharc/homr" target="_blank" rel="noreferrer">
+              homr (AGPL-3.0)
+            </a>
+            . {t('Model weights are downloaded separately to this computer.')}
+          </p>
+        </SectionLayout>
       </div>
     </main>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { SectionHeading } from './Fold';
-import { invoke, convertFileSrc, isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { fileSrc } from './webClient';
 import { listen } from '@tauri-apps/api/event';
 import { AudioLines, LoaderCircle, Music, X } from 'lucide-react';
 import { models, devices, type GlobalSettings } from './globalSettings';
@@ -20,6 +21,7 @@ import type { PlaybackEngine } from './audioEngine';
 import { correctionFor } from './bandTransport';
 import { t } from './i18n';
 import type { StemMix } from './useStemMix';
+import { stageMedia } from './stageMedia';
 
 /** A paused track starts when the video is this close to its position (seconds). */
 const START_EARLY = 0.008;
@@ -152,7 +154,7 @@ export function AnalysisPanel(props: Props) {
     if (!result || silent || stream) return;
     const video = player.current;
     const audio = result.stems.map((stem) => {
-      const element = new Audio(convertFileSrc(stem.path));
+      const element = new Audio(fileSrc(stem.path));
       element.preload = 'auto';
       element.preservesPitch = true;
       element.onerror = () => {
@@ -264,7 +266,7 @@ export function AnalysisPanel(props: Props) {
       if (!source && props.blob) {
         if (props.blob.size > 512 * 1024 * 1024)
           throw new Error(t('Please choose this large file with “Open file”.'));
-        source = await invoke<string>('stage_media', await props.blob.arrayBuffer());
+        source = await stageMedia(props.blob);
       }
       if (!source) throw new Error(t('Please open a local audio or video file.'));
       if (disposed.current || job.current !== id) return;

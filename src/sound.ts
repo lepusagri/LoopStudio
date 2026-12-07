@@ -107,8 +107,8 @@ export async function deletePreset(id: string): Promise<void> {
 export async function loadLibrary(): Promise<LibraryItem[]> {
   return isTauri() ? invoke<LibraryItem[]>('fx_library') : [];
 }
-export async function importToLibrary(path: string, kind: LibraryKind): Promise<LibraryItem> {
-  const item = await invoke<LibraryItem>('fx_library_import', { path, kind });
+export async function importToLibrary(path: string, kind: LibraryKind, name?: string): Promise<LibraryItem> {
+  const item = await invoke<LibraryItem>('fx_library_import', { path, kind, name: name ?? null });
   emit(LIBRARY_CHANGED);
   return item;
 }

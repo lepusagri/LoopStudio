@@ -222,8 +222,13 @@ fn inspect(bytes: &[u8], kind: FileKind) -> Result<String, String> {
 }
 
 /// Copies `source` into the library in `dir` after checking it; the same file twice is kept
-/// once.
-pub fn import(dir: &Path, source: &Path, kind: FileKind) -> Result<LibraryItem, String> {
+/// once. `name` is shown in the list (none: the file's name).
+pub fn import(
+    dir: &Path,
+    source: &Path,
+    kind: FileKind,
+    name: Option<&str>,
+) -> Result<LibraryItem, String> {
     let size = fs::metadata(source).map_err(error)?.len();
     if size > MAX_BYTES {
         return Err(crate::tr!("The file is too large.", "Die Datei ist zu groß.").into());
@@ -231,9 +236,12 @@ pub fn import(dir: &Path, source: &Path, kind: FileKind) -> Result<LibraryItem, 
     let bytes = fs::read(source).map_err(error)?;
     let detail = inspect(&bytes, kind)?;
     let id = format!("{:x}", Sha256::digest(&bytes));
-    let name = source
-        .file_stem()
-        .map(|s| s.to_string_lossy().chars().take(120).collect::<String>())
+    let name = name
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(str::to_string)
+        .or_else(|| source.file_stem().map(|s| s.to_string_lossy().into_owned()))
+        .map(|n| n.chars().take(120).collect::<String>())
         .unwrap_or_else(|| id[..8].to_string());
     let _guard = LOCK.lock().map_err(error)?;
     fs::create_dir_all(dir).map_err(error)?;
@@ -355,6 +363,7 @@ mod tests {
             &library,
             &testdata("slimmable_container.nam"),
             FileKind::Model,
+            None,
         )
         .unwrap();
         assert!(model.detail.starts_with("A2"), "{}", model.detail);
@@ -363,15 +372,16 @@ mod tests {
             &library,
             &testdata("slimmable_container.nam"),
             FileKind::Model,
+            None,
         )
         .unwrap();
         assert_eq!(again, model);
         // Not a model.
-        assert!(import(&library, &testdata("NOTICE.md"), FileKind::Model).is_err());
+        assert!(import(&library, &testdata("NOTICE.md"), FileKind::Model, None).is_err());
         let ir = dir.path().join("room.wav");
         fs::write(&ir, wav::tests::wav(&[1.0, 0.5, 0.25], 1, 48_000, true)).unwrap();
-        let ir = import(&library, &ir, FileKind::Ir).unwrap();
-        assert_eq!(ir.name, "room");
+        let ir = import(&library, &ir, FileKind::Ir, Some(" Room 4x12 ")).unwrap();
+        assert_eq!(ir.name, "Room 4x12");
         assert_eq!(list_library(&library).len(), 2);
         remove(&library, &model.id).unwrap();
         assert_eq!(list_library(&library), vec![ir]);
