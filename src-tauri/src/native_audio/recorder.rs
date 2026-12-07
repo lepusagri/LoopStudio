@@ -13,6 +13,7 @@
 
 use super::devices::{self, AudioSettings, Mode};
 use super::takes::{self, NewTake};
+#[cfg_attr(target_os = "android", allow(unused_imports))]
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
 use serde::Serialize;
@@ -258,6 +259,60 @@ pub struct MonitorTap {
     pub producer: rtrb::Producer<f32>,
 }
 
+/// Where the input's samples go: the monitored inputs into the ring for the output, the chosen
+/// ones as blocks for the takes.
+struct Capture {
+    chosen: Vec<usize>,
+    blocks: mpsc::SyncSender<Block>,
+    monitor: Option<(Vec<usize>, rtrb::Producer<f32>)>,
+}
+
+impl Capture {
+    /// `data`: interleaved frames of `channels` samples; `t0`: capture time of the first.
+    fn push<T: SizedSample>(&mut self, data: &[T], channels: usize, t0: f64)
+    where
+        f32: FromSample<T>,
+    {
+        let channels = channels.max(1);
+        let sample = |frame: &[T], c: usize| frame.get(c).map_or(0.0, |s| s.to_sample::<f32>());
+        if let Some((monitored, producer)) = self.monitor.as_mut() {
+            // Whole frames only; when the output does not read (a full ring), drop.
+            let width = monitored.len();
+            let frames = (data.len() / channels).min(producer.slots() / width.max(1));
+            if frames > 0 {
+                if let Ok(chunk) = producer.write_chunk_uninit(frames * width) {
+                    chunk.fill_from_iter(
+                        data.chunks(channels)
+                            .take(frames)
+                            .flat_map(|frame| monitored.iter().map(move |&c| sample(frame, c))),
+                    );
+                }
+            }
+        }
+        if self.chosen.is_empty() {
+            return;
+        }
+        let frames = data.len() / channels;
+        let mut out = Vec::with_capacity(frames * self.chosen.len());
+        for frame in data.chunks(channels) {
+            for &c in &self.chosen {
+                out.push(sample(frame, c));
+            }
+        }
+        let _ = self.blocks.try_send((t0, out));
+    }
+}
+
+/// The open input: a cpal stream, or on Android the input the output's callback reads. Only
+/// held until dropped.
+#[allow(dead_code)]
+enum InputStream {
+    Cpal(cpal::Stream),
+    #[cfg(target_os = "android")]
+    Duplex(super::android_duplex::InputHandle),
+}
+
+#[cfg_attr(target_os = "android", allow(dead_code))]
 fn build<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
@@ -271,40 +326,22 @@ where
     f32: FromSample<T>,
 {
     let channels = config.channels as usize;
-    let mut monitor = monitor;
+    let mut capture = Capture {
+        chosen,
+        blocks,
+        monitor,
+    };
     device
         .build_input_stream::<T, _, _>(
             *config,
             move |data: &[T], info: &cpal::InputCallbackInfo| {
-                if let Some((monitored, producer)) = monitor.as_mut() {
-                    // Whole frames only; when the output does not read (a full ring), drop.
-                    let width = monitored.len();
-                    let frames = (data.len() / channels).min(producer.slots() / width.max(1));
-                    if frames > 0 {
-                        if let Ok(chunk) = producer.write_chunk_uninit(frames * width) {
-                            chunk.fill_from_iter(data.chunks(channels).take(frames).flat_map(
-                                |frame| monitored.iter().map(move |&c| frame[c].to_sample::<f32>()),
-                            ));
-                        }
-                    }
-                }
-                if chosen.is_empty() {
-                    return;
-                }
                 let timestamp = info.timestamp();
                 let t0 = clock()
                     - timestamp
                         .callback
                         .saturating_duration_since(timestamp.capture)
                         .as_secs_f64();
-                let frames = data.len() / channels;
-                let mut out = Vec::with_capacity(frames * chosen.len());
-                for frame in data.chunks(channels) {
-                    for &c in &chosen {
-                        out.push(frame[c].to_sample::<f32>());
-                    }
-                }
-                let _ = blocks.try_send((t0, out));
+                capture.push(data, channels, t0);
             },
             move |error: cpal::Error| {
                 // Android: no low-latency path for the input. It still records.
@@ -370,7 +407,7 @@ pub fn start(
     }
 }
 
-type OpenedInput = (cpal::Stream, Recording, Vec<(u16, String)>);
+type OpenedInput = (InputStream, Recording, Vec<(u16, String)>);
 
 fn open_input(
     settings: &AudioSettings,
@@ -417,7 +454,8 @@ fn open_input(
             })
             .unwrap_or(false)
     };
-    let sample_rate = if supports(rate) {
+    // Android: the output's callback reads the input, so both run at the output's rate.
+    let sample_rate = if supports(rate) || cfg!(target_os = "android") {
         rate
     } else {
         default.sample_rate()
@@ -447,28 +485,67 @@ fn open_input(
         }
         None => None,
     };
-    let config = cpal::StreamConfig {
-        channels,
-        sample_rate,
-        // Android: the input at the output's size, as AAudio recommends for full duplex.
-        buffer_size: if settings.mode == Mode::Asio || cfg!(target_os = "android") {
-            settings
-                .buffer_size
-                .map(cpal::BufferSize::Fixed)
-                .unwrap_or(cpal::BufferSize::Default)
-        } else {
-            cpal::BufferSize::Default
-        },
-    };
     let indices: Vec<usize> = chosen.iter().map(|&c| c as usize).collect();
-    let stream = match default.sample_format() {
-        cpal::SampleFormat::F32 => build::<f32>(&device, &config, indices, blocks, monitor, failed),
-        cpal::SampleFormat::I16 => build::<i16>(&device, &config, indices, blocks, monitor, failed),
-        cpal::SampleFormat::I32 => build::<i32>(&device, &config, indices, blocks, monitor, failed),
-        cpal::SampleFormat::U16 => build::<u16>(&device, &config, indices, blocks, monitor, failed),
-        other => Err(input_error(format!("sample format {other}"))),
-    }?;
-    stream.play().map_err(input_error)?;
+    #[cfg(target_os = "android")]
+    let stream = {
+        let mut capture = Capture {
+            chosen: indices,
+            blocks,
+            monitor,
+        };
+        let device_id = device
+            .id()
+            .ok()
+            .and_then(|id| id.id().parse::<i32>().ok())
+            .filter(|&id| id >= 0);
+        let handle = super::android_duplex::attach_input(
+            device_id,
+            sample_rate,
+            channels,
+            Box::new(move |data: &[f32], channels: usize, t0: f64| {
+                capture.push(data, channels, t0)
+            }),
+            Box::new(move |error: String| {
+                if let Ok(mut failed) = failed.lock() {
+                    failed.get_or_insert_with(|| input_error(error));
+                }
+            }),
+        )
+        .map_err(input_error)?;
+        InputStream::Duplex(handle)
+    };
+    #[cfg(not(target_os = "android"))]
+    let stream = {
+        let config = cpal::StreamConfig {
+            channels,
+            sample_rate,
+            buffer_size: if settings.mode == Mode::Asio {
+                settings
+                    .buffer_size
+                    .map(cpal::BufferSize::Fixed)
+                    .unwrap_or(cpal::BufferSize::Default)
+            } else {
+                cpal::BufferSize::Default
+            },
+        };
+        let stream = match default.sample_format() {
+            cpal::SampleFormat::F32 => {
+                build::<f32>(&device, &config, indices, blocks, monitor, failed)
+            }
+            cpal::SampleFormat::I16 => {
+                build::<i16>(&device, &config, indices, blocks, monitor, failed)
+            }
+            cpal::SampleFormat::I32 => {
+                build::<i32>(&device, &config, indices, blocks, monitor, failed)
+            }
+            cpal::SampleFormat::U16 => {
+                build::<u16>(&device, &config, indices, blocks, monitor, failed)
+            }
+            other => Err(input_error(format!("sample format {other}"))),
+        }?;
+        stream.play().map_err(input_error)?;
+        InputStream::Cpal(stream)
+    };
     let names: Vec<(u16, String)> = chosen
         .iter()
         .map(|&c| (c, input_name(settings, c)))

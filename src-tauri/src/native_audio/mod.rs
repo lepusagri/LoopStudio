@@ -3,6 +3,8 @@
 //! "LoopStudio Native Audio und ASIO". Not on iOS: there the commands answer that the engine is
 //! unavailable, and the app keeps the browser engine.
 
+#[cfg(target_os = "android")]
+mod android_duplex;
 #[cfg(not(target_os = "ios"))]
 mod decode;
 #[cfg(not(target_os = "ios"))]

@@ -8,6 +8,7 @@ use super::feed::Feed;
 use super::fx::{Chain, ChainSpec};
 use super::player::{Command, JamLink, MonitorFeed, Original, Player, StemSource, TakeSound};
 use super::recorder::{self, Anchor, MonitorTap, Recorder, Timeline};
+#[cfg_attr(target_os = "android", allow(unused_imports))]
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
 use serde::{Deserialize, Serialize};
@@ -131,12 +132,105 @@ pub struct Opened {
     output_device: Option<cpal::Device>,
 }
 
+/// Android: what AAudio gave the streams (modes, burst, buffer, glitches); elsewhere null.
+fn aaudio_diagnostics() -> serde_json::Value {
+    #[cfg(target_os = "android")]
+    return super::android_duplex::diagnostics();
+    #[cfg(not(target_os = "android"))]
+    serde_json::Value::Null
+}
+
 fn stream_error(e: impl std::fmt::Display) -> String {
     crate::trf!(
         "The audio device could not be opened: {}",
         "Das Audiogerät konnte nicht geöffnet werden: {}",
         e
     )
+}
+
+/// The open output, held until dropped.
+#[allow(dead_code)]
+enum OutputStream {
+    Cpal(cpal::Stream),
+    #[cfg(target_os = "android")]
+    Duplex(super::android_duplex::Output),
+}
+
+/// Android: the output on AAudio's low-latency path, whose callback also reads the input (see
+/// `android_duplex`).
+#[cfg(target_os = "android")]
+fn open_duplex(
+    settings: &AudioSettings,
+    original: Original,
+    control: &Arc<Control>,
+) -> Result<(OutputStream, Opened), String> {
+    let host = devices::host_for(settings.mode)?;
+    let device = devices::output_device(&host, settings.device.as_deref())?;
+    let name = device
+        .description()
+        .map(|d| d.name().to_string())
+        .unwrap_or_default();
+    let default = device.default_output_config().map_err(stream_error)?;
+    let rate = settings
+        .sample_rate
+        .filter(|rate| {
+            device
+                .supported_output_configs()
+                .map(|mut configs| {
+                    configs.any(|c| c.min_sample_rate() <= *rate && *rate <= c.max_sample_rate())
+                })
+                .unwrap_or(false)
+        })
+        .unwrap_or(default.sample_rate());
+    let channels = default.channels().max(2);
+    let device_id = device
+        .id()
+        .ok()
+        .and_then(|id| id.id().parse::<i32>().ok())
+        .filter(|&id| id >= 0);
+    let player = Player::new(original, rate);
+    let duration = player.duration();
+    let output = (settings.output as usize).min(channels as usize - 2);
+    let mut renderer = Renderer::new(player, control.clone(), output);
+    let errors = control.clone();
+    let (stream, info) = super::android_duplex::open_output(
+        device_id,
+        rate,
+        channels,
+        settings.buffer_size,
+        Box::new(move |out: &mut [f32], frames: usize, latency: f64| {
+            let channels = out.len() / frames.max(1);
+            renderer.render(
+                frames,
+                latency,
+                |i, c, value| out[i * channels + c] = value,
+                channels,
+            );
+        }),
+        Box::new(move |error: String| {
+            if let Ok(mut failed) = errors.failed.lock() {
+                failed.get_or_insert_with(|| stream_error(error));
+            }
+        }),
+    )
+    .map_err(stream_error)?;
+    if info.rate != rate {
+        return Err(stream_error(format!(
+            "{} Hz instead of {} Hz",
+            info.rate, rate
+        )));
+    }
+    Ok((
+        OutputStream::Duplex(stream),
+        Opened {
+            id: 0,
+            duration,
+            sample_rate: rate,
+            buffer_size: settings.buffer_size,
+            device: name,
+            output_device: None,
+        },
+    ))
 }
 
 /// Runs `player` on the device in `settings`, on a thread that owns the stream until `stop`.
@@ -147,7 +241,10 @@ fn run_stream(
     stop: mpsc::Receiver<()>,
     opened: mpsc::Sender<Result<Opened, String>>,
 ) {
-    let result = (|| -> Result<(cpal::Stream, Opened), String> {
+    #[cfg(target_os = "android")]
+    let result = open_duplex(&settings, original, &control);
+    #[cfg(not(target_os = "android"))]
+    let result = (|| -> Result<(OutputStream, Opened), String> {
         let host = devices::host_for(settings.mode)?;
         let device = devices::output_device(&host, settings.device.as_deref())?;
         let name = device
@@ -196,7 +293,7 @@ fn run_stream(
         }?;
         stream.play().map_err(stream_error)?;
         Ok((
-            stream,
+            OutputStream::Cpal(stream),
             Opened {
                 id: 0,
                 duration,
@@ -219,74 +316,118 @@ fn run_stream(
     }
 }
 
+/// One output block: the interface's commands, the player's stereo mix on the chosen pair of
+/// channels, and the position and timeline for the interface and the recorder.
+struct Renderer {
+    player: Player,
+    control: Arc<Control>,
+    output: usize,
+    stereo: Vec<f32>,
+}
+
+impl Renderer {
+    fn new(player: Player, control: Arc<Control>, output: usize) -> Self {
+        Self {
+            player,
+            control,
+            output,
+            stereo: vec![0f32; 2 * 4096],
+        }
+    }
+
+    /// Renders `frames` frames of `channels` channels through `write(frame, channel, value)`;
+    /// `latency`: seconds until the block's first frame is heard.
+    fn render(
+        &mut self,
+        frames: usize,
+        latency: f64,
+        mut write: impl FnMut(usize, usize, f32),
+        channels: usize,
+    ) {
+        let player = &mut self.player;
+        let control = &self.control;
+        if let Ok(mut queue) = control.commands.try_lock() {
+            for command in queue.drain(..) {
+                player.apply(command);
+            }
+        }
+        if self.stereo.len() < 2 * frames {
+            self.stereo.resize(2 * frames, 0.0);
+        }
+        let stereo = &mut self.stereo[..2 * frames];
+        player.render(stereo);
+        let output = self.output;
+        for i in 0..frames {
+            for c in 0..channels {
+                let value = if c == output {
+                    stereo[2 * i]
+                } else if c == output + 1 {
+                    stereo[2 * i + 1]
+                } else {
+                    0.0
+                };
+                write(i, c, value.clamp(-1.0, 1.0));
+            }
+        }
+        control
+            .device_latency
+            .store(latency.to_bits(), Ordering::Relaxed);
+        control
+            .position
+            .store(player.position().to_bits(), Ordering::Relaxed);
+        control.playing.store(player.playing(), Ordering::Relaxed);
+        control
+            .count_in
+            .store(player.count_in_left(), Ordering::Relaxed);
+        control
+            .take_audible
+            .store(player.take_audible(), Ordering::Relaxed);
+        // When the next block's first frame is heard, and the song time there.
+        control.timeline.push(Anchor {
+            t: recorder::clock() + latency,
+            pos: player.position(),
+            rate: player.rate(),
+            playing: player.playing(),
+            loop_range: player.loop_range(),
+            semitones: player.semitones(),
+        });
+        if player.stems_failed().is_some() {
+            control.stems_failed.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+#[cfg_attr(target_os = "android", allow(dead_code))]
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
-    mut player: Player,
+    player: Player,
     control: Arc<Control>,
     output: usize,
 ) -> Result<cpal::Stream, String> {
     let channels = config.channels as usize;
     let rate = config.sample_rate as f64;
-    let mut stereo = vec![0f32; 2 * 4096];
-    let errors = control.clone();
+    let mut renderer = Renderer::new(player, control.clone(), output);
+    let errors = control;
     device
         .build_output_stream::<T, _, _>(
             *config,
             move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
-                if let Ok(mut queue) = control.commands.try_lock() {
-                    for command in queue.drain(..) {
-                        player.apply(command);
-                    }
-                }
                 let frames = data.len() / channels;
-                if stereo.len() < 2 * frames {
-                    stereo.resize(2 * frames, 0.0);
-                }
-                player.render(&mut stereo[..2 * frames]);
-                for (i, frame) in data.chunks_mut(channels).enumerate() {
-                    for (c, sample) in frame.iter_mut().enumerate() {
-                        let value = if c == output {
-                            stereo[2 * i]
-                        } else if c == output + 1 {
-                            stereo[2 * i + 1]
-                        } else {
-                            0.0
-                        };
-                        *sample = T::from_sample(value.clamp(-1.0, 1.0));
-                    }
-                }
                 let timestamp = info.timestamp();
                 let latency = timestamp
                     .playback
                     .duration_since(timestamp.callback)
                     .as_secs_f64()
                     + frames as f64 / rate;
-                control
-                    .device_latency
-                    .store(latency.to_bits(), Ordering::Relaxed);
-                control
-                    .position
-                    .store(player.position().to_bits(), Ordering::Relaxed);
-                control.playing.store(player.playing(), Ordering::Relaxed);
-                control
-                    .count_in
-                    .store(player.count_in_left(), Ordering::Relaxed);
-                control
-                    .take_audible
-                    .store(player.take_audible(), Ordering::Relaxed);
-                // When the next block's first frame is heard, and the song time there.
-                control.timeline.push(Anchor {
-                    t: recorder::clock() + latency,
-                    pos: player.position(),
-                    rate: player.rate(),
-                    playing: player.playing(),
-                    loop_range: player.loop_range(),
-                    semitones: player.semitones(),
-                });
-                if player.stems_failed().is_some() {
-                    control.stems_failed.store(true, Ordering::Relaxed);
-                }
+                renderer.render(
+                    frames,
+                    latency,
+                    |i, c, value| {
+                        data[i * channels + c] = T::from_sample(value);
+                    },
+                    channels,
+                );
             },
             move |error: cpal::Error| {
                 // Android: no low-latency path for this device. The stream still plays.
@@ -391,6 +532,7 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
                     "countIn": control.count_in.load(Ordering::Relaxed),
                     "takeAudible": control.take_audible.load(Ordering::Relaxed),
                     "noLowLatency": control.no_low_latency.load(Ordering::Relaxed),
+                    "aaudio": aaudio_diagnostics(),
                 }),
             );
             if let Some(error) = control.failed.lock().ok().and_then(|f| f.clone()) {
