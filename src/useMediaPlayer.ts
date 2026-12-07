@@ -4,6 +4,7 @@ import { NativeEngine } from './nativeEngine';
 import { loopTarget, validLoop } from './music';
 import { SeekTracker } from './seekTracker';
 import { debugLog, mediaState, watchMediaElement } from './debugLog';
+import { iosApp } from './platform';
 import { createPlaybackClock } from './playbackClock';
 
 type Options = {
@@ -76,11 +77,38 @@ export function useMediaPlayer({
   const ref = useRef<HTMLMediaElement>(null);
   /** Callback ref, so the same props fit both elements. */
   const unwatch = useRef<(() => void) | null>(null);
+  /**
+   * iOS only: WebKit ends a muted video at once, so while an engine makes the sound the element
+   * plays unmuted into a silent Web Audio node instead. Its sound cannot be routed back; when
+   * the engine stops, the element is replaced (`elementKey`).
+   */
+  const silencer = useRef<{ element: HTMLMediaElement; ctx: AudioContext } | null>(null);
+  const [elementKey, setElementKey] = useState(0);
   const attach = useCallback((element: HTMLMediaElement | null) => {
     unwatch.current?.();
     unwatch.current = element ? watchMediaElement(element) : null;
     ref.current = element;
+    if (silencer.current && silencer.current.element !== element) {
+      void silencer.current.ctx.close().catch(() => undefined);
+      silencer.current = null;
+    }
   }, []);
+  /** Routes the element's sound into silence (iOS); false where that is not possible. */
+  function silence(video: HTMLMediaElement): boolean {
+    if (silencer.current?.element === video) return true;
+    try {
+      const ctx = new AudioContext();
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      ctx.createMediaElementSource(video).connect(gain).connect(ctx.destination);
+      silencer.current = { element: video, ctx };
+      debugLog('silencer on', { state: ctx.state });
+      return true;
+    } catch (error) {
+      debugLog('silencer failed', { error: String(error) });
+      return false;
+    }
+  }
   const [clock] = useState(() => createPlaybackClock());
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -126,7 +154,8 @@ export function useMediaPlayer({
       active = engineActive ? engine.current : null;
     if (video) {
       video.volume = volume;
-      video.muted = muted || !!active || originalMuted.current;
+      const quiet = muted || !!active || originalMuted.current;
+      video.muted = quiet && !(iosApp && active && silence(video));
     }
     active?.setVolume(originalMuted.current ? 0 : volume);
   }
@@ -162,6 +191,18 @@ export function useMediaPlayer({
     // `audio` belongs to the same recording as `engineSource`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engineEnabled, engineSource]);
+
+  // iOS: an element routed into silence stays silent. Without an engine a fresh element plays
+  // its own sound again, from the same place.
+  useEffect(() => {
+    const routed = silencer.current;
+    if (engineActive || !routed || routed.element !== ref.current) return;
+    const at = routed.element.currentTime;
+    debugLog('silencer off, new element', { at });
+    pause();
+    pendingSeek.current = at;
+    setElementKey((key) => key + 1);
+  }, [engineActive]);
 
   // Hand over between element sound and engine sound when the engine (de)activates.
   useEffect(() => {
@@ -296,6 +337,8 @@ export function useMediaPlayer({
     if (!video || !source) return;
     if (video.paused) {
       if (video.ended) seek(looping && a !== null ? a : 0);
+      // Inside the tap, so iOS lets the silent route's context run.
+      void silencer.current?.ctx.resume();
       try {
         await video.play();
         debugLog('play() resolved', mediaState(video));
@@ -309,6 +352,7 @@ export function useMediaPlayer({
   async function play() {
     const video = ref.current;
     if (!video || !source || !video.paused) return;
+    void silencer.current?.ctx.resume();
     try {
       await video.play();
     } catch {
@@ -384,6 +428,8 @@ export function useMediaPlayer({
     position,
     isPlaying,
     setOriginalMuted,
+    /** Part of the element's key: changes when the element has to be replaced (iOS). */
+    elementKey,
     /** The audio engine while it plays the sound, for the separated tracks. */
     engine: (engineActive && loaded?.engine) || null,
     mediaProps,

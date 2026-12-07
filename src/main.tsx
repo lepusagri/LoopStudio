@@ -2531,7 +2531,7 @@ function App() {
               className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
             >
               <video
-                key={sourceVersion}
+                key={`${sourceVersion}:${player.elementKey}`}
                 {...player.mediaProps}
                 src={media?.url}
                 playsInline
