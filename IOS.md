@@ -28,6 +28,21 @@ Simulator-Artefakt aus GitHub: ZIP entpacken und die `.app` auf das laufende Sim
 Echtes iPad: in Xcode unter *Signing & Capabilities* das eigene Team wählen (kostenlose Apple-ID:
 App läuft 7 Tage; Developer-Account: dauerhaft und TestFlight).
 
+## Kostenlos aufs eigene iPhone (ohne Mac, ohne Developer-Account)
+
+1. GitHub → Actions → „Build iOS device app (unsigned IPA)“ (läuft bei jedem Push auf
+   `feature/ios`) → Artefakt `LoopStudio-ios-device-ipa` laden und entpacken.
+2. Windows: iTunes und iCloud **von apple.com** installieren (nicht die Store-Versionen), dann
+   Sideloadly (sideloadly.io).
+3. iPhone per USB anschließen, „Diesem Computer vertrauen“. In Sideloadly die `.ipa` wählen,
+   Apple-ID eintragen, Start. Die Apple-ID-Anmeldung geht an Apple, nicht an Sideloadly-Server
+   (bei Bedenken eine zweite, kostenlose Apple-ID nehmen).
+4. iPhone: Einstellungen → Datenschutz & Sicherheit → Entwicklermodus an (Neustart), dann
+   Einstellungen → Allgemein → VPN & Geräteverwaltung → eigene Apple-ID → Vertrauen.
+
+Grenzen der kostenlosen Apple-ID: App läuft 7 Tage (danach in Sideloadly neu installieren,
+Daten bleiben), höchstens 3 selbst signierte Apps gleichzeitig.
+
 ## Offen
 
 - Native Audio-Engine (CoreAudio über cpal), Aufnahme, Live-Mithören.

@@ -2,10 +2,9 @@ name: Build iOS preview
 # Builds LoopStudio for iPhone/iPad on a macOS runner. First stage: check the Rust core for iOS
 # and build unsigned apps for the iOS Simulator (Apple Silicon and Intel Macs), uploaded as artifacts.
 # Signed builds for real devices (TestFlight) follow once a developer account is set up.
+# Started by hand only (macOS minutes); the device build runs on every push (ios-device.yml).
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/ios]
 jobs:
   ios:
     # Each simulator build runs on a Mac of its own architecture: Xcode builds a simulator app
