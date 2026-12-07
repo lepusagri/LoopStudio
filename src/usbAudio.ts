@@ -49,6 +49,8 @@ export type UsbAudioStatus = {
   cpuMask: number;
   /** The core it ran on last. */
   cpu: number;
+  /** Frames per playback packet taken from the input (no feedback from the device); 0: not used. */
+  implicitFeedback: number;
   /** Whether Android gets performance hints for the thread. */
   hint: boolean;
   /** Whether the input runs through an effect chain. */

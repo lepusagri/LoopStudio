@@ -76,6 +76,7 @@ enum Stat {
     S_CPU_MASK, /* the cores the thread is held to; 0: all (not pinned) */
     S_CPU,      /* the core the last playback transfer was filled on */
     S_HINT,     /* 1 while a performance hint session runs */
+    S_IMPLICIT, /* frames per playback packet from the input (16.16) while it sets the rate */
     S_STAT_COUNT
 };
 
@@ -118,6 +119,12 @@ struct engine {
 
     /* frames per packet, from the feedback (or nominal), as 16.16 fixed point */
     atomic_uint frames_per_packet_q16;
+    /* Implicit feedback, for devices without a feedback endpoint (or that send none): the mean
+       capture packet size, scaled to a playback packet, as 16.16 fixed point. Input and output
+       run on the device's one clock, so the input tells the output's rate. */
+    int64_t implicit_q16;
+    int64_t implicit_sum;
+    int64_t capture_packets;
     uint32_t phase_q16;
 
     /* input ring, interleaved floats, written by capture, read by playback (same thread) */
@@ -274,6 +281,31 @@ static int nominal_q16(const struct engine *e, int interval) {
     return (int)lrint(e->rate / per * every * 65536.0);
 }
 
+static int packet_every(const struct engine *e, int interval) {
+    return e->speed >= LIBUSB_SPEED_HIGH ? (1 << (interval > 0 ? interval - 1 : 0)) : 1;
+}
+
+/* Follows the capture packet sizes while no explicit feedback has come: a running mean (over
+ * about 512 packets, 64 ms at high speed) of the frames per capture packet, scaled to the
+ * playback packet interval, sets the playback packet sizes. */
+static void update_implicit(struct engine *e, int frames) {
+    int64_t q16 = (int64_t)frames * 65536 * packet_every(e, e->play.interval) / packet_every(e, e->cap.interval);
+    e->capture_packets++;
+    if (e->capture_packets < 64) return; /* the first packets of a stream can be short */
+    /* the sum of the last ~512 sizes, so that no rounding builds up in the mean */
+    if (e->implicit_sum == 0) e->implicit_sum = q16 * 512;
+    e->implicit_sum += q16 - e->implicit_sum / 512;
+    e->implicit_q16 = e->implicit_sum / 512;
+    if (atomic_load_explicit(&stats[S_FEEDBACK_PACKETS], memory_order_relaxed) == 0) {
+        int64_t nominal = nominal_q16(e, e->play.interval);
+        /* ignore what is far off the nominal rate */
+        if (e->implicit_q16 > nominal / 2 && e->implicit_q16 < nominal * 2) {
+            atomic_store(&e->frames_per_packet_q16, (unsigned)e->implicit_q16);
+            stat_set(S_IMPLICIT, e->implicit_q16);
+        }
+    }
+}
+
 static void LIBUSB_CALL capture_done(struct libusb_transfer *t) {
     struct engine *e = t->user_data;
     if (t->status == LIBUSB_TRANSFER_CANCELLED || t->status == LIBUSB_TRANSFER_NO_DEVICE ||
@@ -290,6 +322,7 @@ static void LIBUSB_CALL capture_done(struct libusb_transfer *t) {
         }
         const unsigned char *p = libusb_get_iso_packet_buffer_simple(t, i);
         int frames = d->actual_length / frame_bytes;
+        update_implicit(e, frames);
         for (int f = 0; f < frames; f++) {
             if (e->ring_fill >= e->ring_frames) { /* full: drop the oldest */
                 e->ring_read = (e->ring_read + 1) % e->ring_frames;

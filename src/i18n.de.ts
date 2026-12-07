@@ -1588,6 +1588,7 @@ export const de: Record<string, string> = {
   all: 'alle',
   'Effects load {mean} % (peak {peak} %)': 'Effekt-Last {mean} % (Spitze {peak} %)',
   '{mean} % (peak {peak} %)': '{mean} % (Spitze {peak} %)',
+  '{value} from the input': '{value} vom Eingang',
   'Drives the USB interface itself, past Android’s audio: the chosen input goes to the interface’s outputs, through the chosen effects. Start with headphones and a low volume.':
     'Steuert das USB-Interface selbst an, an Androids Audio vorbei: Der gewählte Eingang geht durch die gewählten Effekte auf die Ausgänge des Interfaces. Mit Kopfhörern und niedriger Lautstärke beginnen.',
 };

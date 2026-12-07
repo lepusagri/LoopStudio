@@ -211,7 +211,11 @@ export function UsbDirectPanel() {
               {t('dropped {n}', { n: status.droppedFrames })} ·{' '}
               {t('packet errors {n}', { n: status.packetErrors })} ·{' '}
               {t('feedback {value}', {
-                value: status.feedbackPackets ? status.feedback.toFixed(4) : t('none'),
+                value: status.feedbackPackets
+                  ? status.feedback.toFixed(4)
+                  : status.implicitFeedback
+                    ? t('{value} from the input', { value: status.implicitFeedback.toFixed(4) })
+                    : t('none'),
               })}
             </p>
             <p>
