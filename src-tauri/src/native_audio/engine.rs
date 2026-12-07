@@ -34,6 +34,8 @@ struct Control {
     count_in: AtomicU32,
     /// Whether the chosen take can be heard (played at the current tempo and pitch).
     take_audible: AtomicBool,
+    /// The device refused the low-latency path (Android AAudio), so latency stays high.
+    no_low_latency: AtomicBool,
     timeline: Arc<Timeline>,
 }
 
@@ -286,7 +288,12 @@ fn build<T: SizedSample + FromSample<f32>>(
                     control.stems_failed.store(true, Ordering::Relaxed);
                 }
             },
-            move |error| {
+            move |error: cpal::Error| {
+                // Android: no low-latency path for this device. The stream still plays.
+                if error.kind() == cpal::ErrorKind::RealtimeDenied {
+                    errors.no_low_latency.store(true, Ordering::Relaxed);
+                    return;
+                }
                 if let Ok(mut failed) = errors.failed.lock() {
                     failed.get_or_insert_with(|| stream_error(error));
                 }
@@ -322,6 +329,7 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         stems_failed: AtomicBool::new(false),
         count_in: AtomicU32::new(0),
         take_audible: AtomicBool::new(false),
+        no_low_latency: AtomicBool::new(false),
         timeline: Arc::new(Timeline::default()),
     });
     let (stop_tx, stop_rx) = mpsc::channel();
@@ -382,6 +390,7 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
                     "latency": latency,
                     "countIn": control.count_in.load(Ordering::Relaxed),
                     "takeAudible": control.take_audible.load(Ordering::Relaxed),
+                    "noLowLatency": control.no_low_latency.load(Ordering::Relaxed),
                 }),
             );
             if let Some(error) = control.failed.lock().ok().and_then(|f| f.clone()) {

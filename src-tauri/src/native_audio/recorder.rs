@@ -306,7 +306,11 @@ where
                 }
                 let _ = blocks.try_send((t0, out));
             },
-            move |error| {
+            move |error: cpal::Error| {
+                // Android: no low-latency path for the input. It still records.
+                if error.kind() == cpal::ErrorKind::RealtimeDenied {
+                    return;
+                }
                 if let Ok(mut failed) = failed.lock() {
                     failed.get_or_insert_with(|| input_error(error));
                 }
@@ -446,7 +450,8 @@ fn open_input(
     let config = cpal::StreamConfig {
         channels,
         sample_rate,
-        buffer_size: if settings.mode == Mode::Asio {
+        // Android: the input at the output's size, as AAudio recommends for full duplex.
+        buffer_size: if settings.mode == Mode::Asio || cfg!(target_os = "android") {
             settings
                 .buffer_size
                 .map(cpal::BufferSize::Fixed)
