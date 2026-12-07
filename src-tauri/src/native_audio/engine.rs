@@ -6,7 +6,8 @@
 use super::devices::{self, AudioSettings};
 use super::feed::Feed;
 use super::fx::{Chain, ChainSpec};
-use super::player::{Command, JamLink, MonitorFeed, Original, Player, StemSource, TakeSound};
+use super::monitor::MonitorFeed;
+use super::player::{Command, JamLink, Original, Player, StemSource, TakeSound};
 use super::recorder::{self, Anchor, MonitorTap, Recorder, Timeline};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
@@ -287,6 +288,9 @@ fn build<T: SizedSample + FromSample<f32>>(
                 }
             },
             move |error| {
+                if super::stream_still_running(&error) {
+                    return;
+                }
                 if let Ok(mut failed) = errors.failed.lock() {
                     failed.get_or_insert_with(|| stream_error(error));
                 }
@@ -597,10 +601,7 @@ fn monitor_tap(inputs: &[u16], rate: u32) -> Option<(MonitorTap, MonitorFeed)> {
             inputs: inputs.to_vec(),
             producer,
         },
-        MonitorFeed {
-            consumer,
-            channels: inputs.len(),
-        },
+        MonitorFeed::new(consumer, inputs.len()),
     ))
 }
 

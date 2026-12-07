@@ -17,8 +17,10 @@ python-tab-tools = []
 # CPAL_ASIO_DIR and LLVM for bindgen at build time; build-local.ps1 -Asio sets both up.
 asio = ["cpal/asio"]
 
-# Android exposes no system CA bundle to rustls-native-certs; ship Mozilla's roots there.
 [target.'cfg(target_os = "android")'.dependencies]
+# Ask AAudio for low-latency input and output streams.
+cpal = { version = "0.18", features = ["realtime"] }
+# Android exposes no system CA bundle to rustls-native-certs; ship Mozilla's roots there.
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-webpki-roots"] }
 # Sheet music recognition runs in-process there (no helper programs on Android).
 loopstudio-omr = { path = "../native-omr" }
@@ -59,18 +61,18 @@ nam-rs = "0.4.1"
 # Effect chains: FFT for the cabinet's convolution, pure Rust (MIT/Apache-2.0).
 realfft = "3"
 
-# Native audio engine: WASAPI/ASIO on Windows, ALSA on Linux, AAudio on Android (Apache-2.0).
 [target.'cfg(not(target_os = "ios"))'.dependencies]
-cpal = "0.18"
 # Monitoring: the input's samples to the output callback without locks (MIT/Apache-2.0).
 rtrb = "0.3"
 # Jam sessions: the audio rings shared with the plugin program loopstudio-jam (MIT/Apache-2.0).
 memmap2 = "0.9"
 
-# MIDI input for foot switches and controllers; Android gets its own bridge later.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# WASAPI/ASIO on Windows, ALSA on Linux.
+cpal = "0.18"
 # Deleting a project moves it to the recycle bin (MIT).
 trash = "5"
+# MIDI input for foot switches and controllers; Android gets its own bridge later.
 midir = "0.11"
 
 [target.'cfg(windows)'.dependencies]

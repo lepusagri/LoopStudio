@@ -13,6 +13,8 @@ pub mod engine;
 mod feed;
 pub mod fx;
 #[cfg(not(target_os = "ios"))]
+mod monitor;
+#[cfg(not(target_os = "ios"))]
 mod player;
 #[cfg(not(target_os = "ios"))]
 mod recorder;
@@ -21,6 +23,16 @@ mod stretch;
 #[cfg(not(target_os = "ios"))]
 mod take_stretch;
 pub mod takes;
+
+/// AAudio keeps both streams running after an xrun or a denied low-latency request.
+#[cfg(not(target_os = "ios"))]
+fn stream_still_running(error: &cpal::Error) -> bool {
+    cfg!(target_os = "android")
+        && matches!(
+            error.kind(),
+            cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied
+        )
+}
 
 /// For jam sessions (`crate::jam`; not on Android yet, where the plugin cannot be started).
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
