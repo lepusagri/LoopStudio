@@ -277,6 +277,38 @@ fn save_sessions(
     fs::rename(temporary, path).map_err(|e| e.to_string())
 }
 
+/// Lines from the interface's playback log (`src/debugLog.ts`), appended to
+/// Documents/LoopStudio-debug.txt so they can be read in the Files app. Only iOS writes; a
+/// file over 2 MB starts over.
+#[tauri::command]
+fn debug_log(lines: Vec<String>) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    {
+        use std::io::Write;
+        let Some(home) = std::env::var_os("HOME") else {
+            return Ok(());
+        };
+        let folder = std::path::Path::new(&home).join("Documents");
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let path = folder.join("LoopStudio-debug.txt");
+        let fresh = std::fs::metadata(&path).is_ok_and(|m| m.len() > 2 * 1024 * 1024);
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(!fresh)
+            .truncate(fresh)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        for line in lines.iter().take(500) {
+            writeln!(file, "{}", line.chars().take(2000).collect::<String>())
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    #[cfg(not(target_os = "ios"))]
+    let _ = lines;
+    Ok(())
+}
+
 /// iOS shows no panic message anywhere: write it with its backtrace to
 /// Documents/LoopStudio-crash.txt, which the Files app shows under "On My iPhone".
 #[cfg(target_os = "ios")]
@@ -384,6 +416,7 @@ pub fn run() {
             tab_tools::cancel_tab_tool,
             tab_tools::save_tab_artifact,
             i18n::set_language,
+            debug_log,
             midi::midi_start,
             midi::midi_stop,
             lyrics_align::lyrics_model_status,

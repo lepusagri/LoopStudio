@@ -3,6 +3,7 @@ import { AudioEngine, type PlaybackEngine } from './audioEngine';
 import { NativeEngine } from './nativeEngine';
 import { loopTarget, validLoop } from './music';
 import { SeekTracker } from './seekTracker';
+import { debugLog, mediaState, watchMediaElement } from './debugLog';
 import { createPlaybackClock } from './playbackClock';
 
 type Options = {
@@ -74,7 +75,10 @@ export function useMediaPlayer({
   // <video> for videos, <audio> for audio files: iOS pauses a muted video that is not visible.
   const ref = useRef<HTMLMediaElement>(null);
   /** Callback ref, so the same props fit both elements. */
+  const unwatch = useRef<(() => void) | null>(null);
   const attach = useCallback((element: HTMLMediaElement | null) => {
+    unwatch.current?.();
+    unwatch.current = element ? watchMediaElement(element) : null;
     ref.current = element;
   }, []);
   const [clock] = useState(() => createPlaybackClock());
@@ -104,6 +108,14 @@ export function useMediaPlayer({
       ? loaded.status
       : { state: engineSource ? 'loading' : 'off' };
   const engineActive = engineStatus.state === 'ready';
+  useEffect(() => {
+    debugLog('engine status', {
+      ...engineStatus,
+      native: !!nativePath,
+      enabled: engineEnabled,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engineStatus.state]);
   /** Set by the stem mixer while it plays the separated tracks instead of the original. */
   const originalMuted = useRef(false);
   /** The player's own seeks (picture kept with the engine) apart from those the engine follows. */
@@ -183,10 +195,15 @@ export function useMediaPlayer({
   useEffect(() => {
     let frame = 0,
       last = 0,
+      logged = 0,
       previous = -1;
     const tick = (stamp: number) => {
       const followed = follow.current?.() ?? null;
       if (followed !== null) {
+        if (stamp - logged > 1000) {
+          debugLog('following', { position: followed });
+          logged = stamp;
+        }
         if (stamp - last > 30) {
           clock.set(followed);
           last = stamp;
@@ -203,7 +220,10 @@ export function useMediaPlayer({
           // The engine loops by itself; a jump back from the loop end is one completed pass.
           if (looping && loopValid && previous >= b! - 0.25 && time < previous - 0.05) loopWrap.current?.();
           if (!(looping && loopValid) && time >= active.duration - 0.02) video.pause();
+          if (!(looping && loopValid) && time >= active.duration - 0.02)
+            debugLog('pause: engine at end', { engine: time, engineDur: active.duration });
           if (Math.abs(video.currentTime - time) > 0.15 && seeks.current.canSync(video.seeking, stamp)) {
+            debugLog('sync seek', { video: video.currentTime, engine: time });
             seeks.current.startSync(stamp);
             video.currentTime = time;
           }
@@ -220,6 +240,10 @@ export function useMediaPlayer({
           clock.set(time);
           last = stamp;
         }
+        if (stamp - logged > 1000) {
+          debugLog('playing', { ...mediaState(video), engine: active?.time, looping, loopValid });
+          logged = stamp;
+        }
       } else previous = -1;
       frame = requestAnimationFrame(tick);
     };
@@ -228,6 +252,7 @@ export function useMediaPlayer({
   }, [clock, looping, loopValid, a, b, engineActive]);
 
   function seek(value: number) {
+    debugLog('seek', { to: value, duration, element: !!ref.current });
     if (ref.current && duration) {
       const next = Math.max(0, Math.min(duration, value));
       seeks.current.startUser();
@@ -267,12 +292,15 @@ export function useMediaPlayer({
   }
   async function togglePlay() {
     const video = ref.current;
+    debugLog('togglePlay', { ...mediaState(video), source: !!source, engine: engineStatus.state });
     if (!video || !source) return;
     if (video.paused) {
       if (video.ended) seek(looping && a !== null ? a : 0);
       try {
         await video.play();
-      } catch {
+        debugLog('play() resolved', mediaState(video));
+      } catch (error) {
+        debugLog('play() rejected', { error: String(error), ...mediaState(video) });
         onPlaybackError();
       }
     } else video.pause();
@@ -313,14 +341,18 @@ export function useMediaPlayer({
     onPlay: () => {
       setPlaying(true);
       const video = ref.current;
+      debugLog('engine play', { from: video?.currentTime, engine: !!active() });
       if (video) void active()?.play(video.currentTime);
     },
     onPause: () => {
       setPlaying(false);
+      debugLog('engine pause', { engine: !!active() });
       active()?.pause();
     },
     onSeeked: () => {
-      if (seeks.current.finished() && ref.current) active()?.seek(ref.current.currentTime);
+      const follow = seeks.current.finished();
+      debugLog('seeked', { follow, t: ref.current?.currentTime, engine: !!active() });
+      if (follow && ref.current) active()?.seek(ref.current.currentTime);
     },
     onTimeUpdate: () => {
       if (ref.current?.paused) clock.set(ref.current.currentTime);

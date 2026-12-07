@@ -144,6 +144,7 @@ import { PlaybackTime, Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
 import { fileAccept, mobileApp, webClient } from './platform';
+import { debugLog } from './debugLog';
 import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
 import { WebBandPanel } from './WebBandPanel';
@@ -405,6 +406,7 @@ function App() {
   useEffect(() => () => countInAbort.current?.abort(), [media]);
   /** Play/pause; with the count-in enabled, a looped start first clicks in at the loop tempo. */
   async function playPause() {
+    debugLog('play button', { looping, loopValid, a, b, countIn: countIn.enabled, mode: audioSettings.mode });
     if (masterControls()) return;
     if (takes.recording) {
       // Stopping playback ends the recording; the last take is saved.
@@ -2528,26 +2530,14 @@ function App() {
             <div
               className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
             >
-              {/* Audio files get an <audio> element: iOS pauses a muted, hidden <video> at once,
-                  which stopped playback whenever an audio engine made the sound. */}
-              {media?.kind === 'audio' ? (
-                <audio
-                  key={sourceVersion}
-                  {...player.mediaProps}
-                  src={media.url}
-                  preload="metadata"
-                  onError={mediaError}
-                />
-              ) : (
-                <video
-                  key={sourceVersion}
-                  {...player.mediaProps}
-                  src={media?.url}
-                  playsInline
-                  preload="metadata"
-                  onError={mediaError}
-                />
-              )}
+              <video
+                key={sourceVersion}
+                {...player.mediaProps}
+                src={media?.url}
+                playsInline
+                preload="metadata"
+                onError={mediaError}
+              />
               {media?.kind === 'video' && (
                 <LyricsOverlay lines={timedLyrics} clock={clock} display={lyricsDisplay} placement="video" />
               )}
