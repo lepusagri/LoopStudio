@@ -107,7 +107,7 @@ export function LyricsView({
   return (
     <div className="lyrics-view" style={{ ['--lyrics-size' as string]: `${settings.size}px` }}>
       <header className="lyrics-view-head">
-        <strong>{title}</strong>
+        <h1 className="fullscreen-title">{title}</h1>
         <span className="lyrics-view-spacer" />
         {chords.length > 0 && (
           <button

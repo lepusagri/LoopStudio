@@ -10,6 +10,7 @@ import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
 import { mediaFileName } from './projects';
 import { SetlistPanel } from './SetlistPanel';
 import { stageMedia } from './stageMedia';
+import { MasterButton } from './MasterButton';
 
 type Props = {
   projects: RecentProject[];
@@ -239,6 +240,7 @@ export function ProjectHome({
               <FolderOpen size={17} /> {t('Open project')}
             </button>
           )}
+          <MasterButton onError={setLocalError} />
           {current && (
             <button
               className="button subtle"

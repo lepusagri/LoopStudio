@@ -169,6 +169,7 @@ import { LyricsPanel } from './LyricsPanel';
 import type { AlignSource } from './lyricsAlign';
 import { MidiSettings } from './MidiSettings';
 import { BandBar } from './BandBar';
+import { MasterButton } from './MasterButton';
 import { anchorPosition, setProjectOpener, shareProject, shareSetlist, useBandSession } from './bandSession';
 import { useBandTransport } from './useBandTransport';
 import { TrackStemMap } from './TrackStemMap';
@@ -848,7 +849,8 @@ function App() {
     function keyboard(event: KeyboardEvent) {
       if (event.code === 'Escape') {
         if (help) setHelp(false);
-        else setPracticeMode(false);
+        // The full screen notes close themselves; the practice view stays open behind them.
+        else if (!instrumentView) setPracticeMode(false);
         return;
       }
       const typing =
@@ -880,9 +882,9 @@ function App() {
       if (event.code === 'KeyA') markA();
       if (event.code === 'KeyB') markB();
       if (event.code === 'KeyL' && loopValid && !masterControls()) setLooping((value) => !value);
-      if (event.code === 'KeyF' && media) setPracticeMode((value) => !value);
+      if (event.code === 'KeyF' && media && !instrumentView) setPracticeMode((value) => !value);
       if (event.code === 'KeyP') toggleSidePanel.current();
-      if (event.code === 'KeyZ' && media) setZoomRequest((value) => value + 1);
+      if (event.code === 'KeyZ' && media && !instrumentView) setZoomRequest((value) => value + 1);
       if (event.code === 'ArrowLeft') {
         event.preventDefault();
         seek(clock.get() - 5);
@@ -2072,6 +2074,88 @@ function App() {
       : noteSource === 'analysis'
         ? track
         : null;
+  /** The full screen notes carry the side panel themselves, so there is only one of it. */
+  const notesFullScreen = instrumentView && !!media && !!scoreDocument;
+  const sidePanel = media ? (
+    <SidePanel
+      open={sideOpen}
+      onOpen={setSideOpen}
+      speed={speed}
+      practice={
+        <PracticeControls
+          speed={speed}
+          onSpeed={(value) => !masterControls() && setSpeed(value)}
+          trainer={trainer}
+          passes={trainerPasses}
+          loopValid={loopValid}
+          onTrainer={changeTrainer}
+          engineEnabled={engineEnabled}
+          engine={player.engineStatus}
+          semitones={semitones}
+          cents={cents}
+          onCents={setCents}
+          onEngineEnabled={webClient ? changeEngineEnabled : undefined}
+          onSemitones={setSemitones}
+          countIn={countIn}
+          bpm={rhythm.bpm}
+          beatsPerBar={rhythm.beatsPerBar}
+          counting={counting}
+          onCountIn={setCountIn}
+        />
+      }
+      sound={
+        nativeAudio ? (
+          <SoundPanel
+            sound={sound}
+            loopSound={selectedLoop?.sound}
+            loopName={selectedLoop?.name ?? null}
+            onChoose={chooseSound}
+            onEdit={() => setArea('sound')}
+            onSetUpInput={() => {
+              settingsOpenAt('recording');
+              setPracticeMode(false);
+              showSettings();
+            }}
+          />
+        ) : undefined
+      }
+      mixer={
+        analysis && !androidPreview ? (
+          <>
+            <StemMixer
+              result={analysis}
+              selected={selectedStem}
+              mixing={stemMix.mixing}
+              levels={stemMix.levels}
+              onMix={stemMix.setMixing}
+              onSelect={(id) => showStem(analysis, id)}
+              onChange={stemMix.change}
+              onReset={() => stemMix.reset(analysis.stems.map((stem) => stem.id))}
+              selectionChanged={a !== analysis.start || Math.abs((b ?? 0) - analysis.end) > 0.05}
+            />
+            <TakeMixer takes={takes} />
+            <JamMixer />
+          </>
+        ) : takes.take || jamSession != null ? (
+          <>
+            <TakeMixer takes={takes} />
+            <JamMixer />
+          </>
+        ) : undefined
+      }
+      mixerHint={
+        androidPreview
+          ? undefined
+          : practiceMode
+            ? t('No separated tracks yet. Separate them while preparing, under “Pick out instruments”.')
+            : t('No separated tracks yet. Separate them under “Pick out instruments”.')
+      }
+      result={androidPreview ? null : analysis}
+      levels={stemMix.levels}
+      mixing={stemMix.mixing}
+      onChange={stemMix.change}
+    />
+  ) : null;
   return (
     <div
       className={`app ${androidPreview ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''}`}
@@ -2142,7 +2226,7 @@ function App() {
           onClose={closeKaraoke}
         />
       )}
-      {instrumentView && media && scoreDocument && (
+      {notesFullScreen && (
         <InstrumentView
           doc={scoreDocument}
           track={scoreDocument.tracks.some((item) => item.id === track) ? track : -1}
@@ -2153,6 +2237,13 @@ function App() {
           subtitle={setlistPosition}
           lyrics={lyricLines}
           duration={duration}
+          onTrack={setTrack}
+          playing={playing}
+          onPlayPause={() => void playPause()}
+          onSeek={(delta) => seek(clock.get() + delta)}
+          looping={looping}
+          onLoop={loopValid ? () => !masterControls() && setLooping(!looping) : undefined}
+          side={sidePanel}
           onClose={closeInstrumentView}
         />
       )}
@@ -2337,6 +2428,7 @@ function App() {
                 {t('Save as project')}
               </button>
             )}
+            <MasterButton onError={setMessage} />
             {!webClient && (
               <button
                 className={`focus-toggle button ${practiceMode ? 'light' : 'subtle'}`}
@@ -2804,86 +2896,7 @@ function App() {
             </button>
           </footer>
         </div>
-        {media && (
-          <SidePanel
-            open={sideOpen}
-            onOpen={setSideOpen}
-            speed={speed}
-            practice={
-              <PracticeControls
-                speed={speed}
-                onSpeed={(value) => !masterControls() && setSpeed(value)}
-                trainer={trainer}
-                passes={trainerPasses}
-                loopValid={loopValid}
-                onTrainer={changeTrainer}
-                engineEnabled={engineEnabled}
-                engine={player.engineStatus}
-                semitones={semitones}
-                cents={cents}
-                onCents={setCents}
-                onEngineEnabled={webClient ? changeEngineEnabled : undefined}
-                onSemitones={setSemitones}
-                countIn={countIn}
-                bpm={rhythm.bpm}
-                beatsPerBar={rhythm.beatsPerBar}
-                counting={counting}
-                onCountIn={setCountIn}
-              />
-            }
-            sound={
-              nativeAudio ? (
-                <SoundPanel
-                  sound={sound}
-                  loopSound={selectedLoop?.sound}
-                  loopName={selectedLoop?.name ?? null}
-                  onChoose={chooseSound}
-                  onEdit={() => setArea('sound')}
-                  onSetUpInput={() => {
-                    settingsOpenAt('recording');
-                    setPracticeMode(false);
-                    showSettings();
-                  }}
-                />
-              ) : undefined
-            }
-            mixer={
-              analysis && !androidPreview ? (
-                <>
-                  <StemMixer
-                    result={analysis}
-                    selected={selectedStem}
-                    mixing={stemMix.mixing}
-                    levels={stemMix.levels}
-                    onMix={stemMix.setMixing}
-                    onSelect={(id) => showStem(analysis, id)}
-                    onChange={stemMix.change}
-                    onReset={() => stemMix.reset(analysis.stems.map((stem) => stem.id))}
-                    selectionChanged={a !== analysis.start || Math.abs((b ?? 0) - analysis.end) > 0.05}
-                  />
-                  <TakeMixer takes={takes} />
-                  <JamMixer />
-                </>
-              ) : takes.take || jamSession != null ? (
-                <>
-                  <TakeMixer takes={takes} />
-                  <JamMixer />
-                </>
-              ) : undefined
-            }
-            mixerHint={
-              androidPreview
-                ? undefined
-                : practiceMode
-                  ? t('No separated tracks yet. Separate them while preparing, under “Pick out instruments”.')
-                  : t('No separated tracks yet. Separate them under “Pick out instruments”.')
-            }
-            result={androidPreview ? null : analysis}
-            levels={stemMix.levels}
-            mixing={stemMix.mixing}
-            onChange={stemMix.change}
-          />
-        )}
+        {!notesFullScreen && sidePanel}
       </main>
       <div className="tab-tools-host" style={{ display: area === 'tools' ? undefined : 'none' }}>
         <TabTools

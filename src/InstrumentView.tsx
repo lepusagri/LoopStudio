@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import type { AlphaTabApi } from '@coderline/alphatab';
-import { Minus, Moon, Plus, Sun, Type, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Minus, Moon, Pause, Play, Plus, Repeat2, Sun, Type, X } from 'lucide-react';
 import { karaokeAt } from './karaoke';
 import { timeLyrics, type LyricLine } from './lyrics';
 import { notationTex } from './notationData';
 import { assignFingerings } from './fingering';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import type { ScoreDocument } from './ScoreStudio';
+import { formatTime } from './music';
 import { t } from './i18n';
 
 export type InstrumentSettings = {
@@ -17,6 +18,8 @@ export type InstrumentSettings = {
 };
 const KEY = 'loopstudio.instrumentView';
 const SCALES = [1, 1.3, 1.7];
+/** How long the transport and the side panel stay over the notes after the last touch. */
+const HIDE_AFTER = 2000;
 
 export function loadInstrumentSettings(): InstrumentSettings {
   try {
@@ -66,6 +69,17 @@ type Props = {
   duration: number;
   /** The chord line, if the song has chords. */
   chords?: ReactNode;
+  /** Makes another track the musician's own, here and in the practice view. */
+  onTrack: (id: number) => void;
+  playing: boolean;
+  onPlayPause: () => void;
+  /** Moves the playback by this many seconds. */
+  onSeek: (delta: number) => void;
+  looping: boolean;
+  /** Switches the loop on or off; missing while no loop passage is set. */
+  onLoop?: () => void;
+  /** The practice and mix panel, collapsible on the right. */
+  side?: ReactNode;
   onClose: () => void;
 };
 
@@ -84,15 +98,20 @@ export function InstrumentView({
   lyrics,
   chords,
   duration,
+  onTrack,
+  playing,
+  onPlayPause,
+  onSeek,
+  looping,
+  onLoop,
+  side,
   onClose,
 }: Props) {
   const time = usePlaybackTime(clock);
   const scoreTime = toScore(time);
   const [settings, setSettings] = useState(loadInstrumentSettings);
-  const [controls, setControls] = useState(true);
   const [error, setError] = useState('');
   const [bar, setBar] = useState<{ index: number; total: number; section: string } | null>(null);
-  const hide = useRef<ReturnType<typeof setTimeout> | null>(null);
   const host = useRef<HTMLDivElement>(null),
     viewport = useRef<HTMLDivElement>(null);
   const sync = useRef<(seconds: number) => void>(() => {});
@@ -106,21 +125,46 @@ export function InstrumentView({
   const sung = settings.lyrics && timed.length ? karaokeAt(timed, time) : null;
   const lyricLine = sung?.line?.text ?? (sung?.next ? `… ${sung.next.text}` : '');
 
-  function showControls() {
-    setControls(true);
-    if (hide.current) clearTimeout(hide.current);
-    hide.current = setTimeout(() => setControls(false), 4000);
-  }
   function change(next: InstrumentSettings) {
     setSettings(next);
     saveInstrumentSettings(next);
-    showControls();
   }
 
+  // Transport and side panel lie over the notes: a touch on the sheet shows them, they hide again
+  // shortly after, but not while a finger or the mouse is on them or a list of choices is open.
+  const [controls, setControls] = useState(true);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef({ pointer: false, select: false });
+  const showControls = useCallback(() => {
+    setControls(true);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current =
+      held.current.pointer || held.current.select ? null : setTimeout(() => setControls(false), HIDE_AFTER);
+  }, []);
+  function hideControls() {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    setControls(false);
+  }
+  function hold(kind: 'pointer' | 'select', on: boolean) {
+    held.current[kind] = on;
+    showControls();
+  }
+  const overlay = {
+    onPointerEnter: () => hold('pointer', true),
+    onPointerLeave: () => hold('pointer', false),
+    onFocus: (event: FocusEvent) =>
+      event.target instanceof HTMLSelectElement ? hold('select', true) : showControls(),
+    onBlur: (event: FocusEvent) => {
+      if (event.target instanceof HTMLSelectElement) hold('select', false);
+    },
+  };
+
   useEffect(() => {
-    hide.current = setTimeout(() => setControls(false), 4000);
+    // The controls start shown and hide after a moment, as after a touch.
+    hideTimer.current = setTimeout(() => setControls(false), HIDE_AFTER);
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
+      else showControls();
     };
     window.addEventListener('keydown', close);
     let lock: { release: () => Promise<void> } | null = null;
@@ -137,11 +181,11 @@ export function InstrumentView({
       .catch(() => {});
     return () => {
       closed = true;
-      if (hide.current) clearTimeout(hide.current);
+      if (hideTimer.current) clearTimeout(hideTimer.current);
       window.removeEventListener('keydown', close);
       void lock?.release().catch(() => {});
     };
-  }, [onClose]);
+  }, [onClose, showControls]);
 
   useEffect(() => {
     let disposed = false,
@@ -259,89 +303,142 @@ export function InstrumentView({
       className={`instrument-view theme-${settings.theme}`}
       role="dialog"
       aria-label={t('Full screen notes')}
-      onClick={showControls}
     >
-      <header className="karaoke-head">
-        <span className="karaoke-title">
-          {title} · <strong>{trackName}</strong>
-        </span>
-        {chords}
-        <span>
-          {[
-            subtitle,
-            bar && bar.total ? t('Bar {bar}/{bars}', { bar: bar.index, bars: bar.total }) : '',
-            bar?.section,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
+      <header className="karaoke-head with-title">
+        <h1 className="fullscreen-title">{title}</h1>
+        <div className="karaoke-meta">
+          <span className="karaoke-title instrument-title">
+            {doc.tracks.length > 1 ? (
+              <select
+                className="instrument-track"
+                aria-label={t('Instrument')}
+                value={trackId}
+                onChange={(event) => onTrack(+event.target.value)}
+              >
+                {doc.tracks.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <strong>{trackName}</strong>
+            )}
+          </span>
+          {chords}
+          <span>
+            {[
+              subtitle,
+              bar && bar.total ? t('Bar {bar}/{bars}', { bar: bar.index, bars: bar.total }) : '',
+              bar?.section,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </div>
       </header>
       <div className="instrument-progress" aria-hidden="true">
         <div style={{ width: `${Math.round(progress * 1000) / 10}%` }} />
       </div>
-      {error && <p className="instrument-error">{error}</p>}
-      <div className="instrument-sheet" ref={viewport}>
-        <div ref={host} />
-      </div>
-      {lyricLine && <div className="instrument-lyrics">{lyricLine}</div>}
-      <div
-        className={`karaoke-controls${controls ? ' shown' : ''}`}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="instrument-staff" role="radiogroup" aria-label={t('Staff')}>
-          {(
-            [
-              ['tab', t('Tab')],
-              ['score', t('Notes')],
-              ['both', t('Both')],
-            ] as const
-          ).map(([staff, label]) => (
-            <button
-              key={staff}
-              role="radio"
-              aria-checked={settings.staff === staff}
-              className={`karaoke-button wide${settings.staff === staff ? ' active' : ''}`}
-              onClick={() => change({ ...settings, staff })}
-            >
-              {label}
-            </button>
-          ))}
+      <div className="instrument-body">
+        <div className="instrument-main" onClick={() => (controls ? hideControls() : showControls())}>
+          {error && <p className="instrument-error">{error}</p>}
+          <div className="instrument-sheet" ref={viewport}>
+            <div ref={host} />
+          </div>
+          {lyricLine && <div className="instrument-lyrics">{lyricLine}</div>}
         </div>
-        <button
-          className="karaoke-button"
-          aria-label={t('Smaller text')}
-          disabled={settings.size === 0}
-          onClick={() => change({ ...settings, size: (settings.size - 1) as InstrumentSettings['size'] })}
-        >
-          <Minus size={20} />
-        </button>
-        <button
-          className="karaoke-button"
-          aria-label={t('Larger text')}
-          disabled={settings.size === 2}
-          onClick={() => change({ ...settings, size: (settings.size + 1) as InstrumentSettings['size'] })}
-        >
-          <Plus size={20} />
-        </button>
-        {timed.length > 0 && (
-          <button
-            className={`karaoke-button${settings.lyrics ? ' active' : ''}`}
-            aria-label={settings.lyrics ? t('Hide the lyrics line') : t('Show the lyrics line')}
-            onClick={() => change({ ...settings, lyrics: !settings.lyrics })}
-          >
-            <Type size={20} />
-          </button>
+        {side && (
+          <div className={`instrument-side${controls ? ' shown' : ''}`} {...overlay}>
+            {side}
+          </div>
         )}
-        <button
-          className="karaoke-button"
-          aria-label={settings.theme === 'dark' ? t('Light background') : t('Dark background')}
-          onClick={() => change({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark' })}
-        >
-          {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
-        </button>
-        <button className="karaoke-button" aria-label={t('Close')} onClick={onClose}>
-          <X size={20} />
-        </button>
+      </div>
+      <div className={`instrument-bar${controls ? ' shown' : ''}`} {...overlay}>
+        <div className="instrument-playback">
+          <button className="karaoke-button" title={t('Back 5 seconds (←)')} onClick={() => onSeek(-5)}>
+            <ArrowLeft size={20} />
+          </button>
+          <button
+            className="karaoke-button play"
+            title={playing ? t('Pause (space)') : t('Play (space)')}
+            disabled={!duration}
+            onClick={onPlayPause}
+          >
+            {playing ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}
+          </button>
+          <button className="karaoke-button" title={t('Forward 5 seconds (→)')} onClick={() => onSeek(5)}>
+            <ArrowRight size={20} />
+          </button>
+          <span className="instrument-time">
+            {formatTime(time)} / {formatTime(duration)}
+          </span>
+          <button
+            className={`karaoke-button${looping && onLoop ? ' active' : ''}`}
+            title={t('Toggle loop (L)')}
+            aria-pressed={looping}
+            disabled={!onLoop}
+            onClick={onLoop}
+          >
+            <Repeat2 size={20} />
+          </button>
+        </div>
+        <div className="instrument-settings">
+          <div className="instrument-staff" role="radiogroup" aria-label={t('Staff')}>
+            {(
+              [
+                ['tab', t('Tab')],
+                ['score', t('Notes')],
+                ['both', t('Both')],
+              ] as const
+            ).map(([staff, label]) => (
+              <button
+                key={staff}
+                role="radio"
+                aria-checked={settings.staff === staff}
+                className={`karaoke-button wide${settings.staff === staff ? ' active' : ''}`}
+                onClick={() => change({ ...settings, staff })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            className="karaoke-button"
+            aria-label={t('Smaller text')}
+            disabled={settings.size === 0}
+            onClick={() => change({ ...settings, size: (settings.size - 1) as InstrumentSettings['size'] })}
+          >
+            <Minus size={20} />
+          </button>
+          <button
+            className="karaoke-button"
+            aria-label={t('Larger text')}
+            disabled={settings.size === 2}
+            onClick={() => change({ ...settings, size: (settings.size + 1) as InstrumentSettings['size'] })}
+          >
+            <Plus size={20} />
+          </button>
+          {timed.length > 0 && (
+            <button
+              className={`karaoke-button${settings.lyrics ? ' active' : ''}`}
+              aria-label={settings.lyrics ? t('Hide the lyrics line') : t('Show the lyrics line')}
+              onClick={() => change({ ...settings, lyrics: !settings.lyrics })}
+            >
+              <Type size={20} />
+            </button>
+          )}
+          <button
+            className="karaoke-button"
+            aria-label={settings.theme === 'dark' ? t('Light background') : t('Dark background')}
+            onClick={() => change({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+          >
+            {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+          </button>
+          <button className="karaoke-button" aria-label={t('Close')} onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
       </div>
     </div>
   );

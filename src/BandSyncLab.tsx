@@ -14,6 +14,8 @@ import {
   setLocalAudio,
   startMaster,
   stopMaster,
+  BAND_NAME_KEY,
+  bandDeviceName,
   useBandSession,
   type BandPeer,
 } from './bandSession';
@@ -21,15 +23,8 @@ import { t } from './i18n';
 import { loadMyTrack, saveMyTrack, type MyTrack } from './myTrack';
 import type { StemKind } from './analysisTrack';
 
-const NAME_KEY = 'loopstudio.band.deviceName';
-
-function storedName(): string {
-  try {
-    return localStorage.getItem(NAME_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
+const NAME_KEY = BAND_NAME_KEY;
+const storedName = bandDeviceName;
 
 function ms(value: number | null | undefined): string {
   return value == null ? '–' : `${value.toFixed(1)} ms`;

@@ -112,6 +112,15 @@ export function useBandSession(): BandSessionState {
     () => state,
   );
 }
+/** The name this device shows in a band session, as set in the band settings. */
+export const BAND_NAME_KEY = 'loopstudio.band.deviceName';
+export function bandDeviceName(): string {
+  try {
+    return localStorage.getItem(BAND_NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
 export function bandState(): BandSessionState {
   return state;
 }
