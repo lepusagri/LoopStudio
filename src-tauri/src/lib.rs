@@ -316,6 +316,9 @@ pub fn run() {
     write_panics_to_documents();
     tauri::Builder::default()
         .setup(|app| {
+            if let Ok(dir) = native_audio::fx::commands::library_dir(app.handle()) {
+                native_audio::fx::store::set_library_dir(dir);
+            }
             // iOS has no resource folder for Tauri ("unknown path"); no runtimes ship there.
             if let Ok(resources) = app.path().resource_dir() {
                 platform_paths::install_resources(&resources, &app.path().app_data_dir()?)?;

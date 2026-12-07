@@ -72,6 +72,37 @@ const INDEX: &str = "library.json";
 /// One writer at a time for presets and the library index.
 static LOCK: Mutex<()> = Mutex::new(());
 
+/// The library folder of this run, set when the app starts.
+static LIBRARY: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub fn set_library_dir(dir: PathBuf) {
+    let _ = LIBRARY.set(dir);
+}
+
+/// A library file named in a chain or preset, found again when the app's folder has moved:
+/// iOS changes the container path between installs (and may between launches), so a saved
+/// absolute path points nowhere while the file sits in today's library under the same name.
+pub fn locate(path: &Path) -> PathBuf {
+    if path.exists() {
+        return path.into();
+    }
+    // Library files are named `<id>.nam` / `<id>.wav` directly in `fx-library`; either
+    // separator, since a path may have been written on another system.
+    let text = path.to_string_lossy();
+    let mut parts = text.rsplit(['/', '\\']);
+    let (Some(name), Some(folder)) = (parts.next(), parts.next()) else {
+        return path.into();
+    };
+    if folder == "fx-library" && !name.is_empty() && name != "." && name != ".." {
+        if let Some(moved) = LIBRARY.get().map(|dir| dir.join(name)) {
+            if moved.is_file() {
+                return moved;
+            }
+        }
+    }
+    path.into()
+}
+
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -295,6 +326,24 @@ pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
 mod tests {
     use super::super::chain::LinkSpec;
     use super::*;
+
+    #[test]
+    fn library_file_is_found_after_the_app_folder_moved() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path().join("fx-library");
+        fs::create_dir_all(&library).unwrap();
+        fs::write(library.join("abc-1.nam"), b"{}").unwrap();
+        set_library_dir(library.clone());
+        let old = Path::new("/var/mobile/Containers/Data/Application/OLD/fx-library/abc-1.nam");
+        assert_eq!(locate(old), library.join("abc-1.nam"));
+        let windows = Path::new(r"C:\Users\x\fx-library\abc-1.nam");
+        assert_eq!(locate(windows), library.join("abc-1.nam"));
+        // Only files directly in a library folder, and only when they exist.
+        let elsewhere = Path::new("/somewhere/else/abc-1.nam");
+        assert_eq!(locate(elsewhere), elsewhere);
+        let missing = Path::new("/old/fx-library/gone.nam");
+        assert_eq!(locate(missing), missing);
+    }
 
     fn testdata(name: &str) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))

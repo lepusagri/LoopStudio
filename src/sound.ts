@@ -107,6 +107,16 @@ export async function deletePreset(id: string): Promise<void> {
 export async function loadLibrary(): Promise<LibraryItem[]> {
   return isTauri() ? invoke<LibraryItem[]>('fx_library') : [];
 }
+/**
+ * Whether a file named in a chain is this library file. Compared by file name (`<id>.nam`,
+ * `<id>.wav`): on iOS the app's folder moves between installs, so saved paths go stale.
+ */
+export function isLibraryFile(item: LibraryItem, path: string | undefined): boolean {
+  if (!path) return false;
+  const name = (file: string) => file.split(/[\\/]/).pop();
+  return item.file === path || name(item.file) === name(path);
+}
+
 export async function importToLibrary(path: string, kind: LibraryKind, name?: string): Promise<LibraryItem> {
   const item = await invoke<LibraryItem>('fx_library_import', { path, kind, name: name ?? null });
   emit(LIBRARY_CHANGED);

@@ -5,6 +5,7 @@ import {
   ROLES,
   deletePreset,
   importToLibrary,
+  isLibraryFile,
   nativeText,
   newLink,
   previewChain,
@@ -173,7 +174,7 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
   };
   const libraryName = (link: LinkSpec) => {
     const path = link.files?.model ?? link.files?.ir;
-    return path ? (fx.library.find((item) => item.file === path)?.name ?? t('Missing file')) : '';
+    return path ? (fx.library.find((item) => isLibraryFile(item, path))?.name ?? t('Missing file')) : '';
   };
 
   if (view === 'library')
@@ -774,12 +775,12 @@ function LinkEditor({
       {info?.files.map((slot) => {
         const kind = kindOfSlot(slot.id);
         const path = link.files?.[slot.id];
-        const item = library[kind].find((i) => i.file === path);
+        const item = library[kind].find((i) => isLibraryFile(i, path));
         return (
           <div key={slot.id} className="sound-file">
             <select
               aria-label={nativeText(slot.name)}
-              value={path ?? ''}
+              value={item?.file ?? path ?? ''}
               onChange={(event) =>
                 onChange({
                   files: event.target.value

@@ -56,7 +56,7 @@ impl Chain {
                 if !plugin.files().iter().any(|f| f.id == slot) {
                     return Err(unknown(&format!("{}/{slot}", link.kind)));
                 }
-                plugin.load_file(slot, std::path::Path::new(path))?;
+                plugin.load_file(slot, &super::store::locate(std::path::Path::new(path)))?;
             }
             plugin.activate(rate)?;
             links.push(Link {
