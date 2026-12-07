@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { t } from './i18n';
+import { loadPresets, roleName, type Preset } from './sound';
 import {
   startUsbAudio,
   stopUsbAudio,
@@ -28,7 +29,26 @@ export function UsbDirectPanel() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<UsbAudioStatus | null>(null);
+  const [presets, setPresets] = useState<Preset[]>([]);
+  /** The preset whose chain the input runs through; '' = dry. */
+  const [fxPreset, setFxPreset] = useState('');
   const devices = usbAudioDevices();
+
+  useEffect(() => {
+    let cancelled = false;
+    loadPresets()
+      .then((found) => {
+        if (cancelled) return;
+        // Guitar first: that is what this path is for.
+        const sorted = [...found].sort((a, b) => (a.role === b.role ? 0 : a.role === 'guitar' ? -1 : 1));
+        setPresets(sorted);
+        setFxPreset((current) => current || sorted.find((p) => p.role === 'guitar')?.id || '');
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,6 +71,8 @@ export function UsbDirectPanel() {
     const preset = buffers.find((item) => item.id === buffer) ?? buffers[1];
     const options: UsbAudioOptions = { packets: preset.packets, transfers: preset.transfers, gain };
     if (input !== null) options.input = input;
+    const chosen = presets.find((p) => p.id === fxPreset);
+    if (chosen) options.chain = chosen.chain;
     setBusy(true);
     setError('');
     try {
@@ -79,7 +101,7 @@ export function UsbDirectPanel() {
       <div className="settings-fields">
         <p>
           {t(
-            'Drives the USB interface itself, past Android’s audio: the chosen input goes straight to the interface’s outputs. Start with headphones and a low volume.',
+            'Drives the USB interface itself, past Android’s audio: the chosen input goes to the interface’s outputs, through the chosen effects. Start with headphones and a low volume.',
           )}
         </p>
         <p>
@@ -102,6 +124,17 @@ export function UsbDirectPanel() {
             ))}
           </span>
         </div>
+        <label>
+          {t('Effects')}
+          <select value={fxPreset} disabled={running} onChange={(event) => setFxPreset(event.target.value)}>
+            <option value="">{t('none (dry)')}</option>
+            {presets.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {roleName(p.role)}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           {t('Volume')}
           <input
@@ -160,6 +193,14 @@ export function UsbDirectPanel() {
                 value: status.feedbackPackets ? status.feedback.toFixed(4) : t('none'),
               })}
             </p>
+            {status.effects && (
+              <p>
+                {t('Effects load {mean} % (peak {peak} %)', {
+                  mean: status.loadMean.toFixed(0),
+                  peak: status.loadPeak.toFixed(0),
+                })}
+              </p>
+            )}
             {info && <p className="usb-direct-info">{info}</p>}
           </>
         )}

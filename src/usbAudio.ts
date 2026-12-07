@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { t } from './i18n';
+import type { ChainSpec } from './sound';
 
 /**
  * Android: the USB audio driver in the app (prototype, see src-tauri/src/usb_audio.rs). The
@@ -21,6 +22,8 @@ export type UsbAudioOptions = {
   target?: number;
   input?: number;
   gain?: number;
+  /** The effect chain the input runs through (none: dry). */
+  chain?: ChainSpec;
 };
 
 export type UsbAudioStatus = {
@@ -42,6 +45,11 @@ export type UsbAudioStatus = {
   packetErrors: number;
   latencyMs: number;
   feedbackPackets: number;
+  /** Whether the input runs through an effect chain. */
+  effects: boolean;
+  /** Time in the chain over the audio's duration since the last status, in percent. */
+  loadPeak: number;
+  loadMean: number;
 };
 
 function bridge(): UsbBridge | undefined {

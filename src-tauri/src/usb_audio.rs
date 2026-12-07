@@ -4,8 +4,10 @@
 //! opened it through UsbManager and claimed its audio interfaces from the kernel driver. The
 //! driver itself is `vendor/usb_audio/usb_audio.c` on libusb (`vendor/libusb`, LGPL-2.1): it
 //! streams with isochronous transfers, follows the device's clock through its feedback
-//! endpoint and, for now, passes one input straight to the outputs. These commands start and
-//! stop it and report its counters. Elsewhere than on Android they answer that it is not there.
+//! endpoint and passes one input to the outputs: straight, or through an effect chain (NAM and
+//! the other built-in plugins, `native_audio::fx`) run in the driver's own callback. These
+//! commands start and stop it and report its counters. Elsewhere than on Android they answer
+//! that it is not there.
 
 #[cfg(target_os = "android")]
 mod ffi {
@@ -50,9 +52,120 @@ pub struct UsbAudioOptions {
     target: Option<u32>,
     /// Input heard on all outputs, 0 = input 1; none: all inputs summed.
     input: Option<u32>,
-    /// Gain of the pass-through (1.0).
+    /// Gain of the pass-through (1.0); with a chain, applied after it.
     gain: Option<f32>,
+    /// The effect chain the input runs through (none: dry).
+    chain: Option<crate::native_audio::fx::ChainSpec>,
 }
+
+/// The chain in the driver's callback, with its own room to work in.
+#[cfg(target_os = "android")]
+mod fx_path {
+    use crate::native_audio::fx::Chain;
+    use std::ffi::{c_int, c_void};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Instant;
+
+    /// Frames processed at a time; longer calls are taken in pieces.
+    const BLOCK: usize = 1024;
+
+    pub struct Processor {
+        chain: Chain,
+        input: usize,
+        gain: f32,
+        left: Vec<f32>,
+        right: Vec<f32>,
+        rate: f64,
+    }
+
+    /// The callback's busiest moment since the status was last read: time spent over the
+    /// audio's own duration, in thousandths.
+    pub static PEAK_LOAD: AtomicU64 = AtomicU64::new(0);
+    /// The mean of that load over the same span: sums of both durations in microseconds.
+    pub static BUSY_US: AtomicU64 = AtomicU64::new(0);
+    pub static AUDIO_US: AtomicU64 = AtomicU64::new(0);
+
+    impl Processor {
+        pub fn new(chain: Chain, input: usize, gain: f32, rate: u32) -> Self {
+            Self {
+                chain,
+                input,
+                gain,
+                left: vec![0.0; BLOCK],
+                right: vec![0.0; BLOCK],
+                rate: rate as f64,
+            }
+        }
+
+        fn run(&mut self, input: &[f32], in_channels: usize, out: &mut [f32], out_channels: usize) {
+            let frames = out.len() / out_channels.max(1);
+            let mut done = 0;
+            while done < frames {
+                let n = (frames - done).min(BLOCK);
+                let left = &mut self.left[..n];
+                let right = &mut self.right[..n];
+                for (i, sample) in left.iter_mut().enumerate() {
+                    *sample = if self.input < in_channels {
+                        input[(done + i) * in_channels + self.input]
+                    } else {
+                        0.0
+                    };
+                }
+                self.chain.process(left, right);
+                for i in 0..n {
+                    let frame = &mut out[(done + i) * out_channels..(done + i + 1) * out_channels];
+                    for (c, sample) in frame.iter_mut().enumerate() {
+                        let v = if c % 2 == 0 { left[i] } else { right[i] };
+                        *sample = (v * self.gain).clamp(-1.0, 1.0);
+                    }
+                }
+                done += n;
+            }
+        }
+    }
+
+    /// The driver's process callback: `user` is a `Processor` that outlives the stream.
+    pub extern "C" fn process(
+        user: *mut c_void,
+        input: *const f32,
+        in_channels: c_int,
+        out: *mut f32,
+        out_channels: c_int,
+        frames: c_int,
+    ) {
+        if user.is_null() || out.is_null() || frames <= 0 || out_channels <= 0 {
+            return;
+        }
+        let started = Instant::now();
+        let frames = frames as usize;
+        let in_channels = in_channels.max(0) as usize;
+        let out_channels = out_channels as usize;
+        // SAFETY: the driver hands buffers of `frames` frames with these channel counts and
+        // calls this from one thread at a time while the processor lives.
+        let (processor, input, out) = unsafe {
+            let input = if in_channels == 0 || input.is_null() {
+                &[][..]
+            } else {
+                std::slice::from_raw_parts(input, frames * in_channels)
+            };
+            (
+                &mut *(user as *mut Processor),
+                input,
+                std::slice::from_raw_parts_mut(out, frames * out_channels),
+            )
+        };
+        processor.run(input, in_channels, out, out_channels);
+        let busy = started.elapsed().as_secs_f64() * 1e6;
+        let audio = frames as f64 * 1e6 / processor.rate;
+        BUSY_US.fetch_add(busy as u64, Ordering::Relaxed);
+        AUDIO_US.fetch_add(audio as u64, Ordering::Relaxed);
+        PEAK_LOAD.fetch_max((busy / audio * 1000.0) as u64, Ordering::Relaxed);
+    }
+}
+
+/// The processor of the running stream, freed only after the driver has stopped.
+#[cfg(target_os = "android")]
+static PROCESSOR: std::sync::Mutex<Option<Box<fx_path::Processor>>> = std::sync::Mutex::new(None);
 
 #[cfg(target_os = "android")]
 fn error_text(code: i32) -> String {
@@ -75,8 +188,38 @@ pub fn usb_audio_start(fd: i32, options: Option<UsbAudioOptions>) -> Result<Stri
         let target = options.target.unwrap_or(rate / 8000 * packets).min(8192);
         let input = options.input.map_or(-1, |i| i.min(63) as i32);
         let gain = options.gain.unwrap_or(1.0).clamp(0.0, 4.0);
+        // Built here, outside the audio thread (it loads the amp model).
+        let mut processor = match &options.chain {
+            Some(spec) => {
+                let chain = crate::native_audio::fx::Chain::build(spec, rate)?;
+                Some(Box::new(fx_path::Processor::new(
+                    chain,
+                    input.max(0) as usize,
+                    gain,
+                    rate,
+                )))
+            }
+            None => None,
+        };
+        let (process, user): (ffi::ProcessFn, *mut std::ffi::c_void) = match processor.as_mut() {
+            Some(p) => (
+                Some(fx_path::process),
+                (&mut **p as *mut fx_path::Processor).cast(),
+            ),
+            None => (None, std::ptr::null_mut()),
+        };
+        let mut slot = PROCESSOR.lock().map_err(|e| e.to_string())?;
+        if slot.is_some() {
+            return Err(crate::tr!(
+                "USB audio is already running.",
+                "USB-Audio läuft bereits."
+            )
+            .into());
+        }
+        reset_load();
         let mut info = vec![0u8; 256];
-        // SAFETY: `info` has room for 256 bytes; no process callback (pass-through).
+        // SAFETY: `info` has room for 256 bytes; the processor (if any) is kept in PROCESSOR
+        // until `usb_audio_stop` has stopped the driver.
         let result = unsafe {
             ffi::ua_start(
                 fd,
@@ -84,14 +227,17 @@ pub fn usb_audio_start(fd: i32, options: Option<UsbAudioOptions>) -> Result<Stri
                 packets as i32,
                 transfers as i32,
                 target as i32,
-                None,
-                std::ptr::null_mut(),
+                process,
+                user,
                 input,
                 gain,
                 info.as_mut_ptr().cast(),
                 info.len() as i32,
             )
         };
+        if result == 0 {
+            *slot = processor;
+        }
         if result != 0 {
             return Err(crate::trf!(
                 "USB audio could not start: {}",
@@ -113,14 +259,25 @@ pub fn usb_audio_start(fd: i32, options: Option<UsbAudioOptions>) -> Result<Stri
     }
 }
 
+#[cfg(target_os = "android")]
+fn reset_load() {
+    use std::sync::atomic::Ordering;
+    fx_path::PEAK_LOAD.store(0, Ordering::Relaxed);
+    fx_path::BUSY_US.store(0, Ordering::Relaxed);
+    fx_path::AUDIO_US.store(0, Ordering::Relaxed);
+}
+
 /// Stops the driver (nothing if it does not run).
 #[tauri::command]
 pub fn usb_audio_stop() {
     #[cfg(target_os = "android")]
-    // SAFETY: safe to call at any time.
-    unsafe {
-        ffi::ua_stop()
-    };
+    {
+        let mut slot = PROCESSOR.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: safe to call at any time; it returns after the driver's thread has ended.
+        unsafe { ffi::ua_stop() };
+        // No more callbacks: the chain can go.
+        slot.take();
+    }
 }
 
 /// The driver's counters (all zero while it does not run).
@@ -128,11 +285,19 @@ pub fn usb_audio_stop() {
 pub fn usb_audio_status() -> serde_json::Value {
     #[allow(unused_mut)]
     let mut v = [0i64; 18];
+    #[allow(unused_mut)]
+    let (mut fx, mut peak, mut mean) = (false, 0.0, 0.0);
     #[cfg(target_os = "android")]
-    // SAFETY: room for the 18 counters asked for.
-    unsafe {
-        ffi::ua_status(v.as_mut_ptr(), v.len() as i32)
-    };
+    {
+        use std::sync::atomic::Ordering;
+        // SAFETY: room for the 18 counters asked for.
+        unsafe { ffi::ua_status(v.as_mut_ptr(), v.len() as i32) };
+        fx = PROCESSOR.lock().map(|p| p.is_some()).unwrap_or(false);
+        peak = fx_path::PEAK_LOAD.swap(0, Ordering::Relaxed) as f64 / 10.0;
+        let busy = fx_path::BUSY_US.swap(0, Ordering::Relaxed) as f64;
+        let audio = fx_path::AUDIO_US.swap(0, Ordering::Relaxed) as f64;
+        mean = if audio > 0.0 { busy / audio * 100.0 } else { 0.0 };
+    }
     serde_json::json!({
         "running": v[0] != 0,
         "rate": v[1],
@@ -152,5 +317,8 @@ pub fn usb_audio_status() -> serde_json::Value {
         "packetErrors": v[15],
         "latencyMs": v[16] as f64 / 1000.0,
         "feedbackPackets": v[17],
+        "effects": fx,
+        "loadPeak": peak,
+        "loadMean": mean,
     })
 }

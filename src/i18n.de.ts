@@ -1571,8 +1571,6 @@ export const de: Record<string, string> = {
   'LoopStudio was not allowed to use the USB interface.':
     'LoopStudio hat keine Erlaubnis für das USB-Interface bekommen.',
   'USB direct (test)': 'USB-Direkt (Test)',
-  'Drives the USB interface itself, past Android’s audio: the chosen input goes straight to the interface’s outputs. Start with headphones and a low volume.':
-    'Steuert das USB-Interface selbst an, an Androids Audio vorbei: Der gewählte Eingang geht direkt auf die Ausgänge des Interfaces. Mit Kopfhörern und niedriger Lautstärke beginnen.',
   both: 'beide',
   'small · 0.5 ms × 2': 'klein · 0,5 ms × 2',
   'medium · 1 ms × 3': 'mittel · 1 ms × 3',
@@ -1584,4 +1582,8 @@ export const de: Record<string, string> = {
   'dropped {n}': 'verworfen {n}',
   'packet errors {n}': 'Paketfehler {n}',
   'feedback {value}': 'Feedback {value}',
+  'none (dry)': 'keine (trocken)',
+  'Effects load {mean} % (peak {peak} %)': 'Effekt-Last {mean} % (Spitze {peak} %)',
+  'Drives the USB interface itself, past Android’s audio: the chosen input goes to the interface’s outputs, through the chosen effects. Start with headphones and a low volume.':
+    'Steuert das USB-Interface selbst an, an Androids Audio vorbei: Der gewählte Eingang geht durch die gewählten Effekte auf die Ausgänge des Interfaces. Mit Kopfhörern und niedriger Lautstärke beginnen.',
 };
