@@ -25,6 +25,7 @@
 
 #include <dlfcn.h>
 #include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <pthread.h>
 #include <sched.h>
@@ -123,6 +124,10 @@ struct engine {
     float *ring;
     int ring_frames;
     int ring_read, ring_write, ring_fill;
+    /* the least the ring held after a playback transfer's read, and the frames read since the
+       window began: only what stayed over the target through a whole window is dropped */
+    int min_spare;
+    int window_frames;
 
     float *in_block, *out_block;
 
@@ -426,12 +431,32 @@ static void fill_playback(struct engine *e, struct libusb_transfer *t) {
         counts[i] = n;
         total += n;
     }
-    /* keep the input ring at its target: drop what is too much */
-    if (in_ch && e->ring_fill > e->target + total) {
-        int drop = e->ring_fill - (e->target + total);
-        e->ring_read = (e->ring_read + drop) % e->ring_frames;
-        e->ring_fill -= drop;
-        stat_add(S_DROPPED_FRAMES, drop);
+    /* Keep the input ring near its target. Capture completions come in bursts (above all while
+     * a playback transfer is being processed, e.g. through effects), so a full ring for a moment
+     * is normal: only what stayed over the target through a whole window (a quarter second)
+     * is dropped, the slow drift between the two clocks. Far too much (10 ms over) goes at
+     * once. Dropping at every burst cut the signal again and again: heard as noise. */
+    if (in_ch) {
+        int spare = e->ring_fill - total;
+        int far = e->target + e->rate / 100;
+        int drop = 0;
+        if (spare > far) {
+            drop = spare - e->target;
+        } else {
+            if (spare < e->min_spare) e->min_spare = spare;
+            e->window_frames += total;
+            if (e->window_frames >= e->rate / 4) {
+                if (e->min_spare > e->target) drop = e->min_spare - e->target;
+                e->min_spare = INT_MAX;
+                e->window_frames = 0;
+            }
+        }
+        if (drop > 0) {
+            e->ring_read = (e->ring_read + drop) % e->ring_frames;
+            e->ring_fill -= drop;
+            stat_add(S_DROPPED_FRAMES, drop);
+            if (e->min_spare != INT_MAX) e->min_spare -= drop;
+        }
     }
     float *in = e->in_block;
     if (in_ch) {
@@ -577,6 +602,8 @@ int ua_start(int fd, int rate, int packets, int transfers, int target, ua_proces
     e->packets = packets < 1 ? 8 : packets > MAX_PACKETS ? MAX_PACKETS : packets;
     e->ntransfers = transfers < 2 ? 2 : transfers > MAX_TRANSFERS ? MAX_TRANSFERS : transfers;
     e->target = target < 0 ? 0 : target;
+    e->min_spare = INT_MAX;
+    e->window_frames = 0;
     e->process = process;
     e->user = user;
     e->monitor_input = monitor_input;
