@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AudioEngine, type PlaybackEngine } from './audioEngine';
 import { NativeEngine } from './nativeEngine';
 import { loopTarget, validLoop } from './music';
+import { SeekTracker } from './seekTracker';
 import { createPlaybackClock } from './playbackClock';
 
 type Options = {
@@ -100,8 +101,8 @@ export function useMediaPlayer({
   const engineActive = engineStatus.state === 'ready';
   /** Set by the stem mixer while it plays the separated tracks instead of the original. */
   const originalMuted = useRef(false);
-  /** Seeks the player makes itself to keep the picture in sync; the engine ignores them. */
-  const syncSeek = useRef(false);
+  /** The player's own seeks (picture kept with the engine) apart from those the engine follows. */
+  const seeks = useRef(new SeekTracker());
 
   function applyOutput() {
     const video = ref.current,
@@ -197,8 +198,8 @@ export function useMediaPlayer({
           // The engine loops by itself; a jump back from the loop end is one completed pass.
           if (looping && loopValid && previous >= b! - 0.25 && time < previous - 0.05) loopWrap.current?.();
           if (!(looping && loopValid) && time >= active.duration - 0.02) video.pause();
-          if (Math.abs(video.currentTime - time) > 0.15) {
-            syncSeek.current = true;
+          if (Math.abs(video.currentTime - time) > 0.15 && seeks.current.canSync(video.seeking, stamp)) {
+            seeks.current.startSync(stamp);
             video.currentTime = time;
           }
           previous = time;
@@ -224,6 +225,7 @@ export function useMediaPlayer({
   function seek(value: number) {
     if (ref.current && duration) {
       const next = Math.max(0, Math.min(duration, value));
+      seeks.current.startUser();
       ref.current.currentTime = next;
       clock.set(next);
     }
@@ -252,6 +254,7 @@ export function useMediaPlayer({
     video.preservesPitch = true;
     applyOutput();
     if (pendingSeek.current !== null && video.readyState >= 1) {
+      seeks.current.startUser();
       video.currentTime = Math.min(pendingSeek.current, d);
       clock.set(video.currentTime);
       pendingSeek.current = null;
@@ -312,8 +315,7 @@ export function useMediaPlayer({
       active()?.pause();
     },
     onSeeked: () => {
-      if (syncSeek.current) syncSeek.current = false;
-      else if (ref.current) active()?.seek(ref.current.currentTime);
+      if (seeks.current.finished() && ref.current) active()?.seek(ref.current.currentTime);
     },
     onTimeUpdate: () => {
       if (ref.current?.paused) clock.set(ref.current.currentTime);
