@@ -74,6 +74,10 @@
   margin: 0;
   color: #c62828;
 }
+.instrument-hint {
+  margin: 0;
+  color: var(--k-muted);
+}
 .instrument-staff {
   display: flex;
   gap: 6px;
@@ -331,4 +335,18 @@
 }
 .master-modal > p {
   margin: 0 0 8px;
+}
+
+/* The heading row; a second close button there shows only on phones (see 25-phone.css). */
+.fullscreen-titlebar {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.fullscreen-titlebar .fullscreen-title {
+  flex: 1;
+  min-width: 0;
+}
+.fullscreen-titlebar .fullscreen-close {
+  display: none;
 }

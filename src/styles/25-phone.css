@@ -618,13 +618,9 @@
 }
 .practice-track-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
   max-width: 100%;
-}
-.practice-track-chips::-webkit-scrollbar {
-  display: none;
 }
 .tempo-presets {
   display: grid;
@@ -649,14 +645,14 @@
   justify-content: center;
   flex-wrap: nowrap;
 }
-.phone .instrument-settings {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  gap: 8px;
+.phone .instrument-time {
+  white-space: nowrap;
 }
-.phone .instrument-settings::-webkit-scrollbar {
-  display: none;
+/* Every control stays in sight: the row wraps instead of scrolling sideways. */
+.phone .instrument-settings {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 .phone .instrument-settings .karaoke-button {
   flex: none;
@@ -674,20 +670,34 @@
   flex-direction: row;
   align-items: center;
 }
+/* Closing never depends on the hidden bar: on phones the X sits top right in the heading. */
+.phone .fullscreen-titlebar .fullscreen-close {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.phone .bar-close {
+  display: none;
+}
 
 /* --- preparing on a phone: one row of actions, icon-only zoom tools ----------------------- */
 .phone:not(.focus-mode) .studio-header .header-actions {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
   gap: 8px;
-  padding-bottom: 2px;
-}
-.phone:not(.focus-mode) .studio-header .header-actions::-webkit-scrollbar {
-  display: none;
 }
 .phone:not(.focus-mode) .studio-header .header-actions > * {
   flex: none;
+}
+/* The transport under the waveform wraps on narrow phones instead of cutting off buttons. */
+.phone .transport,
+.phone .transport .playback {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  min-width: 0;
+}
+.phone .transport {
+  padding: 12px;
 }
 .phone .zoom-tools .zoom-button {
   font-size: 0;
@@ -717,10 +727,10 @@
 .phone .topbar {
   display: none;
 }
-/* Section menus (settings, sound, tools): one row to swipe through. */
+/* Section menus (settings, sound, tools): wrap so every section stays in sight. */
 .phone .settings-nav,
 .phone .settings-nav-group {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 .phone .settings-layout,
 .phone .settings-layout > * {
@@ -729,14 +739,8 @@
 }
 .phone .settings-nav {
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin: 0 -12px;
-  padding: 0 12px 2px;
+  gap: 6px;
   width: auto;
-}
-.phone .settings-nav::-webkit-scrollbar {
-  display: none;
 }
 .phone .settings-nav-item {
   flex: none;

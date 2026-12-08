@@ -9,6 +9,7 @@ export const de: Record<string, string> = {
   'Practice & mix': 'Üben & Mix',
   Record: 'Aufnahme',
   'Loops, lyrics, tempo, analysis and notes': 'Loops, Songtext, Tempo, Analyse und Noten',
+  'This track has no tablature; it shows the notes.': 'Diese Spur hat keine Tabulatur; sie zeigt die Noten.',
   'The sound runs through the browser part of the app. With the audio engine, loops play without a gap and the pitch can be changed; without it the player plays and the pitch stays fixed.':
     'Der Ton läuft über den Browser-Teil der App. Mit der Audio-Engine spielen Loops ohne Lücke und die Tonhöhe lässt sich ändern; ohne sie spielt der Player und die Tonhöhe bleibt fest.',
   'Chords on': 'Akkorde an',

@@ -3,6 +3,7 @@ import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import type { AnalysisResult, StemLevel } from './analysis';
 import { DEFAULT_LEVEL } from './useStemMix';
 import { t } from './i18n';
+import { useSwipeToClose } from './PhoneUi';
 
 const KEY = 'loopstudio.sidePanel.open';
 const TAB_KEY = 'loopstudio.sidePanel.tab';
@@ -86,6 +87,7 @@ export function SidePanel(props: Props) {
     setSeen(props.request.at);
     setTab(props.request.tab);
   }
+  const sheet = useSwipeToClose<HTMLElement>(props.variant === 'sheet' && open, () => props.onOpen(false));
   if (props.variant === 'sheet') {
     if (!open) return null;
     const recording = props.sound || props.takes;
@@ -98,7 +100,7 @@ export function SidePanel(props: Props) {
     return (
       <>
         <div className="sheet-backdrop" aria-hidden="true" onClick={() => props.onOpen(false)} />
-        <aside className="phone-sheet side-sheet" aria-label={t('Practice and mix')}>
+        <aside ref={sheet} className="phone-sheet side-sheet" aria-label={t('Practice and mix')}>
           <button
             className="sheet-handle"
             aria-label={t('Hide practice and mix (P)')}

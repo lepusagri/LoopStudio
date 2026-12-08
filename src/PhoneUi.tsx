@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronLeft,
   Circle,
@@ -48,6 +48,101 @@ export function usePhoneLayout(): { phone: boolean; landscape: boolean } {
   return layout;
 }
 
+/**
+ * Lets a bottom sheet be pulled down with a finger: it follows the finger and closes once it
+ * was pulled far or fast enough, otherwise it springs back. Starts only where nothing else
+ * wants the gesture (sliders, inputs, a list that is scrolled down, sideways swipes).
+ * Returns the ref for the sheet; `open` re-attaches the listeners whenever it appears.
+ */
+export function useSwipeToClose<T extends HTMLElement>(open: boolean, onClose: () => void) {
+  const ref = useRef<T>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  useEffect(() => {
+    const sheet = ref.current;
+    if (!open || !sheet) return;
+    const backdrop =
+      sheet.previousElementSibling instanceof HTMLElement &&
+      sheet.previousElementSibling.classList.contains('sheet-backdrop')
+        ? sheet.previousElementSibling
+        : null;
+    let start: { x: number; y: number; at: number } | null = null;
+    let dragging = false;
+    let offset = 0;
+    const place = (y: number, animate: boolean) => {
+      sheet.style.transition = animate ? 'transform 180ms ease-out' : 'none';
+      sheet.style.transform = y > 0 ? `translateY(${y}px)` : '';
+      if (backdrop) {
+        backdrop.style.transition = animate ? 'opacity 180ms ease-out' : 'none';
+        backdrop.style.opacity = y > 0 ? String(Math.max(0, 1 - y / sheet.offsetHeight)) : '';
+      }
+    };
+    const down = (event: TouchEvent) => {
+      start = null;
+      dragging = false;
+      if (event.touches.length !== 1) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('input, select, textarea, [role="slider"]')) return;
+      const list = target?.closest('.sheet-body, .phone-menu-list');
+      if (list && list.scrollTop > 0) return;
+      const touch = event.touches[0];
+      start = { x: touch.clientX, y: touch.clientY, at: performance.now() };
+    };
+    const move = (event: TouchEvent) => {
+      if (!start) return;
+      const touch = event.touches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (!dragging) {
+        if (Math.abs(dx) > 4 && Math.abs(dx) > Math.abs(dy)) {
+          start = null;
+          return;
+        }
+        if (dy < -4) {
+          start = null;
+          return;
+        }
+        if (dy <= 0) return;
+        // Downwards at the top of the list: the page would only bounce, so the sheet takes it.
+        event.preventDefault();
+        if (dy < 6) return;
+        dragging = true;
+      }
+      event.preventDefault();
+      offset = Math.max(0, dy);
+      place(offset, false);
+    };
+    const up = () => {
+      if (!start || !dragging) {
+        start = null;
+        return;
+      }
+      const speed = offset / Math.max(1, performance.now() - start.at);
+      start = null;
+      dragging = false;
+      if (offset > Math.min(120, sheet.offsetHeight * 0.3) || (speed > 0.5 && offset > 30)) {
+        place(sheet.offsetHeight, true);
+        window.setTimeout(() => close.current(), 170);
+      } else {
+        place(0, true);
+      }
+    };
+    sheet.addEventListener('touchstart', down, { passive: true });
+    sheet.addEventListener('touchmove', move, { passive: false });
+    sheet.addEventListener('touchend', up);
+    sheet.addEventListener('touchcancel', up);
+    return () => {
+      sheet.removeEventListener('touchstart', down);
+      sheet.removeEventListener('touchmove', move);
+      sheet.removeEventListener('touchend', up);
+      sheet.removeEventListener('touchcancel', up);
+    };
+  }, [open]);
+  return ref;
+}
+
 /** The practice view's top bar on a phone: back, title, full screen and more. */
 export function PhoneHeader(props: {
   title: string;
@@ -91,6 +186,12 @@ export function LoopChips(props: {
   if (props.loops.length === 0 && !props.canSave) return null;
   return (
     <div className="loop-chips" role="group" aria-label={t('Saved loops')}>
+      {/* First, so saving stays in sight however many loops follow. */}
+      {props.canSave && (
+        <button className="phone-chip add" onClick={props.onSave}>
+          <Plus size={14} /> {t('Loop')}
+        </button>
+      )}
       {props.loops.map((loop) => (
         <button
           key={loop.id}
@@ -102,11 +203,6 @@ export function LoopChips(props: {
           {loop.name}
         </button>
       ))}
-      {props.canSave && (
-        <button className="phone-chip add" onClick={props.onSave}>
-          <Plus size={14} /> {t('Loop')}
-        </button>
-      )}
     </div>
   );
 }
@@ -273,12 +369,13 @@ export function PhoneMenu(props: {
   onClose: () => void;
   groups: { title?: string; items: MenuItem[] }[];
 }) {
+  const sheet = useSwipeToClose<HTMLDivElement>(props.open, props.onClose);
   if (!props.open) return null;
   const groups = props.groups.filter((group) => group.items.length > 0);
   return (
     <>
       <div className="sheet-backdrop" aria-hidden="true" onClick={props.onClose} />
-      <div className="phone-menu" role="dialog" aria-label={t('More')}>
+      <div ref={sheet} className="phone-menu" role="dialog" aria-label={t('More')}>
         <div className="phone-menu-list">
           {groups.map((group, index) => (
             <div key={index} className="phone-menu-group">

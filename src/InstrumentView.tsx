@@ -111,6 +111,7 @@ export function InstrumentView({
   const scoreTime = toScore(time);
   const [settings, setSettings] = useState(loadInstrumentSettings);
   const [error, setError] = useState('');
+  const [noTab, setNoTab] = useState(false);
   const [bar, setBar] = useState<{ index: number; total: number; section: string } | null>(null);
   const host = useRef<HTMLDivElement>(null),
     viewport = useRef<HTMLDivElement>(null);
@@ -196,6 +197,7 @@ export function InstrumentView({
       .then(async (at) => {
         if (disposed || !host.current || !viewport.current) return;
         setError('');
+        setNoTab(false);
         setBar(null);
         const gp = !!doc.gp && !doc.edited;
         let notes = doc.notes.filter((n) => n.track === trackId);
@@ -277,6 +279,16 @@ export function InstrumentView({
           update(toScoreRef.current(clock.get()));
         });
         instance.renderFinished.on(() => update(toScoreRef.current(clock.get())));
+        // A track without strings (keys, vocals, some exports) has no tablature; alphaTab then
+        // finds no staff to draw for "Tab" and fails, so such a track shows its notes instead.
+        instance.scoreLoaded.on((score) => {
+          if (settings.staff === 'score') return;
+          const staves = score.tracks.flatMap((item) => item.staves);
+          if (staves.some((staff) => staff.showTablature && staff.tuning.length > 0)) return;
+          setNoTab(true);
+          instance.settings.display.staveProfile = at.StaveProfile.Score;
+          instance.updateSettings();
+        });
         if (gp) instance.load(new Uint8Array(doc.gp!), [trackId]);
         else instance.tex(notationTex(notes, doc.bpm, doc.duration, settings.staff !== 'score'));
       })
@@ -305,7 +317,12 @@ export function InstrumentView({
       aria-label={t('Full screen notes')}
     >
       <header className="karaoke-head with-title">
-        <h1 className="fullscreen-title">{title}</h1>
+        <div className="fullscreen-titlebar">
+          <h1 className="fullscreen-title">{title}</h1>
+          <button className="karaoke-button fullscreen-close" aria-label={t('Close')} onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
         <div className="karaoke-meta">
           <span className="karaoke-title instrument-title">
             {doc.tracks.length > 1 ? (
@@ -343,6 +360,9 @@ export function InstrumentView({
       <div className="instrument-body">
         <div className="instrument-main" onClick={() => (controls ? hideControls() : showControls())}>
           {error && <p className="instrument-error">{error}</p>}
+          {noTab && (
+            <p className="instrument-hint">{t('This track has no tablature; it shows the notes.')}</p>
+          )}
           <div className="instrument-sheet" ref={viewport}>
             <div ref={host} />
           </div>
@@ -435,7 +455,7 @@ export function InstrumentView({
           >
             {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
           </button>
-          <button className="karaoke-button" aria-label={t('Close')} onClick={onClose}>
+          <button className="karaoke-button bar-close" aria-label={t('Close')} onClick={onClose}>
             <X size={20} />
           </button>
         </div>
