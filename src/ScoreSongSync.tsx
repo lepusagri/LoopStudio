@@ -48,7 +48,7 @@ export function ScoreSongSync({
   onChange,
 }: {
   doc: ScoreDocument;
-  media: RefObject<HTMLVideoElement | null>;
+  media: RefObject<HTMLMediaElement | null>;
   /** Current position in the score (seconds at the file tempo). */
   time: number;
   songDuration: number;

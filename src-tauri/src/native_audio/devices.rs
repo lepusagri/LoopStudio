@@ -131,7 +131,13 @@ pub fn host_for(mode: Mode) -> Result<cpal::Host, String> {
             "Diese LoopStudio-Version kann kein ASIO."
         )
         .into()),
-        _ => Ok(cpal::default_host()),
+        _ => {
+            // iOS starts apps in a play-only session: switch to record-and-play first, or the
+            // device shows no inputs and the interface is not routed.
+            #[cfg(target_os = "ios")]
+            super::ios_session::prepare()?;
+            Ok(cpal::default_host())
+        }
     }
 }
 

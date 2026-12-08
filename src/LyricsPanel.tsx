@@ -29,6 +29,7 @@ import {
 import { LrclibSearch } from './LrclibSearch';
 import { decodeSongFile, looksLikeUltraStar, parseUltraStar } from './ultrastar';
 import { t } from './i18n';
+import { fileAccept } from './platform';
 
 type Props = {
   lyrics: string;
@@ -279,7 +280,7 @@ export function LyricsPanel({
           ref={file}
           type="file"
           hidden
-          accept=".lrc,.txt,text/plain"
+          accept={fileAccept('.lrc,.txt,text/plain')}
           onChange={async (e) => {
             const chosen = e.target.files?.[0];
             e.target.value = '';

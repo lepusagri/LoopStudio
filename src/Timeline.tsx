@@ -41,6 +41,8 @@ type Props = Range & {
   zoomRequest?: number;
   /** Practice view: no bar grid and no grid switch. */
   practice?: boolean;
+  /** Phone: a flat waveform without the zoom tools. */
+  compact?: boolean;
 };
 const GRID_KEY = 'loopstudio.timeline.grid';
 function readGrid() {
@@ -71,6 +73,7 @@ export function Timeline({
   onRange,
   zoomRequest = 0,
   practice = false,
+  compact = false,
 }: Props) {
   const playbackTime = usePlaybackTime(clock);
   const waveform = useRef<HTMLDivElement>(null),
@@ -228,15 +231,18 @@ export function Timeline({
   const grid = gridOn && valid && rhythm ? gridLines(range.a!, range.b!, rhythm, view, width) : [];
   const zoomFactor = duration > 0 ? duration / span : 1;
   return (
-    <div className="timeline-wrap">
+    <div className={`timeline-wrap ${compact ? 'compact' : ''}`}>
       <div className="time-labels">
-        <span>{formatTime(time)}</span>
+        <span>
+          {formatTime(time)}
+          {compact && <small> / {formatTime(duration)}</small>}
+        </span>
         <span>
           {preview
             ? `${formatTime(range.a ?? 0)} – ${formatTime(range.b ?? duration)} · ${lengthText}`
             : waveState || (valid ? `Loop · ${lengthText}` : t('YOUR PASSAGE IN VIEW'))}
         </span>
-        <span className="zoom-tools">
+        <span className="zoom-tools" hidden={compact}>
           <button
             type="button"
             className="icon-button"

@@ -14,7 +14,7 @@ fn presets_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .join("fx-presets"))
 }
 
-fn library_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn library_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_data_dir()

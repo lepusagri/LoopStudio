@@ -107,7 +107,12 @@ export function LyricsView({
   return (
     <div className="lyrics-view" style={{ ['--lyrics-size' as string]: `${settings.size}px` }}>
       <header className="lyrics-view-head">
-        <h1 className="fullscreen-title">{title}</h1>
+        <div className="fullscreen-titlebar">
+          <h1 className="fullscreen-title">{title}</h1>
+          <button className="karaoke-button fullscreen-close" aria-label={t('Close')} onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
         <span className="lyrics-view-spacer" />
         {chords.length > 0 && (
           <button
@@ -136,7 +141,7 @@ export function LyricsView({
         >
           <Plus size={16} />
         </button>
-        <button className="button subtle" onClick={onClose}>
+        <button className="button subtle bar-close" onClick={onClose}>
           <X size={16} /> {t('Close')}
         </button>
       </header>

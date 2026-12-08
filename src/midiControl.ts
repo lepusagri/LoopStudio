@@ -167,8 +167,8 @@ type Listener = (data: Uint8Array) => void;
 type DevicesListener = (names: string[]) => void;
 
 /**
- * Listens to every MIDI input, also devices plugged in later. The desktop app uses the operating
- * system's MIDI through Rust (no permission prompt in the web view); elsewhere, or if that fails,
+ * Listens to every MIDI input, also devices plugged in later. The desktop and iOS apps use the
+ * operating system's MIDI through Rust (iOS's web view has no Web MIDI); elsewhere, or if that fails,
  * the web view's Web MIDI. Returns a function that stops listening.
  */
 export type MidiConnection = { stop: () => void; backend: 'system' | 'web'; note?: string };

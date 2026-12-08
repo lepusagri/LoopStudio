@@ -43,7 +43,7 @@ export function LoopTabTool({
   loop: Loop;
   source?: string;
   blob?: Blob;
-  player: RefObject<HTMLVideoElement | null>;
+  player: RefObject<HTMLMediaElement | null>;
   draft: TabDraft;
   onDraft: (draft: TabDraft) => void;
   onApply: (document: ScoreDocument, align: boolean) => Promise<void>;

@@ -18,8 +18,7 @@ mod jam;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 #[path = "jam_mobile.rs"]
 mod jam;
-// The engine's side of a jam lives in the player, which also runs on Android.
-#[cfg(not(target_os = "ios"))]
+// The engine's side of a jam lives in the player, which also runs on Android and iOS.
 #[path = "../../shared/jam_ring.rs"]
 mod jam_ring;
 mod jellyfin;
@@ -279,14 +278,84 @@ fn save_sessions(
     fs::rename(temporary, path).map_err(|e| e.to_string())
 }
 
+/// Lines from the interface's playback log (`src/debugLog.ts`), appended to
+/// Documents/LoopStudio-debug.txt so they can be read in the Files app. Only iOS writes; a
+/// file over 2 MB starts over.
+#[tauri::command]
+fn debug_log(lines: Vec<String>) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    {
+        use std::io::Write;
+        let Some(home) = std::env::var_os("HOME") else {
+            return Ok(());
+        };
+        let folder = std::path::Path::new(&home).join("Documents");
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let path = folder.join("LoopStudio-debug.txt");
+        let fresh = std::fs::metadata(&path).is_ok_and(|m| m.len() > 2 * 1024 * 1024);
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(!fresh)
+            .truncate(fresh)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        for line in lines.iter().take(500) {
+            writeln!(file, "{}", line.chars().take(2000).collect::<String>())
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    #[cfg(not(target_os = "ios"))]
+    let _ = lines;
+    Ok(())
+}
+
+/// iOS shows no panic message anywhere: write it with its backtrace to
+/// Documents/LoopStudio-crash.txt, which the Files app shows under "On My iPhone".
+#[cfg(target_os = "ios")]
+fn write_panics_to_documents() {
+    use std::io::Write;
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(home) = std::env::var_os("HOME") {
+            let folder = std::path::Path::new(&home).join("Documents");
+            let _ = std::fs::create_dir_all(&folder);
+            let time = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or_default();
+            let thread = std::thread::current();
+            let text = format!(
+                "LoopStudio {} panic at unix time {time} in thread {:?}:\n{info}\n\n{}\n\n",
+                env!("CARGO_PKG_VERSION"),
+                thread.name().unwrap_or("?"),
+                std::backtrace::Backtrace::force_capture()
+            );
+            if let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(folder.join("LoopStudio-crash.txt"))
+            {
+                let _ = file.write_all(text.as_bytes());
+            }
+        }
+        default(info);
+    }));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "ios")]
+    write_panics_to_documents();
     tauri::Builder::default()
         .setup(|app| {
-            platform_paths::install_resources(
-                &app.path().resource_dir()?,
-                &app.path().app_data_dir()?,
-            )?;
+            if let Ok(dir) = native_audio::fx::commands::library_dir(app.handle()) {
+                native_audio::fx::store::set_library_dir(dir);
+            }
+            // iOS has no resource folder for Tauri ("unknown path"); no runtimes ship there.
+            if let Ok(resources) = app.path().resource_dir() {
+                platform_paths::install_resources(&resources, &app.path().app_data_dir()?)?;
+            }
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
@@ -348,6 +417,7 @@ pub fn run() {
             tab_tools::cancel_tab_tool,
             tab_tools::save_tab_artifact,
             i18n::set_language,
+            debug_log,
             midi::midi_start,
             midi::midi_stop,
             lyrics_align::lyrics_model_status,

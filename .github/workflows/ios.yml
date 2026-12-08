@@ -1,0 +1,81 @@
+name: Build iOS preview
+# Builds LoopStudio for iPhone/iPad on a macOS runner. First stage: check the Rust core for iOS
+# and build unsigned apps for the iOS Simulator (Apple Silicon and Intel Macs), uploaded as artifacts.
+# Signed builds for real devices (TestFlight) follow once a developer account is set up.
+# Started by hand only (macOS minutes); the device build runs on every push (ios-device.yml).
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    # Each simulator build runs on a Mac of its own architecture: Xcode builds a simulator app
+    # only for the runner's own chip (ARCHS follows the host).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: aarch64-sim
+            rust-target: aarch64-apple-ios-sim
+            arch: arm64
+            name: AppleSilicon
+          - runner: macos-15-intel
+            target: x86_64
+            rust-target: x86_64-apple-ios
+            arch: x86_64
+            name: Intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,${{ matrix.rust-target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build interface
+        run: npm run build
+      - name: Check Rust core for iOS devices
+        if: matrix.arch == 'arm64'
+        run: cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --locked
+      - name: Generate Xcode project
+        run: |
+          brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
+          npm run tauri ios init -- --ci
+          ls src-tauri/gen/apple
+      - name: Build app for the iOS Simulator
+        run: |
+          # For x86_64 Tauri builds the simulator app and then also tries a signed archive, which
+          # fails without a development team. The simulator app is complete by then; the next
+          # step takes it from Xcode's build folder and checks its architecture.
+          npm run tauri ios build -- --debug --target ${{ matrix.target }} --ci || [ "${{ matrix.arch }}" = x86_64 ]
+      - name: Check and collect app
+        run: |
+          app=$(find src-tauri/gen/apple/build ~/Library/Developer/Xcode/DerivedData/*/Build/Products/debug-iphonesimulator -maxdepth 3 -name '*.app' -type d -prune 2> /dev/null | head -n 1)
+          test -n "$app" || { echo "No .app found"; exit 1; }
+          echo "App: $app"
+          binary="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          lipo -info "$binary"
+          lipo -archs "$binary" | tr ' ' '\n' | grep -qx '${{ matrix.arch }}' || { echo "App is not built for ${{ matrix.arch }}"; exit 1; }
+          for key in NSLocalNetworkUsageDescription NSBonjourServices NSMicrophoneUsageDescription; do
+            /usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist" > /dev/null || { echo "Info.plist is missing $key"; exit 1; }
+          done
+          mkdir -p installers/ios-simulator
+          ditto -c -k --keepParent "$app" "installers/ios-simulator/LoopStudio-iOS-Simulator-${{ matrix.name }}.app.zip"
+          ls -la installers/ios-simulator
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: LoopStudio-ios-simulator-${{ matrix.name }}
+          path: installers/ios-simulator/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -18,6 +18,7 @@ import { alignmentForPractice, mappedTime, validAlignment } from './scoreTranspo
 import { scoreTimeAt, type ScoreSync } from './scoreSync';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
+import { LoopChips, PhoneDock, PhoneHeader, PhoneMenu, TempoPresets, usePhoneLayout } from './PhoneUi';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -41,6 +42,12 @@ import {
   Server,
   MicVocal,
   ScrollText,
+  Pencil,
+  FolderOpen,
+  Music,
+  SlidersHorizontal,
+  Wrench,
+  Settings,
   Volume2,
   X,
 } from 'lucide-react';
@@ -143,7 +150,8 @@ import {
 import { PlaybackTime, Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
-import { androidPreview, webClient } from './platform';
+import { fileAccept, iosDevice, mobileApp, webClient } from './platform';
+import { debugLog } from './debugLog';
 import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
 import { WebBandPanel } from './WebBandPanel';
@@ -224,6 +232,14 @@ function App() {
   // Re-render everything when the interface language changes.
   useLanguage();
   const [practiceChoice, setPracticeMode] = useState(false);
+  const { phone, landscape } = usePhoneLayout();
+  /** The phone's menu (⋯) or its full screen choice. */
+  const [phoneMenu, setPhoneMenu] = useState<'menu' | 'full' | null>(null);
+  /** The phone's practice-and-mix sheet, and the tab to open it on. */
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetRequest, setSheetRequest] = useState<{ tab: 'practice' | 'mix' | 'record'; at: number } | null>(
+    null,
+  );
   // In a browser only practising is possible; preparing happens on the master.
   const practiceMode = webClient || practiceChoice;
   const [webBandOpen, setWebBandOpen] = useState(false);
@@ -405,6 +421,7 @@ function App() {
   useEffect(() => () => countInAbort.current?.abort(), [media]);
   /** Play/pause; with the count-in enabled, a looped start first clicks in at the loop tempo. */
   async function playPause() {
+    debugLog('play button', { looping, loopValid, a, b, countIn: countIn.enabled, mode: audioSettings.mode });
     if (masterControls()) return;
     if (takes.recording) {
       // Stopping playback ends the recording; the last take is saved.
@@ -720,6 +737,14 @@ function App() {
   useEffect(() => {
     if (practiceMode && (!media || area !== 'studio')) setPracticeMode(false);
   }, [practiceMode, media, area]);
+  // On a phone a recording opens in the practice view; preparing is in the menu. Adjusted while
+  // rendering, as React recommends, each time a recording or the studio is entered.
+  const phoneEntry = phone && media && area === 'studio' ? media.url : null;
+  const [seenPhoneEntry, setSeenPhoneEntry] = useState<string | null>(null);
+  if (phoneEntry !== seenPhoneEntry) {
+    setSeenPhoneEntry(phoneEntry);
+    if (phoneEntry) setPracticeMode(true);
+  }
 
   function setSource(source: Media, projectSession?: Session) {
     projectSaver.heads.clear();
@@ -1327,7 +1352,7 @@ function App() {
       showProjects();
       return;
     }
-    if (!isTauri() || androidPreview) {
+    if (!isTauri() || mobileApp) {
       mediaInput.current?.click();
       return;
     }
@@ -1699,7 +1724,7 @@ function App() {
         if (project || !media) throw new Error(t('Please open a recording without a project first.'));
         let source = media.nativePath;
         if (!source && media.blob) {
-          if (media.blob.size > 512 * 1024 * 1024 && androidPreview)
+          if (media.blob.size > 512 * 1024 * 1024 && mobileApp)
             throw new Error(t('On Android, recordings up to 512 MB can be used for projects.'));
           if (media.blob.size > 512 * 1024 * 1024) {
             setProjectBusy(t('Please choose the original recording for this project …'));
@@ -1991,7 +2016,8 @@ function App() {
     <ScoreStudio
       projectPath={project?.path}
       externalContext={selectedLoopId ? `loop:${selectedLoopId}` : 'workspace'}
-      compact={practiceMode && scoreFollowsLoop}
+      compact={practiceMode && (scoreFollowsLoop || phone)}
+      trackChips={phone && practiceMode}
       audioOnly={media?.kind === 'audio'}
       key={`${scoreDocument.id}:${scoreVersion}`}
       active={area === 'studio' && !projectTransition.current}
@@ -2006,6 +2032,8 @@ function App() {
       document={scoreDocument}
       media={player.ref}
       mediaTime={webFollowKey ? () => anchorPosition(webFollowKey) : undefined}
+      position={player.position}
+      isPlaying={player.isPlaying}
       mediaKey={media?.key || ''}
       a={a}
       b={b}
@@ -2043,9 +2071,16 @@ function App() {
     </section>
   );
 
+  const mediaError = () => {
+    if (media)
+      setMessage(
+        t('This media format could not be opened. MP3/WAV and MP4 with H.264/AAC are good starting formats.'),
+      );
+  };
+
   const editorSections: EditorSectionItem<EditorSection>[] = media
     ? [
-        ...(androidPreview
+        ...(mobileApp
           ? []
           : [
               {
@@ -2076,32 +2111,78 @@ function App() {
         : null;
   /** The full screen notes carry the side panel themselves, so there is only one of it. */
   const notesFullScreen = instrumentView && !!media && !!scoreDocument;
+  const phonePractice = phone && practiceMode && !!media;
+  function openSheet(tab: 'practice' | 'mix' | 'record' | null) {
+    if (tab) setSheetRequest({ tab, at: Date.now() });
+    setSheetOpen(true);
+  }
+  const phoneFullScreen =
+    phonePractice && media
+      ? [
+          ...(scoreDocument
+            ? [
+                {
+                  icon: <Guitar size={22} />,
+                  label: t('Full screen notes'),
+                  hint: t('Your track over the whole screen, page by page, following playback.'),
+                  onClick: () => setInstrumentView(true),
+                },
+              ]
+            : []),
+          ...(lyricsSummary.lines > 0
+            ? [
+                {
+                  icon: <MicVocal size={22} />,
+                  label: t('Karaoke full screen'),
+                  hint: t('The lyrics over the whole screen, karaoke style, following playback.'),
+                  onClick: () => setKaraoke(true),
+                },
+                {
+                  icon: <ScrollText size={22} />,
+                  label: t('Lyrics full screen'),
+                  hint: t('The whole lyrics over the screen, with chords, following playback.'),
+                  onClick: () => setLyricsView(true),
+                },
+              ]
+            : []),
+        ]
+      : [];
   const sidePanel = media ? (
     <SidePanel
-      open={sideOpen}
-      onOpen={setSideOpen}
+      open={phone ? sheetOpen : sideOpen}
+      onOpen={phone ? setSheetOpen : setSideOpen}
+      variant={phone ? 'sheet' : 'side'}
+      request={sheetRequest}
+      takes={
+        phone && takes.recordable ? (
+          <TakeBar takes={takes} looped={looping && loopValid} countIn={takes.countIn} />
+        ) : undefined
+      }
       speed={speed}
       practice={
-        <PracticeControls
-          speed={speed}
-          onSpeed={(value) => !masterControls() && setSpeed(value)}
-          trainer={trainer}
-          passes={trainerPasses}
-          loopValid={loopValid}
-          onTrainer={changeTrainer}
-          engineEnabled={engineEnabled}
-          engine={player.engineStatus}
-          semitones={semitones}
-          cents={cents}
-          onCents={setCents}
-          onEngineEnabled={webClient ? changeEngineEnabled : undefined}
-          onSemitones={setSemitones}
-          countIn={countIn}
-          bpm={rhythm.bpm}
-          beatsPerBar={rhythm.beatsPerBar}
-          counting={counting}
-          onCountIn={setCountIn}
-        />
+        <>
+          {phone && <TempoPresets speed={speed} onSpeed={(value) => !masterControls() && setSpeed(value)} />}
+          <PracticeControls
+            speed={speed}
+            onSpeed={(value) => !masterControls() && setSpeed(value)}
+            trainer={trainer}
+            passes={trainerPasses}
+            loopValid={loopValid}
+            onTrainer={changeTrainer}
+            engineEnabled={engineEnabled}
+            engine={player.engineStatus}
+            semitones={semitones}
+            cents={cents}
+            onCents={setCents}
+            onEngineEnabled={webClient ? changeEngineEnabled : undefined}
+            onSemitones={setSemitones}
+            countIn={countIn}
+            bpm={rhythm.bpm}
+            beatsPerBar={rhythm.beatsPerBar}
+            counting={counting}
+            onCountIn={setCountIn}
+          />
+        </>
       }
       sound={
         nativeAudio ? (
@@ -2120,7 +2201,7 @@ function App() {
         ) : undefined
       }
       mixer={
-        analysis && !androidPreview ? (
+        analysis && !mobileApp ? (
           <>
             <StemMixer
               result={analysis}
@@ -2144,13 +2225,13 @@ function App() {
         ) : undefined
       }
       mixerHint={
-        androidPreview
+        mobileApp
           ? undefined
           : practiceMode
             ? t('No separated tracks yet. Separate them while preparing, under “Pick out instruments”.')
             : t('No separated tracks yet. Separate them under “Pick out instruments”.')
       }
-      result={androidPreview ? null : analysis}
+      result={mobileApp ? null : analysis}
       levels={stemMix.levels}
       mixing={stemMix.mixing}
       onChange={stemMix.change}
@@ -2158,7 +2239,7 @@ function App() {
   ) : null;
   return (
     <div
-      className={`app ${androidPreview ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''}`}
+      className={`app ${mobileApp ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''} ${phone ? 'phone' : ''} ${landscape ? 'phone-landscape' : ''} ${iosDevice ? 'ios' : ''}`}
       onDragOver={(event) => {
         event.preventDefault();
         if (area !== 'studio') return;
@@ -2178,7 +2259,7 @@ function App() {
       <input
         ref={mediaInput}
         type="file"
-        accept="audio/*,video/*,.mid,.midi,.gp3,.gp4,.gp5,.gpx,.gp"
+        accept={fileAccept('audio/*,video/*,.mid,.midi,.gp3,.gp4,.gp5,.gpx,.gp')}
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -2189,7 +2270,7 @@ function App() {
       <input
         ref={midiInput}
         type="file"
-        accept=".mid,.midi,.gp3,.gp4,.gp5,.gpx,.gp"
+        accept={fileAccept('.mid,.midi,.gp3,.gp4,.gp5,.gpx,.gp')}
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -2248,20 +2329,36 @@ function App() {
         />
       )}
       <nav className="area-mobile" aria-label={t('Work area')}>
-        <button onClick={showProjects}>{t('Projects')}</button>
-        <button onClick={() => setArea('studio')}>{t('Editor')}</button>
+        <button className={area === 'projects' ? 'active' : ''} onClick={showProjects}>
+          <FolderOpen size={20} aria-hidden="true" />
+          <span>{t('Projects')}</span>
+        </button>
+        <button className={area === 'studio' ? 'active' : ''} onClick={() => setArea('studio')}>
+          <Music size={20} aria-hidden="true" />
+          <span>{phone ? t('Practice') : t('Editor')}</span>
+        </button>
         {!webClient && (
           <>
+            {isTauri() && (
+              <button className={area === 'sound' ? 'active' : ''} onClick={() => setArea('sound')}>
+                <SlidersHorizontal size={20} aria-hidden="true" />
+                <span>{t('Sound')}</span>
+              </button>
+            )}
             <button
+              className={area === 'tools' ? 'active' : ''}
               onClick={() => {
                 player.pause();
                 setArea('tools');
               }}
             >
-              {t('Tools')}
+              <Wrench size={20} aria-hidden="true" />
+              <span>{t('Tools')}</span>
             </button>
-            {isTauri() && <button onClick={() => setArea('sound')}>{t('Sound')}</button>}
-            <button onClick={showSettings}>{t('Settings')}</button>
+            <button className={area === 'settings' ? 'active' : ''} onClick={showSettings}>
+              <Settings size={20} aria-hidden="true" />
+              <span>{t('Settings')}</span>
+            </button>
           </>
         )}
       </nav>
@@ -2376,7 +2473,53 @@ function App() {
           </main>
         ))}
       <main className="studio-main" style={{ display: area === 'studio' ? undefined : 'none' }}>
-        <header className="studio-header">
+        {phonePractice && media && (
+          <PhoneHeader
+            title={project?.snapshot.name || media.name}
+            meta={[
+              media.demo ? t('Demo') : media.kind === 'video' ? t('Video') : t('Audio'),
+              duration ? formatTime(duration) : '',
+              selectedLoop?.name ?? '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            onBack={showProjects}
+            onFullScreen={phoneFullScreen.length > 0 ? () => setPhoneMenu('full') : undefined}
+            onMenu={() => setPhoneMenu('menu')}
+            extra={isTauri() && !webClient ? <MasterButton onError={setMessage} /> : undefined}
+          />
+        )}
+        <PhoneMenu
+          open={phoneMenu !== null}
+          onClose={() => setPhoneMenu(null)}
+          groups={
+            phoneMenu === 'full'
+              ? [{ title: t('Full screen'), items: phoneFullScreen }]
+              : [
+                  { title: t('Full screen'), items: phoneFullScreen },
+                  {
+                    items: [
+                      {
+                        icon: <Pencil size={22} />,
+                        label: t('Prepare'),
+                        hint: t('Loops, lyrics, tempo, analysis and notes'),
+                        onClick: () => setPracticeMode(false),
+                      },
+                      ...(webClient
+                        ? []
+                        : [
+                            {
+                              icon: <Plus size={22} />,
+                              label: project ? t('Switch project') : t('Open file'),
+                              onClick: () => void chooseMedia(),
+                            },
+                          ]),
+                    ],
+                  },
+                ]
+          }
+        />
+        <header className="studio-header" hidden={phonePractice}>
           <div className="studio-title">
             <h1>{project?.snapshot.name || media?.name || t('Editor')}</h1>
             <span className="studio-meta">
@@ -2522,19 +2665,12 @@ function App() {
               className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
             >
               <video
-                key={sourceVersion}
+                key={`${sourceVersion}:${player.elementKey}`}
                 {...player.mediaProps}
                 src={media?.url}
                 playsInline
                 preload="metadata"
-                onError={() => {
-                  if (media)
-                    setMessage(
-                      t(
-                        'This media format could not be opened. MP3/WAV and MP4 with H.264/AAC are good starting formats.',
-                      ),
-                    );
-                }}
+                onError={mediaError}
               />
               {media?.kind === 'video' && (
                 <LyricsOverlay lines={timedLyrics} clock={clock} display={lyricsDisplay} placement="video" />
@@ -2558,7 +2694,7 @@ function App() {
             {media?.kind === 'audio' && (
               <LyricsOverlay lines={timedLyrics} clock={clock} display={lyricsDisplay} placement="band" />
             )}
-            {chordLine(false)}
+            {chordLine(phonePractice)}
             {practiceMode && scoreDocument && scoreCard}
             <Timeline
               key={sourceVersion}
@@ -2579,8 +2715,43 @@ function App() {
               onRange={changeRange}
               zoomRequest={zoomRequest}
               practice={practiceMode}
+              compact={phonePractice}
             />
-            <div className="transport">
+            {phonePractice && (
+              <LoopChips
+                loops={loops}
+                selectedId={selectedLoopId}
+                disabled={restoring || !!projectBusy}
+                onChoose={(loop) => void chooseLoop(loop)}
+                canSave={loopValid && !selectedLoop && !savingLoop && !webClient}
+                onSave={() => void saveLoop()}
+              />
+            )}
+            {phonePractice && (
+              <PhoneDock
+                playing={playing}
+                ready={!!duration}
+                onPlayPause={() => void playPause()}
+                onBack={() => seek(clock.get() - 5)}
+                onForward={() => seek(clock.get() + 5)}
+                onA={markA}
+                onB={markB}
+                aSet={a !== null}
+                bSet={b !== null}
+                looping={looping}
+                loopValid={loopValid}
+                onLoop={() => !masterControls() && setLooping(!looping)}
+                speed={speed}
+                onPractice={() => openSheet('practice')}
+                recordable={takes.recordable}
+                recording={!!takes.recording}
+                onRecord={() => void toggleRecording()}
+                onMix={() => openSheet(null)}
+                compact={landscape}
+                lead={landscape ? <PlaybackTime clock={clock} duration={duration} /> : undefined}
+              />
+            )}
+            <div className="transport" hidden={phonePractice}>
               <div className="playback">
                 <button
                   className="icon-button"
@@ -2640,7 +2811,7 @@ function App() {
                 />
               </div>
             </div>
-            <div className="loop-bar">
+            <div className="loop-bar" hidden={phonePractice}>
               <span className="loop-label">
                 <Repeat2 size={15} /> {t('Loop passage')}
               </span>
@@ -2728,7 +2899,7 @@ function App() {
                 </button>
               </div>
             </div>
-            {takes.recordable && (
+            {takes.recordable && !phonePractice && (
               <TakeBar takes={takes} looped={looping && loopValid} countIn={takes.countIn} />
             )}
           </section>
@@ -2746,7 +2917,7 @@ function App() {
               ))}
             </div>
           )}
-          {media && !androidPreview && (
+          {media && !mobileApp && (
             <AnalysisPanel
               hidden={practiceMode || editorSection !== 'analysis'}
               settings={globalSettings}
@@ -2786,26 +2957,23 @@ function App() {
                 )}
             </AnalysisPanel>
           )}
-          {showSection('analysis') &&
-            analysis &&
-            !androidPreview &&
-            notesPending(analysis, !!scoreDocument) && (
-              <DetectedNotesReview
-                key={`${analysis.start}:${analysis.end}`}
-                analysis={analysis}
-                rhythm={validBpm(rhythm.bpm) ? rhythm : undefined}
-                activeDocument={scoreDocument}
-                onTakeOver={async (document, range, target) => {
-                  await takeOverScore(document, range, target);
-                  setNotesReview('taken');
-                  setMessage(t('Detected notes taken over. The previous score can be restored.'));
-                }}
-                onDiscard={() => {
-                  setNotesReview('discarded');
-                  setMessage(t('Detected notes discarded. The tracks stay in the mixer.'));
-                }}
-              />
-            )}
+          {showSection('analysis') && analysis && !mobileApp && notesPending(analysis, !!scoreDocument) && (
+            <DetectedNotesReview
+              key={`${analysis.start}:${analysis.end}`}
+              analysis={analysis}
+              rhythm={validBpm(rhythm.bpm) ? rhythm : undefined}
+              activeDocument={scoreDocument}
+              onTakeOver={async (document, range, target) => {
+                await takeOverScore(document, range, target);
+                setNotesReview('taken');
+                setMessage(t('Detected notes taken over. The previous score can be restored.'));
+              }}
+              onDiscard={() => {
+                setNotesReview('discarded');
+                setMessage(t('Detected notes discarded. The tracks stay in the mixer.'));
+              }}
+            />
+          )}
           {media && showSection('lyrics') && (
             <Fold
               id="lyrics"
@@ -2866,7 +3034,7 @@ function App() {
           {practiceMode ? !scoreDocument && scoreCard : showSection('score') && scoreCard}
           {showSection('score') && (
             <div className="practice-setup">
-              {!androidPreview && selectedLoop && media?.kind === 'video' && !restoring && (
+              {!mobileApp && selectedLoop && media?.kind === 'video' && !restoring && (
                 <LoopTabTool
                   onResize={resizeLoopToScore}
                   mediaDuration={duration}

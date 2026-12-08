@@ -5,7 +5,7 @@ import { save } from '@tauri-apps/plugin-dialog';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { SHEET_INSTRUMENTS, sheetMusicDocument, type SheetInstrument } from './sheetMusic';
 import { t } from './i18n';
-import { androidPreview } from './platform';
+import { fileAccept, mobileApp } from './platform';
 
 type Page = { id: string; path: string; kind: string; name: string };
 type Recognition = {
@@ -284,7 +284,7 @@ export function SheetMusicTool({
     if (!busy && e.dataTransfer.files.length) void add(e.dataTransfer.files);
   };
   const unavailable = !status.supported
-    ? t('Sheet music recognition needs the desktop app; it is not available on Android yet.')
+    ? t('Sheet music recognition needs the desktop app; it is not available on phones and tablets yet.')
     : !isTauri()
       ? t('Sheet music recognition needs the local desktop app.')
       : !status.ready && status.download
@@ -313,7 +313,7 @@ export function SheetMusicTool({
           ref={input}
           type="file"
           multiple
-          accept=".png,.jpg,.jpeg,.pdf"
+          accept={fileAccept('.png,.jpg,.jpeg,.pdf')}
           onChange={(e) => {
             if (e.target.files?.length) void add(e.target.files);
             e.target.value = '';
@@ -457,7 +457,7 @@ export function SheetMusicTool({
             <span>
               {t('{count} staves', { count: recognition.staves })} · {Math.round(recognition.seconds)} s
             </span>
-            {!androidPreview && (
+            {!mobileApp && (
               <button className="button subtle" disabled={busy} onClick={() => void saveMusicXml()}>
                 {t('Save MusicXML')}
               </button>

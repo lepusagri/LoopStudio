@@ -173,8 +173,24 @@
   font-size: 13px;
   color: var(--muted);
 }
+/* Audio files: the <video> stays the transport but out of sight. Not display: none — WebKit on
+   iOS pauses a muted video it does not see, and with an audio engine the video runs muted. */
 .media-stage.audio-mode {
-  display: none;
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 2px;
+  height: 2px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0.01;
+  pointer-events: none;
+}
+.media-stage.audio-mode video {
+  display: block;
+  width: 2px;
+  height: 2px;
 }
 .player-card:has(.audio-mode) .waveform {
   height: 110px;

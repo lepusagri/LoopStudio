@@ -1,6 +1,15 @@
 // German texts for the user interface, keyed by the English source text used with t().
 // Placeholders such as {count} must appear in both texts.
 export const de: Record<string, string> = {
+  'Back to the projects': 'Zurück zu den Projekten',
+  'Full screen': 'Vollbild',
+  More: 'Mehr',
+  'Loop on': 'Loop an',
+  'Loop off': 'Loop aus',
+  'Practice & mix': 'Üben & Mix',
+  Record: 'Aufnahme',
+  'Loops, lyrics, tempo, analysis and notes': 'Loops, Songtext, Tempo, Analyse und Noten',
+  'This track has no tablature; it shows the notes.': 'Diese Spur hat keine Tabulatur; sie zeigt die Noten.',
   'The sound runs through the browser part of the app. With the audio engine, loops play without a gap and the pitch can be changed; without it the player plays and the pitch stays fixed.':
     'Der Ton läuft über den Browser-Teil der App. Mit der Audio-Engine spielen Loops ohne Lücke und die Tonhöhe lässt sich ändern; ohne sie spielt der Player und die Tonhöhe bleibt fest.',
   'Chords on': 'Akkorde an',
@@ -554,8 +563,8 @@ export const de: Record<string, string> = {
     'Die Notenerkennung ist in der Desktop-App verfügbar.',
   'Sheet music recognition is not set up yet. Run {script} once in the LoopStudio folder (downloads about 160 MB of models) and restart the app.':
     'Die Notenerkennung ist noch nicht eingerichtet. Einmal {script} im LoopStudio-Ordner ausführen (lädt etwa 160 MB Modelle) und die App neu starten.',
-  'Sheet music recognition needs the desktop app; it is not available on Android yet.':
-    'Die Notenerkennung braucht die Desktop-App; auf Android ist sie noch nicht verfügbar.',
+  'Sheet music recognition needs the desktop app; it is not available on phones and tablets yet.':
+    'Die Notenerkennung braucht die Desktop-App; auf Handys und Tablets ist sie noch nicht verfügbar.',
   'Sheet music recognition needs the local desktop app.':
     'Die Notenerkennung braucht die lokale Desktop-App.',
   Shortcuts: 'Tastenkürzel',

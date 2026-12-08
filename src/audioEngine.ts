@@ -1,4 +1,5 @@
 // Vendored with a fix for streamed buffers, see vendor/signalsmith-stretch/UPSTREAM.md.
+import { debugLog } from './debugLog';
 import SignalsmithStretch from '../vendor/signalsmith-stretch/SignalsmithStretch.mjs';
 // Served as a file of the app: the strict CSP does not allow the library's default blob: worklet.
 import stretchWorkletUrl from '../vendor/signalsmith-stretch/SignalsmithStretch.mjs?url';
@@ -157,7 +158,9 @@ export class AudioEngine implements PlaybackEngine {
   }
 
   async play(from: number): Promise<void> {
+    debugLog('web audio play', { from, state: this.ctx.state });
     await this.ctx.resume();
+    debugLog('web audio resumed', { state: this.ctx.state, time: this.ctx.currentTime });
     this.active = true;
     await this.start(this.inside(from), false);
   }

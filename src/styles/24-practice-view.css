@@ -169,6 +169,12 @@
 .lyrics-view-spacer {
   flex: 1;
 }
+/* Same round close button as the full screen notes (shown on phones, see 25-phone.css). */
+.lyrics-view {
+  --k-bg: #0a0d11;
+  --k-text: var(--text);
+  --k-dim: #ffffff40;
+}
 .lyrics-view-lines {
   flex: 1;
   overflow-y: auto;

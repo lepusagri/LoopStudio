@@ -1,0 +1,846 @@
+/* Phone layout (the app's `.phone` class, from usePhoneLayout): practice view with a fixed
+   transport at the bottom, practice and mix as a sheet from the bottom, a compact header and a
+   tab bar for the work areas. Tablets and computers are not affected. */
+.phone [hidden] {
+  display: none !important;
+}
+
+/* --- shared pieces -------------------------------------------------------------------- */
+.phone-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.phone-icon:disabled {
+  opacity: 0.45;
+}
+.phone-icon.marker {
+  width: 56px;
+}
+.phone-icon.marker.set {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.phone-chip {
+  flex: none;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  background: var(--raised);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.phone-chip.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.phone-chip.add {
+  border-style: dashed;
+}
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(5, 7, 10, 0.55);
+}
+
+/* --- header ----------------------------------------------------------------------------- */
+.phone-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.phone-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.phone-title strong {
+  font: 700 18px/23px var(--font-head);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone-title small {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone-header .master-button,
+.phone-header .button {
+  min-height: 44px;
+}
+
+/* --- practice view ---------------------------------------------------------------------- */
+.app.phone.focus-mode .workspace {
+  padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 172px);
+}
+.app.phone.focus-mode .studio-main {
+  display: block;
+}
+.phone.focus-mode .player-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.phone.focus-mode .media-stage.video-mode {
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.phone.focus-mode .timeline-wrap.compact .waveform {
+  height: 64px;
+}
+/* A and B: their labels inside the waveform (it clips), and wider grips for fingers. */
+.phone .timeline-wrap.compact .waveform button.loop-marker {
+  width: 36px;
+}
+.phone .timeline-wrap.compact .waveform button.loop-marker > span {
+  top: 3px;
+}
+.phone .timeline-wrap.compact .waveform button.loop-marker.b-marker > span {
+  top: auto;
+  bottom: 3px;
+}
+.phone .timeline-wrap.compact .time-labels small {
+  font: 500 14px var(--font-head);
+  color: var(--muted);
+}
+.phone .timeline-wrap.compact .time-labels > span:nth-child(2) {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.phone .timeline-wrap.compact .time-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  order: 2;
+  margin-top: 6px;
+}
+.phone .timeline-wrap.compact .time-labels > span:first-child {
+  font: 600 22px/26px var(--font-head);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.phone .timeline-wrap.compact {
+  display: flex;
+  flex-direction: column;
+}
+.phone .timeline-wrap.compact .loop-lane {
+  display: none;
+}
+.loop-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -12px;
+  padding: 0 12px;
+}
+.loop-chips::-webkit-scrollbar {
+  display: none;
+}
+
+/* --- transport at the bottom ------------------------------------------------------------ */
+.phone-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 10px);
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+.phone-dock-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.phone-play {
+  width: 68px;
+  height: 68px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+}
+.phone-play:disabled {
+  opacity: 0.5;
+}
+.phone-dock-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.phone-dock-tools.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.phone-tool {
+  min-width: 0;
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.phone-tool small {
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.phone-tool strong {
+  font: 700 15px/18px var(--font-head);
+}
+.phone-tool.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.phone-tool.on small {
+  color: var(--accent);
+}
+.phone-tool:disabled {
+  opacity: 0.45;
+}
+.phone-tool.record svg {
+  color: #ff5d5d;
+}
+.phone-tool.record.on {
+  border-color: #ff5d5d;
+  background: rgba(255, 93, 93, 0.14);
+}
+.phone-tool.record.on small {
+  color: #ff8a8a;
+}
+
+/* --- practice and mix sheet ------------------------------------------------------------- */
+.phone-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 61;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  background: var(--panel);
+  border-top: 1px solid var(--border-strong);
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.45);
+}
+.sheet-handle {
+  align-self: center;
+  width: 64px;
+  height: 22px;
+  margin: -4px 0 -6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  position: relative;
+}
+.sheet-handle::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 8px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+.sheet-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+.phone-sheet .side-tabs button {
+  min-height: 40px;
+}
+
+/* --- menu (⋯) and full screen choice ----------------------------------------------------- */
+.phone-menu {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.phone-menu-list {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--raised);
+  padding: 6px;
+}
+.phone-menu-group + .phone-menu-group {
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.phone-menu-title {
+  display: block;
+  padding: 8px 14px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.phone-menu-group button {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.phone-menu-group button:active {
+  background: var(--hover);
+}
+.phone-menu-icon {
+  display: flex;
+  color: var(--accent);
+}
+.phone-menu-group strong {
+  display: block;
+  font-size: 16px;
+}
+.phone-menu-group small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.phone-menu-cancel {
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--raised);
+  color: var(--text);
+  font: 600 17px var(--font-head);
+}
+
+/* --- sideways: notes large, one transport row ------------------------------------------- */
+.phone-landscape .phone-header {
+  padding: 6px calc(env(safe-area-inset-right, 0px) + 12px) 4px calc(env(safe-area-inset-left, 0px) + 12px);
+}
+.phone-landscape .phone-header .phone-icon {
+  width: 38px;
+  height: 38px;
+}
+.app.phone-landscape.focus-mode .workspace {
+  padding: 0 calc(env(safe-area-inset-right, 0px) + 12px) calc(env(safe-area-inset-bottom, 0px) + 74px)
+    calc(env(safe-area-inset-left, 0px) + 12px);
+}
+.phone-landscape.focus-mode .timeline-wrap.compact,
+.phone-landscape.focus-mode .loop-chips {
+  display: none;
+}
+.phone-dock.compact {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px calc(env(safe-area-inset-right, 0px) + 12px) calc(env(safe-area-inset-bottom, 0px) + 6px)
+    calc(env(safe-area-inset-left, 0px) + 12px);
+}
+.phone-dock.compact .phone-play {
+  width: 52px;
+  height: 52px;
+}
+.phone-dock.compact .phone-tool {
+  width: 64px;
+  height: 44px;
+}
+.phone-dock.compact .phone-icon.marker {
+  width: 44px;
+}
+.phone-dock-gap {
+  flex: 1;
+}
+.phone-dock.compact .playback-time strong {
+  font: 600 18px var(--font-head);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Chords: one row to swipe through. */
+.phone .chord-strip.compact .chord-row {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.phone .chord-strip.compact .chord-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* The practice view fills the screen; waveform, time and loops sit right above the transport. */
+.app.phone.focus-mode .studio-main > .workspace {
+  min-height: calc(100dvh - env(safe-area-inset-top, 0px) - 64px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+.phone.focus-mode .workspace > .player-card {
+  flex: 1;
+}
+.phone.focus-mode .player-card > .timeline-wrap.compact {
+  margin-top: auto;
+}
+.phone.focus-mode .player-card > .chord-strip {
+  flex: none;
+}
+.phone-sheet .side-practice .practice-row > * {
+  grid-column: 1 / -1;
+}
+.phone-dock.compact .phone-tool {
+  width: auto;
+  min-width: 64px;
+  padding: 0 10px;
+}
+
+/* --- work areas as a tab bar ------------------------------------------------------------- */
+.phone .area-mobile {
+  display: flex;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  gap: 0;
+  padding: 4px 6px calc(env(safe-area-inset-bottom, 0px) + 4px);
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+.phone .area-mobile button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font:
+    600 10px Inter,
+    system-ui,
+    sans-serif;
+}
+.phone .area-mobile button span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone .area-mobile button.active {
+  color: var(--accent);
+}
+.app.phone {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
+}
+.app.phone.focus-mode .area-mobile {
+  display: none;
+}
+.app.phone.focus-mode {
+  padding-bottom: 0;
+}
+
+/* --- project home ------------------------------------------------------------------------- */
+.phone .project-home .topbar,
+.phone .project-home .heading .eyebrow,
+.phone .project-home .heading p,
+.phone .project-home .project-card .project-path,
+.phone .project-home .setlist-hint {
+  display: none;
+}
+.phone .project-home .workspace {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 12px 16px;
+}
+.phone .project-home h1 {
+  font: 700 28px/34px var(--font-head);
+  margin: 0;
+}
+.phone .project-home .project-actions {
+  margin: 12px 0 8px;
+  gap: 8px;
+}
+.phone .project-home .project-actions .button {
+  min-height: 44px;
+  padding: 0 14px;
+}
+.phone .project-home .project-list-heading {
+  margin-top: 16px;
+}
+.phone .project-home .project-list {
+  gap: 6px;
+}
+.phone .project-home .project-row-main {
+  gap: 6px;
+}
+.phone .project-home .project-card {
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+}
+.phone .project-home .project-card > svg {
+  width: 22px;
+  height: 22px;
+}
+.phone .project-home .project-card small {
+  margin-top: 3px;
+}
+.phone .project-home .project-card strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone .project-home .project-more {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+/* Practising comes first: the setlists follow the recent projects. */
+.phone .project-home .setlists {
+  order: 1;
+  margin-top: 24px;
+}
+.phone .project-home .heading {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+}
+.phone .project-home .project-footnote {
+  display: none;
+}
+
+/* --- iOS: the app draws under the notch and the home bar; it keeps clear of them itself. */
+.app.ios {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: 0;
+}
+.app.ios.phone:not(.focus-mode) {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
+}
+
+/* --- practice view details ----------------------------------------------------------------- */
+.phone .chord-strip.compact {
+  align-items: stretch;
+}
+.phone .chord-strip.compact .chord-row {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.phone .chord-strip.compact .chord {
+  min-width: 48px;
+  padding: 3px 10px;
+}
+.phone-skip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.phone-skip b {
+  position: absolute;
+  font:
+    700 10px/10px Inter,
+    system-ui,
+    sans-serif;
+  padding-top: 1px;
+}
+.phone .score-practice .practice-score-bar {
+  align-items: center;
+}
+.practice-track-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+.tempo-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.tempo-presets .phone-chip {
+  justify-content: center;
+  padding: 0;
+}
+
+/* --- full screen notes: two tidy rows on a phone --------------------------------------------- */
+.phone .instrument-bar {
+  left: 8px;
+  right: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.phone .instrument-playback {
+  justify-content: center;
+  flex-wrap: nowrap;
+}
+.phone .instrument-time {
+  white-space: nowrap;
+}
+/* Every control stays in sight: the row wraps instead of scrolling sideways. */
+.phone .instrument-settings {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.phone .instrument-settings .karaoke-button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.phone .instrument-settings .karaoke-button.wide {
+  width: auto;
+  padding: 0 14px;
+}
+.phone .instrument-staff {
+  flex: none;
+}
+.phone-landscape .instrument-bar {
+  flex-direction: row;
+  align-items: center;
+}
+/* Closing never depends on the hidden bar: on phones the X sits top right in the heading. */
+.phone .fullscreen-titlebar .fullscreen-close {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.phone .bar-close {
+  display: none;
+}
+/* Full screen lyrics: the title with its X takes the first row, the text tools the second. */
+.phone .lyrics-view-head {
+  padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+}
+.phone .lyrics-view-head .fullscreen-titlebar {
+  flex: 1 0 100%;
+  align-items: center;
+}
+.phone .lyrics-view-head .lyrics-view-spacer {
+  display: none;
+}
+
+/* --- preparing on a phone: one row of actions, icon-only zoom tools ----------------------- */
+.phone:not(.focus-mode) .studio-header .header-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.phone:not(.focus-mode) .studio-header .header-actions > * {
+  flex: none;
+}
+/* The transport under the waveform wraps on narrow phones instead of cutting off buttons. */
+.phone .transport,
+.phone .transport .playback {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  min-width: 0;
+}
+.phone .transport {
+  padding: 12px;
+}
+.phone .zoom-tools .zoom-button {
+  font-size: 0;
+  gap: 0;
+  width: 40px;
+  justify-content: center;
+}
+.phone .zoom-tools .zoom-button svg {
+  width: 16px;
+  height: 16px;
+}
+.phone .zoom-tools .zoom-end {
+  display: none;
+}
+.phone .time-labels {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.phone .time-labels > span:nth-child(2) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* --- settings and tools ------------------------------------------------------------------------ */
+.phone .topbar {
+  display: none;
+}
+/* Section menus (settings, sound, tools): wrap so every section stays in sight. */
+.phone .settings-nav,
+.phone .settings-nav-group {
+  flex-wrap: wrap;
+}
+.phone .settings-layout,
+.phone .settings-layout > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.phone .settings-nav {
+  min-width: 0;
+  gap: 6px;
+  width: auto;
+}
+.phone .settings-nav-item {
+  flex: none;
+  white-space: nowrap;
+  min-height: 40px;
+}
+.phone .workspace.settings-workspace,
+.phone .tool-panel + .workspace {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+/* The notes take the free height; the sheet sits in its middle. */
+.phone.focus-mode .player-card > .score-practice {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.phone.focus-mode .player-card > .score-practice > .practice-score-bar {
+  flex: none;
+}
+.phone.focus-mode .player-card > .score-practice > :not(.practice-score-bar):not(.score-scale-handle) {
+  margin-top: auto;
+  margin-bottom: auto;
+}
+
+/* Hints at the end of a settings card keep the card's inner margin. */
+.settings-workspace .instrument-card > p.analysis-hint {
+  margin: 0;
+  padding: 0 24px 18px;
+}
+/* In the phone's header the master button is its icon alone; the title keeps the room. */
+.phone-header .master-toggle {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 12px;
+}
+.phone-header .master-toggle .master-label {
+  display: none;
+}
+
+/* --- video projects ---------------------------------------------------------------------------- */
+/* Preparing a score (empty score, load) is not part of practising on a phone. */
+.phone.focus-mode .score-empty {
+  display: none;
+}
+/* Without notes the video takes the free height: a black stage with the picture in its middle. */
+.phone.focus-mode .player-card:not(:has(.score-practice)) > .media-stage.video-mode {
+  flex: 1;
+  aspect-ratio: auto;
+  min-height: 220px;
+  background: #000;
+}
+.phone.focus-mode .media-stage.video-mode video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* Sideways the video fits the height between the header and the transport. */
+.phone-landscape.focus-mode .media-stage.video-mode,
+.phone-landscape.focus-mode .player-card:not(:has(.score-practice)) > .media-stage.video-mode {
+  flex: none;
+  aspect-ratio: auto;
+  height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 136px);
+  min-height: 0;
+  background: #000;
+}
+.phone-landscape.focus-mode .player-card:has(.score-practice) > .media-stage.video-mode {
+  display: none;
+}
+
+/* --- no zooming: an app, not a page ------------------------------------------------------------ */
+/* iOS zooms into a spot on a quick double tap (play, ±5 s tapped twice) and into any text field
+   under 16 px; with maximum-scale=1 in the viewport this keeps the page at its size. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.app.phone,
+.app.phone button,
+.app.phone a,
+.app.phone input,
+.app.phone select {
+  touch-action: manipulation;
+}
+.app.phone input:not([type='range']):not([type='checkbox']):not([type='radio']),
+.app.phone select,
+.app.phone textarea {
+  font-size: 16px;
+}

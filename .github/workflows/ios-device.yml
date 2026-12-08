@@ -1,0 +1,92 @@
+name: Build iOS device app (unsigned IPA)
+# Builds LoopStudio for a real iPhone/iPad (arm64) without a developer account. The IPA is
+# unsigned: Sideloadly (Windows) or AltStore signs it with a free Apple ID while installing
+# (the app then runs for 7 days). See IOS.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/ios]
+jobs:
+  ipa:
+    # Intel Macs: the Apple Silicon runners were often unavailable for 15 minutes and more.
+    # Building for the iPhone (arm64) works the same from either.
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build interface
+        run: npm run build
+      - name: Generate Xcode project
+        run: |
+          brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
+          npm run tauri ios init -- --ci
+          ls src-tauri/gen/apple
+      - name: Turn off code signing in the Xcode project
+        run: |
+          # No certificate on the runner: every target builds unsigned. The sideloading tool
+          # signs the app on the user's PC.
+          for pbx in src-tauri/gen/apple/*.xcodeproj/project.pbxproj; do
+            # Drop the project's own signing settings (also the [sdk=...] variants), then switch
+            # signing off in every build settings block.
+            perl -ni -e 'print unless /^\s*"?(CODE_SIGN_IDENTITY|CODE_SIGN_ENTITLEMENTS|CODE_SIGN_STYLE|STRIP_INSTALLED_PRODUCT|DEPLOYMENT_POSTPROCESSING|PROVISIONING_PROFILE\w*)(\[[^\]]*\])?"? = .*;\s*$/' "$pbx"
+            perl -0pi -e 's/buildSettings = \{/buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n\t\t\t\tCODE_SIGN_IDENTITY = "";\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = "";\n\t\t\t\tSTRIP_INSTALLED_PRODUCT = NO;\n\t\t\t\tDEPLOYMENT_POSTPROCESSING = NO;/g' "$pbx"
+            grep -c 'CODE_SIGNING_ALLOWED = NO' "$pbx"
+          done
+      - name: Build app for iPhone (arm64, release)
+        env:
+          # Tauri wants a team for device builds; signing is off, so any ID will do.
+          APPLE_DEVELOPMENT_TEAM: AAAAAAAAAA
+        run: |
+          # Tauri archives and then exports a signed IPA. The export fails without signing,
+          # but the archive already holds the finished app; the next step takes it from there.
+          npm run tauri ios build -- --target aarch64 --ci || echo "tauri ios build failed (expected at export)"
+      - name: Fallback - build with xcodebuild directly
+        run: |
+          if find src-tauri/gen/apple/build ~/Library/Developer/Xcode/DerivedData -path '*iphoneos*' -name '*.app' -type d 2> /dev/null | grep -q . \
+             || find src-tauri/gen/apple/build -name '*.xcarchive' -type d 2> /dev/null | grep -q .; then
+            echo "App already built"; exit 0
+          fi
+          project=$(ls -d src-tauri/gen/apple/*.xcodeproj | head -n 1)
+          scheme=$(xcodebuild -list -project "$project" | sed -n '/Schemes:/,$p' | grep -m1 '_iOS' | xargs)
+          echo "Project $project, scheme $scheme"
+          xcodebuild -project "$project" -scheme "$scheme" -configuration release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath src-tauri/gen/apple/build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ARCHS=arm64 build
+      - name: Check app and pack IPA
+        run: |
+          app=$(find src-tauri/gen/apple/build -name '*.xcarchive' -type d -prune 2> /dev/null | while read a; do find "$a/Products/Applications" -maxdepth 1 -name '*.app' -type d; done | head -n 1)
+          [ -n "$app" ] || app=$(find src-tauri/gen/apple/build ~/Library/Developer/Xcode/DerivedData -path '*iphoneos*' -name '*.app' -type d -prune 2> /dev/null | head -n 1)
+          test -n "$app" || { echo "No device .app found"; exit 1; }
+          echo "App: $app"
+          binary="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          lipo -info "$binary"
+          lipo -archs "$binary" | tr ' ' '\n' | grep -qx arm64 || { echo "App is not built for arm64"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms' "$app/Info.plist" | grep -q iPhoneOS || { echo "Not a device build"; exit 1; }
+          for key in NSLocalNetworkUsageDescription NSBonjourServices NSMicrophoneUsageDescription; do
+            /usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist" > /dev/null || { echo "Info.plist is missing $key"; exit 1; }
+          done
+          rm -rf ipa && mkdir -p ipa/Payload installers/ios
+          ditto "$app" "ipa/Payload/$(basename "$app")"
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
+          (cd ipa && zip -qry "../installers/ios/LoopStudio-$version-iOS-unsigned.ipa" Payload)
+          ls -la installers/ios
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoopStudio-ios-device-ipa
+          path: installers/ios/
+          retention-days: 14

@@ -5,6 +5,7 @@ import {
   ROLES,
   deletePreset,
   importToLibrary,
+  isLibraryFile,
   nativeText,
   newLink,
   previewChain,
@@ -23,7 +24,7 @@ import {
   type Role,
 } from './sound';
 import { inputName } from './nativeAudio';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 import { pickAndStage } from './stageMedia';
 import { t } from './i18n';
 
@@ -122,7 +123,7 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
     });
   /** A file for the library: the system dialog, on Android the web view's chooser. */
   async function pickLibraryFile(kind: LibraryKind): Promise<{ path: string; name?: string } | null> {
-    if (androidPreview) return pickAndStage(kind === 'ir' ? '.wav,audio/wav,audio/x-wav' : '');
+    if (mobileApp) return pickAndStage(kind === 'ir' ? '.wav,audio/wav,audio/x-wav' : '');
     const path = await open({
       multiple: false,
       filters: [
@@ -173,7 +174,7 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
   };
   const libraryName = (link: LinkSpec) => {
     const path = link.files?.model ?? link.files?.ir;
-    return path ? (fx.library.find((item) => item.file === path)?.name ?? t('Missing file')) : '';
+    return path ? (fx.library.find((item) => isLibraryFile(item, path))?.name ?? t('Missing file')) : '';
   };
 
   if (view === 'library')
@@ -774,12 +775,12 @@ function LinkEditor({
       {info?.files.map((slot) => {
         const kind = kindOfSlot(slot.id);
         const path = link.files?.[slot.id];
-        const item = library[kind].find((i) => i.file === path);
+        const item = library[kind].find((i) => isLibraryFile(i, path));
         return (
           <div key={slot.id} className="sound-file">
             <select
               aria-label={nativeText(slot.name)}
-              value={path ?? ''}
+              value={item?.file ?? path ?? ''}
               onChange={(event) =>
                 onChange({
                   files: event.target.value

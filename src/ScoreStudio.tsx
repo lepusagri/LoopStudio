@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Trash2 } from 'lucide-react';
 import { FretworkEditor } from './FretworkEditor';
 import { ExternalScoreEditor } from './ExternalScoreEditor';
-import { androidPreview } from './platform';
+import { mobileApp } from './platform';
 import { reconcileScoreState, type ScoreOrigin, type ScoreSource } from './gp7Document';
 import { Notation } from './Notation';
 import { Fretboard, Waterfall } from './Instrument';
@@ -60,6 +60,8 @@ export function ScoreStudio({
   document: doc,
   media,
   mediaTime,
+  position,
+  isPlaying,
   mediaKey,
   a,
   b,
@@ -76,6 +78,7 @@ export function ScoreStudio({
   selectedTrack,
   onTrackChange,
   compact = false,
+  trackChips = false,
   audioOnly = false,
   projectPath,
   externalContext,
@@ -90,6 +93,8 @@ export function ScoreStudio({
   projectPath?: string;
   externalContext?: string;
   compact?: boolean;
+  /** Phone: the tracks as chips to tap instead of a list. */
+  trackChips?: boolean;
   /** The recording is audio only: the notes follow the song, not a video. */
   audioOnly?: boolean;
   loadLabel?: string;
@@ -99,12 +104,18 @@ export function ScoreStudio({
   initialState?: ScorePlaybackState | null;
   onStateChange?: (state: ScorePlaybackState) => void;
   document: ScoreDocument;
-  media: RefObject<HTMLVideoElement | null>;
+  media: RefObject<HTMLMediaElement | null>;
   /**
    * Band session, browser without its own sound: the recording's position from the master's
    * clock, used instead of the media element's (null: not known yet).
    */
   mediaTime?: () => number | null;
+  /**
+   * The player's own position and state. On the iPhone the audio engine runs the song while
+   * the media element stays paused, so the element alone would leave the notes standing.
+   */
+  position?: () => number;
+  isPlaying?: () => boolean;
   mediaKey: string;
   a: number | null;
   b: number | null;
@@ -211,6 +222,8 @@ export function ScoreStudio({
     sync: songFollow ? (doc.recordingSync ?? null) : null,
     practiceSync: doc.recordingSync ?? null,
     mediaTime,
+    position,
+    isPlaying,
   });
   controls.current = {
     compact,
@@ -228,6 +241,8 @@ export function ScoreStudio({
     sync: songFollow ? (doc.recordingSync ?? null) : null,
     practiceSync: doc.recordingSync ?? null,
     mediaTime,
+    position,
+    isPlaying,
   };
   const previousMedia = useRef(mediaKey);
   useEffect(() => {
@@ -263,8 +278,9 @@ export function ScoreStudio({
       // the picture). The device has no sound of its own then, so the score stays silent too.
       const external = c.mediaTime?.() ?? null;
       const video = media.current;
-      const now = external ?? video?.currentTime ?? 0;
-      const moving = external === null && !!video && !video.paused && !video.seeking;
+      const now = external ?? (c.position ? c.position() : (video?.currentTime ?? 0));
+      const moving =
+        external === null && !!video && !video.seeking && (c.isPlaying ? c.isPlaying() : !video.paused);
       if (follow && (video || external !== null)) {
         const m = follow;
         const inside = now >= m.mediaStart && now < m.mediaEnd;
@@ -274,6 +290,11 @@ export function ScoreStudio({
         const position = scoreTimeAt(songSync, now);
         clock.current = Math.max(0, Math.min(doc.duration, position));
         running = position >= 0 && position < doc.duration && moving;
+      } else if (c.compact && (video || external !== null)) {
+        // Practice view without a link to the recording: the notes run along with the song,
+        // as in full screen.
+        clock.current = Math.max(0, Math.min(doc.duration, now));
+        running = now < doc.duration && moving;
       } else if (running) {
         clock.current += elapsed * c.speed;
         if (c.loop && c.end > c.start && (clock.current >= c.end || clock.current < c.start))
@@ -377,7 +398,23 @@ export function ScoreStudio({
       {compact ? (
         <div className="practice-score-bar">
           <span className="practice-score-track">
-            {doc.tracks.length > 1 ? (
+            {doc.tracks.length > 1 && trackChips ? (
+              <span className="practice-track-chips" role="group" aria-label={t('Track')}>
+                {doc.tracks.map((item) => (
+                  <button
+                    key={item.id}
+                    className={`phone-chip ${item.id === track ? 'on' : ''}`}
+                    aria-pressed={item.id === track}
+                    onClick={() => {
+                      setTrack(item.id);
+                      onTrackChange?.(item.id);
+                    }}
+                  >
+                    {item.name}
+                  </button>
+                ))}
+              </span>
+            ) : doc.tracks.length > 1 ? (
               <select
                 aria-label={t('Track')}
                 value={track}
@@ -396,7 +433,7 @@ export function ScoreStudio({
             ) : (
               (doc.tracks.find((item) => item.id === track)?.name ?? doc.name)
             )}{' '}
-            · {audioOnly ? t('follows the song') : t('follows the video')}
+            {!trackChips && <> · {audioOnly ? t('follows the song') : t('follows the video')}</>}
           </span>
         </div>
       ) : (
@@ -726,7 +763,7 @@ export function ScoreStudio({
               </span>
             </div>
           </Fold>
-          {!androidPreview && (
+          {!mobileApp && (
             <ExternalScoreEditor
               document={doc}
               project={projectPath}
@@ -795,7 +832,11 @@ function loadPracticeScale(): number {
   } catch {
     // Default size below.
   }
-  return 0.9;
+  return defaultScale();
+}
+/** Larger notes on a phone, where the practice view has room for them and less for anything else. */
+function defaultScale(): number {
+  return typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 520 ? 1.3 : 0.9;
 }
 
 /** The grip under the practice notation: drag down for larger notes, up for smaller. */
@@ -831,7 +872,7 @@ function ScaleHandle({ value, onChange }: { value: number; onChange: (value: num
         start.current = null;
         setLive(null);
       }}
-      onDoubleClick={() => onChange(0.9)}
+      onDoubleClick={() => onChange(defaultScale())}
       onKeyDown={(event) => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowRight') onChange(clamp(value + 0.1));
         else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') onChange(clamp(value - 0.1));

@@ -1,3 +1,4 @@
+import { debugLog } from './debugLog';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { EngineLoop, PlaybackEngine } from './audioEngine';
@@ -26,6 +27,8 @@ export type Recording = { inputs: { input: number; name: string }[]; sampleRate:
  */
 export class NativeEngine implements PlaybackEngine {
   private position = 0;
+  /** When the last time report was logged (debug log). */
+  private logged = 0;
   private at = performance.now();
   private running = false;
   private rate = 1;
@@ -52,6 +55,10 @@ export class NativeEngine implements PlaybackEngine {
   get duration(): number {
     return this.opened.duration;
   }
+  /** Whether the engine reports itself playing (also after a count-in it started by itself). */
+  get isRunning(): boolean {
+    return this.running;
+  }
   /** The device and its settings, as opened. */
   get info(): Opened {
     return this.opened;
@@ -60,7 +67,9 @@ export class NativeEngine implements PlaybackEngine {
   static async create(path: string, signal: AbortSignal): Promise<NativeEngine> {
     // USB direct: the engine plays through the app's own driver on the interface opened here.
     if (usbAudioAvailable() && (await loadAudioSettings()).mode === 'usb') await attachUsbAudio();
+    debugLog('native open', { path: path.slice(-60) });
     const opened = await invoke<Opened>('native_engine_open', { path });
+    debugLog('native opened', { ...opened });
     const engine = new NativeEngine(opened);
     if (signal.aborted) {
       engine.dispose();
@@ -68,6 +77,11 @@ export class NativeEngine implements PlaybackEngine {
     }
     engine.unlisten.push(
       await listen<TimeEvent>('native-audio-time', (event) => {
+        const now = performance.now();
+        if (now - engine.logged > 1000) {
+          engine.logged = now;
+          debugLog('native time', { ...event.payload });
+        }
         // The device's own latency: what is reported as written is heard this much later.
         engine.position = Math.max(0, event.payload.time - event.payload.latency * engine.rate);
         engine.at = performance.now();
@@ -78,6 +92,7 @@ export class NativeEngine implements PlaybackEngine {
         engine.takeAudible = !!event.payload.takeAudible;
       }),
       await listen<{ message: string }>('native-audio-error', (event) => {
+        debugLog('native error', { message: event.payload.message });
         engine.onFailure?.(event.payload.message);
       }),
       await listen<{ message: string }>('native-monitor-error', (event) => {
@@ -97,7 +112,9 @@ export class NativeEngine implements PlaybackEngine {
 
   private send(command: Record<string, unknown>) {
     if (this.closed) return;
+    debugLog('native command', command);
     void invoke('native_engine_command', { command }).catch((error: unknown) => {
+      debugLog('native command failed', { error: String(error) });
       if (!this.closed) this.onFailure?.(String(error));
     });
   }
