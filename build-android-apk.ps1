@@ -1,19 +1,19 @@
 <#
 .SYNOPSIS
-    Baut die Android-APK aus der Android-Linie und installiert sie auf Wunsch auf dem Tablet.
+    Baut die Android-APK aus main und installiert sie auf Wunsch auf dem Tablet.
 .DESCRIPTION
-    Die Android-Linie (feature/android) wird in einem eigenen Arbeitsordner .wt\android-build
+    Der Stand (Standard: origin/main) wird in einem eigenen Arbeitsordner .wt\android-build
     ausgecheckt (ohne Branch, nur der Stand), dort gebaut, und die APK landet in
     installers\android\ dieses Ordners. Der Arbeitsordner bleibt fuer schnellere weitere Builds
     erhalten. SDK, Java und der Signaturschluessel kommen aus diesem Ordner (.installer\android).
 .EXAMPLE
-    .\build-android-apk.ps1                          # Stand von GitHub (origin/feature/android)
+    .\build-android-apk.ps1                          # Stand von GitHub (origin/main)
     .\build-android-apk.ps1 -Ref release/android-sync # lokaler Branch, noch nicht gepusht
     .\build-android-apk.ps1 -Install                 # danach per USB aufs Tablet installieren
 #>
 param(
     # Git-Stand, aus dem gebaut wird (Branch, Remote-Branch oder Commit).
-    [string]$Ref = 'origin/feature/android',
+    [string]$Ref = 'origin/main',
     # Nicht von GitHub holen (z. B. ohne Internet oder fuer einen rein lokalen Branch).
     [switch]$NoFetch,
     # npm ci auch dann ausfuehren, wenn package-lock.json unveraendert ist.

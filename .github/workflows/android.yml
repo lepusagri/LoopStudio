@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     # feature/android-engine: the native engine on Android, built for testing before it joins.
-    branches: [feature/android, feature/android-engine]
+    branches: [main, feature/android-engine]
 jobs:
   apk:
     runs-on: ubuntu-24.04
@@ -130,7 +130,7 @@ jobs:
       # Feature branches: the APK as a pre-release (releases do not count against the artifact
       # quota), replaced by every new build of the branch.
       - name: Pre-release for a feature branch
-        if: github.ref_name != 'feature/android'
+        if: github.ref_name != 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
