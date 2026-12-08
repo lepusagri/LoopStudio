@@ -1,6 +1,14 @@
 // German texts for the user interface, keyed by the English source text used with t().
 // Placeholders such as {count} must appear in both texts.
 export const de: Record<string, string> = {
+  'Back to the projects': 'Zurück zu den Projekten',
+  'Full screen': 'Vollbild',
+  More: 'Mehr',
+  'Loop on': 'Loop an',
+  'Loop off': 'Loop aus',
+  'Practice & mix': 'Üben & Mix',
+  Record: 'Aufnahme',
+  'Loops, lyrics, tempo, analysis and notes': 'Loops, Songtext, Tempo, Analyse und Noten',
   'The sound runs through the browser part of the app. With the audio engine, loops play without a gap and the pitch can be changed; without it the player plays and the pitch stays fixed.':
     'Der Ton läuft über den Browser-Teil der App. Mit der Audio-Engine spielen Loops ohne Lücke und die Tonhöhe lässt sich ändern; ohne sie spielt der Player und die Tonhöhe bleibt fest.',
   'Chords on': 'Akkorde an',
