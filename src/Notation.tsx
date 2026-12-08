@@ -102,16 +102,31 @@ export function Notation({
           },
         });
         api.current = instance;
+        // Scroll only when the cursor reaches another bar (or after a jump or a new drawing).
+        // Asking on every frame restarts the browser's smooth scroll each time; WebKit then
+        // barely moves and the cursor runs out of sight.
+        let lastBar: string | null = null,
+          lastTime = -1,
+          forced = true;
+        const follow = (tries: number) => {
+          if (disposed) return;
+          const bar = host.current?.querySelector<HTMLElement>('.at-cursor-bar')?.style.transform ?? '';
+          if (bar !== lastBar || (forced && tries === 0)) {
+            lastBar = bar;
+            forced = false;
+            instance.scrollToCursor();
+          } else if (forced) scrollFrame = requestAnimationFrame(() => follow(tries - 1));
+        };
         const update = () => {
           if (disposed || !loaded.current) return;
           // External-media mode only supplies the cursor. The existing player owns audio
           // and seconds, including its seek, loop and recording-alignment behavior.
           instance.timePosition = Math.max(0, position.current) * 1000;
+          if (Math.abs(position.current - lastTime) > 0.5) forced = true;
+          lastTime = position.current;
           // alphaTab places the cursor asynchronously after a position event.
           cancelAnimationFrame(scrollFrame);
-          scrollFrame = requestAnimationFrame(() => {
-            if (!disposed) instance.scrollToCursor();
-          });
+          scrollFrame = requestAnimationFrame(() => follow(6));
         };
         sync.current = update;
         instance.error.on((e) => {
@@ -121,7 +136,11 @@ export function Notation({
           loaded.current = true;
           update();
         });
-        instance.renderFinished.on(update);
+        instance.renderFinished.on(() => {
+          lastBar = null;
+          forced = true;
+          update();
+        });
         // Set up while hidden (e.g. a band song opened from the project list), the sheet has no
         // width and alphaTab draws nothing; draw it again once it can be seen.
         let width = viewport.current.clientWidth;

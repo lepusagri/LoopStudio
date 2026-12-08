@@ -4,7 +4,7 @@ import { NativeEngine } from './nativeEngine';
 import { loopTarget, validLoop } from './music';
 import { SeekTracker } from './seekTracker';
 import { debugLog, mediaState, watchMediaElement } from './debugLog';
-import { iosApp } from './platform';
+import { iosApp, iosDevice } from './platform';
 import { createPlaybackClock } from './playbackClock';
 
 type Options = {
@@ -163,7 +163,8 @@ export function useMediaPlayer({
       video.volume = volume;
       const quiet = muted || !!active || originalMuted.current;
       // The silent route is for the browser engine; with the native engine the element never plays.
-      video.muted = quiet && !(iosApp && active && !nativePath && silence(video));
+      // iPhone and iPad (app or browser) end a muted element that cannot be seen.
+      video.muted = quiet && !(iosDevice && active && !nativePath && silence(video));
     }
     active?.setVolume(originalMuted.current ? 0 : volume);
   }
