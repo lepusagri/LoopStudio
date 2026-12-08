@@ -233,7 +233,10 @@ export function Timeline({
   return (
     <div className={`timeline-wrap ${compact ? 'compact' : ''}`}>
       <div className="time-labels">
-        <span>{formatTime(time)}</span>
+        <span>
+          {formatTime(time)}
+          {compact && <small> / {formatTime(duration)}</small>}
+        </span>
         <span>
           {preview
             ? `${formatTime(range.a ?? 0)} – ${formatTime(range.b ?? duration)} · ${lengthText}`

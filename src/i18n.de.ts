@@ -562,8 +562,8 @@ export const de: Record<string, string> = {
     'Die Notenerkennung ist in der Desktop-App verfügbar.',
   'Sheet music recognition is not set up yet. Run {script} once in the LoopStudio folder (downloads about 160 MB of models) and restart the app.':
     'Die Notenerkennung ist noch nicht eingerichtet. Einmal {script} im LoopStudio-Ordner ausführen (lädt etwa 160 MB Modelle) und die App neu starten.',
-  'Sheet music recognition needs the desktop app; it is not available on Android yet.':
-    'Die Notenerkennung braucht die Desktop-App; auf Android ist sie noch nicht verfügbar.',
+  'Sheet music recognition needs the desktop app; it is not available on phones and tablets yet.':
+    'Die Notenerkennung braucht die Desktop-App; auf Handys und Tablets ist sie noch nicht verfügbar.',
   'Sheet music recognition needs the local desktop app.':
     'Die Notenerkennung braucht die lokale Desktop-App.',
   Shortcuts: 'Tastenkürzel',

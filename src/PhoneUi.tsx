@@ -7,10 +7,10 @@ import {
   Pause,
   Play,
   Plus,
-  Redo2,
   Repeat2,
+  RotateCcw,
+  RotateCw,
   SlidersHorizontal,
-  Undo2,
 } from 'lucide-react';
 import type { Loop } from './music';
 import { t } from './i18n';
@@ -160,12 +160,18 @@ export function PhoneDock(props: DockProps) {
   );
   const back = (
     <button className="phone-icon" aria-label={t('Back 5 seconds (←)')} onClick={props.onBack}>
-      <Undo2 size={20} />
+      <span className="phone-skip">
+        <RotateCcw size={26} strokeWidth={1.75} />
+        <b>5</b>
+      </span>
     </button>
   );
   const forward = (
     <button className="phone-icon" aria-label={t('Forward 5 seconds (→)')} onClick={props.onForward}>
-      <Redo2 size={20} />
+      <span className="phone-skip">
+        <RotateCw size={26} strokeWidth={1.75} />
+        <b>5</b>
+      </span>
     </button>
   );
   const loop = (
@@ -233,6 +239,24 @@ export function PhoneDock(props: DockProps) {
         {mix}
       </div>
     </nav>
+  );
+}
+
+/** Quick tempo choices for the practice sheet. */
+export function TempoPresets({ speed, onSpeed }: { speed: number; onSpeed: (speed: number) => void }) {
+  return (
+    <div className="tempo-presets" role="group" aria-label={t('Tempo')}>
+      {[0.5, 0.7, 0.85, 1].map((value) => (
+        <button
+          key={value}
+          className={`phone-chip ${Math.abs(speed - value) < 0.005 ? 'on' : ''}`}
+          aria-pressed={Math.abs(speed - value) < 0.005}
+          onClick={() => onSpeed(value)}
+        >
+          {Math.round(value * 100)} %
+        </button>
+      ))}
+    </div>
   );
 }
 

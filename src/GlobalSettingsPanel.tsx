@@ -131,7 +131,9 @@ export function GlobalSettingsPanel({
                   </button>
                 ))}
               </div>
-              <p>{t('Changes the whole app at once, including messages from analysis and tools.')}</p>
+              <p className="analysis-hint">
+                {t('Changes the whole app at once, including messages from analysis and tools.')}
+              </p>
             </section>
           )}
           {current.id === 'playback' && audio?.('playback')}

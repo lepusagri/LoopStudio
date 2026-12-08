@@ -18,7 +18,7 @@ import { alignmentForPractice, mappedTime, validAlignment } from './scoreTranspo
 import { scoreTimeAt, type ScoreSync } from './scoreSync';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
-import { LoopChips, PhoneDock, PhoneHeader, PhoneMenu, usePhoneLayout } from './PhoneUi';
+import { LoopChips, PhoneDock, PhoneHeader, PhoneMenu, TempoPresets, usePhoneLayout } from './PhoneUi';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -150,7 +150,7 @@ import {
 import { PlaybackTime, Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
-import { fileAccept, mobileApp, webClient } from './platform';
+import { fileAccept, iosApp, mobileApp, webClient } from './platform';
 import { debugLog } from './debugLog';
 import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
@@ -2017,6 +2017,7 @@ function App() {
       projectPath={project?.path}
       externalContext={selectedLoopId ? `loop:${selectedLoopId}` : 'workspace'}
       compact={practiceMode && (scoreFollowsLoop || phone)}
+      trackChips={phone && practiceMode}
       audioOnly={media?.kind === 'audio'}
       key={`${scoreDocument.id}:${scoreVersion}`}
       active={area === 'studio' && !projectTransition.current}
@@ -2157,26 +2158,29 @@ function App() {
       }
       speed={speed}
       practice={
-        <PracticeControls
-          speed={speed}
-          onSpeed={(value) => !masterControls() && setSpeed(value)}
-          trainer={trainer}
-          passes={trainerPasses}
-          loopValid={loopValid}
-          onTrainer={changeTrainer}
-          engineEnabled={engineEnabled}
-          engine={player.engineStatus}
-          semitones={semitones}
-          cents={cents}
-          onCents={setCents}
-          onEngineEnabled={webClient ? changeEngineEnabled : undefined}
-          onSemitones={setSemitones}
-          countIn={countIn}
-          bpm={rhythm.bpm}
-          beatsPerBar={rhythm.beatsPerBar}
-          counting={counting}
-          onCountIn={setCountIn}
-        />
+        <>
+          {phone && <TempoPresets speed={speed} onSpeed={(value) => !masterControls() && setSpeed(value)} />}
+          <PracticeControls
+            speed={speed}
+            onSpeed={(value) => !masterControls() && setSpeed(value)}
+            trainer={trainer}
+            passes={trainerPasses}
+            loopValid={loopValid}
+            onTrainer={changeTrainer}
+            engineEnabled={engineEnabled}
+            engine={player.engineStatus}
+            semitones={semitones}
+            cents={cents}
+            onCents={setCents}
+            onEngineEnabled={webClient ? changeEngineEnabled : undefined}
+            onSemitones={setSemitones}
+            countIn={countIn}
+            bpm={rhythm.bpm}
+            beatsPerBar={rhythm.beatsPerBar}
+            counting={counting}
+            onCountIn={setCountIn}
+          />
+        </>
       }
       sound={
         nativeAudio ? (
@@ -2233,7 +2237,7 @@ function App() {
   ) : null;
   return (
     <div
-      className={`app ${mobileApp ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''} ${phone ? 'phone' : ''} ${landscape ? 'phone-landscape' : ''}`}
+      className={`app ${mobileApp ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''} ${phone ? 'phone' : ''} ${landscape ? 'phone-landscape' : ''} ${iosApp ? 'ios' : ''}`}
       onDragOver={(event) => {
         event.preventDefault();
         if (area !== 'studio') return;

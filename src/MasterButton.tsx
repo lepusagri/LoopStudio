@@ -84,10 +84,13 @@ export function MasterButton({ onError }: { onError: (message: string) => void }
             ? t('This device is the master. Show the join code or stop the master.')
             : t('Make this device the master: tablets and browsers in the WLAN can follow it.')
         }
+        aria-label={master ? t('Master · {count} devices', { count: devices + browsers }) : t('Master')}
         onClick={() => (master ? setOpen(true) : void start())}
       >
         <RadioTower size={16} />{' '}
-        {master ? t('Master · {count} devices', { count: devices + browsers }) : t('Master')}
+        <span className="master-label">
+          {master ? t('Master · {count} devices', { count: devices + browsers }) : t('Master')}
+        </span>
       </button>
       {open && master && (
         <div className="modal-backdrop" onClick={() => setOpen(false)}>

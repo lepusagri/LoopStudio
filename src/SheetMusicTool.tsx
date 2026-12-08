@@ -284,7 +284,7 @@ export function SheetMusicTool({
     if (!busy && e.dataTransfer.files.length) void add(e.dataTransfer.files);
   };
   const unavailable = !status.supported
-    ? t('Sheet music recognition needs the desktop app; it is not available on Android yet.')
+    ? t('Sheet music recognition needs the desktop app; it is not available on phones and tablets yet.')
     : !isTauri()
       ? t('Sheet music recognition needs the local desktop app.')
       : !status.ready && status.download

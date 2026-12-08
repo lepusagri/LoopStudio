@@ -76,6 +76,7 @@ export function ScoreStudio({
   selectedTrack,
   onTrackChange,
   compact = false,
+  trackChips = false,
   audioOnly = false,
   projectPath,
   externalContext,
@@ -90,6 +91,8 @@ export function ScoreStudio({
   projectPath?: string;
   externalContext?: string;
   compact?: boolean;
+  /** Phone: the tracks as chips to tap instead of a list. */
+  trackChips?: boolean;
   /** The recording is audio only: the notes follow the song, not a video. */
   audioOnly?: boolean;
   loadLabel?: string;
@@ -377,7 +380,23 @@ export function ScoreStudio({
       {compact ? (
         <div className="practice-score-bar">
           <span className="practice-score-track">
-            {doc.tracks.length > 1 ? (
+            {doc.tracks.length > 1 && trackChips ? (
+              <span className="practice-track-chips" role="group" aria-label={t('Track')}>
+                {doc.tracks.map((item) => (
+                  <button
+                    key={item.id}
+                    className={`phone-chip ${item.id === track ? 'on' : ''}`}
+                    aria-pressed={item.id === track}
+                    onClick={() => {
+                      setTrack(item.id);
+                      onTrackChange?.(item.id);
+                    }}
+                  >
+                    {item.name}
+                  </button>
+                ))}
+              </span>
+            ) : doc.tracks.length > 1 ? (
               <select
                 aria-label={t('Track')}
                 value={track}
@@ -396,7 +415,7 @@ export function ScoreStudio({
             ) : (
               (doc.tracks.find((item) => item.id === track)?.name ?? doc.name)
             )}{' '}
-            · {audioOnly ? t('follows the song') : t('follows the video')}
+            {!trackChips && <> · {audioOnly ? t('follows the song') : t('follows the video')}</>}
           </span>
         </div>
       ) : (
@@ -795,7 +814,11 @@ function loadPracticeScale(): number {
   } catch {
     // Default size below.
   }
-  return 0.9;
+  return defaultScale();
+}
+/** Larger notes on a phone, where the practice view has room for them and less for anything else. */
+function defaultScale(): number {
+  return typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 520 ? 1.3 : 0.9;
 }
 
 /** The grip under the practice notation: drag down for larger notes, up for smaller. */
@@ -831,7 +854,7 @@ function ScaleHandle({ value, onChange }: { value: number; onChange: (value: num
         start.current = null;
         setLive(null);
       }}
-      onDoubleClick={() => onChange(0.9)}
+      onDoubleClick={() => onChange(defaultScale())}
       onKeyDown={(event) => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowRight') onChange(clamp(value + 0.1));
         else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') onChange(clamp(value - 0.1));
