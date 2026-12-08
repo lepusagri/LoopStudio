@@ -809,3 +809,23 @@
 .phone-landscape.focus-mode .player-card:has(.score-practice) > .media-stage.video-mode {
   display: none;
 }
+
+/* --- no zooming: an app, not a page ------------------------------------------------------------ */
+/* iOS zooms into a spot on a quick double tap (play, ±5 s tapped twice) and into any text field
+   under 16 px; with maximum-scale=1 in the viewport this keeps the page at its size. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.app.phone,
+.app.phone button,
+.app.phone a,
+.app.phone input,
+.app.phone select {
+  touch-action: manipulation;
+}
+.app.phone input:not([type='range']):not([type='checkbox']):not([type='radio']),
+.app.phone select,
+.app.phone textarea {
+  font-size: 16px;
+}
