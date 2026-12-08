@@ -680,6 +680,17 @@
 .phone .bar-close {
   display: none;
 }
+/* Full screen lyrics: the title with its X takes the first row, the text tools the second. */
+.phone .lyrics-view-head {
+  padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+}
+.phone .lyrics-view-head .fullscreen-titlebar {
+  flex: 1 0 100%;
+  align-items: center;
+}
+.phone .lyrics-view-head .lyrics-view-spacer {
+  display: none;
+}
 
 /* --- preparing on a phone: one row of actions, icon-only zoom tools ----------------------- */
 .phone:not(.focus-mode) .studio-header .header-actions {

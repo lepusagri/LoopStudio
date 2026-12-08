@@ -2032,6 +2032,8 @@ function App() {
       document={scoreDocument}
       media={player.ref}
       mediaTime={webFollowKey ? () => anchorPosition(webFollowKey) : undefined}
+      position={player.position}
+      isPlaying={player.isPlaying}
       mediaKey={media?.key || ''}
       a={a}
       b={b}
