@@ -23,7 +23,12 @@ export type MidiAction =
   | 'tuner'
   | 'lyricsMark'
   | 'previousSong'
-  | 'nextSong';
+  | 'nextSong'
+  | 'previousPreset'
+  | 'nextPreset'
+  | 'previousScene'
+  | 'nextScene'
+  | 'guitarEffects';
 
 /** Labels are English source texts for t(). */
 export const MIDI_ACTIONS: { id: MidiAction; label: string }[] = [
@@ -43,14 +48,89 @@ export const MIDI_ACTIONS: { id: MidiAction; label: string }[] = [
   { id: 'lyricsMark', label: 'Set lyrics sync marker' },
   { id: 'previousSong', label: 'Previous song of the setlist' },
   { id: 'nextSong', label: 'Next song of the setlist' },
+  { id: 'nextPreset', label: 'Next guitar preset' },
+  { id: 'previousPreset', label: 'Previous guitar preset' },
+  { id: 'nextScene', label: 'Next scene' },
+  { id: 'previousScene', label: 'Previous scene' },
+  { id: 'guitarEffects', label: 'Guitar effects on / off' },
 ];
 
 /** A note, a controller (CC) or a program change, on a channel from 1 to 16. */
 export type MidiTrigger = { kind: 'note' | 'cc' | 'program'; channel: number; number: number };
 export type MidiBindings = Partial<Record<MidiAction, MidiTrigger>>;
-export type MidiPrefs = { enabled: boolean; bindings: MidiBindings };
+/**
+ * Guitar presets and scenes by MIDI: a program change calls up the preset on that place, one
+ * controller's value the scene (0 = scene 1).
+ */
+export type MidiSoundPrefs = {
+  presets: boolean;
+  /** 1 to 16; 0: any channel. */
+  channel: number;
+  /** Program 1 (byte 0), as most devices show it, is preset 1; else the byte is the place. */
+  firstIsOne: boolean;
+  scenes: boolean;
+  sceneCc: number;
+  /** A preset or scene called up holds over loop changes, until the song changes. */
+  keepAcrossLoops: boolean;
+};
+export type MidiPrefs = { enabled: boolean; bindings: MidiBindings; sound: MidiSoundPrefs };
 
-export const defaultMidiPrefs = (): MidiPrefs => ({ enabled: false, bindings: {} });
+export const defaultSoundPrefs = (): MidiSoundPrefs => ({
+  presets: false,
+  channel: 1,
+  firstIsOne: true,
+  scenes: false,
+  sceneCc: 34,
+  keepAcrossLoops: false,
+});
+export const defaultMidiPrefs = (): MidiPrefs => ({
+  enabled: false,
+  bindings: {},
+  sound: defaultSoundPrefs(),
+});
+
+/** Scenes a controller can call up (values 0 to 7). */
+const SCENES = 8;
+
+/**
+ * What a raw message calls up of the guitar's sound: a preset place or a scene; null for
+ * anything else. A control assigned to an action stays with the action.
+ */
+export function soundMessage(
+  prefs: MidiPrefs,
+  data: ArrayLike<number>,
+): { preset: number } | { scene: number } | null {
+  const sound = prefs.sound;
+  if (data.length < 2) return null;
+  const status = data[0] & 0xf0,
+    channel = (data[0] & 0x0f) + 1,
+    number = data[1] & 0x7f;
+  if (sound.channel && channel !== sound.channel) return null;
+  if (status === 0xc0 && sound.presets) {
+    if (actionFor(prefs.bindings, { kind: 'program', channel, number })) return null;
+    const place = sound.firstIsOne ? number + 1 : number;
+    return place >= 1 && place <= 99 ? { preset: place } : null;
+  }
+  if (status === 0xb0 && sound.scenes && number === sound.sceneCc && data.length > 2) {
+    if (actionFor(prefs.bindings, { kind: 'cc', channel, number })) return null;
+    const value = data[2] & 0x7f;
+    return value < SCENES ? { scene: value + 1 } : null;
+  }
+  return null;
+}
+
+/** Preset places that program changes cannot call up because an action has the program. */
+export function programConflicts(prefs: MidiPrefs): { place: number; action: MidiAction }[] {
+  const sound = prefs.sound;
+  const list: { place: number; action: MidiAction }[] = [];
+  for (const { id } of MIDI_ACTIONS) {
+    const trigger = prefs.bindings[id];
+    if (trigger?.kind !== 'program' || (sound.channel && trigger.channel !== sound.channel)) continue;
+    const place = sound.firstIsOne ? trigger.number + 1 : trigger.number;
+    if (place >= 1 && place <= 99) list.push({ place, action: id });
+  }
+  return list;
+}
 
 /** A controller that sends no new value for this long counts as released. */
 const CC_RELEASE_MS = 300;
@@ -144,7 +224,21 @@ export function normalizeMidiPrefs(value: unknown): MidiPrefs {
     if (validTrigger(trigger))
       bindings[id] = { kind: trigger.kind, channel: trigger.channel, number: trigger.number };
   }
-  return { enabled: raw.enabled === true, bindings };
+  const sound = { ...defaultSoundPrefs(), ...(raw.sound ?? {}) };
+  const int = (value: unknown, min: number, max: number, fallback: number) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : fallback;
+  return {
+    enabled: raw.enabled === true,
+    bindings,
+    sound: {
+      presets: sound.presets === true,
+      channel: int(sound.channel, 0, 16, 1),
+      firstIsOne: sound.firstIsOne !== false,
+      scenes: sound.scenes === true,
+      sceneCc: int(sound.sceneCc, 0, 127, 34),
+      keepAcrossLoops: sound.keepAcrossLoops === true,
+    },
+  };
 }
 
 export function loadMidiPrefs(): MidiPrefs {

@@ -1,5 +1,6 @@
 import { ROLES, chainSummary, roleName, type LoopSound, type Role, type SoundState } from './sound';
 import { t } from './i18n';
+import { presetLabel, sceneLabel, usedScenes } from './presetBank';
 
 type Props = {
   sound: SoundState;
@@ -8,6 +9,8 @@ type Props = {
   /** Name of the selected loop; none when no loop is selected. */
   loopName: string | null;
   onChoose: (role: Role, id: string | null) => void;
+  /** The guitar preset's scene for the selected loop (or the project). */
+  onScene: (n: number) => void;
   onEdit: () => void;
   /** Opens the recording settings, where inputs are chosen; for a role without an input. */
   onSetUpInput: () => void;
@@ -45,7 +48,7 @@ function Switch({
  * The practice room's sound: per role the preset of this loop and a bypass. Building and
  * changing chains happens on the Sound page, not here.
  */
-export function SoundPanel({ sound, loopSound, loopName, onChoose, onEdit, onSetUpInput }: Props) {
+export function SoundPanel({ sound, loopSound, loopName, onChoose, onScene, onEdit, onSetUpInput }: Props) {
   return (
     <section className="sound-panel" aria-label={t('Sound')}>
       <div className="sound-panel-head">
@@ -57,7 +60,10 @@ export function SoundPanel({ sound, loopSound, loopName, onChoose, onEdit, onSet
         const presets = sound.presets.filter((preset) => preset.role === role);
         const id = sound.chosen[role] ?? '';
         const own = !!loopSound?.[role];
-        const chain = sound.presets.find((preset) => preset.id === id)?.chain;
+        const preset = sound.presets.find((p) => p.id === id);
+        const chain = preset?.chain;
+        const scenes = role === 'guitar' ? usedScenes(preset) : [];
+        const picked = role === 'guitar' && sound.picked;
         const off = !!sound.bypass[role];
         const live = !!sound.monitor[role] && input !== null;
         if (input === null)
@@ -96,12 +102,37 @@ export function SoundPanel({ sound, loopSound, loopName, onChoose, onEdit, onSet
                 <option value="">{t('No effects')}</option>
                 {presets.map((preset) => (
                   <option key={preset.id} value={preset.id}>
-                    {preset.name}
+                    {presetLabel(preset)}
                   </option>
                 ))}
               </select>
             </label>
-            {loopName && !own && id && <small className="sound-note">{t('From the project default')}</small>}
+            {scenes.length > 1 && (
+              <label className="sound-select">
+                <small>{t('Scene')}</small>
+                <select
+                  value={sound.chosen.scene ?? 1}
+                  onChange={(event) => onScene(Number(event.target.value))}
+                >
+                  {scenes.map((n) => (
+                    <option key={n} value={n}>
+                      {sceneLabel(preset?.scenes, n, t('Scene'))}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {picked && (
+              <small className="sound-note sound-picked">
+                {t('Called up by MIDI.')}{' '}
+                <button className="link-button" onClick={sound.clearPick}>
+                  {t('Back to the loop’s sound')}
+                </button>
+              </small>
+            )}
+            {!picked && loopName && !own && id && (
+              <small className="sound-note">{t('From the project default')}</small>
+            )}
             {chain && <small className="sound-chain">{chainSummary(chain, sound.infos)}</small>}
           </div>
         );

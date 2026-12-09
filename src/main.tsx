@@ -196,7 +196,7 @@ import {
 import { StemMixer } from './StemMixer';
 import { SoundPanel } from './SoundPanel';
 import { LoopSoundTable } from './LoopSoundTable';
-import { normalizeLoopSound, useSound, withRole, type LoopSound, type Role } from './sound';
+import { normalizeLoopSound, useSound, withRole, withScene, type LoopSound, type Role } from './sound';
 import { useStemMix } from './useStemMix';
 import { loadMyTrack, preferredTrack } from './myTrack';
 import { useMidiInput } from './useMidiInput';
@@ -206,6 +206,7 @@ import {
   loadMidiPrefs,
   saveMidiPrefs,
   type MidiAction,
+  soundMessage,
   type MidiPrefs,
   type MidiTrigger,
 } from './midiControl';
@@ -642,10 +643,18 @@ function App() {
     if (samePractice(practice, selectedLoop.practice)) return;
     setLoops((old) => old.map((loop) => (loop.id === selectedLoop.id ? { ...loop, practice } : loop)));
   }, [selectedLoop, speed, semitones, trainer, countIn]);
+  const [midiPrefs, setMidiPrefs] = useState<MidiPrefs>(loadMidiPrefs),
+    [midiLearn, setMidiLearn] = useState<MidiAction | null>(null),
+    [midiLast, setMidiLast] = useState<MidiTrigger | null>(null);
+  const loopSounds = useMemo(() => loops.map((loop) => loop.sound), [loops]);
   const sound = useSound({
     engine: nativeEngine,
     loopSound: selectedLoop?.sound,
+    loopSounds,
     projectSound,
+    songKey: project?.path,
+    loopKey: selectedLoop?.id,
+    keepAcrossLoops: midiPrefs.sound.keepAcrossLoops,
     onError: setMessage,
   });
   /** Sets the effect preset of `role` for one loop (none: the project's default holds). */
@@ -654,10 +663,23 @@ function App() {
       old.map((loop) => (loop.id === loopId ? { ...loop, sound: withRole(loop.sound, role, id) } : loop)),
     );
   }
+  /** Sets the guitar preset's scene for one loop (1: the preset itself). */
+  function setLoopScene(loopId: string, n: number) {
+    setLoops((old) =>
+      old.map((loop) => (loop.id === loopId ? { ...loop, sound: withScene(loop.sound, n) } : loop)),
+    );
+  }
   /** In the practice room: the selected loop's preset, or the project's without a loop. */
   function chooseSound(role: Role, id: string | null) {
+    sound.clearPick();
     if (selectedLoop) setLoopSound(selectedLoop.id, role, id);
     else setProjectSound((old) => withRole(old, role, id));
+  }
+  /** In the practice room: the guitar preset's scene for the selected loop, or the project's. */
+  function chooseScene(n: number) {
+    sound.clearPick();
+    if (selectedLoop) setLoopScene(selectedLoop.id, n);
+    else setProjectSound((old) => withScene(old, n));
   }
   function applyPractice(loop: Loop) {
     const practice = normalizeLoopPractice(loop.practice);
@@ -948,9 +970,6 @@ function App() {
     window.addEventListener('keydown', keyboard);
     return () => window.removeEventListener('keydown', keyboard);
   });
-  const [midiPrefs, setMidiPrefs] = useState<MidiPrefs>(loadMidiPrefs),
-    [midiLearn, setMidiLearn] = useState<MidiAction | null>(null),
-    [midiLast, setMidiLast] = useState<MidiTrigger | null>(null);
   function changeMidiPrefs(next: MidiPrefs) {
     setMidiPrefs(next);
     saveMidiPrefs(next);
@@ -971,6 +990,11 @@ function App() {
   }
   function runMidiAction(action: MidiAction) {
     if (action === 'lyricsMark') return lyricsTap.current?.();
+    if (action === 'nextPreset' || action === 'previousPreset')
+      return sound.stepPreset(action === 'nextPreset' ? 1 : -1);
+    if (action === 'nextScene' || action === 'previousScene')
+      return sound.stepScene(action === 'nextScene' ? 1 : -1);
+    if (action === 'guitarEffects') return sound.toggleBypass('guitar');
     if (action === 'previousSong' || action === 'nextSong') {
       // A device following the master moves with the master's songs.
       if (band.role === 'slave') return;
@@ -996,16 +1020,27 @@ function App() {
     } else if (action === 'practiceView') setPracticeMode((value) => !value);
     else if (action === 'tuner' && tunerAvailable) setTunerOpen((value) => !value);
   }
-  const midi = useMidiInput(midiPrefs.enabled, (trigger) => {
-    setMidiLast(trigger);
-    if (midiLearn) {
-      changeMidiPrefs({ ...midiPrefs, bindings: bind(midiPrefs.bindings, midiLearn, trigger) });
-      setMidiLearn(null);
-      return;
-    }
-    const action = actionFor(midiPrefs.bindings, trigger);
-    if (action && area === 'studio' && !help && !projectBusy) runMidiAction(action);
-  });
+  const midi = useMidiInput(
+    midiPrefs.enabled,
+    (trigger) => {
+      setMidiLast(trigger);
+      if (midiLearn) {
+        changeMidiPrefs({ ...midiPrefs, bindings: bind(midiPrefs.bindings, midiLearn, trigger) });
+        setMidiLearn(null);
+        return;
+      }
+      const action = actionFor(midiPrefs.bindings, trigger);
+      if (action && area === 'studio' && !help && !projectBusy) runMidiAction(action);
+    },
+    (data) => {
+      // Guitar presets by program change, scenes by a controller's value.
+      if (midiLearn || area !== 'studio' || help || projectBusy) return;
+      const called = soundMessage(midiPrefs, data);
+      if (!called) return;
+      if ('preset' in called) sound.pickNumber(called.preset);
+      else sound.pickScene(called.scene);
+    },
+  );
   function deleteLoop(id: string) {
     if (webClient && project && webMasterLoop(project.path, id)) return;
     if (selectedLoopId === id || loops.length === 1) {
@@ -2230,6 +2265,7 @@ function App() {
             loopSound={selectedLoop?.sound}
             loopName={selectedLoop?.name ?? null}
             onChoose={chooseSound}
+            onScene={chooseScene}
             onEdit={() => setArea('sound')}
             onSetUpInput={() => {
               settingsOpenAt('recording');
@@ -3092,6 +3128,8 @@ function App() {
                 selectedLoopId={selectedLoop?.id ?? null}
                 onProject={(role, id) => setProjectSound((old) => withRole(old, role, id))}
                 onLoop={setLoopSound}
+                onProjectScene={(n) => setProjectSound((old) => withScene(old, n))}
+                onLoopScene={setLoopScene}
               />
             </Fold>
           )}

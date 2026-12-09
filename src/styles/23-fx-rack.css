@@ -345,3 +345,254 @@
   color: var(--text-2);
   font-size: 13px;
 }
+
+/* Preset places (guitar) beside the rack. */
+.sound-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.sound-columns > .fx-rack {
+  flex: 999 1 560px;
+  min-width: 0;
+}
+.fx-bank {
+  flex: 1 1 220px;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+.fx-bank-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.fx-bank-head small,
+.fx-bank-show small {
+  color: var(--muted);
+}
+.fx-bank-show {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fx-bank-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 420px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fx-bank-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-bank-item:hover {
+  background: var(--hover);
+}
+.fx-bank-item.current {
+  border-color: var(--border-strong);
+  background: var(--hover);
+  color: var(--text);
+}
+.fx-bank-item.free {
+  color: var(--muted);
+}
+.fx-bank-no {
+  width: 24px;
+  font-family: var(--font-head);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.fx-bank-item.current .fx-bank-no {
+  color: var(--accent);
+}
+.fx-bank-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.fx-bank-place input {
+  width: 64px;
+}
+.fx-bank-place small {
+  flex-basis: 100%;
+  color: var(--accent);
+}
+.fx-number {
+  font-family: var(--font-head);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  padding: 0 4px;
+}
+
+/* Scenes of the guitar preset. */
+.fx-scenes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.fx-scenes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.fx-scenes-head small {
+  color: var(--muted);
+}
+.fx-scene-buttons {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 760px) {
+  .fx-scene-buttons {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.fx-scene {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.fx-scene small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.fx-scene strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-scene.unused {
+  background: transparent;
+  color: var(--muted);
+}
+.fx-scene.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.fx-scene.active small {
+  color: var(--on-accent);
+}
+.fx-scene-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fx-scene-name small {
+  color: var(--muted);
+}
+.fx-scene-name input {
+  width: 220px;
+  max-width: 100%;
+}
+.fx-scene-dot {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.fx-knob {
+  position: relative;
+}
+.fx-knob.own output {
+  color: var(--accent);
+}
+.fx-knob-reset {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+/* MIDI: presets and scenes. */
+.midi-sound {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.midi-sound-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.midi-sound-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.midi-sound-fields small,
+.midi-sound-hold > small {
+  color: var(--muted);
+}
+.midi-sound-fields input {
+  width: 80px;
+}
+.midi-sound-hold {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.midi-sound-note {
+  margin: 0;
+  color: var(--accent);
+  font-size: 13px;
+}
+.sound-picked {
+  color: var(--accent-2);
+}

@@ -3,6 +3,16 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { loadAudioSettings, type AudioSettings } from './nativeAudio';
 import type { NativeEngine } from './nativeEngine';
 import { t } from './i18n';
+import {
+  applyScene,
+  normalizeScenes,
+  presetAt,
+  SCENE_COUNT,
+  sceneUsed,
+  stepBank,
+  stepScene,
+  type Scene,
+} from './presetBank';
 
 /**
  * Effects: presets and the library of amp models and impulse responses (Rust:
@@ -68,11 +78,20 @@ export type LinkSpec = {
   files?: Record<string, string>;
 };
 export type ChainSpec = { links: LinkSpec[]; levelDb?: number };
-export type Preset = { id: string; name: string; role: Role; chain: ChainSpec };
+export type Preset = {
+  id: string;
+  name: string;
+  role: Role;
+  chain: ChainSpec;
+  /** Guitar presets: the place from 1 to 99 that MIDI program changes call up. */
+  number?: number;
+  /** Scenes 1 to 8 (see presetBank.ts); scene 1 is the preset itself. */
+  scenes?: Scene[];
+};
 export type LibraryKind = 'model' | 'ir';
 export type LibraryItem = { id: string; name: string; kind: LibraryKind; detail: string; file: string };
-/** Preset ids by role; a missing role falls back to the project's default. */
-export type LoopSound = { guitar?: string; vocals?: string };
+/** Preset ids by role and the guitar preset's scene; a missing role falls back to the project's default. */
+export type LoopSound = { guitar?: string; vocals?: string; scene?: number };
 /** Device input (0 = input 1) of each role; null: the role has no input. */
 export type RoleInputs = Record<Role, number | null>;
 export type InputChain = { input: number; chain: ChainSpec };
@@ -97,7 +116,9 @@ export function loadBuiltins(): Promise<BuiltinInfo[]> {
   return builtins;
 }
 export async function loadPresets(): Promise<Preset[]> {
-  return isTauri() ? invoke<Preset[]>('fx_presets') : [];
+  if (!isTauri()) return [];
+  const presets = await invoke<Preset[]>('fx_presets');
+  return presets.map((preset) => ({ ...preset, scenes: normalizeScenes(preset.scenes) }));
 }
 export async function savePreset(preset: Preset): Promise<Preset> {
   const saved = await invoke<Preset>('fx_preset_save', { preset });
@@ -145,7 +166,10 @@ export function normalizeLoopSound(value: unknown): LoopSound | undefined {
     const id = v[role];
     if (typeof id === 'string' && id && id.length <= 100) sound[role] = id;
   }
-  return sound.guitar || sound.vocals ? sound : undefined;
+  const scene = v.scene;
+  if (typeof scene === 'number' && Number.isInteger(scene) && scene > 1 && scene <= SCENE_COUNT)
+    sound.scene = scene;
+  return sound.guitar || sound.vocals || sound.scene ? sound : undefined;
 }
 
 /** The presets that hold for a loop: its own, else the project's. */
@@ -155,12 +179,22 @@ export function soundFor(loop: LoopSound | undefined, project: LoopSound | undef
     const id = loop?.[role] ?? project?.[role];
     if (id) sound[role] = id;
   }
+  // A loop with its own guitar preset does not take the scene of the project's.
+  const scene = loop?.scene ?? (loop?.guitar ? undefined : project?.scene);
+  if (scene) sound.scene = scene;
   return sound;
 }
 
 /** `sound` with `role` set to `id` (none: removed); undefined when nothing is left. */
 export function withRole(sound: LoopSound | undefined, role: Role, id: string | null): LoopSound | undefined {
-  return normalizeLoopSound({ ...sound, [role]: id ?? undefined });
+  // Another guitar preset starts at its scene 1.
+  const scene = role === 'guitar' ? undefined : sound?.scene;
+  return normalizeLoopSound({ ...sound, [role]: id ?? undefined, scene });
+}
+
+/** `sound` with the guitar preset's scene `n` (1: the preset itself). */
+export function withScene(sound: LoopSound | undefined, n: number): LoopSound | undefined {
+  return normalizeLoopSound({ ...sound, scene: n > 1 ? n : undefined });
 }
 
 /** The chains the engine gets: one per role that has an input, a chain and is not bypassed. */
@@ -175,10 +209,30 @@ export function engineChains(
   for (const role of ROLES) {
     const input = inputs[role];
     if (input === null || bypass[role] || chains.some((c) => c.input === input)) continue;
-    const chain = preview[role] ?? presets.find((p) => p.id === chosen[role] && p.role === role)?.chain;
+    const preset = presets.find((p) => p.id === chosen[role] && p.role === role);
+    const scene = role === 'guitar' ? chosen.scene : undefined;
+    const chain = preview[role] ?? (preset && applyScene(preset.chain, preset.scenes, scene));
     if (chain && chain.links.some((link) => !link.bypass)) chains.push({ input, chain });
   }
   return chains;
+}
+
+/**
+ * The chains worth keeping ready in the engine: those heard now first, then those of the other
+ * loops (bypass aside, so that switching a role back on is quick too), each once.
+ */
+export function chainsToPrepare(presets: Preset[], sounds: LoopSound[], inputs: RoleInputs): ChainSpec[] {
+  const list: ChainSpec[] = [];
+  const keys = new Set<string>();
+  for (const sound of sounds) {
+    for (const { chain } of engineChains(presets, sound, inputs, {}, {})) {
+      const key = JSON.stringify(chain);
+      if (keys.has(key)) continue;
+      keys.add(key);
+      list.push(chain);
+    }
+  }
+  return list;
 }
 
 /** The inputs to hear live: those of the roles switched on, each once. */
@@ -314,12 +368,23 @@ export function useFx() {
 export function useSound({
   engine,
   loopSound,
+  loopSounds,
   projectSound,
+  songKey,
+  loopKey,
+  keepAcrossLoops,
   onError,
 }: {
   engine: NativeEngine | null;
   loopSound: LoopSound | undefined;
+  /** The sounds of all the song's loops, to have their chains ready. */
+  loopSounds: (LoopSound | undefined)[];
   projectSound: LoopSound | undefined;
+  /** The open song and the selected loop: a preset or scene called up by MIDI holds until they change. */
+  songKey: string | undefined;
+  loopKey: string | undefined;
+  /** A preset or scene called up by MIDI holds over loop changes, until the song changes. */
+  keepAcrossLoops: boolean;
   onError: (message: string) => void;
 }) {
   const fx = useFx();
@@ -333,7 +398,49 @@ export function useSound({
     window.addEventListener(PREVIEW, listener);
     return () => window.removeEventListener(PREVIEW, listener);
   }, []);
-  const chosen = useMemo(() => soundFor(loopSound, projectSound), [loopSound, projectSound]);
+  const fromLoop = useMemo(() => soundFor(loopSound, projectSound), [loopSound, projectSound]);
+  // What MIDI called up, for the song (and loop) it was called up in.
+  const pickKey = keepAcrossLoops ? `${songKey}` : `${songKey}|${loopKey}`;
+  const [pick, setPick] = useState<{ key: string; preset?: string; scene?: number }>({ key: '' });
+  const picked = pick.key === pickKey && (!!pick.preset || !!pick.scene);
+  const chosen = useMemo((): LoopSound => {
+    if (!picked) return fromLoop;
+    const guitar = pick.preset ?? fromLoop.guitar;
+    const scene = pick.scene ?? (pick.preset ? undefined : fromLoop.scene);
+    return { ...fromLoop, guitar, scene: scene && scene > 1 ? scene : undefined };
+  }, [picked, pick, fromLoop]);
+  const guitarPreset = fx.presets.find((p) => p.id === chosen.guitar && p.role === 'guitar');
+  /** MIDI: the guitar preset on place `number`; false when the place is empty. */
+  const pickNumber = useCallback(
+    (number: number) => {
+      const preset = presetAt(fx.presets, number);
+      if (preset) setPick({ key: pickKey, preset: preset.id });
+      return !!preset;
+    },
+    [fx.presets, pickKey],
+  );
+  const pickScene = useCallback(
+    (n: number) => {
+      if (!guitarPreset || !sceneUsed(guitarPreset.scenes, n)) return false;
+      setPick({ key: pickKey, preset: picked ? pick.preset : undefined, scene: n });
+      return true;
+    },
+    [guitarPreset, pickKey, picked, pick.preset],
+  );
+  const stepGuitarPreset = useCallback(
+    (by: 1 | -1) => {
+      const next = stepBank(fx.presets, chosen.guitar, by);
+      if (next) setPick({ key: pickKey, preset: next.id });
+    },
+    [fx.presets, chosen.guitar, pickKey],
+  );
+  const stepGuitarScene = useCallback(
+    (by: 1 | -1) => {
+      if (guitarPreset) pickScene(stepScene(guitarPreset, chosen.scene, by));
+    },
+    [guitarPreset, chosen.scene, pickScene],
+  );
+  const clearPick = useCallback(() => setPick({ key: '' }), []);
   const chains = useMemo(
     () => engineChains(fx.presets, chosen, fx.inputs, bypass, preview),
     [fx.presets, chosen, fx.inputs, bypass, preview],
@@ -342,6 +449,19 @@ export function useSound({
     if (!engine) return;
     engine.setFx(chains).catch((error: unknown) => onError(String(error)));
   }, [engine, chains, onError]);
+  const ready = useMemo(
+    () =>
+      chainsToPrepare(
+        fx.presets,
+        [chosen, ...loopSounds.map((sound) => soundFor(sound, projectSound))],
+        fx.inputs,
+      ),
+    [fx.presets, chosen, loopSounds, projectSound, fx.inputs],
+  );
+  useEffect(() => {
+    // Only quicker switching: a chain that fails here is reported when it is switched to.
+    engine?.prepareFx(ready).catch(() => undefined);
+  }, [engine, ready]);
   const toggleBypass = useCallback((role: Role) => setBypass((old) => ({ ...old, [role]: !old[role] })), []);
   // Monitoring starts off with every song: hearing yourself is switched on deliberately.
   const [monitor, setMonitor] = useState<Partial<Record<Role, boolean>>>({});
@@ -361,6 +481,21 @@ export function useSound({
     (role: Role) => setMonitor((old) => ({ ...old, [role]: !old[role] })),
     [],
   );
-  return { ...fx, chosen, bypass, toggleBypass, monitor, toggleMonitor, monitoring: monitored.length > 0 };
+  return {
+    ...fx,
+    chosen,
+    /** Whether the guitar's preset or scene was called up by MIDI, not chosen by the loop. */
+    picked,
+    pickNumber,
+    pickScene,
+    stepPreset: stepGuitarPreset,
+    stepScene: stepGuitarScene,
+    clearPick,
+    bypass,
+    toggleBypass,
+    monitor,
+    toggleMonitor,
+    monitoring: monitored.length > 0,
+  };
 }
 export type SoundState = ReturnType<typeof useSound>;

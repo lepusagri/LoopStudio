@@ -1,7 +1,9 @@
 import {
   describeTrigger,
   MIDI_ACTIONS,
+  programConflicts,
   unbind,
+  type MidiSoundPrefs,
   type MidiAction,
   type MidiPrefs,
   type MidiStatus,
@@ -70,6 +72,7 @@ export function MidiSettings({
         </p>
       )}
       {error && prefs.enabled && <p className="analysis-error">{error}</p>}
+      {prefs.enabled && <SoundByMidi prefs={prefs} onPrefs={onPrefs} />}
       {prefs.enabled && (
         <>
           <p>
@@ -114,5 +117,95 @@ export function MidiSettings({
         </>
       )}
     </section>
+  );
+}
+
+/** Guitar presets by program change and scenes by a controller. */
+function SoundByMidi({ prefs, onPrefs }: { prefs: MidiPrefs; onPrefs: (prefs: MidiPrefs) => void }) {
+  const sound = prefs.sound;
+  const set = (patch: Partial<MidiSoundPrefs>) => onPrefs({ ...prefs, sound: { ...sound, ...patch } });
+  const conflicts = sound.presets ? programConflicts(prefs) : [];
+  const label = (id: MidiAction) => t(MIDI_ACTIONS.find((a) => a.id === id)?.label ?? id);
+  return (
+    <div className="midi-sound">
+      <label className="checkbox">
+        <input type="checkbox" checked={sound.presets} onChange={(e) => set({ presets: e.target.checked })} />
+        {t('Call up guitar presets 1–99 by program change')}
+      </label>
+      <label className="checkbox">
+        <input type="checkbox" checked={sound.scenes} onChange={(e) => set({ scenes: e.target.checked })} />
+        {t('Call up scenes by a controller (value 0 = scene 1 … 7 = scene 8)')}
+      </label>
+      {(sound.presets || sound.scenes) && (
+        <div className="midi-sound-fields">
+          <label>
+            <small>{t('MIDI channel')}</small>
+            <select value={sound.channel} onChange={(e) => set({ channel: Number(e.target.value) })}>
+              <option value={0}>{t('Any channel')}</option>
+              {Array.from({ length: 16 }, (_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {t('Channel {number}', { number: i + 1 })}
+                </option>
+              ))}
+            </select>
+          </label>
+          {sound.presets && (
+            <label>
+              <small>{t('Numbering of the device')}</small>
+              <select
+                value={sound.firstIsOne ? 'one' : 'raw'}
+                onChange={(e) => set({ firstIsOne: e.target.value === 'one' })}
+              >
+                <option value="one">{t('Program 1 = preset 1 (as devices show it)')}</option>
+                <option value="raw">{t('Program value = preset number (raw)')}</option>
+              </select>
+            </label>
+          )}
+          {sound.scenes && (
+            <label>
+              <small>{t('Controller (CC) for scenes')}</small>
+              <input
+                type="number"
+                min={0}
+                max={127}
+                value={sound.sceneCc}
+                onChange={(e) =>
+                  set({ sceneCc: Math.max(0, Math.min(127, Math.round(Number(e.target.value)) || 0)) })
+                }
+              />
+            </label>
+          )}
+        </div>
+      )}
+      {(sound.presets || sound.scenes) && (
+        <div className="midi-sound-hold" role="radiogroup" aria-label={t('When the next loop comes')}>
+          <small>{t('When the next loop comes')}</small>
+          <label className="checkbox">
+            <input
+              type="radio"
+              checked={!sound.keepAcrossLoops}
+              onChange={() => set({ keepAcrossLoops: false })}
+            />
+            {t('The loop’s sound again (a preset called up holds until the loop or song changes)')}
+          </label>
+          <label className="checkbox">
+            <input
+              type="radio"
+              checked={sound.keepAcrossLoops}
+              onChange={() => set({ keepAcrossLoops: true })}
+            />
+            {t('Keep the preset called up until the song changes')}
+          </label>
+        </div>
+      )}
+      {conflicts.map(({ place, action }) => (
+        <p key={action} className="midi-sound-note">
+          {t('Program {number} is assigned to “{action}”: preset {number} cannot be called up by MIDI.', {
+            number: place,
+            action: label(action),
+          })}
+        </p>
+      ))}
+    </div>
   );
 }

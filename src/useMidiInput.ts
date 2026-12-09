@@ -18,11 +18,20 @@ export type MidiInputState = {
   raw?: string;
 };
 
-/** Connects to all MIDI inputs while enabled and reports each press of a control. */
-export function useMidiInput(enabled: boolean, onTrigger: (trigger: MidiTrigger) => void): MidiInputState {
+/**
+ * Connects to all MIDI inputs while enabled and reports each press of a control, and every
+ * message as it came (`onMessage`, e.g. for a controller's value).
+ */
+export function useMidiInput(
+  enabled: boolean,
+  onTrigger: (trigger: MidiTrigger) => void,
+  onMessage?: (data: Uint8Array) => void,
+): MidiInputState {
   const handler = useRef(onTrigger);
+  const messages = useRef(onMessage);
   useLayoutEffect(() => {
     handler.current = onTrigger;
+    messages.current = onMessage;
   });
   const [state, setState] = useState<MidiInputState>({ status: 'connecting', devices: [] });
   useEffect(() => {
@@ -39,6 +48,7 @@ export function useMidiInput(enabled: boolean, onTrigger: (trigger: MidiTrigger)
           lastRaw = now;
           setState((old) => ({ ...old, raw: formatMidiBytes(data) }));
         }
+        messages.current?.(data);
         const trigger = decode(data);
         if (trigger) handler.current(trigger);
       },

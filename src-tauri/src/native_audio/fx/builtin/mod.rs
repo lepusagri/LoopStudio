@@ -36,6 +36,14 @@ pub fn create(kind: &str) -> Option<Box<dyn Plugin>> {
     })
 }
 
+/// The parameters of the built-in plugin `kind`, in its order.
+pub fn params(kind: &str) -> Option<&'static [ParamInfo]> {
+    list()
+        .into_iter()
+        .find(|info| info.kind == kind)
+        .map(|info| info.params)
+}
+
 /// All built-in plugins, in the order a guitar usually runs through them.
 pub fn list() -> Vec<BuiltinInfo> {
     vec![

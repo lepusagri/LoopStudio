@@ -320,7 +320,7 @@
 }
 .loop-sound-row {
   display: grid;
-  grid-template-columns: minmax(120px, 220px) 140px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(120px, 220px) 140px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.4fr);
   align-items: center;
   gap: 12px;
   padding: 6px 10px;

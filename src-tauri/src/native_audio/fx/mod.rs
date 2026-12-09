@@ -15,6 +15,8 @@ pub mod commands;
 mod convolver;
 pub mod plugin;
 pub mod store;
+pub mod switch;
 pub mod wav;
 
 pub use chain::{Chain, ChainSpec};
+pub use switch::{FxSlot, Switch};

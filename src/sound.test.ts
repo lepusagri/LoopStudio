@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   chainSummary,
+  chainsToPrepare,
   engineChains,
   monitorInputs,
   newLink,
@@ -68,4 +69,19 @@ it('summarises the links that are on', () => {
   expect(
     chainSummary({ links: [{ kind: 'gate' }, { kind: 'eq', bypass: true }, { kind: 'x' }] }, [gate]),
   ).toBe('Noise gate › x');
+});
+
+it('keeps the chains of all loops ready once each, the current ones first', () => {
+  const lead: Preset = { id: 'c', name: 'Lead', role: 'guitar', chain: { links: [{ kind: 'eq' }] } };
+  const inputs = { guitar: 0, vocals: 1 };
+  const ready = chainsToPrepare(
+    [crunch, plate, lead],
+    [{ guitar: 'c' }, { guitar: 'a', vocals: 'b' }, { guitar: 'c' }, {}],
+    inputs,
+  );
+  expect(ready).toEqual([lead.chain, crunch.chain, plate.chain]);
+  // A role without an input needs no chain.
+  expect(
+    chainsToPrepare([crunch, plate], [{ guitar: 'a', vocals: 'b' }], { guitar: 0, vocals: null }),
+  ).toEqual([crunch.chain]);
 });

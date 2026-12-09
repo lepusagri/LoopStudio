@@ -32,6 +32,13 @@ pub struct Preset {
     pub role: Role,
     #[serde(default)]
     pub chain: ChainSpec,
+    /// The place from 1 to 99 that MIDI program changes call up (guitar presets).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u8>,
+    /// The scenes as the interface keeps them: scenes 2 to 8 switch links and change values of
+    /// the chain. Kept as they come; the engine only sees the chain a scene makes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scenes: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,6 +153,7 @@ pub fn save_preset(dir: &Path, mut preset: Preset) -> Result<Preset, String> {
         return Err(crate::tr!("Invalid preset", "Ungültiges Preset").into());
     }
     preset.name = name.to_string();
+    preset.number = preset.number.filter(|n| (1..=99).contains(n));
     let _guard = LOCK.lock().map_err(error)?;
     fs::create_dir_all(dir).map_err(error)?;
     if preset.id.is_empty() {
@@ -365,15 +373,29 @@ mod tests {
                 }],
                 level_db: -2.0,
             },
+            number: Some(7),
+            scenes: Some(
+                serde_json::json!([{ "name": "Clean" }, { "links": [{ "bypass": true }] }]),
+            ),
         };
         let saved = save_preset(dir.path(), preset.clone()).unwrap();
         assert!(valid_id(&saved.id));
         assert_eq!(saved.name, "Crunch · verse");
+        assert_eq!((saved.number, &saved.scenes), (Some(7), &preset.scenes));
+        let wrong = Preset {
+            number: Some(100),
+            ..preset.clone()
+        };
+        let wrong = save_preset(dir.path(), wrong).unwrap();
+        assert_eq!(wrong.number, None, "only places 1 to 99");
+        delete_preset(dir.path(), &wrong.id).unwrap();
         let vocals = save_preset(
             dir.path(),
             Preset {
                 role: Role::Vocals,
                 name: "Plate".into(),
+                number: None,
+                scenes: None,
                 ..preset.clone()
             },
         )

@@ -8,6 +8,7 @@
 //! original and the tracks wrap at the same song position without a gap.
 
 use super::feed::STEM_RATE;
+use super::fx::switch::{self, FxSlot, Switch};
 use super::fx::Chain;
 use super::monitor::MonitorFeed;
 use super::stretch::Stretch;
@@ -67,12 +68,18 @@ pub enum Command {
     /// A recorded take to hear along, or none.
     Take(Option<TakeSound>),
     TakeGains(Vec<f32>),
-    /// Effect chains for the take's tracks, by track (none: the track plays dry).
-    TakeFx(Vec<Option<Chain>>),
+    /// Effect chains for the take's tracks, by track, at once (a dry slot: the track plays
+    /// dry). Use it when the tracks change; [`Command::SwitchTakeFx`] fades.
+    TakeFx(Vec<FxSlot>),
+    /// Fades the take's chains to new ones, slot by slot.
+    SwitchTakeFx(Vec<Switch>),
     /// The monitored inputs, as the input callback hands them over (none: no monitoring).
     Monitor(Option<MonitorFeed>),
-    /// Effect chains for the monitored inputs, in the feed's channel order.
-    MonitorFx(Vec<Option<Chain>>),
+    /// Effect chains for the monitored inputs, in the feed's channel order, at once. Use it when
+    /// the feed changes; [`Command::SwitchMonitorFx`] fades.
+    MonitorFx(Vec<FxSlot>),
+    /// Fades the monitored inputs' chains to new ones, slot by slot.
+    SwitchMonitorFx(Vec<Switch>),
     /// Silences the recording and the tracks (to hear the take alone).
     SongMuted(bool),
     /// The tuner's end of a monitored input (none: the tuner is closed).
@@ -206,13 +213,18 @@ pub struct Player {
     take: Option<TakeSound>,
     take_gains: Vec<f32>,
     take_applied: Vec<f32>,
-    take_fx: Vec<Option<Chain>>,
+    take_fx: Vec<FxSlot>,
     take_stretch: Option<TakeStretch>,
     /// One take track before and after its chain.
     fx_left: Vec<f32>,
     fx_right: Vec<f32>,
+    /// The same through the chain fading out after a switch.
+    fx_old_left: Vec<f32>,
+    fx_old_right: Vec<f32>,
+    /// Chains done with, to be freed outside the callback (see [`Player::hand_trash`]).
+    trash: Vec<Chain>,
     monitor: Option<MonitorFeed>,
-    monitor_fx: Vec<Option<Chain>>,
+    monitor_fx: Vec<FxSlot>,
     monitor_input: Vec<f32>,
     song_muted: bool,
     tuner: Option<TunerTap>,
@@ -230,6 +242,25 @@ pub struct Player {
 fn grow(buffer: &mut Vec<f32>, len: usize) {
     if buffer.len() < len {
         buffer.resize(len, 0.0);
+    }
+}
+
+/// Fades each slot of `slots` as `switches` says; a chain for a slot that is not there any more
+/// (the inputs changed meanwhile) goes to `trash`.
+fn apply_switches(slots: &mut [FxSlot], switches: Vec<Switch>, len: usize, trash: &mut Vec<Chain>) {
+    for (i, change) in switches.into_iter().enumerate() {
+        match change {
+            Switch::Keep => {}
+            Switch::To(chain) => match slots.get_mut(i) {
+                Some(slot) => slot.switch(chain, len, trash),
+                None => trash.extend(chain),
+            },
+            Switch::Adjust(state) => {
+                if let Some(slot) = slots.get_mut(i) {
+                    slot.adjust(&state);
+                }
+            }
+        }
     }
 }
 
@@ -262,6 +293,9 @@ impl Player {
             take_stretch: None,
             fx_left: vec![0.0; 4096],
             fx_right: vec![0.0; 4096],
+            fx_old_left: vec![0.0; 4096],
+            fx_old_right: vec![0.0; 4096],
+            trash: Vec::with_capacity(16),
             monitor: None,
             monitor_fx: Vec::new(),
             monitor_input: vec![0.0; 2 * 4096],
@@ -275,6 +309,21 @@ impl Player {
             monitor_mix: Vec::new(),
             jam_input: Vec::new(),
         }
+    }
+
+    /// Frames a chain switch fades over.
+    fn fade_frames(&self) -> usize {
+        (switch::FADE_SECONDS * self.device_rate as f64) as usize
+    }
+
+    /// Whether chains wait to be freed (see [`Self::hand_trash`]).
+    pub fn has_trash(&self) -> bool {
+        !self.trash.is_empty()
+    }
+
+    /// Moves the chains done with into `bin`, which is emptied outside the callback.
+    pub fn hand_trash(&mut self, bin: &mut Vec<Chain>) {
+        bin.append(&mut self.trash);
     }
 
     pub fn duration(&self) -> f64 {
@@ -380,9 +429,23 @@ impl Player {
                 self.take = take;
             }
             Command::TakeGains(gains) => self.take_gains = gains,
-            Command::TakeFx(chains) => self.take_fx = chains,
+            Command::TakeFx(slots) => {
+                switch::clear(&mut self.take_fx, &mut self.trash);
+                self.take_fx = slots;
+            }
+            Command::SwitchTakeFx(switches) => {
+                let len = self.fade_frames();
+                apply_switches(&mut self.take_fx, switches, len, &mut self.trash);
+            }
             Command::Monitor(feed) => self.monitor = feed,
-            Command::MonitorFx(chains) => self.monitor_fx = chains,
+            Command::MonitorFx(slots) => {
+                switch::clear(&mut self.monitor_fx, &mut self.trash);
+                self.monitor_fx = slots;
+            }
+            Command::SwitchMonitorFx(switches) => {
+                let len = self.fade_frames();
+                apply_switches(&mut self.monitor_fx, switches, len, &mut self.trash);
+            }
             Command::SongMuted(muted) => self.song_muted = muted,
             Command::Tuner(tap) => self.tuner = tap,
             Command::Jam(link) => {
@@ -402,8 +465,8 @@ impl Player {
             }
             Command::Seek(time) => {
                 // A jump in the song: no tail of the old place in the take's chains.
-                for chain in self.take_fx.iter_mut().flatten() {
-                    chain.reset();
+                for slot in &mut self.take_fx {
+                    slot.reset(&mut self.trash);
                 }
                 let time = if self.playing {
                     self.inside(time)
@@ -735,6 +798,8 @@ impl Player {
         }
         grow(&mut self.fx_left, frames);
         grow(&mut self.fx_right, frames);
+        grow(&mut self.fx_old_left, frames);
+        grow(&mut self.fx_old_right, frames);
         for c in 0..channels {
             // An input opened only for the tuner is not heard and costs no chain.
             if self
@@ -749,8 +814,14 @@ impl Player {
                 *sample = input[i * channels + c];
             }
             let right = &mut self.fx_right[..frames];
-            match self.monitor_fx.get_mut(c).and_then(Option::as_mut) {
-                Some(chain) => chain.process(left, right),
+            match self.monitor_fx.get_mut(c) {
+                Some(slot) => slot.process(
+                    left,
+                    right,
+                    &mut self.fx_old_left,
+                    &mut self.fx_old_right,
+                    &mut self.trash,
+                ),
                 None => right.copy_from_slice(left),
             }
             for i in 0..frames {
@@ -912,6 +983,8 @@ impl Player {
         let per_song_second = take.rate as f64 / take.tempo;
         grow(&mut self.fx_left, frames);
         grow(&mut self.fx_right, frames);
+        grow(&mut self.fx_old_left, frames);
+        grow(&mut self.fx_old_right, frames);
         // At another tempo or pitch: all tracks through the stretcher at once.
         let stretched = match (&mut self.take_stretch, raw) {
             (Some(stretch), false) => Some(stretch.render(
@@ -977,8 +1050,14 @@ impl Player {
                 *sample = track[f] + (track[f + 1] - track[f]) * frac;
             }
             let right = &mut self.fx_right[..frames];
-            match self.take_fx.get_mut(t).and_then(Option::as_mut) {
-                Some(chain) => chain.process(left, right),
+            match self.take_fx.get_mut(t) {
+                Some(slot) => slot.process(
+                    left,
+                    right,
+                    &mut self.fx_old_left,
+                    &mut self.fx_old_right,
+                    &mut self.trash,
+                ),
                 None => right.copy_from_slice(left),
             }
             for i in 0..frames {
@@ -1302,7 +1381,7 @@ mod tests {
         let mut player = Player::new(original, rate);
         let (mut producer, consumer) = rtrb::RingBuffer::new(8192);
         player.apply(Command::Monitor(Some(MonitorFeed::new(consumer, 1))));
-        player.apply(Command::MonitorFx(vec![None]));
+        player.apply(Command::MonitorFx(switch::slots(vec![None])));
         let stats = Arc::new(JamStats::default());
         player.apply(Command::Jam(Some(JamLink {
             send: region.ring(Direction::ToNet),
@@ -1375,10 +1454,10 @@ mod tests {
             links: Vec::new(),
             level_db: -6.0206,
         };
-        player.apply(Command::MonitorFx(vec![
+        player.apply(Command::MonitorFx(switch::slots(vec![
             Some(Chain::build(&spec, rate).unwrap()),
             None,
-        ]));
+        ])));
         let mut out = vec![0f32; 2 * 128];
         // Nothing waiting yet: silence, not a half block.
         player.render(&mut out);
@@ -1418,10 +1497,10 @@ mod tests {
             links: Vec::new(),
             level_db: -6.0206,
         };
-        player.apply(Command::MonitorFx(vec![
+        player.apply(Command::MonitorFx(switch::slots(vec![
             Some(Chain::build(&spec, rate).unwrap()),
             None,
-        ]));
+        ])));
         // Input 2 is open only for the tuner: not heard.
         let (tap_producer, mut tap_consumer) = rtrb::RingBuffer::new(1024);
         player.apply(Command::Tuner(Some(TunerTap {
@@ -1476,14 +1555,18 @@ mod tests {
             level_db: -6.0206,
         };
         let chain = Chain::build(&spec, rate).unwrap();
-        player.apply(Command::TakeFx(vec![Some(chain)]));
+        player.apply(Command::TakeFx(switch::slots(vec![Some(chain)])));
         player.apply(Command::Play(0.0));
         let out = run(&mut player, 1.0, 480);
         let middle = (out.len() / 2) & !1;
         assert!((out[middle] - 0.25).abs() < 0.01, "{}", out[middle]);
         assert!((out[middle + 1] - 0.25).abs() < 0.01, "{}", out[middle + 1]);
         // Without a chain the track plays dry again.
-        player.apply(Command::TakeFx(vec![None]));
+        player.apply(Command::TakeFx(switch::slots(vec![None])));
+        assert!(
+            player.has_trash(),
+            "the chain is freed outside the callback"
+        );
         let out = run(&mut player, 0.5, 480);
         let middle = (out.len() / 2) & !1;
         assert!((out[middle] - 0.5).abs() < 0.01, "{}", out[middle]);

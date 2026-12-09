@@ -5,6 +5,7 @@
 
 use super::devices::{self, AudioSettings};
 use super::feed::Feed;
+use super::fx::switch::{self, prepared, FxSlot, Switch};
 use super::fx::{Chain, ChainSpec};
 use super::monitor::MonitorFeed;
 use super::player::{Command, JamLink, Original, Player, StemSource, TakeSound};
@@ -43,6 +44,8 @@ struct Control {
     busy_us: AtomicU64,
     audio_us: AtomicU64,
     peak: AtomicU64,
+    /// Chains the callback is done with; freed here, never on the audio thread.
+    trash: Mutex<Vec<Chain>>,
 }
 
 impl Control {
@@ -64,6 +67,25 @@ impl Control {
     fn send(&self, command: Command) {
         if let Ok(mut queue) = self.commands.lock() {
             queue.push(command);
+        }
+        self.empty_trash();
+    }
+
+    /// Frees the chains the callback handed back, leaving it room for the next ones.
+    fn empty_trash(&self) {
+        let done = match self.trash.lock() {
+            Ok(mut bin) if !bin.is_empty() => std::mem::replace(&mut *bin, Vec::with_capacity(16)),
+            _ => return,
+        };
+        drop(done);
+    }
+}
+
+/// In the callback, after rendering: hands the player's finished chains to `control`.
+fn hand_trash(player: &mut Player, control: &Control) {
+    if player.has_trash() {
+        if let Ok(mut bin) = control.trash.try_lock() {
+            player.hand_trash(&mut bin);
         }
     }
 }
@@ -97,6 +119,10 @@ pub struct Engine {
     tuner_running: Option<super::tuner::Tuner>,
     /// The inputs of the monitor feed the player has now, in its channel order.
     fed: Vec<u16>,
+    /// What each monitor slot and each take track runs through now (none: dry), so that a change
+    /// rebuilds only what changed.
+    monitor_specs: Vec<Option<ChainSpec>>,
+    take_specs: Vec<Option<ChainSpec>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -128,10 +154,10 @@ pub struct InputChain {
 static FX: Mutex<Vec<InputChain>> = Mutex::new(Vec::new());
 
 impl Engine {
-    /// Chains for the take's tracks at the device's rate; none where the input has no chain or
-    /// every link is off, so that such a track costs nothing.
-    fn take_chains(&self) -> Result<Vec<Option<Chain>>, String> {
-        self.chains_for(&self.take_inputs)
+    /// What the take's tracks should run through, as `FX` says now.
+    fn take_wanted(&self) -> Result<Vec<Option<ChainSpec>>, String> {
+        let fx = FX.lock().map_err(|e| e.to_string())?;
+        Ok(wanted_for(&fx, &self.take_inputs))
     }
 
     /// The inputs the monitor feed carries: the monitored ones, then the tuner's if it is not
@@ -146,11 +172,52 @@ impl Engine {
         inputs
     }
 
-    /// Chains for the monitor feed's inputs; the tuner's own input gets none (it is not heard).
-    fn monitor_chains(&self) -> Result<Vec<Option<Chain>>, String> {
-        let mut chains = self.chains_for(&self.monitoring)?;
-        chains.resize_with(self.monitored().len(), || None);
-        Ok(chains)
+    /// What the monitor feed's inputs should run through; the tuner's own input gets nothing
+    /// (it is not heard).
+    fn monitor_wanted(&self) -> Result<Vec<Option<ChainSpec>>, String> {
+        let fx = FX.lock().map_err(|e| e.to_string())?;
+        let mut wanted = wanted_for(&fx, &self.monitoring);
+        wanted.resize(self.monitored().len(), None);
+        Ok(wanted)
+    }
+
+    /// Hands the player the take's chains at once, as `FX` says now (dry on an error).
+    fn send_take_fx(&mut self) -> Result<(), String> {
+        let built = self
+            .take_wanted()
+            .and_then(|specs| Ok((build_all(&specs, self.sample_rate)?, specs)));
+        match built {
+            Ok((chains, specs)) => {
+                self.control.send(Command::TakeFx(switch::slots(chains)));
+                self.take_specs = specs;
+                Ok(())
+            }
+            Err(error) => {
+                self.control.send(Command::TakeFx(Vec::new()));
+                self.take_specs = Vec::new();
+                Err(error)
+            }
+        }
+    }
+
+    /// Hands the player the monitored inputs' chains at once, as `FX` says now (dry on an
+    /// error). For a new feed; [`native_engine_fx`] fades instead.
+    fn send_monitor_fx(&mut self) -> Result<(), String> {
+        let built = self
+            .monitor_wanted()
+            .and_then(|specs| Ok((build_all(&specs, self.sample_rate)?, specs)));
+        match built {
+            Ok((chains, specs)) => {
+                self.control.send(Command::MonitorFx(switch::slots(chains)));
+                self.monitor_specs = specs;
+                Ok(())
+            }
+            Err(error) => {
+                self.control.send(Command::MonitorFx(Vec::new()));
+                self.monitor_specs = Vec::new();
+                Err(error)
+            }
+        }
     }
 
     /// Hands the player a monitor feed for `inputs` (none: no monitoring).
@@ -184,21 +251,190 @@ impl Engine {
         self.control.send(Command::Tuner(tap));
     }
 
-    /// Chains for `inputs` (each its own, with its own state), in that order.
-    fn chains_for(&self, inputs: &[u16]) -> Result<Vec<Option<Chain>>, String> {
-        let fx = FX.lock().map_err(|e| e.to_string())?;
-        inputs
-            .iter()
-            .map(|input| {
-                let Some(entry) = fx.iter().find(|c| c.input == *input) else {
-                    return Ok(None);
-                };
-                let chain = Chain::build(&entry.chain, self.sample_rate)?;
-                let neutral_level = entry.chain.level_db == 0.0;
-                Ok((!chain.is_empty() || !neutral_level).then_some(chain))
-            })
-            .collect()
+    /// What changes if the chains become what `FX` says now: read here, built elsewhere.
+    fn switching(&self) -> Result<Switching, String> {
+        let part = |wanted: Vec<Option<ChainSpec>>, now: &[Option<ChainSpec>]| {
+            let all = now.len() != wanted.len();
+            let build = wanted
+                .iter()
+                .enumerate()
+                // Only switches or values changed: adjusted, not built.
+                .map(|(i, spec)| all || (now[i] != *spec && !adjustable(&now[i], spec)))
+                .collect();
+            Part {
+                wanted,
+                build,
+                chains: Vec::new(),
+            }
+        };
+        Ok(Switching {
+            engine: self.id,
+            rate: self.sample_rate,
+            fed: self.fed.clone(),
+            take_inputs: self.take_inputs.clone(),
+            monitor: if self.fed.is_empty() {
+                None
+            } else {
+                Some(part(self.monitor_wanted()?, &self.monitor_specs))
+            },
+            take: part(self.take_wanted()?, &self.take_specs),
+        })
     }
+
+    /// Hands the player what `switching` built: fading where the slots are the same as when it
+    /// was planned, at once where they are new. Slots changed meanwhile by a newer call stay.
+    fn switch(&mut self, switching: Switching) -> Result<(), String> {
+        let rate = self.sample_rate;
+        if switching.take_inputs == self.take_inputs {
+            match handover(&mut self.take_specs, switching.take, rate)? {
+                Handover::All(slots) => self.control.send(Command::TakeFx(slots)),
+                Handover::Fade(switches) => self.control.send(Command::SwitchTakeFx(switches)),
+                Handover::Nothing => {}
+            }
+        }
+        if let Some(monitor) = switching.monitor.filter(|_| switching.fed == self.fed) {
+            match handover(&mut self.monitor_specs, monitor, rate)? {
+                Handover::All(slots) => self.control.send(Command::MonitorFx(slots)),
+                Handover::Fade(switches) => self.control.send(Command::SwitchMonitorFx(switches)),
+                Handover::Nothing => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What `inputs` should run through, from `fx`: none where an input has no chain, or every link
+/// is off and the level neutral (such an input costs nothing).
+fn wanted_for(fx: &[InputChain], inputs: &[u16]) -> Vec<Option<ChainSpec>> {
+    inputs
+        .iter()
+        .map(|input| {
+            let spec = &fx.iter().find(|c| c.input == *input)?.chain;
+            let silent = spec.links.iter().all(|link| link.bypass) && spec.level_db == 0.0;
+            (!silent).then(|| spec.clone())
+        })
+        .collect()
+}
+
+/// Chains for `specs` at `rate` (ready ones where there are). Slow: loads files.
+fn build_all(specs: &[Option<ChainSpec>], rate: u32) -> Result<Vec<Option<Chain>>, String> {
+    specs
+        .iter()
+        .map(|spec| spec.as_ref().map(|s| prepared::obtain(s, rate)).transpose())
+        .collect()
+}
+
+/// The monitored inputs' or the take tracks' part of a switch.
+struct Part {
+    wanted: Vec<Option<ChainSpec>>,
+    /// Which slots get a new chain (the others keep theirs).
+    build: Vec<bool>,
+    /// Built, slot by slot: none where nothing was built.
+    chains: Vec<Option<Option<Chain>>>,
+}
+
+/// A change of chains on its way: planned under the engine's lock, built outside it.
+struct Switching {
+    engine: u64,
+    rate: u32,
+    fed: Vec<u16>,
+    take_inputs: Vec<u16>,
+    monitor: Option<Part>,
+    take: Part,
+}
+
+impl Switching {
+    /// Builds the new chains. Slow (loads files): not under the engine's lock.
+    fn build(mut self) -> Result<Self, String> {
+        let rate = self.rate;
+        let build = |part: &mut Part| -> Result<(), String> {
+            part.chains = part
+                .wanted
+                .iter()
+                .zip(&part.build)
+                .map(|(spec, &build)| {
+                    if !build {
+                        return Ok(None);
+                    }
+                    let chain = spec
+                        .as_ref()
+                        .map(|s| prepared::obtain(s, rate))
+                        .transpose()?;
+                    Ok(Some(chain))
+                })
+                .collect::<Result<_, String>>()?;
+            Ok(())
+        };
+        if let Some(monitor) = &mut self.monitor {
+            build(monitor)?;
+        }
+        build(&mut self.take)?;
+        Ok(self)
+    }
+}
+
+enum Handover {
+    /// Slots for every input, at once: the player had none that fit.
+    All(Vec<FxSlot>),
+    Fade(Vec<Switch>),
+    Nothing,
+}
+
+/// How the player gets `part`, with `now` (what runs) brought up to date. A slot already running
+/// what is wanted keeps its chain; one a newer call changed meanwhile is built now.
+fn handover(now: &mut Vec<Option<ChainSpec>>, part: Part, rate: u32) -> Result<Handover, String> {
+    let all = now.len() != part.wanted.len();
+    let mut changes = Vec::with_capacity(part.wanted.len());
+    let mut changed = false;
+    let built = part
+        .chains
+        .into_iter()
+        .chain(std::iter::repeat_with(|| None));
+    for (i, (spec, built)) in part.wanted.iter().zip(built).enumerate() {
+        if !all && now[i] == *spec {
+            changes.push(Switch::Keep);
+            continue;
+        }
+        changed = true;
+        if let (false, Some(wanted)) = (all, spec) {
+            if adjustable(&now[i], spec) {
+                changes.push(Switch::Adjust(wanted.state()?));
+                continue;
+            }
+        }
+        let chain = match built {
+            Some(chain) => chain,
+            None => spec
+                .as_ref()
+                .map(|s| prepared::obtain(s, rate))
+                .transpose()?,
+        };
+        changes.push(Switch::To(chain));
+    }
+    *now = part.wanted;
+    Ok(if all {
+        let chains = changes.into_iter().map(|change| match change {
+            Switch::To(chain) => chain,
+            Switch::Keep | Switch::Adjust(_) => None,
+        });
+        Handover::All(switch::slots(chains.collect()))
+    } else if changed {
+        Handover::Fade(changes)
+    } else {
+        Handover::Nothing
+    })
+}
+
+/// Whether a slot running `now` gets to `wanted` by switches and values alone.
+fn adjustable(now: &Option<ChainSpec>, wanted: &Option<ChainSpec>) -> bool {
+    matches!((now, wanted), (Some(now), Some(wanted)) if now.same_structure(wanted))
+}
+
+/// Builds what is to be kept ready at `rate`, in the background.
+fn refill_soon(rate: u32) {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = prepared::refill(rate);
+    });
 }
 
 impl Drop for Engine {
@@ -507,6 +743,7 @@ fn duplex_work(
             recorder::feed_tap(&tap, input, in_channels);
             let frames = frames.min(stereo.len() / 2);
             player.render(&mut stereo[..2 * frames]);
+            hand_trash(&mut player, &control);
             for (i, frame) in out.chunks_mut(out_channels).take(frames).enumerate() {
                 for (c, sample) in frame.iter_mut().enumerate() {
                     let value = if c == output {
@@ -575,6 +812,7 @@ fn build<T: SizedSample + FromSample<f32>>(
                     stereo.resize(2 * frames, 0.0);
                 }
                 player.render(&mut stereo[..2 * frames]);
+                hand_trash(&mut player, &control);
                 for (i, frame) in data.chunks_mut(channels).enumerate() {
                     for (c, sample) in frame.iter_mut().enumerate() {
                         let value = if c == output {
@@ -674,6 +912,7 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         busy_us: AtomicU64::new(0),
         audio_us: AtomicU64::new(0),
         peak: AtomicU64::new(0),
+        trash: Mutex::new(Vec::with_capacity(16)),
     });
     let (stop_tx, stop_rx) = mpsc::channel();
     let (opened_tx, opened_rx) = mpsc::channel();
@@ -718,6 +957,8 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         tuner: None,
         tuner_running: None,
         fed: Vec::new(),
+        monitor_specs: Vec::new(),
+        take_specs: Vec::new(),
     });
     // A running jam goes on with the new song.
     crate::jam::engine_opened(&app);
@@ -748,6 +989,7 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
                 reported_stems = true;
                 let _ = events.emit("native-audio-stems-error", serde_json::json!({}));
             }
+            control.empty_trash();
             drop(control);
             thread::sleep(Duration::from_millis(33));
         }
@@ -950,8 +1192,7 @@ pub async fn native_record_start(
     engine.recorder = Some(recorder);
     if let Some(feed) = feed {
         engine.feed_monitor(Some(feed), &monitoring);
-        let chains = engine.monitor_chains().unwrap_or_default();
-        engine.control.send(Command::MonitorFx(chains));
+        let _ = engine.send_monitor_fx();
     }
     engine.send_tuner(&app);
     Ok(recording)
@@ -996,16 +1237,7 @@ fn monitor_usb(app: &tauri::AppHandle, engine: &mut Engine, slot: &UsbTap) -> Re
     };
     engine.feed_monitor(Some(feed), &inputs);
     engine.send_tuner(app);
-    match engine.monitor_chains() {
-        Ok(chains) => {
-            engine.control.send(Command::MonitorFx(chains));
-            Ok(())
-        }
-        Err(error) => {
-            engine.control.send(Command::MonitorFx(Vec::new()));
-            Err(error)
-        }
-    }
+    engine.send_monitor_fx()
 }
 
 /// Opens the input for monitoring alone, as the engine's `monitoring` says (nothing while a
@@ -1064,21 +1296,11 @@ async fn restart_monitor(app: &tauri::AppHandle) -> Result<(), String> {
     if engine.recorder.is_some() || engine.monitored() != inputs || engine.monitor_input.is_some() {
         return Ok(());
     }
-    let chains = engine.monitor_chains();
     engine.monitor_input = Some(input);
     engine.feed_monitor(Some(feed), &inputs);
     engine.send_tuner(app);
-    match chains {
-        Ok(chains) => {
-            engine.control.send(Command::MonitorFx(chains));
-            Ok(())
-        }
-        // Heard dry; the message says why (e.g. an amp model at another rate).
-        Err(error) => {
-            engine.control.send(Command::MonitorFx(Vec::new()));
-            Err(error)
-        }
-    }
+    // On an error heard dry; the message says why (e.g. an amp model at another rate).
+    engine.send_monitor_fx()
 }
 
 /// Hears `inputs` (device channels, 0 = input 1) live through their chains; empty: stops.
@@ -1192,38 +1414,78 @@ pub async fn native_engine_take(
     let mut engine = state.0.lock().map_err(|e| e.to_string())?;
     let engine = engine.as_mut().ok_or("no engine")?;
     engine.take_inputs = inputs;
-    let chains = engine.take_chains();
     engine.control.send(Command::Take(sound));
-    match chains {
-        Ok(chains) => {
-            engine.control.send(Command::TakeFx(chains));
-            Ok(())
-        }
-        Err(error) => {
-            engine.control.send(Command::TakeFx(Vec::new()));
-            Err(error)
-        }
-    }
+    engine.send_take_fx()
 }
+
+/// Counts the calls of [`native_engine_fx`]: an older call that finishes late changes nothing.
+static FX_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Sets the effect chains by input. A take's tracks run through the chain of their input; the
 /// chains also hold for the songs opened later. Works without an open engine too.
+///
+/// Only inputs whose chain changed get a new one, built in the background (or taken ready, see
+/// [`native_fx_prepare`]) while the old one goes on sounding; then the player fades over. So a
+/// preset change neither drops out nor clicks, and the other input keeps its tails.
 #[tauri::command]
-pub fn native_engine_fx(
-    state: tauri::State<'_, NativeEngineState>,
+pub async fn native_engine_fx(
+    app: tauri::AppHandle,
     chains: Vec<InputChain>,
 ) -> Result<(), String> {
-    *FX.lock().map_err(|e| e.to_string())? = chains;
-    let engine = state.0.lock().map_err(|e| e.to_string())?;
-    if let Some(engine) = engine.as_ref() {
-        let built = engine.take_chains()?;
-        engine.control.send(Command::TakeFx(built));
-        if !engine.fed.is_empty() {
-            let built = engine.monitor_chains()?;
-            engine.control.send(Command::MonitorFx(built));
+    let generation = {
+        let mut fx = FX.lock().map_err(|e| e.to_string())?;
+        *fx = chains;
+        FX_GENERATION.fetch_add(1, Ordering::SeqCst) + 1
+    };
+    let switching = {
+        let state = app.state::<NativeEngineState>();
+        let engine = state.0.lock().map_err(|e| e.to_string())?;
+        match engine.as_ref() {
+            Some(engine) => engine.switching()?,
+            None => return Ok(()),
         }
-    }
+    };
+    let built = tauri::async_runtime::spawn_blocking(move || switching.build())
+        .await
+        .map_err(|e| e.to_string())??;
+    let rate = {
+        let state = app.state::<NativeEngineState>();
+        let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+        let Some(engine) = engine.as_mut() else {
+            return Ok(());
+        };
+        // A newer call or another engine: what was built here is freed unused.
+        if FX_GENERATION.load(Ordering::SeqCst) != generation || engine.id != built.engine {
+            return Ok(());
+        }
+        engine.switch(built)?;
+        engine.sample_rate
+    };
+    // A ready chain may have been used up: have the next one ready.
+    refill_soon(rate);
     Ok(())
+}
+
+/// Keeps chains for `chains` ready (at most [`prepared::MAX`]; the presets of the song's loops),
+/// so that switching to one of them loads nothing. Built in the background at the open engine's
+/// rate; without an engine they are built when the chains are set next.
+#[tauri::command]
+pub async fn native_fx_prepare(
+    app: tauri::AppHandle,
+    chains: Vec<ChainSpec>,
+) -> Result<(), String> {
+    prepared::want(chains);
+    let rate = {
+        let state = app.state::<NativeEngineState>();
+        let engine = state.0.lock().map_err(|e| e.to_string())?;
+        match engine.as_ref() {
+            Some(engine) => engine.sample_rate,
+            None => return Ok(()),
+        }
+    };
+    tauri::async_runtime::spawn_blocking(move || prepared::refill(rate))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// The open engine's device and mode, if any.

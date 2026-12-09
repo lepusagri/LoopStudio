@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { EngineLoop, PlaybackEngine } from './audioEngine';
 import type { StemSource } from './stemStream';
-import type { InputChain } from './sound';
+import type { ChainSpec, InputChain } from './sound';
 import { ensureMicrophone } from './microphone';
 import { loadAudioSettings } from './nativeAudio';
 import { attachUsbAudio, usbAudioAvailable } from './usbAudio';
@@ -41,6 +41,7 @@ export class NativeEngine implements PlaybackEngine {
   private take = '';
   private takeGains = '';
   private fx = '';
+  private prepared = '';
   private monitor = '';
   private onMonitorError: ((message: string) => void) | null = null;
   /** Clicks left in a running count-in (0: none). */
@@ -197,6 +198,21 @@ export class NativeEngine implements PlaybackEngine {
     } catch (error) {
       // Tried again with the next change.
       this.fx = '';
+      throw error;
+    }
+  }
+  /**
+   * Keeps chains ready that may be switched to soon (the presets of the song's loops, the
+   * current ones first), so that switching to one loads nothing.
+   */
+  async prepareFx(chains: ChainSpec[]): Promise<void> {
+    const key = JSON.stringify(chains);
+    if (key === this.prepared || this.closed) return;
+    this.prepared = key;
+    try {
+      await invoke('native_fx_prepare', { chains });
+    } catch (error) {
+      this.prepared = '';
       throw error;
     }
   }

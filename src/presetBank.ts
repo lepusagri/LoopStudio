@@ -1,0 +1,280 @@
+import type { ChainSpec, LinkSpec, Preset } from './sound';
+
+/**
+ * Preset places and scenes. Guitar presets have a place from 1 to 99 that MIDI program changes
+ * call up. Scene 1 is the preset itself; scenes 2 to 8 switch links on or off and change values
+ * of the same chain (never its effects or files), so the engine changes them without loading
+ * anything.
+ */
+export const PLACES = 99;
+export const SCENE_COUNT = 8;
+
+/** What a scene changes in one link; missing values are the preset's. */
+export type SceneLink = { bypass?: boolean; params?: Record<string, number> };
+/** A scene: its name and what it changes, link by link in the chain's order. */
+export type Scene = { name?: string; links?: (SceneLink | null)[]; levelDb?: number };
+
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/** Validates stored scenes; undefined when there are none. */
+export function normalizeScenes(value: unknown): Scene[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const scenes = value.slice(0, SCENE_COUNT).map((raw): Scene => {
+    const v = (raw ?? {}) as Record<string, unknown>;
+    const scene: Scene = {};
+    if (typeof v.name === 'string' && v.name.trim()) scene.name = v.name.trim().slice(0, 40);
+    if (finite(v.levelDb)) scene.levelDb = v.levelDb;
+    if (Array.isArray(v.links))
+      scene.links = v.links.slice(0, 32).map((l) => {
+        if (!l || typeof l !== 'object') return null;
+        const link = l as Record<string, unknown>;
+        const out: SceneLink = {};
+        if (typeof link.bypass === 'boolean') out.bypass = link.bypass;
+        if (link.params && typeof link.params === 'object') {
+          const params = Object.entries(link.params as Record<string, unknown>).filter(([, x]) => finite(x));
+          if (params.length) out.params = Object.fromEntries(params) as Record<string, number>;
+        }
+        return out.bypass === undefined && !out.params ? null : out;
+      });
+    return scene;
+  });
+  return tidy(scenes);
+}
+
+/** Without empty scenes at the end and empty link entries; undefined when nothing is left. */
+function tidy(scenes: Scene[]): Scene[] | undefined {
+  const out = scenes.map((scene) => {
+    const links = scene.links?.map((l) => (l && (l.bypass !== undefined || l.params) ? l : null));
+    while (links?.length && !links[links.length - 1]) links.pop();
+    const next: Scene = { ...scene };
+    if (links?.length) next.links = links;
+    else delete next.links;
+    return next;
+  });
+  const empty = (s: Scene) => !s.name && !s.links && s.levelDb === undefined;
+  while (out.length && empty(out[out.length - 1])) out.pop();
+  return out.length ? out : undefined;
+}
+
+/** The chain scene `n` (1 to 8) makes of `chain`. */
+export function applyScene(chain: ChainSpec, scenes: Scene[] | undefined, n: number | undefined): ChainSpec {
+  const scene = n && n > 1 ? scenes?.[n - 1] : undefined;
+  if (!scene) return chain;
+  return {
+    ...chain,
+    levelDb: scene.levelDb ?? chain.levelDb,
+    links: chain.links.map((link, i) => {
+      const own = scene.links?.[i];
+      if (!own) return link;
+      return {
+        ...link,
+        bypass: own.bypass ?? link.bypass,
+        params: own.params ? { ...link.params, ...own.params } : link.params,
+      };
+    }),
+  };
+}
+
+export function sceneName(scenes: Scene[] | undefined, n: number): string {
+  return scenes?.[n - 1]?.name ?? '';
+}
+
+/** Whether scene `n` exists: scene 1 always, the others when named or changing something. */
+export function sceneUsed(scenes: Scene[] | undefined, n: number): boolean {
+  if (n === 1) return true;
+  const scene = scenes?.[n - 1];
+  return !!scene && (!!scene.name || !!scene.links?.some(Boolean) || scene.levelDb !== undefined);
+}
+
+/** The scenes of `preset` that exist, by number. */
+export function usedScenes(preset: Preset | undefined): number[] {
+  const list: number[] = [];
+  for (let n = 1; n <= SCENE_COUNT; n++) if (sceneUsed(preset?.scenes, n)) list.push(n);
+  return list;
+}
+
+/** "Scene 3 · Lead" style label parts. */
+export function sceneLabel(scenes: Scene[] | undefined, n: number, word: string): string {
+  const name = sceneName(scenes, n);
+  return name ? `${word} ${n} · ${name}` : `${word} ${n}`;
+}
+
+function withScene(
+  scenes: Scene[] | undefined,
+  n: number,
+  change: (scene: Scene) => Scene,
+): Scene[] | undefined {
+  const list = [...(scenes ?? [])];
+  while (list.length < n) list.push({});
+  list[n - 1] = change({ ...list[n - 1] });
+  return tidy(list);
+}
+
+const sameValue = (link: LinkSpec, id: string, value: number, defaults: Record<string, number>) =>
+  (link.params?.[id] ?? defaults[id]) === value;
+
+/**
+ * Changes link `index` in scene `n` (2 to 8): its switch and values. A value equal to the preset's
+ * is no change of the scene and is dropped. `defaults` are the plugin's default values.
+ */
+export function editScene(
+  chain: ChainSpec,
+  scenes: Scene[] | undefined,
+  n: number,
+  index: number,
+  patch: SceneLink,
+  defaults: Record<string, number> = {},
+): Scene[] | undefined {
+  const base = chain.links[index];
+  if (!base || n < 2) return scenes;
+  return withScene(scenes, n, (scene) => {
+    const links = [...(scene.links ?? [])];
+    while (links.length <= index) links.push(null);
+    const own: SceneLink = { ...links[index] };
+    if (patch.bypass !== undefined) {
+      if (patch.bypass === !!base.bypass) delete own.bypass;
+      else own.bypass = patch.bypass;
+    }
+    if (patch.params) {
+      const params = { ...own.params };
+      for (const [id, value] of Object.entries(patch.params)) {
+        if (sameValue(base, id, value, defaults)) delete params[id];
+        else params[id] = value;
+      }
+      if (Object.keys(params).length) own.params = params;
+      else delete own.params;
+    }
+    links[index] = own;
+    return { ...scene, links };
+  });
+}
+
+/** Scene `n`'s own level (none: the preset's). */
+export function setSceneLevel(
+  chain: ChainSpec,
+  scenes: Scene[] | undefined,
+  n: number,
+  levelDb: number,
+): Scene[] | undefined {
+  if (n < 2) return scenes;
+  return withScene(scenes, n, (scene) => {
+    const next = { ...scene };
+    if (levelDb === (chain.levelDb ?? 0)) delete next.levelDb;
+    else next.levelDb = levelDb;
+    return next;
+  });
+}
+
+/** What scene `n` changes in link `index`: whether its switch, and which values. */
+export function sceneChanges(scenes: Scene[] | undefined, n: number, index: number) {
+  const own = n > 1 ? scenes?.[n - 1]?.links?.[index] : undefined;
+  return { bypass: own?.bypass !== undefined, params: Object.keys(own?.params ?? {}) };
+}
+
+/** Scene `n` without its own value `id` of link `index` (or its own switch, for "bypass"). */
+export function resetInScene(
+  scenes: Scene[] | undefined,
+  n: number,
+  index: number,
+  id: string,
+): Scene[] | undefined {
+  if (n < 2 || !scenes?.[n - 1]) return scenes;
+  return withScene(scenes, n, (scene) => {
+    const links = [...(scene.links ?? [])];
+    const own: SceneLink = { ...links[index] };
+    if (id === 'bypass') delete own.bypass;
+    else if (own.params) {
+      const params = { ...own.params };
+      delete params[id];
+      own.params = Object.keys(params).length ? params : undefined;
+      if (!own.params) delete own.params;
+    }
+    links[index] = own;
+    return { ...scene, links };
+  });
+}
+
+export function renameScene(scenes: Scene[] | undefined, n: number, name: string): Scene[] | undefined {
+  return withScene(scenes, n, (scene) => {
+    const next = { ...scene };
+    // Kept as typed (spaces between words come one key at a time); trimmed when read back.
+    if (name.trim()) next.name = name.slice(0, 40);
+    else delete next.name;
+    return next;
+  });
+}
+
+/** The scenes after a link moved from `from` to `to`: each keeps what it changes in that link. */
+export function moveInScenes(scenes: Scene[] | undefined, from: number, to: number): Scene[] | undefined {
+  if (!scenes) return scenes;
+  return tidy(
+    scenes.map((scene) => {
+      if (!scene.links) return scene;
+      const links = [...scene.links];
+      while (links.length <= Math.max(from, to)) links.push(null);
+      const [moved] = links.splice(from, 1);
+      links.splice(to, 0, moved);
+      return { ...scene, links };
+    }),
+  );
+}
+
+/** The scenes after link `index` was removed. */
+export function removeFromScenes(scenes: Scene[] | undefined, index: number): Scene[] | undefined {
+  if (!scenes) return scenes;
+  return tidy(
+    scenes.map((scene) =>
+      scene.links ? { ...scene, links: scene.links.filter((_, i) => i !== index) } : scene,
+    ),
+  );
+}
+
+/** "07 · Crunch" for a numbered preset, else its name. */
+export function presetLabel(preset: Preset): string {
+  return preset.number ? `${String(preset.number).padStart(2, '0')} · ${preset.name}` : preset.name;
+}
+
+/** The guitar presets in the order of their places; those without one after, by name. */
+export function guitarBank(presets: Preset[]): Preset[] {
+  return presets
+    .filter((p) => p.role === 'guitar')
+    .sort((x, y) => (x.number ?? 1000) - (y.number ?? 1000) || x.name.localeCompare(y.name));
+}
+
+export function presetAt(presets: Preset[], number: number): Preset | undefined {
+  return presets.find((p) => p.role === 'guitar' && p.number === number);
+}
+
+/** The lowest free place, if any. */
+export function freePlace(presets: Preset[]): number | undefined {
+  for (let n = 1; n <= PLACES; n++) if (!presetAt(presets, n)) return n;
+  return undefined;
+}
+
+/**
+ * Puts `preset` on place `to`. Returns the presets to save: it, and the one that was there, which
+ * gets its old place (or none).
+ */
+export function movePlace(presets: Preset[], preset: Preset, to: number): Preset[] {
+  if (preset.role !== 'guitar' || to < 1 || to > PLACES || preset.number === to) return [];
+  const there = presetAt(presets, to);
+  const moved: Preset = { ...preset, number: to };
+  if (!there || there.id === preset.id) return [moved];
+  return [moved, { ...there, number: preset.number }];
+}
+
+/** The guitar preset `by` places after (or before) `id`, round the bank. */
+export function stepBank(presets: Preset[], id: string | undefined, by: 1 | -1): Preset | undefined {
+  const bank = guitarBank(presets);
+  if (!bank.length) return undefined;
+  const at = bank.findIndex((p) => p.id === id);
+  const next = at < 0 ? (by > 0 ? 0 : bank.length - 1) : (at + by + bank.length) % bank.length;
+  return bank[next];
+}
+
+/** The next (or previous) scene of `preset` that exists, round them. */
+export function stepScene(preset: Preset | undefined, scene: number | undefined, by: 1 | -1): number {
+  const used = usedScenes(preset);
+  const at = used.indexOf(scene ?? 1);
+  return used[(Math.max(0, at) + by + used.length) % used.length] ?? 1;
+}

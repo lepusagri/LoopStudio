@@ -3,8 +3,12 @@ import {
   actionFor,
   bind,
   createMidiDecoder,
+  defaultMidiPrefs,
+  defaultSoundPrefs,
   describeTrigger,
   normalizeMidiPrefs,
+  programConflicts,
+  soundMessage,
   unbind,
   type MidiTrigger,
 } from './midiControl';
@@ -61,6 +65,39 @@ it('drops broken stored bindings', () => {
       enabled: true,
       bindings: { playPause: { kind: 'cc', channel: 1, number: 64 }, markA: { kind: 'x' }, nope: 1 },
     }),
-  ).toEqual({ enabled: true, bindings: { playPause: { kind: 'cc', channel: 1, number: 64 } } });
-  expect(normalizeMidiPrefs(null)).toEqual({ enabled: false, bindings: {} });
+  ).toEqual({
+    enabled: true,
+    bindings: { playPause: { kind: 'cc', channel: 1, number: 64 } },
+    sound: defaultSoundPrefs(),
+  });
+  expect(normalizeMidiPrefs(null)).toEqual(defaultMidiPrefs());
+  expect(normalizeMidiPrefs({ sound: { presets: true, channel: 17, sceneCc: 20 } }).sound).toEqual({
+    ...defaultSoundPrefs(),
+    presets: true,
+    sceneCc: 20,
+  });
+});
+
+it('calls up guitar presets by program change and scenes by a controller value', () => {
+  const prefs = {
+    ...defaultMidiPrefs(),
+    sound: { ...defaultSoundPrefs(), presets: true, scenes: true },
+  };
+  // Program 7 as devices show it is the byte 6.
+  expect(soundMessage(prefs, [0xc0, 6])).toEqual({ preset: 7 });
+  expect(soundMessage({ ...prefs, sound: { ...prefs.sound, firstIsOne: false } }, [0xc0, 6])).toEqual({
+    preset: 6,
+  });
+  expect(soundMessage(prefs, [0xc1, 6])).toBeNull();
+  expect(soundMessage({ ...prefs, sound: { ...prefs.sound, channel: 0 } }, [0xc1, 6])).toEqual({ preset: 7 });
+  expect(soundMessage(prefs, [0xc0, 99])).toBeNull();
+  expect(soundMessage(prefs, [0xb0, 34, 0])).toEqual({ scene: 1 });
+  expect(soundMessage(prefs, [0xb0, 34, 2])).toEqual({ scene: 3 });
+  expect(soundMessage(prefs, [0xb0, 34, 8])).toBeNull();
+  expect(soundMessage(prefs, [0xb0, 35, 2])).toBeNull();
+  expect(soundMessage({ ...prefs, sound: defaultSoundPrefs() }, [0xc0, 6])).toBeNull();
+  // A program assigned to an action stays with it.
+  const bound = { ...prefs, bindings: { nextSong: { kind: 'program' as const, channel: 1, number: 3 } } };
+  expect(soundMessage(bound, [0xc0, 3])).toBeNull();
+  expect(programConflicts(bound)).toEqual([{ place: 4, action: 'nextSong' }]);
 });

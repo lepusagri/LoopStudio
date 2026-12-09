@@ -474,6 +474,7 @@ pub fn run() {
             native_audio::engine::native_engine_stems,
             native_audio::engine::native_engine_take,
             native_audio::engine::native_engine_fx,
+            native_audio::engine::native_fx_prepare,
             native_audio::engine::native_monitor,
             native_audio::engine::native_tuner,
             usb_audio::usb_audio_start,
