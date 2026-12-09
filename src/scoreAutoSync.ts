@@ -29,7 +29,11 @@ export type AutoSyncResult = {
   anchors: AutoSyncAnchor[];
   /** Semitones the recording sounds above the score (−1: tuned down a half step). */
   transpose: number;
+  /** The recording's tuning against A = 440 Hz in cents, on top of `transpose`. */
+  tuningCents: number;
   similarity: number;
+  /** The bars were moved onto the beats found in the recording. */
+  onBeats: boolean;
   gaps: AutoSyncGap[];
   mediaStart: number;
   mediaEnd: number;
@@ -40,7 +44,7 @@ export type AutoSyncResult = {
 export type AutoSyncSource = {
   /** Pitched instruments: separated tracks (summed) or the whole recording. */
   tonal: string[];
-  /** Separated drums, if the score has a drum part; empty = attacks from the tonal signal. */
+  /** Separated drums (for the beats); empty = attacks from the tonal signal. */
   rhythm: string[];
   offset: number;
   /** Short description for the report, e.g. "stems: guitar, bass + drums". */
@@ -48,13 +52,15 @@ export type AutoSyncSource = {
 };
 
 const PITCHED: readonly StemKind[] = ['guitar', 'bass', 'piano', 'other'];
+/** The singing counts only if the score has a vocal part. */
+const WITH_VOCALS: readonly StemKind[] = [...PITCHED, 'vocals'];
 
 const percussionTracks = (doc: ScoreDocument) =>
   new Set(doc.tracks.filter((t) => t.percussion || trackKind(t) === 'drums').map((t) => t.id));
 
 /**
  * Separated tracks when they cover the whole song: the pitched kinds the score has (guitar,
- * bass, …), and the drums if the score has a drum part. Otherwise the recording itself.
+ * bass, vocals, …) and the drums, whose beats steady the bars. Otherwise the recording itself.
  */
 export function autoSyncSource(
   doc: ScoreDocument,
@@ -69,7 +75,7 @@ export function autoSyncSource(
   const offsetOf = (stem: Stem) => song.start - (stem.audioOffset ?? 0);
   const used = doc.tracks.filter((t) => t.count > 0 || doc.notes.some((n) => n.track === t.id));
   const kinds = new Set(used.map((t) => trackKind(t) ?? 'other'));
-  const wanted = PITCHED.filter((kind) => kinds.has(kind));
+  const wanted = WITH_VOCALS.filter((kind) => kinds.has(kind));
   const pick = (list: readonly StemKind[]) =>
     whole.filter((stem) => list.includes(stemKind(stem) ?? 'other'));
   let tonal = pick(wanted.length ? wanted : PITCHED);
@@ -78,9 +84,7 @@ export function autoSyncSource(
   // Summed tracks must start at the same song time.
   const offset = offsetOf(tonal[0]);
   tonal = tonal.filter((stem) => Math.abs(offsetOf(stem) - offset) < 0.01);
-  const drums = percussionTracks(doc).size
-    ? whole.find((stem) => stemKind(stem) === 'drums' && Math.abs(offsetOf(stem) - offset) < 0.01)
-    : undefined;
+  const drums = whole.find((stem) => stemKind(stem) === 'drums' && Math.abs(offsetOf(stem) - offset) < 0.01);
   const names = tonal.map((stem) => stemKind(stem) ?? stem.name).join(', ');
   return {
     tonal: tonal.map((stem) => fileUrl(stem.path)),
@@ -104,6 +108,7 @@ export function autoSyncScore(doc: ScoreDocument, rhythmIsDrums: boolean) {
     bars: scoreBars(doc).map((bar) => bar.time),
     duration: doc.duration,
     rhythmIsDrums,
+    beatsPerBar: doc.meter?.numerator ?? 4,
   };
 }
 
@@ -242,6 +247,8 @@ export function installAutoSyncConsole(context: () => AutoSyncContext | null) {
       console.log(
         `autoSync: ${sync.anchors.length} Anker in ${seconds.toFixed(1)} s (${source.label}), ` +
           `Ähnlichkeit ${result.similarity.toFixed(2)}, Transponierung ${result.transpose}, ` +
+          `Stimmung ${result.tuningCents > 0 ? '+' : ''}${result.tuningCents} Cent, ` +
+          `${result.onBeats ? 'Takte auf den Schlägen' : 'ohne Schlag-Raster'}, ` +
           `Noten ab ${formatTime(result.mediaStart + source.offset)} bis ${formatTime(result.mediaEnd + source.offset)}`,
       );
       for (const gap of result.gaps)

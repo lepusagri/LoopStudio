@@ -2071,7 +2071,7 @@ function App() {
       scoreDocument && media && isTauri()
         ? {
             doc: scoreDocument,
-            name: project?.path.split(/[\\/]/).pop() || media.name,
+            name: project?.path.split(/[\\/]/).slice(-2, -1)[0] || media.name,
             recordingUrl: media.url,
             song: songStems ?? analysis,
             duration: playerDuration,

@@ -37,6 +37,12 @@ const TAIL_COST: f32 = 0.25;
 const GAP_SECONDS: f64 = 2.0;
 /// Anchors move onto an attack at most this far.
 const SNAP_SECONDS: f64 = 0.08;
+/// The beats found in the recording are used if most bars (60 %) lie within this share of a
+/// beat from one; a bar then moves onto a beat within `BEAT_REACH` beats.
+const BEAT_AGREEMENT: f64 = 0.15;
+const BEAT_REACH: f64 = 0.35;
+/// Bars on each side that vote on how many beats a bar lies from the start.
+const STEP_WINDOW: usize = 6;
 /// Neighbouring bars on each side used to smooth an anchor.
 const SMOOTH_BARS: usize = 2;
 
@@ -69,9 +75,17 @@ pub struct ScoreInput {
     /// Start of every played bar in score seconds.
     pub bars: Vec<f64>,
     pub duration: f64,
-    /// The rhythm signal is the separated drums: only drum notes count as score onsets.
+    /// The rhythm signal is the separated drums. Drum notes of the score are compared with it;
+    /// the beats are found in it in any case.
     #[serde(default)]
     pub rhythm_is_drums: bool,
+    /// Beats per bar (meter numerator), for finding the beats in the recording.
+    #[serde(default = "four_beats")]
+    pub beats_per_bar: u32,
+}
+
+fn four_beats() -> u32 {
+    4
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -110,8 +124,12 @@ pub struct AlignResult {
     pub anchors: Vec<BarAnchor>,
     /// Semitones the recording sounds above the score (−1: tuned down a half step).
     pub transpose: i32,
+    /// The recording's tuning against A = 440 Hz in cents (−50 to 50), on top of `transpose`.
+    pub tuning_cents: f64,
     /// Mean chroma similarity along the path (0 to 1).
     pub similarity: f32,
+    /// The bars were moved onto the beats found in the recording.
+    pub on_beats: bool,
     pub gaps: Vec<Gap>,
     /// Recording time of score time 0 and of the score's end.
     pub media_start: f64,
@@ -171,15 +189,61 @@ impl Spectrogram {
     }
 }
 
-/// Pitch class and weight for every FFT bin between 60 Hz and 5 kHz.
-fn chroma_bins(size: usize) -> Vec<(usize, usize, f32)> {
+/// How far the recording's tuning lies from A = 440 Hz, in semitones (−0.5 to 0.5): the
+/// strongest spectral peaks between 80 Hz and 2 kHz are collected in a histogram of their
+/// distance to the nearest equal-tempered pitch. Old records often sit a quarter tone off.
+fn estimate_tuning(samples: &[f32]) -> f64 {
+    const SIZE: usize = 8192;
+    let mut spectrogram = Spectrogram::new(SIZE, RATE as usize / 2);
+    let mut histogram = [0.0f64; 100];
+    for index in 0..spectrogram.frames(samples.len()) {
+        let spectrum = spectrogram.magnitudes(samples, index);
+        let levels: Vec<f64> = spectrum.iter().map(|c| c.norm() as f64).collect();
+        let loudest = levels.iter().copied().fold(0.0, f64::max);
+        if loudest <= 1e-6 {
+            continue;
+        }
+        for bin in 2..levels.len() - 1 {
+            let (a, b, c) = (levels[bin - 1], levels[bin], levels[bin + 1]);
+            if !(b > a && b >= c && b > loudest * 0.1) {
+                continue;
+            }
+            // Parabola through the log levels gives the peak between the bins.
+            let (la, lb, lc) = ((a + 1e-9).ln(), (b + 1e-9).ln(), (c + 1e-9).ln());
+            let curve = la - 2.0 * lb + lc;
+            let shift = if curve.abs() > 1e-12 {
+                0.5 * (la - lc) / curve
+            } else {
+                0.0
+            };
+            let hz = (bin as f64 + shift) * RATE as f64 / SIZE as f64;
+            if !(80.0..=2000.0).contains(&hz) {
+                continue;
+            }
+            let midi = 69.0 + 12.0 * (hz / 440.0).log2();
+            let slot = (((midi - midi.round()) + 0.5) * 100.0).floor() as usize % 100;
+            histogram[slot] += b;
+        }
+    }
+    let best = (0..100)
+        .max_by(|&x, &y| histogram[x].total_cmp(&histogram[y]))
+        .unwrap_or(50);
+    if histogram[best] <= 0.0 {
+        return 0.0;
+    }
+    (best as f64 + 0.5) / 100.0 - 0.5
+}
+
+/// Pitch class and weight for every FFT bin between 60 Hz and 5 kHz; `tuning` in semitones
+/// moves the pitch grid onto the recording's own tuning.
+fn chroma_bins(size: usize, tuning: f64) -> Vec<(usize, usize, f32)> {
     (1..size / 2)
         .filter_map(|bin| {
             let hz = bin as f64 * RATE as f64 / size as f64;
             if !(60.0..=5000.0).contains(&hz) {
                 return None;
             }
-            let midi = 69.0 + 12.0 * (hz / 440.0).log2();
+            let midi = 69.0 + 12.0 * (hz / 440.0).log2() - tuning;
             let nearest = midi.round();
             let weight = (1.0 - 2.0 * (midi - nearest).abs()) as f32;
             (weight > 0.0).then(|| (bin, (nearest as i64).rem_euclid(12) as usize, weight))
@@ -187,9 +251,9 @@ fn chroma_bins(size: usize) -> Vec<(usize, usize, f32)> {
         .collect()
 }
 
-fn recording_chroma(samples: &[f32]) -> Vec<Chroma> {
+fn recording_chroma(samples: &[f32], tuning: f64) -> Vec<Chroma> {
     let mut spectrogram = Spectrogram::new(WINDOW, HOP);
-    let bins = chroma_bins(WINDOW);
+    let bins = chroma_bins(WINDOW, tuning);
     let raw = (0..spectrogram.frames(samples.len()))
         .map(|index| {
             let spectrum = spectrogram.magnitudes(samples, index);
@@ -231,9 +295,8 @@ fn normalize_chroma(raw: Vec<Chroma>) -> Vec<Chroma> {
         .collect()
 }
 
-/// Spectral flux on the fine grid, with the local mean taken off and scaled to the loudest
-/// attack within ±3 s (0 to 1).
-fn recording_onsets(samples: &[f32]) -> Vec<f32> {
+/// Spectral flux on the fine grid with the local mean taken off.
+fn attack_curve(samples: &[f32]) -> Vec<f32> {
     let mut spectrogram = Spectrogram::new(ONSET_WINDOW, ONSET_HOP);
     let top = (10_000.0 * ONSET_WINDOW as f64 / RATE as f64) as usize;
     let mut previous = vec![0.0f32; top];
@@ -255,7 +318,12 @@ fn recording_onsets(samples: &[f32]) -> Vec<f32> {
         .zip(&mean)
         .map(|(f, m)| (f - m).max(0.0))
         .collect();
-    scale_locally(&peaks, (3.0 / ONSET_FRAME) as usize)
+    peaks
+}
+
+/// The attack curve scaled to the loudest attack within ±3 s (0 to 1).
+fn recording_onsets(samples: &[f32]) -> Vec<f32> {
+    scale_locally(&attack_curve(samples), (3.0 / ONSET_FRAME) as usize)
 }
 
 fn moving_mean(values: &[f32], radius: usize) -> Vec<f32> {
@@ -703,6 +771,64 @@ fn snap(onsets: &[f32], media: f64) -> Option<f64> {
     best.map(|(k, _)| k as f64 * ONSET_FRAME)
 }
 
+/// Beats in an onset curve (dynamic programming after Ellis 2007): every beat follows the
+/// previous one about `period` frames later, and lands where the curve is strong. Returns
+/// beat times in seconds.
+fn track_beats(onsets: &[f32], period: f64) -> Vec<f64> {
+    if onsets.len() < 4 || period.is_nan() || period < 4.0 {
+        return Vec::new();
+    }
+    let mean = onsets.iter().sum::<f32>() / onsets.len() as f32;
+    let spread = (onsets.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / onsets.len() as f32)
+        .sqrt()
+        .max(1e-6);
+    let strength: Vec<f64> = onsets.iter().map(|v| (*v / spread) as f64).collect();
+    let mut score = strength.clone();
+    let mut back = vec![usize::MAX; onsets.len()];
+    // How strictly the beat keeps its period (larger: steadier).
+    const STEADY: f64 = 100.0;
+    for i in 0..onsets.len() {
+        let first = (i as f64 - 2.0 * period).max(0.0) as usize;
+        let last = (i as f64 - period / 2.0).floor();
+        if last < 0.0 {
+            continue;
+        }
+        let mut best = (f64::NEG_INFINITY, usize::MAX);
+        for (p, &earlier) in score.iter().enumerate().take(last as usize + 1).skip(first) {
+            let value = earlier - STEADY * ((i - p) as f64 / period).ln().powi(2);
+            if value > best.0 {
+                best = (value, p);
+            }
+        }
+        if best.1 != usize::MAX {
+            score[i] = strength[i] + best.0;
+            back[i] = best.1;
+        }
+    }
+    let tail = (onsets.len() as f64 - 2.0 * period).max(0.0) as usize;
+    let mut i = (tail..onsets.len())
+        .max_by(|&a, &b| score[a].total_cmp(&score[b]))
+        .unwrap_or(onsets.len() - 1);
+    let mut beats = vec![i as f64 * ONSET_FRAME];
+    while back[i] != usize::MAX {
+        i = back[i];
+        beats.push(i as f64 * ONSET_FRAME);
+    }
+    beats.reverse();
+    beats
+}
+
+/// The beat nearest to `time` and its distance.
+fn nearest_beat(beats: &[f64], time: f64) -> Option<(f64, f64)> {
+    let at = beats.partition_point(|&b| b < time);
+    [at.checked_sub(1), Some(at)]
+        .into_iter()
+        .flatten()
+        .filter_map(|k| beats.get(k))
+        .map(|&b| (b, (b - time).abs()))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 /// Aligns the score with the recording. `tonal` carries the pitched instruments (stems or the
 /// whole mix), `rhythm` the attacks (drums stem or the same signal); both at `RATE`.
 pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignResult, String> {
@@ -726,8 +852,12 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
         rhythm_is_drums: drums,
         ..score.clone()
     };
-    let media_chroma = recording_chroma(tonal);
+    let tuning = estimate_tuning(tonal);
+    let media_chroma = recording_chroma(tonal, tuning);
     let fine_onsets = recording_onsets(if drums { rhythm } else { tonal });
+    // Beats come from the drums whenever they are there, even without drum notes in the score.
+    // Not scaled locally: in a passage without drums, noise must not look like beats.
+    let beat_onsets = attack_curve(if rhythm.is_empty() { tonal } else { rhythm });
     let media_onsets = pooled_onsets(&fine_onsets, media_chroma.len());
     let plain_chroma = score_chroma(score);
     let notes_onsets = score_onsets(score);
@@ -819,14 +949,99 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
                 .any(|n| (n.time - t).abs() < 0.03 && (!score.rhythm_is_drums || n.percussion))
         })
         .collect();
+    let smooth: Vec<f64> = (0..bars.len())
+        .map(|k| smoothed(&bars, &raw, &weights, &segment, k))
+        .collect();
+    // The beat in the recording: bar lengths found so far divided by the beats per bar.
+    let per_bar = score.beats_per_bar.clamp(1, 32) as f64;
+    let mut beat_lengths: Vec<f64> = smooth
+        .windows(2)
+        .zip(segment.windows(2))
+        .filter(|(_, s)| s[0] == s[1])
+        .map(|(m, _)| (m[1] - m[0]) / per_bar)
+        .filter(|l| *l > 0.2 && *l < 2.0)
+        .collect();
+    beat_lengths.sort_by(f64::total_cmp);
+    let beats = beat_lengths
+        .get(beat_lengths.len() / 2)
+        .map(|beat| track_beats(&beat_onsets, beat / ONSET_FRAME))
+        .unwrap_or_default();
+    // The beats are used only if they agree with the bars found by the comparison: most bars
+    // must lie close to a beat (not on the offbeats in between).
+    let beat_length = beat_lengths
+        .get(beat_lengths.len() / 2)
+        .copied()
+        .unwrap_or(0.5);
+    let distances: Vec<f64> = smooth
+        .iter()
+        .filter_map(|&m| nearest_beat(&beats, m).map(|(_, d)| d))
+        .collect();
+    let close = distances
+        .iter()
+        .filter(|&&d| d < BEAT_AGREEMENT * beat_length)
+        .count();
+    let beats_agree = !distances.is_empty() && close as f64 >= 0.6 * distances.len() as f64;
+    let nearest_index = |time: f64| {
+        let at = beats.partition_point(|&b| b < time);
+        [at.checked_sub(1), Some(at)]
+            .into_iter()
+            .flatten()
+            .filter(|&i| i < beats.len())
+            .min_by(|&a, &b| (beats[a] - time).abs().total_cmp(&(beats[b] - time).abs()))
+            .filter(|&i| (beats[i] - time).abs() < BEAT_REACH * beat_length)
+    };
+    let mut on_beat: Vec<Option<usize>> = smooth
+        .iter()
+        .map(|&m| if beats_agree { nearest_index(m) } else { None })
+        .collect();
+    // Bars should keep in step with the beats: where most bars around one count the same number
+    // of beats from the score's start, a bar that counts differently (a beat early or late, or
+    // not on a beat at all) is put in step with them.
+    let mut score_beats: Vec<f64> = bars.windows(2).map(|w| (w[1] - w[0]) / per_bar).collect();
+    score_beats.sort_by(f64::total_cmp);
+    if let Some(&score_beat) = score_beats.get(score_beats.len() / 2) {
+        let counted = |k: usize| (bars[k] / score_beat).round() as i64;
+        let phase: Vec<Option<i64>> = (0..bars.len())
+            .map(|k| on_beat[k].map(|i| i as i64 - counted(k)))
+            .collect();
+        let corrected: Vec<Option<usize>> = (0..bars.len())
+            .map(|k| {
+                let near = k.saturating_sub(STEP_WINDOW)..(k + STEP_WINDOW + 1).min(bars.len());
+                let votes: Vec<i64> = near
+                    .filter(|&j| segment[j] == segment[k])
+                    .filter_map(|j| phase[j])
+                    .collect();
+                let mut best = (0usize, 0i64);
+                for &v in &votes {
+                    let count = votes.iter().filter(|&&w| w == v).count();
+                    if count > best.0 {
+                        best = (count, v);
+                    }
+                }
+                if best.0 < 3 || 2 * best.0 <= votes.len() || phase[k] == Some(best.1) {
+                    return on_beat[k];
+                }
+                let target = counted(k) + best.1;
+                // Only a nearby beat: a bar the comparison put far off stays where it is.
+                (target >= 0 && (target as usize) < beats.len())
+                    .then_some(target as usize)
+                    .filter(|&i| (beats[i] - smooth[k]).abs() < beat_length * 1.5)
+                    .or(on_beat[k])
+            })
+            .collect();
+        on_beat = corrected;
+    }
     let mut anchors: Vec<BarAnchor> = Vec::with_capacity(bars.len());
     for k in 0..bars.len() {
-        let smooth = smoothed(&bars, &raw, &weights, &segment, k);
-        let snapped = if starts[k] {
-            snap(&fine_onsets, smooth)
-        } else {
-            None
-        };
+        let smooth = smooth[k];
+        let on_beat = on_beat[k].map(|i| beats[i]);
+        let snapped = on_beat.or_else(|| {
+            if starts[k] {
+                snap(&fine_onsets, smooth)
+            } else {
+                None
+            }
+        });
         let media = snapped.unwrap_or(smooth);
         // Anchors must rise in both times; cleanAnchors in the interface wants 50 ms apart.
         if anchors.last().is_some_and(|a| media - a.media < 0.06) || media < 0.0 {
@@ -843,7 +1058,9 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
     Ok(AlignResult {
         anchors,
         transpose,
+        tuning_cents: (tuning * 100.0).round(),
         similarity: overall,
+        on_beats: beats_agree,
         gaps: map.gaps.clone(),
         media_start: map.media_at(0.0),
         media_end: map.media_at(score.duration),
@@ -891,6 +1108,39 @@ mod tests {
         assert_eq!(scaled[1], 1.0);
         assert_eq!(scaled[2], 0.5);
         assert_eq!(scaled[8], 1.0);
+    }
+
+    #[test]
+    fn tuning_a_quarter_tone_high_is_found() {
+        let hz = 440.0 * 2f64.powf(0.45 / 12.0);
+        let samples: Vec<f32> = (0..RATE as usize * 6)
+            .map(|n| (2.0 * std::f64::consts::PI * hz * n as f64 / RATE as f64).sin() as f32)
+            .collect();
+        assert!((estimate_tuning(&samples) - 0.45).abs() < 0.02);
+    }
+
+    #[test]
+    fn beats_follow_a_steady_pulse() {
+        // Attacks every 43 frames (about 0.5 s) starting at frame 10, with weak noise between.
+        let onsets: Vec<f32> = (0..1000)
+            .map(|i| {
+                if i >= 10 && (i - 10) % 43 == 0 {
+                    1.0
+                } else {
+                    0.05 * ((i % 7) as f32 / 7.0)
+                }
+            })
+            .collect();
+        let beats = track_beats(&onsets, 43.0);
+        assert!(beats.len() >= 22);
+        for beat in &beats {
+            let frame = beat / ONSET_FRAME;
+            assert!(((frame - 10.0) / 43.0 - ((frame - 10.0) / 43.0).round()).abs() < 0.03);
+        }
+        assert_eq!(
+            nearest_beat(&[1.0, 2.0, 3.0], 2.4),
+            Some((2.0, 0.3999999999999999))
+        );
     }
 
     #[test]

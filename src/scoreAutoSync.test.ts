@@ -54,10 +54,20 @@ describe('automatic score sync', () => {
     expect(source).toMatchObject({ tonal: ['rec.mp3'], rhythm: [], offset: 0 });
   });
 
-  it('takes no drums stem for a score without a drum part', () => {
+  it('takes the singing only for a score with a vocal part, and the drums always', () => {
     const onlyGuitar = doc([{ id: 0, name: 'Guitar', count: 1 }]);
-    const stems = [stem(0, 'drums'), stem(4, 'guitar')];
-    expect(autoSyncSource(onlyGuitar, 'rec.mp3', song(0, 200, stems), 200, url).rhythm).toEqual([]);
+    const stems = [stem(0, 'drums'), stem(3, 'vocals'), stem(4, 'guitar')];
+    const plain = autoSyncSource(onlyGuitar, 'rec.mp3', song(0, 200, stems), 200, url);
+    expect(plain.tonal).toEqual(['asset:///stems/guitar.ogg']);
+    expect(plain.rhythm).toEqual(['asset:///stems/drums.ogg']);
+    const sung = doc([
+      { id: 0, name: 'Guitar', count: 1 },
+      { id: 1, name: 'Voice', count: 1 },
+    ]);
+    expect(autoSyncSource(sung, 'rec.mp3', song(0, 200, stems), 200, url).tonal).toEqual([
+      'asset:///stems/vocals.ogg',
+      'asset:///stems/guitar.ogg',
+    ]);
   });
 
   it('marks drum notes and lists the bars', () => {
@@ -65,6 +75,7 @@ describe('automatic score sync', () => {
     expect(score.notes.map((n) => n.percussion)).toEqual([false, true]);
     expect(score.bars).toEqual([0, 2, 4, 6]);
     expect(score.rhythmIsDrums).toBe(true);
+    expect(score.beatsPerBar).toBe(4);
   });
 
   it('packs header and both signals into one body', () => {
@@ -90,7 +101,9 @@ describe('automatic score sync', () => {
         { score: 6, media: 7.3, similarity: 0.9, snapped: true },
       ],
       transpose: 0,
+      tuningCents: 0,
       similarity: 0.9,
+      onBeats: true,
       gaps: [],
       mediaStart: 1,
       mediaEnd: 9.4,
