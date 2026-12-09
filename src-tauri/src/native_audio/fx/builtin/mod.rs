@@ -5,6 +5,7 @@ mod compressor;
 mod eq;
 mod gate;
 mod nam;
+mod pitch;
 mod reverb;
 
 use super::plugin::{FileSlot, ParamInfo, Plugin};
@@ -24,6 +25,7 @@ pub struct BuiltinInfo {
 /// A new, not yet activated plugin of `kind`.
 pub fn create(kind: &str) -> Option<Box<dyn Plugin>> {
     Some(match kind {
+        pitch::KIND => Box::new(pitch::Pitch::default()),
         gate::KIND => Box::new(gate::Gate::default()),
         nam::KIND => Box::new(nam::Nam::default()),
         cabinet::KIND => Box::new(cabinet::Cabinet::default()),
@@ -37,6 +39,13 @@ pub fn create(kind: &str) -> Option<Box<dyn Plugin>> {
 /// All built-in plugins, in the order a guitar usually runs through them.
 pub fn list() -> Vec<BuiltinInfo> {
     vec![
+        BuiltinInfo {
+            kind: pitch::KIND,
+            name: "Pitch (virtual capo)",
+            stereo: false,
+            params: pitch::PARAMS,
+            files: &[],
+        },
         BuiltinInfo {
             kind: gate::KIND,
             name: "Noise gate",

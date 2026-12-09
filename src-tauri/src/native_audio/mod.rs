@@ -8,11 +8,13 @@ pub mod engine;
 mod feed;
 pub mod fx;
 mod monitor;
+mod pitch;
 mod player;
 mod recorder;
 mod stretch;
 mod take_stretch;
 pub mod takes;
+mod tuner;
 
 /// AAudio keeps both streams running after an xrun or a denied low-latency request.
 fn stream_still_running(error: &cpal::Error) -> bool {
