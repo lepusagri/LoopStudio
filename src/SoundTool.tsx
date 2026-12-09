@@ -5,14 +5,17 @@ import {
   ROLES,
   deletePreset,
   importToLibrary,
+  capoHint,
   isLibraryFile,
   nativeText,
   newLink,
+  pitchSummary,
   previewChain,
   removeFromLibrary,
   roleName,
   saveRoleInputs,
   savePreset,
+  shiftLabel,
   useFx,
   type BuiltinInfo,
   type ChainSpec,
@@ -52,6 +55,8 @@ function category(kind: string): { label: string; color: string } {
       return { label: t('EQ'), color: '#4cc9f0' };
     case 'reverb':
       return { label: t('Reverb'), color: '#a78bfa' };
+    case 'pitch':
+      return { label: t('Pitch'), color: '#f472b6' };
     default:
       return { label: t('Effect'), color: '#8c96a6' };
   }
@@ -173,6 +178,7 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
     choosePreset(presets[(next + presets.length) % presets.length].id);
   };
   const libraryName = (link: LinkSpec) => {
+    if (link.kind === 'pitch') return pitchSummary(link.params);
     const path = link.files?.model ?? link.files?.ir;
     return path ? (fx.library.find((item) => isLibraryFile(item, path))?.name ?? t('Missing file')) : '';
   };
@@ -727,7 +733,9 @@ function LinkEditor({
   const setParam = (id: string, v: number) => onChange({ params: { ...link.params, [id]: v } });
   const knobs = info?.params.filter(
     (param) =>
-      !(link.kind === 'nam' && param.id === 'size') && !(param.min === 0 && param.max === 1 && !param.unit),
+      !(link.kind === 'nam' && param.id === 'size') &&
+      !(link.kind === 'pitch' && param.id === 'semitones') &&
+      !(param.min === 0 && param.max === 1 && !param.unit),
   );
   return (
     <section
@@ -829,6 +837,49 @@ function LinkEditor({
                     {label}
                   </button>
                 ))}
+              </div>
+            );
+          if (link.kind === 'pitch' && param.id === 'mode')
+            return (
+              <div key={param.id} className="sound-segments" role="radiogroup" aria-label={t('Mode')}>
+                {[
+                  [t('Single notes'), 0, t('Finds the note first: very little latency, firm attack.')],
+                  [t('Chords'), 1, t('Moves every frequency: works with chords, about 20 ms latency.')],
+                ].map(([label, target, hint]) => (
+                  <button
+                    key={label}
+                    role="radio"
+                    title={hint as string}
+                    aria-checked={v >= 0.5 === (target === 1)}
+                    className={v >= 0.5 === (target === 1) ? 'active' : ''}
+                    onClick={() => setParam(param.id, target as number)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            );
+          if (link.kind === 'pitch' && param.id === 'semitones')
+            return (
+              <div key={param.id} className="pitch-shift">
+                <div className="pitch-stepper">
+                  <button
+                    aria-label={t('One semitone down')}
+                    disabled={v <= param.min}
+                    onClick={() => setParam(param.id, Math.max(param.min, Math.round(v) - 1))}
+                  >
+                    −
+                  </button>
+                  <output>{shiftLabel(v)}</output>
+                  <button
+                    aria-label={t('One semitone up')}
+                    disabled={v >= param.max}
+                    onClick={() => setParam(param.id, Math.min(param.max, Math.round(v) + 1))}
+                  >
+                    +
+                  </button>
+                </div>
+                <small>{capoHint(v)}</small>
               </div>
             );
           if (param.min === 0 && param.max === 1 && !param.unit)

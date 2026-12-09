@@ -92,6 +92,17 @@ pub struct Engine {
     usb_tap: Option<UsbTap>,
     /// The duplex callback's input, for recording from it (iOS).
     tap_input: Option<TapInfo>,
+    /// The tuner, while it is open: the input it listens to and whether it mutes the output.
+    tuner: Option<TunerSetting>,
+    tuner_running: Option<super::tuner::Tuner>,
+    /// The inputs of the monitor feed the player has now, in its channel order.
+    fed: Vec<u16>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TunerSetting {
+    input: u16,
+    mute: bool,
 }
 
 /// The monitored and recorded inputs' rings for a duplex callback.
@@ -121,6 +132,56 @@ impl Engine {
     /// every link is off, so that such a track costs nothing.
     fn take_chains(&self) -> Result<Vec<Option<Chain>>, String> {
         self.chains_for(&self.take_inputs)
+    }
+
+    /// The inputs the monitor feed carries: the monitored ones, then the tuner's if it is not
+    /// among them.
+    fn monitored(&self) -> Vec<u16> {
+        let mut inputs = self.monitoring.clone();
+        if let Some(tuner) = self.tuner {
+            if !inputs.contains(&tuner.input) {
+                inputs.push(tuner.input);
+            }
+        }
+        inputs
+    }
+
+    /// Chains for the monitor feed's inputs; the tuner's own input gets none (it is not heard).
+    fn monitor_chains(&self) -> Result<Vec<Option<Chain>>, String> {
+        let mut chains = self.chains_for(&self.monitoring)?;
+        chains.resize_with(self.monitored().len(), || None);
+        Ok(chains)
+    }
+
+    /// Hands the player a monitor feed for `inputs` (none: no monitoring).
+    fn feed_monitor(&mut self, feed: Option<MonitorFeed>, inputs: &[u16]) {
+        self.fed = if feed.is_some() {
+            inputs.to_vec()
+        } else {
+            Vec::new()
+        };
+        self.control.send(Command::Monitor(feed));
+    }
+
+    /// (Re)starts the tuner on the current feed, or stops it.
+    fn send_tuner(&mut self, app: &tauri::AppHandle) {
+        self.tuner_running = None;
+        let tap = self.tuner.and_then(|setting| {
+            let slot = self.fed.iter().position(|i| *i == setting.input)?;
+            let events = app.clone();
+            let (running, tap) = super::tuner::start(
+                self.sample_rate,
+                slot,
+                self.monitoring.contains(&setting.input),
+                setting.mute,
+                move |reading| {
+                    let _ = events.emit("native-tuner", reading);
+                },
+            );
+            self.tuner_running = Some(running);
+            Some(tap)
+        });
+        self.control.send(Command::Tuner(tap));
     }
 
     /// Chains for `inputs` (each its own, with its own state), in that order.
@@ -654,6 +715,9 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         jam_region: None,
         usb_tap: info.usb_tap.take(),
         tap_input: info.tap_input.take(),
+        tuner: None,
+        tuner_running: None,
+        fed: Vec::new(),
     });
     // A running jam goes on with the new song.
     crate::jam::engine_opened(&app);
@@ -833,13 +897,13 @@ pub async fn native_record_start(
         // Only one input stream at a time (with ASIO one driver): the recording's own stream
         // takes over monitoring.
         engine.monitor_input.take();
-        engine.control.send(Command::Monitor(None));
+        engine.feed_monitor(None, &[]);
         (
             input_settings(&app, engine),
             engine.sample_rate,
             engine.control.timeline.clone(),
             engine.output_device.clone(),
-            engine.monitoring.clone(),
+            engine.monitored(),
             engine.usb_tap.clone().zip(engine.tap_input.clone()),
         )
     };
@@ -885,10 +949,11 @@ pub async fn native_record_start(
     let engine = engine.as_mut().ok_or("no engine")?;
     engine.recorder = Some(recorder);
     if let Some(feed) = feed {
-        engine.control.send(Command::Monitor(Some(feed)));
-        let chains = engine.chains_for(&monitoring).unwrap_or_default();
+        engine.feed_monitor(Some(feed), &monitoring);
+        let chains = engine.monitor_chains().unwrap_or_default();
         engine.control.send(Command::MonitorFx(chains));
     }
+    engine.send_tuner(&app);
     Ok(recording)
 }
 
@@ -918,17 +983,20 @@ fn monitor_tap(inputs: &[u16], rate: u32) -> Option<(MonitorTap, MonitorFeed)> {
 
 /// "USB direct": hands the driver's callback a ring for the monitored inputs and the player
 /// its other end, with the inputs' chains.
-fn monitor_usb(engine: &mut Engine, slot: &UsbTap) -> Result<(), String> {
-    let tap_and_feed = monitor_tap(&engine.monitoring, engine.sample_rate);
+fn monitor_usb(app: &tauri::AppHandle, engine: &mut Engine, slot: &UsbTap) -> Result<(), String> {
+    let inputs = engine.monitored();
+    let tap_and_feed = monitor_tap(&inputs, engine.sample_rate);
     let (tap, feed) = tap_and_feed.unzip();
     if let Ok(mut slot) = slot.lock() {
         slot.monitor = tap;
     }
     let Some(feed) = feed else {
+        engine.send_tuner(app);
         return Ok(());
     };
-    engine.control.send(Command::Monitor(Some(feed)));
-    match engine.chains_for(&engine.monitoring) {
+    engine.feed_monitor(Some(feed), &inputs);
+    engine.send_tuner(app);
+    match engine.monitor_chains() {
         Ok(chains) => {
             engine.control.send(Command::MonitorFx(chains));
             Ok(())
@@ -953,11 +1021,13 @@ async fn restart_monitor(app: &tauri::AppHandle) -> Result<(), String> {
             return Ok(());
         }
         engine.monitor_input.take();
-        engine.control.send(Command::Monitor(None));
+        engine.feed_monitor(None, &[]);
         if let Some(slot) = engine.usb_tap.clone() {
-            return monitor_usb(engine, &slot);
+            return monitor_usb(app, engine, &slot);
         }
-        if engine.monitoring.is_empty() {
+        let inputs = engine.monitored();
+        if inputs.is_empty() {
+            engine.send_tuner(app);
             return Ok(());
         }
         (
@@ -965,7 +1035,7 @@ async fn restart_monitor(app: &tauri::AppHandle) -> Result<(), String> {
             engine.sample_rate,
             engine.control.timeline.clone(),
             engine.output_device.clone(),
-            engine.monitoring.clone(),
+            inputs,
         )
     };
     let Some((tap, feed)) = monitor_tap(&inputs, rate) else {
@@ -991,12 +1061,13 @@ async fn restart_monitor(app: &tauri::AppHandle) -> Result<(), String> {
         return Ok(());
     };
     // Changed meanwhile: a recording started, or other inputs were chosen (and opened).
-    if engine.recorder.is_some() || engine.monitoring != inputs || engine.monitor_input.is_some() {
+    if engine.recorder.is_some() || engine.monitored() != inputs || engine.monitor_input.is_some() {
         return Ok(());
     }
-    let chains = engine.chains_for(&inputs);
+    let chains = engine.monitor_chains();
     engine.monitor_input = Some(input);
-    engine.control.send(Command::Monitor(Some(feed)));
+    engine.feed_monitor(Some(feed), &inputs);
+    engine.send_tuner(app);
     match chains {
         Ok(chains) => {
             engine.control.send(Command::MonitorFx(chains));
@@ -1030,6 +1101,44 @@ pub async fn native_monitor(app: tauri::AppHandle, inputs: Vec<u16>) -> Result<(
         engine.monitoring = chosen;
     }
     restart_monitor(&app).await
+}
+
+/// Opens the tuner on `input` (device channel, 0 = input 1), muting the output or not; none:
+/// closes it. The input is heard only if it is monitored anyway.
+#[tauri::command]
+pub async fn native_tuner(
+    app: tauri::AppHandle,
+    input: Option<u16>,
+    mute: bool,
+) -> Result<(), String> {
+    let restart = {
+        let state = app.state::<NativeEngineState>();
+        let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+        let engine = engine.as_mut().ok_or("no engine")?;
+        let setting = input
+            .filter(|input| *input < 64)
+            .map(|input| TunerSetting { input, mute });
+        if let Some(setting) = setting {
+            if engine.recorder.is_some() && !engine.fed.contains(&setting.input) {
+                return Err(crate::tr!(
+                    "While recording, the tuner hears only monitored inputs.",
+                    "Während einer Aufnahme hört der Tuner nur mitgehörte Eingänge."
+                )
+                .into());
+            }
+        }
+        let before = engine.monitored();
+        engine.tuner = setting;
+        let restart = engine.recorder.is_none() && engine.monitored() != before;
+        if !restart {
+            engine.send_tuner(&app);
+        }
+        restart
+    };
+    if restart {
+        restart_monitor(&app).await?;
+    }
+    Ok(())
 }
 
 /// Stops recording; the last take is saved before the answer.
@@ -1109,8 +1218,8 @@ pub fn native_engine_fx(
     if let Some(engine) = engine.as_ref() {
         let built = engine.take_chains()?;
         engine.control.send(Command::TakeFx(built));
-        if !engine.monitoring.is_empty() {
-            let built = engine.chains_for(&engine.monitoring)?;
+        if !engine.fed.is_empty() {
+            let built = engine.monitor_chains()?;
             engine.control.send(Command::MonitorFx(built));
         }
     }

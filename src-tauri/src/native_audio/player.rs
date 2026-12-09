@@ -12,6 +12,7 @@ use super::fx::Chain;
 use super::monitor::MonitorFeed;
 use super::stretch::Stretch;
 use super::take_stretch::{self, TakeStretch};
+use super::tuner::TunerTap;
 use crate::jam_ring::Ring;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
@@ -74,6 +75,8 @@ pub enum Command {
     MonitorFx(Vec<Option<Chain>>),
     /// Silences the recording and the tracks (to hear the take alone).
     SongMuted(bool),
+    /// The tuner's end of a monitored input (none: the tuner is closed).
+    Tuner(Option<TunerTap>),
     /// A jam session's rings (see `crate::jam`), or none. Not sent on Android yet.
     #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
     Jam(Option<JamLink>),
@@ -212,6 +215,7 @@ pub struct Player {
     monitor_fx: Vec<Option<Chain>>,
     monitor_input: Vec<f32>,
     song_muted: bool,
+    tuner: Option<TunerTap>,
     jam: Option<JamLink>,
     jam_send_song: bool,
     jam_gain: f32,
@@ -262,6 +266,7 @@ impl Player {
             monitor_fx: Vec::new(),
             monitor_input: vec![0.0; 2 * 4096],
             song_muted: false,
+            tuner: None,
             jam: None,
             jam_send_song: false,
             jam_gain: 1.0,
@@ -379,6 +384,7 @@ impl Player {
             Command::Monitor(feed) => self.monitor = feed,
             Command::MonitorFx(chains) => self.monitor_fx = chains,
             Command::SongMuted(muted) => self.song_muted = muted,
+            Command::Tuner(tap) => self.tuner = tap,
             Command::Jam(link) => {
                 if link.is_some() {
                     // Room to work in now, not in the first blocks of the session.
@@ -636,6 +642,7 @@ impl Player {
         // The monitored inputs sound whether the song plays or not.
         if self.jam.is_none() {
             self.mix_monitor(out);
+            self.mute_for_tuner(out);
             return;
         }
         // A jam: the monitored inputs apart first, so that they can go out alone.
@@ -657,6 +664,14 @@ impl Player {
         }
         self.monitor_mix = monitored;
         self.mix_jam(out);
+        self.mute_for_tuner(out);
+    }
+
+    /// While tuning with "mute", nothing goes out (the song and everything else go on).
+    fn mute_for_tuner(&self, out: &mut [f32]) {
+        if self.tuner.as_ref().is_some_and(|tuner| tuner.mute) {
+            out.fill(0.0);
+        }
     }
 
     /// Adds what comes from the network, after `jam_buffer` frames of waiting.
@@ -708,9 +723,27 @@ impl Player {
         if !feed.read(input) {
             return;
         }
+        // The tuner hears its input dry, before the chain.
+        if let Some(tuner) = &mut self.tuner {
+            if tuner.slot < channels {
+                let room = frames.min(tuner.producer.slots());
+                if let Ok(chunk) = tuner.producer.write_chunk_uninit(room) {
+                    let slot = tuner.slot;
+                    chunk.fill_from_iter((0..room).map(|i| input[i * channels + slot]));
+                }
+            }
+        }
         grow(&mut self.fx_left, frames);
         grow(&mut self.fx_right, frames);
         for c in 0..channels {
+            // An input opened only for the tuner is not heard and costs no chain.
+            if self
+                .tuner
+                .as_ref()
+                .is_some_and(|tuner| tuner.slot == c && !tuner.heard)
+            {
+                continue;
+            }
             let left = &mut self.fx_left[..frames];
             for (i, sample) in left.iter_mut().enumerate() {
                 *sample = input[i * channels + c];
@@ -1369,6 +1402,58 @@ mod tests {
         player.apply(Command::Monitor(None));
         player.render(&mut out);
         assert!(out.iter().all(|v| *v == 0.0));
+    }
+
+    #[test]
+    fn the_tuner_gets_its_input_dry_and_can_silence_the_output() {
+        let rate = 48_000;
+        let original = Original {
+            rate,
+            data: Arc::new(vec![0.0; 2 * rate as usize]),
+        };
+        let mut player = Player::new(original, rate);
+        let (mut producer, consumer) = rtrb::RingBuffer::new(4096);
+        player.apply(Command::Monitor(Some(MonitorFeed::new(consumer, 2))));
+        let spec = super::super::fx::ChainSpec {
+            links: Vec::new(),
+            level_db: -6.0206,
+        };
+        player.apply(Command::MonitorFx(vec![
+            Some(Chain::build(&spec, rate).unwrap()),
+            None,
+        ]));
+        // Input 2 is open only for the tuner: not heard.
+        let (tap_producer, mut tap_consumer) = rtrb::RingBuffer::new(1024);
+        player.apply(Command::Tuner(Some(TunerTap {
+            slot: 1,
+            producer: tap_producer,
+            heard: false,
+            mute: false,
+        })));
+        let mut out = vec![0f32; 2 * 128];
+        for _ in 0..128 {
+            producer.push(0.4).unwrap();
+            producer.push(0.1).unwrap();
+        }
+        player.render(&mut out);
+        assert!((out[10] - 0.2).abs() < 1e-3, "{}", out[10]);
+        assert_eq!(tap_consumer.slots(), 128);
+        assert_eq!(tap_consumer.pop(), Ok(0.1));
+        // Muted while tuning: nothing goes out, the tuner still hears.
+        let (tap_producer, mut tap_consumer) = rtrb::RingBuffer::new(1024);
+        player.apply(Command::Tuner(Some(TunerTap {
+            slot: 0,
+            producer: tap_producer,
+            heard: true,
+            mute: true,
+        })));
+        for _ in 0..128 {
+            producer.push(0.4).unwrap();
+            producer.push(0.1).unwrap();
+        }
+        player.render(&mut out);
+        assert!(out.iter().all(|v| *v == 0.0));
+        assert_eq!(tap_consumer.pop(), Ok(0.4));
     }
 
     #[test]

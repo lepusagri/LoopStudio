@@ -20,6 +20,7 @@ export type MidiAction =
   | 'slower'
   | 'faster'
   | 'practiceView'
+  | 'tuner'
   | 'lyricsMark'
   | 'previousSong'
   | 'nextSong';
@@ -38,6 +39,7 @@ export const MIDI_ACTIONS: { id: MidiAction; label: string }[] = [
   { id: 'slower', label: 'Slower (−5 %)' },
   { id: 'faster', label: 'Faster (+5 %)' },
   { id: 'practiceView', label: 'Practice view on / off' },
+  { id: 'tuner', label: 'Tuner on / off' },
   { id: 'lyricsMark', label: 'Set lyrics sync marker' },
   { id: 'previousSong', label: 'Previous song of the setlist' },
   { id: 'nextSong', label: 'Next song of the setlist' },

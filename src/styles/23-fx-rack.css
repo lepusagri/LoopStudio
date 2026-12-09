@@ -308,3 +308,40 @@
 .sound-page .sound-library li {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
+
+/* Pitch block: semitone stepper with what the shift sounds like. */
+.pitch-shift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.pitch-stepper {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.pitch-stepper button {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 0;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 18px;
+}
+.pitch-stepper output {
+  min-width: 84px;
+  text-align: center;
+  font-family: var(--font-head);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pitch-shift small {
+  color: var(--text-2);
+  font-size: 13px;
+}

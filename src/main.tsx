@@ -201,6 +201,7 @@ import {
   type MidiTrigger,
 } from './midiControl';
 import { stageMedia } from './stageMedia';
+import { TunerPage, TuningForkIcon } from './TunerPage';
 
 const AUTOSAVE_DELAY_MS = 600;
 const ENGINE_SETTING = 'loopstudio.audioEngine';
@@ -369,6 +370,8 @@ function App() {
     };
   }, []);
   const nativeAudio = audioSettings.mode !== 'browser' && isTauri() && !!media?.nativePath;
+  /** The tuner needs a song open in the app (it listens through the native engine). */
+  const tunerAvailable = isTauri() && !webClient && !!media;
   const player = useMediaPlayer({
     source: media,
     audio: media?.blob ?? media?.url ?? null,
@@ -530,6 +533,8 @@ function App() {
   const [lyrics, setLyrics] = useState('');
   const [lyricsDisplay, setLyricsDisplay] = useState<LyricsDisplay>(loadLyricsDisplay);
   const [karaoke, setKaraoke] = useState(false);
+  const [tunerOpen, setTunerOpen] = useState(false);
+  const closeTuner = useCallback(() => setTunerOpen(false), []);
   const closeKaraoke = useCallback(() => setKaraoke(false), []);
   const [lyricsView, setLyricsView] = useState(false);
   const closeLyricsView = useCallback(() => setLyricsView(false), []);
@@ -969,6 +974,7 @@ function App() {
     } else if (action === 'faster') {
       if (!masterControls()) setSpeed((value) => stepSpeed(value, 1));
     } else if (action === 'practiceView') setPracticeMode((value) => !value);
+    else if (action === 'tuner' && tunerAvailable) setTunerOpen((value) => !value);
   }
   const midi = useMidiInput(midiPrefs.enabled, (trigger) => {
     setMidiLast(trigger);
@@ -2120,6 +2126,16 @@ function App() {
   const phoneFullScreen =
     phonePractice && media
       ? [
+          ...(tunerAvailable
+            ? [
+                {
+                  icon: <TuningForkIcon size={22} />,
+                  label: t('Tuner'),
+                  hint: t('Tune your guitar; the input is heard dry, before the effect chain.'),
+                  onClick: () => setTunerOpen(true),
+                },
+              ]
+            : []),
           ...(scoreDocument
             ? [
                 {
@@ -2592,6 +2608,16 @@ function App() {
               >
                 {practiceMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}{' '}
                 {practiceMode ? t('Prepare') : t('Practice view')}
+              </button>
+            )}
+            {tunerAvailable && !phone && (
+              <button
+                className="button subtle focus-keep"
+                title={t('Tuner')}
+                aria-label={t('Tuner')}
+                onClick={() => setTunerOpen(true)}
+              >
+                <TuningForkIcon size={18} />
               </button>
             )}
             {practiceMode && media && lyricsSummary.lines > 0 && (
@@ -3105,7 +3131,15 @@ function App() {
           }}
         />
       </div>
-      {area === 'sound' && <SoundPage />}
+      {area === 'sound' && <SoundPage onTuner={tunerAvailable ? () => setTunerOpen(true) : undefined} />}
+      {tunerOpen && tunerAvailable && (
+        <TunerPage
+          engine={nativeEngine}
+          settings={sound.settings}
+          guitarInput={sound.inputs.guitar}
+          onClose={closeTuner}
+        />
+      )}
       {projectBusy && <ProjectBusyOverlay message={projectBusy} />}
       {dragging && <DropOverlay />}
       {help && <HelpDialog onClose={() => setHelp(false)} />}

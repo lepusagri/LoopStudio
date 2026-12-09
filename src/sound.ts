@@ -41,6 +41,10 @@ const NATIVE_TEXTS: Record<string, () => string> = {
   Damping: () => t('Damping'),
   'Amp model': () => t('Amp model'),
   'Impulse response': () => t('Impulse response'),
+  'Pitch (virtual capo)': () => t('Pitch (virtual capo)'),
+  Shift: () => t('Shift'),
+  'Fine tune': () => t('Fine tune'),
+  Chords: () => t('Chords'),
 };
 /** A name from the native side in the interface language. */
 export function nativeText(text: string): string {
@@ -194,6 +198,33 @@ export function chainSummary(chain: ChainSpec | undefined, infos: BuiltinInfo[])
     .filter((link) => !link.bypass)
     .map((link) => nativeText(infos.find((info) => info.kind === link.kind)?.name ?? link.kind))
     .join(' › ');
+}
+
+/** The pitch block's shift in semitones, as shown: "−1 st". */
+export function shiftLabel(semitones: number): string {
+  const n = Math.round(semitones);
+  return `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)} st`;
+}
+/** What a guitar in standard tuning sounds like with the pitch block at `semitones`. */
+export function capoHint(semitones: number): string {
+  const n = Math.round(semitones);
+  if (n === 0) return t('No shift');
+  if (n === 12) return t('An octave up');
+  if (n === -12) return t('An octave down');
+  if (n > 0) return t('Like a capo at fret {n}', { n });
+  const tunings: Record<number, string> = {
+    [-1]: t('E♭ standard'),
+    [-2]: t('D standard'),
+    [-3]: t('C♯ standard'),
+    [-4]: t('C standard'),
+    [-5]: t('B standard'),
+  };
+  return tunings[n] ?? t('{n} semitones down', { n: -n });
+}
+/** The pitch block in the signal path: "−1 st · chords". */
+export function pitchSummary(params: Record<string, number> | undefined): string {
+  const mode = (params?.mode ?? 1) >= 0.5 ? t('Chords') : t('Single notes');
+  return `${shiftLabel(params?.semitones ?? 0)} · ${mode}`;
 }
 
 /** A new link of `info` with its defaults. */
