@@ -13,7 +13,7 @@ MuScriptor-Modelle sind in beiden Varianten ein separater, optionaler Download. 
 
 Windows: die jeweilige `Setup.exe` starten. Die Installation erfolgt für den aktuellen Benutzer. Die mitgelieferte Python-Laufzeit ist privat; eine systemweite Python-Installation ist nicht nötig.
 
-Linux: Das Debian-Paket richtet die Anwendung samt Desktop-Eintrag ein. Auf Ubuntu 24.04 beispielsweise `sudo apt install ./LoopStudio-0.8.1-Linux-x64-Light.deb` verwenden. Alternativ das AppImage ausführbar machen und starten (`chmod +x LoopStudio*.AppImage`). AppImages benötigen FUSE 2 oder können mit `--appimage-extract-and-run` gestartet werden. Die Pakete werden auf Ubuntu 24.04 gebaut; andere Python-Versionen und ältere Distributionen sind nicht zugesichert.
+Linux: Das Debian-Paket richtet die Anwendung samt Desktop-Eintrag ein. Auf Ubuntu 24.04 beispielsweise `sudo apt install ./LoopStudio-0.9.0-Linux-x64-Light.deb` verwenden. Alternativ das AppImage ausführbar machen und starten (`chmod +x LoopStudio*.AppImage`). AppImages benötigen FUSE 2 oder können mit `--appimage-extract-and-run` gestartet werden. Die Pakete werden auf Ubuntu 24.04 gebaut; andere Python-Versionen und ältere Distributionen sind nicht zugesichert.
 
 Ab 0.8.1 verwendet das DEB `/usr/bin/python3` (3.12), NumPy, Pillow, OpenCV, YAML, Shapely, Pyclipper, weitere kompatible Python-Bibliotheken und FFmpeg aus Ubuntu-Paketen. `apt` installiert diese Abhängigkeiten automatisch. Es gibt keinen Pip-Aufruf oder Netzwerk-Download in einem Paket-Installationsskript. Die passenden PyTorch-/Torchvision-Versionen und nicht im Noble-Archiv verfügbare OCR-Bibliotheken bleiben privat in der Anwendung. Die ursprünglichen OCR-/OMR-Verfahren werden weiter verwendet.
 

@@ -141,7 +141,7 @@ try {
         foreach($lib in @('libloopstudio_lib.so','libonnxruntime.so','libpdfium.so')){
             if($entries -notcontains "lib/$($info.abi)/$lib"){throw "APK is missing lib/$($info.abi)/$lib"}
         }
-        Copy-Item -LiteralPath $apk -Destination "$output/LoopStudio-0.8.1-Android-$target-Preview.apk"
+        Copy-Item -LiteralPath $apk -Destination "$output/LoopStudio-0.9.0-Android-$target-Preview.apk"
         Write-Output "Built Android preview: $target"
     }
     Get-ChildItem $output -Filter *.apk | ForEach-Object { $hash=Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName; "$($hash.Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content -Encoding utf8 "$output/SHA256SUMS.txt"

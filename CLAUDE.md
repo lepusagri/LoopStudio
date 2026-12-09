@@ -100,7 +100,7 @@ Kurzform: `.\build-android-apk.ps1` (Stand `origin/main`, eigener Arbeitsordner
 ```powershell
 $java = (Get-ChildItem C:\Repositories\LoopStudio\.installer\android\java -Directory | Select-Object -First 1).FullName
 .\scripts\build-android-preview.ps1 -Targets aarch64 -SdkPath C:\Repositories\LoopStudio\.installer\android\sdk -JavaPath $java
-C:\Repositories\LoopStudio\.installer\android\sdk\platform-tools\adb.exe install -r .\installers\android-preview\LoopStudio-0.8.1-Android-aarch64-Preview.apk
+C:\Repositories\LoopStudio\.installer\android\sdk\platform-tools\adb.exe install -r .\installers\android-preview\LoopStudio-0.9.0-Android-aarch64-Preview.apk
 ```
 
 - In einem neuen Arbeitsordner vorher `.installer\android\user\debug.keystore` aus dem

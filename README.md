@@ -11,7 +11,7 @@ LoopStudio läuft lokal. Aufnahmen, Analysen und Projekte bleiben auf dem eigene
 
 | | |
 | --- | --- |
-| **Version** | 0.8.1 |
+| **Version** | 0.9.0 |
 | **Plattformen** | Windows x64, Linux x64 (DEB, AppImage), Android (Tablet-Vorschau), Browser (über einen Master) |
 | **Technik** | Tauri 2 mit Rust-Kern, React/TypeScript, alphaTab |
 | **Sprache** | Englisch und Deutsch, umschaltbar unten in der Seitenleiste |

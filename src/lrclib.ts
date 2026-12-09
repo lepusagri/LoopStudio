@@ -4,7 +4,7 @@
  */
 const API = 'https://lrclib.net/api/search';
 /** Identifies the app, as LRCLIB asks for; browsers may not set User-Agent themselves. */
-const CLIENT = 'LoopStudio 0.8.1';
+const CLIENT = 'LoopStudio 0.9.0';
 /** LRCLIB only hands out lyrics for a recording whose length differs by at most this much. */
 export const LENGTH_TOLERANCE = 2;
 

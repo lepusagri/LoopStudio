@@ -1,6 +1,6 @@
 # LoopStudio – Handbuch
 
-Version 0.8.1 · Stand Dezember 2026
+Version 0.9.0 · Stand Dezember 2026
 
 LoopStudio ist ein Übungsstudio für Gitarre und Band. Du öffnest einen Song oder ein Video,
 markierst eine schwierige Stelle als Loop und übst sie, bis sie sitzt: langsamer, in anderer
@@ -50,7 +50,7 @@ herunterladen / prüfen** (etwa 450 MB), danach LoopStudio neu starten.
 
 ### Linux
 
-- **DEB** (Ubuntu 24.04): `sudo apt install ./LoopStudio-0.8.1-Linux-x64-Light.deb`. apt richtet
+- **DEB** (Ubuntu 24.04): `sudo apt install ./LoopStudio-0.9.0-Linux-x64-Light.deb`. apt richtet
   die nötigen Systempakete mit ein.
 - **AppImage**: `chmod +x LoopStudio*.AppImage` und starten. Ohne FUSE 2 mit
   `--appimage-extract-and-run`.

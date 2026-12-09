@@ -2,7 +2,7 @@
 
 Stand: 7. November 2026. Eine Android-Version lässt sich mit dem vorhandenen Tauri-/Rust-Kern bauen. Es wurden APKs für ARM64 (`aarch64`, typische aktuelle Telefone) und x86_64 (Emulator) erzeugt. Diese Dateien sind ausdrücklich eine **Android-Vorschau**, kein Ersatz für die vollständige Desktop-Anwendung.
 
-Die Vorschau hat die separate Anwendungs-ID `local.loopstudio.preview` und Versionsbezeichnung `0.8.1-preview.3`. Sie verwendet einen Debug-Schlüssel. Für eine reguläre Veröffentlichung wären ein verwalteter Release-Schlüssel, weitere Geräteprüfungen und die folgenden Portierungsarbeiten nötig.
+Die Vorschau hat die separate Anwendungs-ID `local.loopstudio.preview` und Versionsbezeichnung `0.9.0-preview.1`. Sie verwendet einen Debug-Schlüssel. Für eine reguläre Veröffentlichung wären ein verwalteter Release-Schlüssel, weitere Geräteprüfungen und die folgenden Portierungsarbeiten nötig.
 
 ## Tatsächlich auf diesem Rechner geprüft
 
@@ -69,7 +69,7 @@ Auf diesem Windows-System kann der offizielle Tauri-Build keine Symlinks anlegen
 Beispieltest auf dem Emulator:
 
 ```powershell
-.installer/android/sdk/platform-tools/adb.exe -s emulator-5554 install -r installers/android-preview/LoopStudio-0.8.1-Android-x86_64-Preview.apk
+.installer/android/sdk/platform-tools/adb.exe -s emulator-5554 install -r installers/android-preview/LoopStudio-0.9.0-Android-x86_64-Preview.apk
 node scripts/smoke-android.mjs --adb .installer/android/sdk/platform-tools/adb.exe --serial emulator-5554 --output .installer/evidence/android
 ```
 

@@ -1,6 +1,6 @@
 [package]
 name = "loopstudio"
-version = "0.8.1"
+version = "0.9.0"
 description = "Local music practice studio"
 edition = "2021"
 
