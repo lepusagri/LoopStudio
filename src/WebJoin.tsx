@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BrandLogo } from './BrandLogo';
 import { t } from './i18n';
 import { webLogin } from './webClient';
+import { usePhoneLayout } from './PhoneUi';
 
 /** First screen in a browser: join the master with the code it shows (or from its QR code). */
 export function WebJoin({ onJoined }: { onJoined: () => void }) {
@@ -9,6 +10,7 @@ export function WebJoin({ onJoined }: { onJoined: () => void }) {
   const [code, setCode] = useState(linkCode);
   const [busy, setBusy] = useState(!!linkCode);
   const [error, setError] = useState('');
+  const { phone } = usePhoneLayout();
   async function join(value: string) {
     if (!value.trim()) return;
     setBusy(true);
@@ -37,7 +39,7 @@ export function WebJoin({ onJoined }: { onJoined: () => void }) {
       .finally(() => setBusy(false));
   }, [linkCode, onJoined]);
   return (
-    <main className="web-join">
+    <main className={`web-join ${phone ? 'phone' : ''}`}>
       <form
         className="instrument-card web-join-card"
         onSubmit={(event) => {
@@ -62,6 +64,7 @@ export function WebJoin({ onJoined }: { onJoined: () => void }) {
             placeholder="FOX-27"
             onChange={(event) => setCode(event.target.value)}
           />
+          <small>{t('Upper or lower case and dashes do not matter.')}</small>
         </label>
         <button className="button light" disabled={busy || !code.trim()}>
           {busy ? t('Joining …') : t('Join')}
@@ -71,6 +74,11 @@ export function WebJoin({ onJoined }: { onJoined: () => void }) {
             {error}
           </p>
         )}
+        <p className="web-join-note">
+          {t(
+            'Projects come from the master and are only read here. Your loops and settings stay in this browser.',
+          )}
+        </p>
       </form>
     </main>
   );

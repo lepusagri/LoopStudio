@@ -32,10 +32,41 @@
   font-size: 13px;
 }
 .web-join-card input {
-  font-size: 22px;
-  letter-spacing: 0.08em;
+  height: 60px;
+  box-sizing: border-box;
+  padding: 0 18px;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  padding: 10px 12px;
+  outline: none;
+}
+.web-join-card input:focus {
+  border-color: var(--accent);
+}
+.web-join-card input::placeholder {
+  color: #5d6674;
+}
+.web-join-card label small {
+  color: var(--muted);
+}
+.web-join-card > .button {
+  height: 52px;
+  font-size: 17px;
+}
+.web-join-card .web-join-note {
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* Phones: the whole screen is the form, without a card around it. */
+.web-join.phone {
+  place-items: start stretch;
+  padding: calc(env(safe-area-inset-top, 0px) + 72px) 24px calc(env(safe-area-inset-bottom, 0px) + 32px);
 }
 .web-search {
   display: flex;
@@ -161,8 +192,27 @@
 }
 .web-band {
   width: min(440px, 100%);
+  box-sizing: border-box;
   display: grid;
   gap: 12px;
+  padding: 20px;
+}
+.web-band .instrument-toolbar {
+  padding: 0;
+  border: 0;
+}
+.web-band .analysis-hint {
+  margin: 0;
+}
+.web-band input:not([type='checkbox']),
+.web-band select {
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
 }
 .web-band label:not(.check) {
   display: grid;
@@ -173,4 +223,196 @@
 .web-band input,
 .web-band select {
   font-size: 16px;
+}
+.web-join.phone .web-join-card {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.web-join.phone .web-join-card .brand-icon {
+  width: 56px;
+  height: 56px;
+}
+.web-join.phone .web-join-card h1 {
+  font-size: 30px;
+}
+/* Projects in a browser: on phones a head with the master's name and a menu. */
+.web-head {
+  display: none;
+}
+.phone .web-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 4px;
+}
+.web-head .brand-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+.web-head-title {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.web-head-title strong {
+  font: 700 17px var(--font-head);
+}
+.web-head-title small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.web-head .web-dot {
+  width: 7px;
+  height: 7px;
+  background: #4ade80;
+}
+.web-media-kind {
+  margin-left: 2px;
+}
+.phone .web-media-name {
+  display: none;
+}
+.web-chevron {
+  display: none;
+}
+.phone .web-projects .web-chevron {
+  display: block;
+  flex: none;
+  color: #6b7482;
+}
+.phone .web-projects .project-card > svg:first-child {
+  display: none;
+}
+.phone .web-projects .web-band-banner {
+  margin: 14px 0 0;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+}
+.phone .web-projects .web-band-banner .button {
+  min-height: 44px;
+}
+.phone .web-projects .project-list-heading {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.phone .web-projects .web-search {
+  max-width: none;
+  height: 46px;
+  border-radius: 12px;
+}
+.phone .web-projects .project-list-heading .button {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  justify-content: center;
+}
+.phone .web-projects .project-list-heading .button span {
+  display: none;
+}
+.phone .web-projects .project-list {
+  margin-top: 12px;
+}
+.phone .web-projects .project-card {
+  min-height: 64px;
+}
+.phone .web-projects .project-card time {
+  font-size: 12px;
+  color: var(--muted);
+}
+.phone .web-storage {
+  display: none;
+}
+.sheet-grip {
+  display: none;
+}
+/* Phones: the band session as a sheet from below, with fields as tall as a finger. */
+.phone .web-band-backdrop {
+  place-items: end stretch;
+  padding: 0;
+}
+.phone .web-band {
+  width: 100%;
+  box-sizing: border-box;
+  gap: 14px;
+  padding: 10px 20px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+  border-radius: 22px 22px 0 0;
+  background: var(--panel);
+}
+.phone .web-band .sheet-grip {
+  display: block;
+  justify-self: center;
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+.phone .web-band .instrument-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.phone .web-band h2 {
+  flex: 1;
+  margin: 0;
+  font: 700 22px var(--font-head);
+}
+.phone .web-band .instrument-toolbar .button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 22px;
+}
+.phone .web-band .analysis-hint {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.phone .web-band label:not(.check) {
+  font-size: 14px;
+  color: var(--text-2);
+}
+.phone .web-band input:not([type='checkbox']),
+.phone .web-band select {
+  height: 50px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+}
+.phone .web-band label.check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.phone .web-band label.check input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+}
+.phone .web-band .project-actions .button {
+  width: 100%;
+  height: 52px;
+  justify-content: center;
+  font-size: 17px;
 }

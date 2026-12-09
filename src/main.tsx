@@ -48,6 +48,7 @@ import {
   SlidersHorizontal,
   Wrench,
   Settings,
+  Users,
   Volume2,
   X,
 } from 'lucide-react';
@@ -2498,23 +2499,29 @@ function App() {
               : [
                   { title: t('Full screen'), items: phoneFullScreen },
                   {
-                    items: [
-                      {
-                        icon: <Pencil size={22} />,
-                        label: t('Prepare'),
-                        hint: t('Loops, lyrics, tempo, analysis and notes'),
-                        onClick: () => setPracticeMode(false),
-                      },
-                      ...(webClient
-                        ? []
-                        : [
-                            {
-                              icon: <Plus size={22} />,
-                              label: project ? t('Switch project') : t('Open file'),
-                              onClick: () => void chooseMedia(),
-                            },
-                          ]),
-                    ],
+                    // A browser only practises: preparing and opening files happen on the master.
+                    items: webClient
+                      ? [
+                          {
+                            icon: <Users size={22} />,
+                            label: t('Band session'),
+                            hint: t('Follow the master with this browser'),
+                            onClick: () => setWebBandOpen(true),
+                          },
+                        ]
+                      : [
+                          {
+                            icon: <Pencil size={22} />,
+                            label: t('Prepare'),
+                            hint: t('Loops, lyrics, tempo, analysis and notes'),
+                            onClick: () => setPracticeMode(false),
+                          },
+                          {
+                            icon: <Plus size={22} />,
+                            label: project ? t('Switch project') : t('Open file'),
+                            onClick: () => void chooseMedia(),
+                          },
+                        ],
                   },
                 ]
           }
@@ -2692,7 +2699,13 @@ function App() {
               )}
             </div>
             {media?.kind === 'audio' && (
-              <LyricsOverlay lines={timedLyrics} clock={clock} display={lyricsDisplay} placement="band" />
+              <LyricsOverlay
+                lines={timedLyrics}
+                clock={clock}
+                display={lyricsDisplay}
+                // On the phone, without a picture or notes, the lyrics take the free height.
+                placement={phonePractice && !(practiceMode && scoreDocument) ? 'panel' : 'band'}
+              />
             )}
             {chordLine(phonePractice)}
             {practiceMode && scoreDocument && scoreCard}

@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useRef, useState } from 'react';
 import type { NativeEngine, Recording } from './nativeEngine';
@@ -97,6 +97,8 @@ export function useTakes({ engine, project, range, onError }: Options) {
   }, [project]);
 
   useEffect(() => {
+    // In a browser there is no app to send these events (and listening would fail).
+    if (!isTauri()) return;
     const stops = [
       listen<TakeInfo>('native-take', (event) => {
         setListed((old) => ({

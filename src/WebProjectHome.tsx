@@ -1,9 +1,21 @@
 import { useEffect, useState } from 'react';
-import { FileAudio, FolderOpen, Search } from 'lucide-react';
-import { locale, t } from './i18n';
+import {
+  ChevronRight,
+  FileAudio,
+  FolderOpen,
+  HardDrive,
+  Languages,
+  LogOut,
+  MoreHorizontal,
+  RotateCw,
+  Search,
+} from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
+import { language, LANGUAGES, locale, setLanguage, t, useLanguage } from './i18n';
 import type { RecentProject } from './projects';
 import { useBandSession } from './bandSession';
-import { webBandPort, webStorageUsed } from './webClient';
+import { PhoneMenu } from './PhoneUi';
+import { webBandPort, webLogout, webMasterName, webStorageUsed } from './webClient';
 
 type Props = {
   projects: RecentProject[];
@@ -20,10 +32,29 @@ function formatSize(bytes: number) {
   return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
 }
 
+const VIDEO = /\.(mp4|m4v|mov|mkv|webm|avi)$/i;
+
+/** “1 hour ago”, “yesterday”, “6 days ago”; older ones as a date. */
+function when(seconds: number, now: number) {
+  const days = Math.floor((now - seconds) / 86_400);
+  const format = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });
+  if (days >= 7) return new Date(seconds * 1000).toLocaleDateString(locale());
+  if (days >= 1) return format.format(-days, 'day');
+  const hours = Math.floor((now - seconds) / 3600);
+  return hours >= 1 ? format.format(-hours, 'hour') : t('just now');
+}
+
 /** Projects in a browser: those of the master, for practising only. */
 export function WebProjectHome({ projects, busy, error, openPath, onOpen, onRefresh, onBand }: Props) {
+  useLanguage();
   const [query, setQuery] = useState('');
   const [used, setUsed] = useState<number | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [master, setMaster] = useState('');
+  const [now] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    void webMasterName().then(setMaster);
+  }, []);
   useEffect(() => {
     void webStorageUsed().then(setUsed);
   }, [projects]);
@@ -51,6 +82,57 @@ export function WebProjectHome({ projects, busy, error, openPath, onOpen, onRefr
   });
   return (
     <main className="project-home web-projects">
+      <header className="web-head">
+        <span className="brand-icon" aria-hidden="true">
+          <BrandLogo />
+        </span>
+        <span className="web-head-title">
+          <strong>LoopStudio</strong>
+          {master && (
+            <small>
+              <span className="web-dot" aria-hidden="true" />
+              {t('Connected to {name}', { name: master })}
+            </small>
+          )}
+        </span>
+        <button className="phone-icon" aria-label={t('More')} onClick={() => setMenu(true)}>
+          <MoreHorizontal size={20} />
+        </button>
+      </header>
+      <PhoneMenu
+        open={menu}
+        onClose={() => setMenu(false)}
+        groups={[
+          {
+            title: t('Language'),
+            items: LANGUAGES.filter((item) => item.id !== language()).map((item) => ({
+              icon: <Languages size={22} />,
+              label: item.label,
+              onClick: () => setLanguage(item.id),
+            })),
+          },
+          {
+            items: [
+              ...(used !== null
+                ? [
+                    {
+                      icon: <HardDrive size={22} />,
+                      label: t('Storage used in this browser: {size}', { size: formatSize(used) }),
+                      hint: t('Your loops and practice settings'),
+                      onClick: () => {},
+                    },
+                  ]
+                : []),
+              {
+                icon: <LogOut size={22} />,
+                label: t('Leave the master'),
+                hint: t('This browser asks for the code again'),
+                onClick: webLogout,
+              },
+            ],
+          },
+        ]}
+      />
       <header className="topbar">
         <div className="breadcrumb">
           {t('Master')} <span>/</span>
@@ -91,8 +173,8 @@ export function WebProjectHome({ projects, busy, error, openPath, onOpen, onRefr
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <button className="button subtle" disabled={!!busy} onClick={onRefresh}>
-            {t('Refresh')}
+          <button className="button subtle" disabled={!!busy} aria-label={t('Refresh')} onClick={onRefresh}>
+            <RotateCw size={16} /> <span>{t('Refresh')}</span>
           </button>
         </div>
         {busy && (
@@ -117,11 +199,15 @@ export function WebProjectHome({ projects, busy, error, openPath, onOpen, onRefr
                       {item.path === openPath && <span className="project-tag">{t('Opened')}</span>}
                     </strong>
                     <small>
-                      <FileAudio size={13} /> {item.mediaName} · {item.loopCount}{' '}
-                      {item.loopCount === 1 ? t('loop') : t('loops')}
+                      <FileAudio size={13} /> <span className="web-media-name">{item.mediaName}</span>
+                      <span className="web-media-kind">
+                        {VIDEO.test(item.mediaName) ? t('Video') : t('Audio')}
+                      </span>{' '}
+                      · {item.loopCount} {item.loopCount === 1 ? t('loop') : t('loops')}
                     </small>
                   </span>
-                  <time>{new Date(item.updatedAt * 1000).toLocaleDateString(locale())}</time>
+                  <time>{when(item.updatedAt, now)}</time>
+                  <ChevronRight className="web-chevron" size={16} aria-hidden="true" />
                 </button>
               </div>
             </div>

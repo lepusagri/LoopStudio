@@ -31,8 +31,11 @@ type Props = {
   lines: TimedLine[];
   clock: PlaybackClock;
   display: LyricsDisplay;
-  /** “video”: over the picture; “band”: a strip below the audio player. */
-  placement: 'video' | 'band';
+  /**
+   * “video”: over the picture; “band”: a strip below the audio player; “panel”: several lines
+   * filling free height (phone, audio without notes).
+   */
+  placement: 'video' | 'band' | 'panel';
 };
 
 /** Synced lyrics as one large line, karaoke style. */
@@ -40,7 +43,9 @@ export function LyricsOverlay({ lines, clock, display, placement }: Props) {
   if (!display.show || !lines.length) return null;
   return (
     <div className={`lyrics-overlay ${placement} size-${display.size}`} aria-live="off">
-      {display.mode === 'ticker' ? (
+      {placement === 'panel' ? (
+        <Panel lines={lines} clock={clock} />
+      ) : display.mode === 'ticker' ? (
         <Ticker lines={lines} clock={clock} />
       ) : (
         <Wipe lines={lines} clock={clock} />
@@ -67,6 +72,41 @@ function Wipe({ lines, clock }: { lines: TimedLine[]; clock: PlaybackClock }) {
         ))}
       </div>
       <div className="lyrics-next">{!upcoming && following ? following.text : ''}</div>
+    </>
+  );
+}
+
+/** The sung line large, with the line before it and the next two around it. */
+function Panel({ lines, clock }: { lines: TimedLine[]; clock: PlaybackClock }) {
+  const time = usePlaybackTime(clock);
+  const { line, upcoming } = lyricsAt(lines, time);
+  let index = line ? lines.indexOf(line) : -1;
+  // Between lines: the next one to come takes the middle.
+  if (index < 0) {
+    index = lines.findIndex((item) => item.start > time);
+    if (index < 0) index = lines.length - 1;
+  }
+  const current = lines[index];
+  const progress = line && !upcoming ? wordProgress(line, time) : [];
+  return (
+    <>
+      <p className="lyrics-panel-other before">{lines[index - 1]?.text ?? ''}</p>
+      <div className={`lyrics-line ${line && !upcoming ? '' : 'upcoming'}`}>
+        {current?.words.map((word, i) => (
+          <span
+            key={`${current.start}:${i}`}
+            className="lyrics-word"
+            style={{ '--sung': `${Math.round((progress[i] ?? 0) * 1000) / 10}%` } as React.CSSProperties}
+          >
+            {word.text}
+          </span>
+        ))}
+      </div>
+      {lines.slice(index + 1, index + 3).map((item, i) => (
+        <p key={item.start} className={`lyrics-panel-other after-${i + 1}`}>
+          {item.text}
+        </p>
+      ))}
     </>
   );
 }

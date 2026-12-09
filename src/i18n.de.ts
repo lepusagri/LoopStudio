@@ -8,6 +8,15 @@ export const de: Record<string, string> = {
   'Loop off': 'Loop aus',
   'Practice & mix': 'Üben & Mix',
   Record: 'Aufnahme',
+  'Follow the master with this browser': 'Mit diesem Browser dem Master folgen',
+  'Upper or lower case and dashes do not matter.': 'Groß- und Kleinschreibung und Bindestriche sind egal.',
+  'Projects come from the master and are only read here. Your loops and settings stay in this browser.':
+    'Projekte kommen vom Master und werden hier nur gelesen. Deine Loops und Einstellungen bleiben in diesem Browser.',
+  'just now': 'gerade eben',
+  'Connected to {name}': 'Verbunden mit {name}',
+  'Your loops and practice settings': 'Deine Loops und Übungseinstellungen',
+  'Leave the master': 'Vom Master abmelden',
+  'This browser asks for the code again': 'Dieser Browser fragt dann wieder nach dem Code',
   'Loops, lyrics, tempo, analysis and notes': 'Loops, Songtext, Tempo, Analyse und Noten',
   'This track has no tablature; it shows the notes.': 'Diese Spur hat keine Tabulatur; sie zeigt die Noten.',
   'The sound runs through the browser part of the app. With the audio engine, loops play without a gap and the pitch can be changed; without it the player plays and the pitch stays fixed.':

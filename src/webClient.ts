@@ -53,6 +53,22 @@ async function request(path: string): Promise<Response> {
   return response;
 }
 
+/** Leaves the master: this browser forgets its token and shows the code screen again. */
+export function webLogout() {
+  forgetToken();
+}
+
+/** The master's name for “Connected to …”, or its address when it has none. */
+export async function webMasterName(): Promise<string> {
+  try {
+    const info = (await (await fetch('/api/info')).json()) as { name?: string | null };
+    if (info.name) return info.name;
+  } catch {
+    // The address below still says which master this is.
+  }
+  return location.hostname;
+}
+
 /** Joins with the code the master shows; the token is kept in this browser. */
 export async function webLogin(code: string): Promise<void> {
   let response: Response;

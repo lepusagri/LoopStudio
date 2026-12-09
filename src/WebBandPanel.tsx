@@ -5,6 +5,7 @@ import { joinMaster, leaveSession, setLocalAudio, useBandSession } from './bandS
 import { t } from './i18n';
 import { loadMyTrack, saveMyTrack, type MyTrack } from './myTrack';
 import { webBandPort } from './webClient';
+import { useSwipeToClose } from './PhoneUi';
 
 /** Same key as on the tablets (BandSyncLab). */
 const NAME_KEY = 'loopstudio.band.deviceName';
@@ -29,6 +30,8 @@ export function WebBandPanel({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState(storedName);
   const [myTrack, setMyTrack] = useState<MyTrack>(loadMyTrack);
   const [error, setError] = useState('');
+  // On phones a sheet from below that a finger pulls down again.
+  const sheet = useSwipeToClose<HTMLElement>(true, onClose);
   useEffect(() => {
     try {
       localStorage.setItem(NAME_KEY, name);
@@ -62,11 +65,13 @@ export function WebBandPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="web-band-backdrop" onClick={onClose}>
       <section
+        ref={sheet}
         className="instrument-card web-band"
         role="dialog"
         aria-label={t('Band session')}
         onClick={(event) => event.stopPropagation()}
       >
+        <span className="sheet-grip" aria-hidden="true" />
         <div className="instrument-toolbar">
           <h2>{t('Band session')}</h2>
           <button className="button subtle" aria-label={t('Close')} onClick={onClose}>

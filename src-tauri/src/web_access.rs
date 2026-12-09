@@ -613,6 +613,10 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
             .json(&json!({
                 "app": "LoopStudio",
                 "version": shared.app.package_info().version.to_string(),
+                // For "Connected to …" in the browser; without a name it shows the address.
+                "name": std::env::var("COMPUTERNAME")
+                    .or_else(|_| std::env::var("HOSTNAME"))
+                    .ok(),
             }))
             .map_err(io);
     }
