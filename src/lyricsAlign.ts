@@ -121,9 +121,14 @@ export function applyWordTimes(
 }
 
 /** Decodes audio to 16 kHz mono; the web view resamples while decoding. */
-export async function decodeMono16k(url: string): Promise<Float32Array> {
+export function decodeMono16k(url: string): Promise<Float32Array> {
+  return decodeMono(url, RATE);
+}
+
+/** Decodes audio to mono at `rate`; the web view resamples while decoding. */
+export async function decodeMono(url: string, rate: number): Promise<Float32Array> {
   const data = await (await fetch(url)).arrayBuffer();
-  const context = new OfflineAudioContext(1, 1, RATE);
+  const context = new OfflineAudioContext(1, 1, rate);
   const buffer = await context.decodeAudioData(data);
   const mono = new Float32Array(buffer.length);
   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {

@@ -34,6 +34,8 @@ mod platform_paths;
 mod project_exchange;
 mod projects;
 mod rhythm_analysis;
+mod score_align;
+mod score_align_command;
 mod sound_bank;
 mod stem_audio;
 mod tab;
@@ -428,6 +430,8 @@ pub fn run() {
             lyrics_align::lyrics_model_status,
             lyrics_align::lyrics_model_download,
             lyrics_align::lyrics_align,
+            score_align_command::score_align,
+            score_align_command::score_align_report,
             band_sync::band_host_start,
             band_sync::band_host_stop,
             band_sync::band_host_status,

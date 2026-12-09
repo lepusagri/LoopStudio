@@ -180,6 +180,7 @@ import { SetlistBar } from './SetlistBar';
 import { followOpened, runningSetlist, stepSetlist, useSetlists } from './setlist';
 import { LyricsPanel } from './LyricsPanel';
 import type { AlignSource } from './lyricsAlign';
+import { installAutoSyncConsole, type AutoSyncContext } from './scoreAutoSync';
 import { MidiSettings } from './MidiSettings';
 import { BandBar } from './BandBar';
 import { MasterButton } from './MasterButton';
@@ -2062,6 +2063,24 @@ function App() {
       };
     return { url: media.url, vocals: false, offset: 0 };
   }, [media, analysis, songStems, playerDuration]);
+  // Prototype of the automatic score sync, measured in the console of the web view
+  // (`await autoSync.run()`, see scoreAutoSync.ts); no interface yet.
+  const autoSyncContext = useRef<AutoSyncContext | null>(null);
+  useEffect(() => {
+    autoSyncContext.current =
+      scoreDocument && media && isTauri()
+        ? {
+            doc: scoreDocument,
+            name: project?.path.split(/[\\/]/).pop() || media.name,
+            recordingUrl: media.url,
+            song: songStems ?? analysis,
+            duration: playerDuration,
+            fileUrl: fileSrc,
+            apply: changeRecordingSync,
+          }
+        : null;
+  });
+  useEffect(() => installAutoSyncConsole(() => autoSyncContext.current), []);
   // Band session, slave: the master's song is opened like a project chosen by hand.
   useEffect(() => {
     setProjectOpener(async (path) => {
