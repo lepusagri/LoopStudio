@@ -786,6 +786,9 @@ fn duplex_work(
     )
 }
 
+/// The most output latency a device may report; more is a broken time stamp (seconds).
+const MAX_LATENCY: f64 = 0.5;
+
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
@@ -826,11 +829,18 @@ fn build<T: SizedSample + FromSample<f32>>(
                     }
                 }
                 let timestamp = info.timestamp();
-                let latency = timestamp
+                // cpal's ASIO host computes these instants with a wrapping addition (see
+                // Cargo.toml); a difference that makes no sense would hold the reported song
+                // position in place, so then only the block itself counts.
+                let measured = timestamp
                     .playback
                     .duration_since(timestamp.callback)
-                    .as_secs_f64()
-                    + frames as f64 / rate;
+                    .as_secs_f64();
+                let latency = if measured.is_finite() && (0.0..MAX_LATENCY).contains(&measured) {
+                    measured
+                } else {
+                    0.0
+                } + frames as f64 / rate;
                 control
                     .device_latency
                     .store(latency.to_bits(), Ordering::Relaxed);

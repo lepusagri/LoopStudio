@@ -42,6 +42,8 @@ export class NativeEngine implements PlaybackEngine {
   private takeGains = '';
   private fx = '';
   private prepared = '';
+  /** The device's output latency last reported with a plausible value (s). */
+  private latency = 0;
   private monitor = '';
   private onMonitorError: ((message: string) => void) | null = null;
   /** Clicks left in a running count-in (0: none). */
@@ -83,8 +85,12 @@ export class NativeEngine implements PlaybackEngine {
           engine.logged = now;
           debugLog('native time', { ...event.payload });
         }
-        // The device's own latency: what is reported as written is heard this much later.
-        engine.position = Math.max(0, event.payload.time - event.payload.latency * engine.rate);
+        // The device's own latency: what is reported as written is heard this much later. A
+        // value that makes no sense (a broken device time stamp) keeps the last good one, or the
+        // position would stand still while the song plays.
+        const latency = event.payload.latency;
+        if (Number.isFinite(latency) && latency >= 0 && latency < 0.5) engine.latency = latency;
+        engine.position = Math.max(0, event.payload.time - engine.latency * engine.rate);
         engine.at = performance.now();
         engine.running = event.payload.playing;
         const left = event.payload.countIn ?? 0;
