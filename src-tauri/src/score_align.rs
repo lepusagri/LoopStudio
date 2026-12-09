@@ -35,6 +35,8 @@ const ONSET_WEIGHT: f32 = 0.35;
 const TAIL_COST: f32 = 0.25;
 /// A wait of at least this long is reported as a gap.
 const GAP_SECONDS: f64 = 2.0;
+/// A bar without beats is shifted at most this far to lay its attacks onto the recording's.
+const FIT_SECONDS: f64 = 0.3;
 /// Anchors move onto an attack at most this far.
 const SNAP_SECONDS: f64 = 0.08;
 /// The beats found in the recording are used if most bars (60 %) lie within this share of a
@@ -748,6 +750,40 @@ fn smoothed(bars: &[f64], media: &[f64], weights: &[f64], segment: &[usize], ind
     mean_y + sxy / sxx * (bars[index] - mean_x)
 }
 
+/// The shift (within ±`FIT_SECONDS`) that lays a bar's attacks, already placed in the
+/// recording at `times`, best onto the recording's attack curve. None if the bar has too few
+/// attacks or no shift lays them clearly onto attacks in the recording.
+fn fit_bar(onsets: &[f32], times: &[f64]) -> Option<f64> {
+    if times.len() < 2 {
+        return None;
+    }
+    let value = |t: f64| {
+        let centre = (t / ONSET_FRAME).round();
+        if centre < 1.0 {
+            return 0.0;
+        }
+        let centre = centre as usize;
+        onsets
+            .get(centre - 1..(centre + 2).min(onsets.len()))
+            .map_or(0.0, |s| s.iter().copied().fold(0.0, f32::max)) as f64
+    };
+    let steps = (FIT_SECONDS / ONSET_FRAME) as i64;
+    let (mut best, mut sum) = ((f64::NEG_INFINITY, 0.0, 0.0), 0.0);
+    for step in -steps..=steps {
+        let shift = step as f64 * ONSET_FRAME;
+        let mean = times.iter().map(|&t| value(t + shift)).sum::<f64>() / times.len() as f64;
+        sum += mean;
+        // Small shifts are preferred when two fit about equally well.
+        let fit = mean - 0.15 * shift.abs() / FIT_SECONDS;
+        if fit > best.0 {
+            best = (fit, mean, shift);
+        }
+    }
+    // The best shift must meet clear attacks, clearly more than shifts do on average.
+    let average = sum / (2 * steps + 1) as f64;
+    (best.1 >= 0.2 && best.1 >= 1.5 * average).then_some(best.2)
+}
+
 /// Moves `media` onto the strongest attack within ±`SNAP_SECONDS` (nearer attacks preferred).
 fn snap(onsets: &[f32], media: f64) -> Option<f64> {
     let centre = media / ONSET_FRAME;
@@ -990,9 +1026,33 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
             .min_by(|&a, &b| (beats[a] - time).abs().total_cmp(&(beats[b] - time).abs()))
             .filter(|&i| (beats[i] - time).abs() < BEAT_REACH * beat_length)
     };
+    // Beats count only where the drums (or whatever gives the beats) actually play: an intro
+    // without drums has no beats, only the ones the tracker filled in at a guessed pace.
+    let reach = (1.0 / ONSET_FRAME) as usize;
+    let local_peak = |m: f64| {
+        let centre = (m / ONSET_FRAME).max(0.0) as usize;
+        beat_onsets
+            .get(centre.saturating_sub(reach)..(centre + reach).min(beat_onsets.len()))
+            .map_or(0.0, |s| s.iter().copied().fold(0.0, f32::max))
+    };
+    let peaks: Vec<f32> = smooth.iter().map(|&m| local_peak(m)).collect();
+    let mut sorted_peaks = peaks.clone();
+    sorted_peaks.sort_by(f32::total_cmp);
+    let typical = sorted_peaks
+        .get(sorted_peaks.len() / 2)
+        .copied()
+        .unwrap_or(0.0);
+    let drummed: Vec<bool> = peaks.iter().map(|&p| p > 0.35 * typical).collect();
     let mut on_beat: Vec<Option<usize>> = smooth
         .iter()
-        .map(|&m| if beats_agree { nearest_index(m) } else { None })
+        .zip(&drummed)
+        .map(|(&m, &d)| {
+            if beats_agree && d {
+                nearest_index(m)
+            } else {
+                None
+            }
+        })
         .collect();
     // Bars should keep in step with the beats: where most bars around one count the same number
     // of beats from the score's start, a bar that counts differently (a beat early or late, or
@@ -1018,7 +1078,11 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
                         best = (count, v);
                     }
                 }
-                if best.0 < 3 || 2 * best.0 <= votes.len() || phase[k] == Some(best.1) {
+                if !drummed[k]
+                    || best.0 < 3
+                    || 2 * best.0 <= votes.len()
+                    || phase[k] == Some(best.1)
+                {
                     return on_beat[k];
                 }
                 let target = counted(k) + best.1;
@@ -1031,16 +1095,49 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
             .collect();
         on_beat = corrected;
     }
+    // Attacks of the pitched notes, and of the recording's pitched instruments.
+    let mut attacks: Vec<f64> = score
+        .notes
+        .iter()
+        .filter(|n| !n.percussion)
+        .map(|n| n.time)
+        .collect();
+    attacks.sort_by(f64::total_cmp);
+    attacks.dedup_by(|a, b| (*a - *b).abs() < 0.02);
+    let tonal_onsets = if drums {
+        recording_onsets(tonal)
+    } else {
+        fine_onsets.clone()
+    };
+    let smooth_all = smooth.clone();
+    let rate_before = |k: usize| {
+        if k == 0 {
+            1.0
+        } else {
+            (smooth_all[k] - smooth_all[k - 1]) / (bars[k] - bars[k - 1]).max(1e-6)
+        }
+    };
     let mut anchors: Vec<BarAnchor> = Vec::with_capacity(bars.len());
     for k in 0..bars.len() {
         let smooth = smooth[k];
         let on_beat = on_beat[k].map(|i| beats[i]);
         let snapped = on_beat.or_else(|| {
-            if starts[k] {
-                snap(&fine_onsets, smooth)
+            // Without a beat: the bar's own attacks in the score, laid onto the recording's.
+            let end = bars.get(k + 1).copied().unwrap_or(score.duration);
+            let next = if k + 1 < bars.len() {
+                smooth_all[k + 1]
             } else {
-                None
-            }
+                smooth + (end - bars[k]) * rate_before(k)
+            };
+            let scale = (next - smooth) / (end - bars[k]).max(1e-6);
+            let times: Vec<f64> = attacks
+                .iter()
+                .filter(|&&t| t >= bars[k] - 1e-6 && t < end - 1e-6)
+                .map(|&t| smooth + (t - bars[k]) * scale)
+                .collect();
+            fit_bar(&tonal_onsets, &times)
+                .map(|shift| smooth + shift)
+                .or_else(|| starts[k].then(|| snap(&fine_onsets, smooth)).flatten())
         });
         let media = snapped.unwrap_or(smooth);
         // Anchors must rise in both times; cleanAnchors in the interface wants 50 ms apart.
