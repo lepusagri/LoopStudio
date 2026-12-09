@@ -656,6 +656,10 @@ export function ScoreStudio({
             onFollow={async (on) => {
               if (on && !doc.recordingSync) onSyncChange?.({ rate: 1, anchors: [] });
               setPlaying(false);
+              // Following the whole song replaces an older link of the score with an A/B
+              // passage. Kept, that link would win again in the practice view whenever the
+              // A/B passage matches it (e.g. the whole recording).
+              if (on) setAlignment(null);
               setSongFollow(on);
               setFollow(on);
               setLinked(on);
