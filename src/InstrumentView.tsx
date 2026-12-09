@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FocusEvent,
+  type ReactNode,
+} from 'react';
 import type { AlphaTabApi } from '@coderline/alphatab';
 import { ArrowLeft, ArrowRight, Minus, Moon, Pause, Play, Plus, Repeat2, Sun, Type, X } from 'lucide-react';
 import { karaokeAt } from './karaoke';
@@ -8,6 +17,10 @@ import { assignFingerings } from './fingering';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import type { ScoreDocument } from './ScoreStudio';
 import { formatTime } from './music';
+import type { ChordEvent } from './chords';
+import { LyricsLines } from './LyricsView';
+import { SoloMenu } from './SoloMenu';
+import { sectionName, sectionTimes, soloAt, takenSections, useSoloPrefs, writtenRange } from './soloSections';
 import { t } from './i18n';
 
 export type InstrumentSettings = {
@@ -18,6 +31,8 @@ export type InstrumentSettings = {
 };
 const KEY = 'loopstudio.instrumentView';
 const SCALES = [1, 1.3, 1.7];
+/** Text size of the lyrics when the chords and lyrics stand in for the notes. */
+const LYRIC_SIZES = [28, 36, 46];
 /** How long the transport and the side panel stay over the notes after the last touch. */
 const HIDE_AFTER = 2000;
 
@@ -69,6 +84,12 @@ type Props = {
   duration: number;
   /** The chord line, if the song has chords. */
   chords?: ReactNode;
+  /** The chords themselves, for the lyrics with chords (taking over a solo). */
+  chordEvents?: ChordEvent[];
+  /** Transposition of the playback, so the chords match what sounds. */
+  semitones?: number;
+  /** Jumps to a time in the recording (a tap on a lyrics line). */
+  onSeekTo?: (time: number) => void;
   /** Makes another track the musician's own, here and in the practice view. */
   onTrack: (id: number) => void;
   playing: boolean;
@@ -97,6 +118,9 @@ export function InstrumentView({
   subtitle,
   lyrics,
   chords,
+  chordEvents = [],
+  semitones = 0,
+  onSeekTo,
   duration,
   onTrack,
   playing,
@@ -112,19 +136,32 @@ export function InstrumentView({
   const [settings, setSettings] = useState(loadInstrumentSettings);
   const [error, setError] = useState('');
   const [noTab, setNoTab] = useState(false);
-  const [bar, setBar] = useState<{ index: number; total: number; section: string } | null>(null);
-  const host = useRef<HTMLDivElement>(null),
-    viewport = useRef<HTMLDivElement>(null);
-  const sync = useRef<(seconds: number) => void>(() => {});
-  const toScoreRef = useRef(toScore);
-  useEffect(() => {
-    toScoreRef.current = toScore;
-  });
+  const [bar, setBar] = useState<Bar | null>(null);
   const trackId = track >= 0 ? track : (doc.tracks[0]?.id ?? 0);
   const trackName = doc.tracks.find((item) => item.id === trackId)?.name ?? doc.name;
   const timed = useMemo(() => (lyrics ? timeLyrics(lyrics, duration || Infinity) : []), [lyrics, duration]);
   const sung = settings.lyrics && timed.length ? karaokeAt(timed, time) : null;
   const lyricLine = sung?.line?.text ?? (sung?.next ? `… ${sung.next.text}` : '');
+
+  // Taking over a solo: near a chosen solo section the solo track is drawn as well.
+  const [soloPrefs] = useSoloPrefs();
+  const setup = doc.solo;
+  const taken = useMemo(() => takenSections(setup, soloPrefs, trackId), [setup, soloPrefs, trackId]);
+  const moment = setup && taken.length ? soloAt(doc, setup, taken, scoreTime) : null;
+  const chordsMode = soloPrefs.view === 'chords' && taken.length > 0;
+  const soloShown = !!moment && moment.phase !== 'warn';
+  const gpFile = !!doc.gp && !doc.edited;
+  const soloTracks =
+    setup && soloPrefs.view === 'stack' && gpFile ? [trackId, setup.track] : setup ? [setup.track] : [];
+  const soloRange = moment && setup ? writtenRange(doc, moment.section, setup.lead) : undefined;
+  const soloName = moment && setup ? sectionName(setup, moment.section) : '';
+  const after = useMemo(() => {
+    if (!chordsMode || !moment) return null;
+    const end = sectionTimes(doc, moment.section).end;
+    return timed.find((line) => line.text.trim() && toScore(line.start) >= end - 0.05) ?? null;
+    // The line after the solo only changes with the solo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chordsMode, moment?.section.id, doc, timed]);
 
   function change(next: InstrumentSettings) {
     setSettings(next);
@@ -188,127 +225,6 @@ export function InstrumentView({
     };
   }, [onClose, showControls]);
 
-  useEffect(() => {
-    let disposed = false,
-      frame = 0,
-      loaded = false,
-      api: AlphaTabApi | null = null;
-    void import('@coderline/alphatab')
-      .then(async (at) => {
-        if (disposed || !host.current || !viewport.current) return;
-        setError('');
-        setNoTab(false);
-        setBar(null);
-        const gp = !!doc.gp && !doc.edited;
-        let notes = doc.notes.filter((n) => n.track === trackId);
-        if (!gp && settings.staff !== 'score') {
-          if (notes.some((n) => !n.position)) notes = (await assignFingerings(notes)).notes;
-          if (disposed || !host.current) return;
-          // Each additional guitar is its own line; the full screen shows the main one.
-          const first = Math.min(...notes.flatMap((n) => (n.position ? [n.position.voice] : [1])));
-          notes = notes.filter((n) => !n.position || n.position.voice === first);
-        }
-        viewport.current.scrollTop = 0;
-        const instance = new at.AlphaTabApi(host.current, {
-          core: { useWorkers: false, fontDirectory: '/fonts/' },
-          display: {
-            layoutMode: at.LayoutMode.Page,
-            staveProfile:
-              settings.staff === 'score'
-                ? at.StaveProfile.Score
-                : settings.staff === 'tab'
-                  ? at.StaveProfile.Tab
-                  : at.StaveProfile.ScoreTab,
-            scale: SCALES[settings.size],
-            padding: [16, 16, 16, 16],
-            resources: settings.theme === 'dark' ? DARK : LIGHT,
-          },
-          player: {
-            playerMode: at.PlayerMode.EnabledExternalMedia,
-            enableCursor: true,
-            enableElementHighlighting: true,
-            enableUserInteraction: false,
-            scrollElement: viewport.current,
-            scrollMode: at.ScrollMode.Continuous,
-            scrollOffsetY: -40,
-          },
-          notation: {
-            elements: new Map(
-              [
-                at.NotationElement.ScoreTitle,
-                at.NotationElement.ScoreSubTitle,
-                at.NotationElement.ScoreArtist,
-                at.NotationElement.ScoreAlbum,
-                at.NotationElement.ScoreWords,
-                at.NotationElement.ScoreMusic,
-                at.NotationElement.ScoreWordsAndMusic,
-                at.NotationElement.ScoreCopyright,
-              ].map((element) => [element, false]),
-            ),
-          },
-        } as ConstructorParameters<typeof at.AlphaTabApi>[1]);
-        api = instance;
-        let shownBar = -1;
-        /** The bar at the cursor and the latest section mark up to it, for the header. */
-        const showBar = () => {
-          const bars = instance.score?.masterBars ?? [];
-          const tick = instance.tickPosition;
-          let index = bars.findIndex((m) => tick >= m.start && tick < m.start + m.calculateDuration());
-          if (index < 0) index = tick > 0 && bars.length ? bars.length - 1 : 0;
-          if (index === shownBar || !bars.length) return;
-          shownBar = index;
-          let section = '';
-          for (let i = index; i >= 0 && !section; i--) section = bars[i].section?.text ?? '';
-          setBar({ index: index + 1, total: bars.length, section });
-        };
-        const update = (seconds: number) => {
-          if (disposed || !loaded) return;
-          instance.timePosition = Math.max(0, seconds) * 1000;
-          showBar();
-          cancelAnimationFrame(frame);
-          frame = requestAnimationFrame(() => {
-            if (!disposed) instance.scrollToCursor();
-          });
-        };
-        sync.current = update;
-        instance.error.on((e) => {
-          if (!disposed) setError(String(e));
-        });
-        instance.midiLoaded.on(() => {
-          loaded = true;
-          update(toScoreRef.current(clock.get()));
-        });
-        instance.renderFinished.on(() => update(toScoreRef.current(clock.get())));
-        // A track without strings (keys, vocals, some exports) has no tablature; alphaTab then
-        // finds no staff to draw for "Tab" and fails, so such a track shows its notes instead.
-        instance.scoreLoaded.on((score) => {
-          if (settings.staff === 'score') return;
-          const staves = score.tracks.flatMap((item) => item.staves);
-          if (staves.some((staff) => staff.showTablature && staff.tuning.length > 0)) return;
-          setNoTab(true);
-          instance.settings.display.staveProfile = at.StaveProfile.Score;
-          instance.updateSettings();
-        });
-        if (gp) instance.load(new Uint8Array(doc.gp!), [trackId]);
-        else instance.tex(notationTex(notes, doc.bpm, doc.duration, settings.staff !== 'score'));
-      })
-      .catch((e) => {
-        if (!disposed) setError(String(e));
-      });
-    return () => {
-      disposed = true;
-      cancelAnimationFrame(frame);
-      sync.current = () => {};
-      api?.destroy();
-    };
-    // The clock and the mapping are read through refs; a new render needs only these.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, trackId, settings.staff, settings.size, settings.theme]);
-
-  useEffect(() => {
-    sync.current(scoreTime);
-  }, [scoreTime]);
-
   const progress = doc.duration > 0 ? Math.max(0, Math.min(1, scoreTime / doc.duration)) : 0;
   return (
     <div
@@ -341,6 +257,7 @@ export function InstrumentView({
             ) : (
               <strong>{trackName}</strong>
             )}
+            <SoloMenu doc={doc} ownTrack={trackId} />
           </span>
           {chords}
           <span>
@@ -363,10 +280,73 @@ export function InstrumentView({
           {noTab && (
             <p className="instrument-hint">{t('This track has no tablature; it shows the notes.')}</p>
           )}
-          <div className="instrument-sheet" ref={viewport}>
-            <div ref={host} />
-          </div>
-          {lyricLine && <div className="instrument-lyrics">{lyricLine}</div>}
+          {moment && (
+            <div className={`instrument-solo-note ${moment.phase}`} role="status">
+              <strong>
+                {moment.phase === 'solo'
+                  ? soloName
+                  : moment.until === 1
+                    ? t('{name} in 1 bar', { name: soloName })
+                    : t('{name} in {n} bars', { name: soloName, n: moment.until })}
+              </strong>
+              {moment.phase === 'solo' ? (
+                <>
+                  <span>{t('Bar {bar} of {bars}', { bar: moment.bar, bars: moment.length })}</span>
+                  <span className="instrument-solo-progress" aria-hidden="true">
+                    <span style={{ width: `${(moment.bar / moment.length) * 100}%` }} />
+                  </span>
+                </>
+              ) : (
+                <span>{doc.tracks.find((item) => item.id === setup?.track)?.name}</span>
+              )}
+            </div>
+          )}
+          {chordsMode ? (
+            <div
+              className={`instrument-chords${soloShown ? ' parked' : moment ? ' with-solo' : ''}`}
+              style={{ ['--lyrics-size' as string]: `${LYRIC_SIZES[settings.size]}px` } as CSSProperties}
+            >
+              <LyricsLines
+                lyrics={lyrics ?? []}
+                clock={clock}
+                duration={duration}
+                chords={chordEvents}
+                toScore={toScore}
+                semitones={semitones}
+                onSeek={(at) => onSeekTo?.(at)}
+              />
+            </div>
+          ) : (
+            <NotesSheet
+              doc={doc}
+              tracks={[trackId]}
+              settings={settings}
+              scoreTime={scoreTime}
+              className={soloShown ? 'parked' : ''}
+              onBar={setBar}
+              onNoTab={setNoTab}
+              onError={setError}
+            />
+          )}
+          {moment && setup && soloRange && (
+            <NotesSheet
+              key={`${moment.section.id}:${soloTracks.join(',')}`}
+              doc={doc}
+              tracks={soloTracks}
+              range={soloRange}
+              settings={settings}
+              scoreTime={scoreTime}
+              className={`solo-sheet ${soloShown ? 'shown' : chordsMode ? 'preview' : 'parked'}`}
+              onBar={soloShown ? setBar : undefined}
+              onError={setError}
+            />
+          )}
+          {chordsMode && soloShown && after && (
+            <div className="instrument-after">
+              <span>{t('Afterwards')}</span> {after.text}
+            </div>
+          )}
+          {lyricLine && !chordsMode && <div className="instrument-lyrics">{lyricLine}</div>}
         </div>
         {side && (
           <div className={`instrument-side${controls ? ' shown' : ''}`} {...overlay}>
@@ -460,6 +440,172 @@ export function InstrumentView({
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+type Bar = { index: number; total: number; section: string };
+type SheetProps = {
+  doc: ScoreDocument;
+  /** Tracks drawn one below the other. */
+  tracks: number[];
+  /** Only these written bars (1-based), e.g. a solo; all bars without it. */
+  range?: { start: number; count: number };
+  settings: InstrumentSettings;
+  scoreTime: number;
+  className?: string;
+  onBar?: (bar: Bar | null) => void;
+  onNoTab?: (noTab: boolean) => void;
+  onError?: (error: string) => void;
+};
+
+/** Notes drawn page by page by alphaTab, following the score time with a cursor. */
+function NotesSheet({
+  doc,
+  tracks: trackIds,
+  range,
+  settings,
+  scoreTime,
+  className = '',
+  ...rest
+}: SheetProps) {
+  const host = useRef<HTMLDivElement>(null),
+    viewport = useRef<HTMLDivElement>(null);
+  const sync = useRef<(seconds: number) => void>(() => {});
+  const timeRef = useRef(scoreTime);
+  const callbacks = useRef(rest);
+  useEffect(() => {
+    timeRef.current = scoreTime;
+    callbacks.current = rest;
+  });
+  const trackKey = trackIds.join(',');
+
+  useEffect(() => {
+    let disposed = false,
+      frame = 0,
+      loaded = false,
+      api: AlphaTabApi | null = null;
+    void import('@coderline/alphatab')
+      .then(async (at) => {
+        if (disposed || !host.current || !viewport.current) return;
+        callbacks.current.onError?.('');
+        callbacks.current.onNoTab?.(false);
+        callbacks.current.onBar?.(null);
+        const gp = !!doc.gp && !doc.edited;
+        // Without the score file only one track can be drawn; then the last one (the solo).
+        let notes = doc.notes.filter((n) => n.track === trackIds[trackIds.length - 1]);
+        if (!gp && settings.staff !== 'score') {
+          if (notes.some((n) => !n.position)) notes = (await assignFingerings(notes)).notes;
+          if (disposed || !host.current) return;
+          // Each additional guitar is its own line; the full screen shows the main one.
+          const first = Math.min(...notes.flatMap((n) => (n.position ? [n.position.voice] : [1])));
+          notes = notes.filter((n) => !n.position || n.position.voice === first);
+        }
+        viewport.current.scrollTop = 0;
+        const instance = new at.AlphaTabApi(host.current, {
+          core: { useWorkers: false, fontDirectory: '/fonts/' },
+          display: {
+            layoutMode: at.LayoutMode.Page,
+            staveProfile:
+              settings.staff === 'score'
+                ? at.StaveProfile.Score
+                : settings.staff === 'tab'
+                  ? at.StaveProfile.Tab
+                  : at.StaveProfile.ScoreTab,
+            scale: SCALES[settings.size],
+            padding: [16, 16, 16, 16],
+            ...(range ? { startBar: range.start, barCount: range.count } : {}),
+            resources: settings.theme === 'dark' ? DARK : LIGHT,
+          },
+          player: {
+            playerMode: at.PlayerMode.EnabledExternalMedia,
+            enableCursor: true,
+            enableElementHighlighting: true,
+            enableUserInteraction: false,
+            scrollElement: viewport.current,
+            scrollMode: at.ScrollMode.Continuous,
+            scrollOffsetY: -40,
+          },
+          notation: {
+            elements: new Map(
+              [
+                at.NotationElement.ScoreTitle,
+                at.NotationElement.ScoreSubTitle,
+                at.NotationElement.ScoreArtist,
+                at.NotationElement.ScoreAlbum,
+                at.NotationElement.ScoreWords,
+                at.NotationElement.ScoreMusic,
+                at.NotationElement.ScoreWordsAndMusic,
+                at.NotationElement.ScoreCopyright,
+              ].map((element) => [element, false]),
+            ),
+          },
+        } as ConstructorParameters<typeof at.AlphaTabApi>[1]);
+        api = instance;
+        let shownBar = -1;
+        /** The bar at the cursor and the latest section mark up to it, for the header. */
+        const showBar = () => {
+          const bars = instance.score?.masterBars ?? [];
+          const tick = instance.tickPosition;
+          let index = bars.findIndex((m) => tick >= m.start && tick < m.start + m.calculateDuration());
+          if (index < 0) index = tick > 0 && bars.length ? bars.length - 1 : 0;
+          if (index === shownBar || !bars.length) return;
+          shownBar = index;
+          let section = '';
+          for (let i = index; i >= 0 && !section; i--) section = bars[i].section?.text ?? '';
+          callbacks.current.onBar?.({ index: index + 1, total: bars.length, section });
+        };
+        const update = (seconds: number) => {
+          if (disposed || !loaded) return;
+          instance.timePosition = Math.max(0, seconds) * 1000;
+          showBar();
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(() => {
+            if (!disposed) instance.scrollToCursor();
+          });
+        };
+        sync.current = update;
+        instance.error.on((e) => {
+          if (!disposed) callbacks.current.onError?.(String(e));
+        });
+        instance.midiLoaded.on(() => {
+          loaded = true;
+          update(timeRef.current);
+        });
+        instance.renderFinished.on(() => update(timeRef.current));
+        // A track without strings (keys, vocals, some exports) has no tablature; alphaTab then
+        // finds no staff to draw for "Tab" and fails, so such a track shows its notes instead.
+        instance.scoreLoaded.on((score) => {
+          if (settings.staff === 'score') return;
+          const staves = score.tracks.flatMap((item) => item.staves);
+          if (staves.some((staff) => staff.showTablature && staff.tuning.length > 0)) return;
+          callbacks.current.onNoTab?.(true);
+          instance.settings.display.staveProfile = at.StaveProfile.Score;
+          instance.updateSettings();
+        });
+        if (gp) instance.load(new Uint8Array(doc.gp!), trackIds);
+        else instance.tex(notationTex(notes, doc.bpm, doc.duration, settings.staff !== 'score'));
+      })
+      .catch((e) => {
+        if (!disposed) callbacks.current.onError?.(String(e));
+      });
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      sync.current = () => {};
+      api?.destroy();
+    };
+    // The time and the callbacks are read through refs; a new render needs only these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, trackKey, range?.start, range?.count, settings.staff, settings.size, settings.theme]);
+
+  useEffect(() => {
+    sync.current(scoreTime);
+  }, [scoreTime]);
+
+  return (
+    <div className={`instrument-sheet ${className}`} ref={viewport}>
+      <div ref={host} />
     </div>
   );
 }

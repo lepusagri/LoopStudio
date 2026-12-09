@@ -1,0 +1,433 @@
+/* Taking over a solo: solo sections in the editor, the choice per device, the full-screen notes. */
+:root {
+  --solo: #4cc9f0;
+  --solo-soft: rgba(76, 201, 240, 0.12);
+}
+
+/* Editor: Notes › Solo sections */
+.solo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.solo-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.solo-head .analysis-hint {
+  flex: 1 1 360px;
+  margin: 0;
+}
+.solo-head .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.solo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.solo-field select {
+  min-width: 170px;
+}
+.solo-overview {
+  display: flex;
+  gap: 14px;
+  padding: 14px 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+.solo-names {
+  flex: 0 0 150px;
+  padding-top: 24px;
+  display: flex;
+  flex-direction: column;
+}
+.solo-names span {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.solo-names .solo-track {
+  color: var(--solo);
+}
+.solo-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  touch-action: none;
+}
+.solo-ruler {
+  position: relative;
+  height: 24px;
+}
+.solo-ruler span {
+  position: absolute;
+  top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.solo-strip {
+  position: relative;
+  height: 30px;
+}
+.solo-strip::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  bottom: 6px;
+  border-radius: 3px;
+  background: var(--raised);
+}
+.solo-strip span {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  min-width: 2px;
+  border-radius: 2px;
+  background: #3a4656;
+}
+.solo-strip.solo-track span {
+  background: var(--solo);
+}
+.solo-region {
+  position: absolute;
+  top: 20px;
+  bottom: -6px;
+  min-width: 4px;
+  border: 2px solid var(--solo);
+  border-radius: 6px;
+  background: var(--solo-soft);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.solo-region.short {
+  border-style: dashed;
+  border-color: var(--muted);
+  background: none;
+}
+.solo-region-name {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--solo);
+  color: #06212b;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.solo-handle {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--solo);
+  transform: translateY(-50%);
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.solo-handle.from {
+  left: -7px;
+}
+.solo-handle.to {
+  right: -7px;
+}
+.solo-handle:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.solo-playhead {
+  position: absolute;
+  top: 20px;
+  bottom: -6px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.solo-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+  color: var(--text-2);
+}
+.solo-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.solo-options input {
+  width: 56px;
+}
+.solo-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  overflow: hidden;
+}
+.solo-list > .analysis-hint {
+  margin: 12px 16px;
+}
+.solo-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 130px 90px minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.solo-row:first-child {
+  border-top: 0;
+}
+.solo-row.short {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.solo-row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.solo-row-actions .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 760px) {
+  .solo-row {
+    grid-template-columns: 1fr auto;
+  }
+  .solo-names {
+    flex-basis: 90px;
+  }
+}
+
+/* Waveform: solo sections in their own lane */
+.solo-lane .lane-solo {
+  --loop-color: var(--solo);
+}
+
+/* The choice per device: practice view and full-screen notes */
+.solo-menu {
+  position: relative;
+  display: inline-flex;
+}
+.solo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.solo-chip.on {
+  border-color: var(--solo);
+  background: var(--solo-soft);
+  color: var(--solo);
+}
+.solo-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: min(380px, 88vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+}
+.solo-pop-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.solo-pop-switch input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--solo);
+}
+.solo-pop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.solo-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+.solo-pop-item input {
+  accent-color: var(--solo);
+}
+.solo-pop-item strong {
+  flex: 1;
+}
+.solo-pop-views {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.solo-pop-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.solo-pop-view {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.solo-pop-view.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.solo-pop-view input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.solo-pop-view span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.solo-pop-view small,
+.solo-pop-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.solo-pop-note {
+  margin: 0;
+}
+.instrument-view .solo-menu {
+  margin-left: 10px;
+  vertical-align: middle;
+}
+.instrument-view .solo-pop {
+  left: 0;
+  right: auto;
+}
+
+/* Full-screen notes while a solo comes up or runs */
+.instrument-view {
+  --k-solo: #08779b;
+}
+.instrument-view.theme-dark {
+  --k-solo: var(--solo);
+}
+.instrument-main {
+  position: relative;
+}
+.instrument-sheet.parked,
+.instrument-chords.parked {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.instrument-sheet.solo-sheet.shown {
+  flex: 1;
+}
+.instrument-sheet.solo-sheet.preview {
+  flex: 0 0 auto;
+  max-height: 34vh;
+  border: 2px solid var(--k-solo);
+  border-radius: 12px;
+  opacity: 0.75;
+}
+.instrument-solo-note {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border: 2px solid var(--k-solo);
+  border-radius: 12px;
+  color: var(--k-text);
+}
+.instrument-solo-note strong {
+  color: var(--k-solo);
+  font-family: var(--font-head);
+  font-size: clamp(18px, 2.2vw, 26px);
+}
+.instrument-solo-progress {
+  flex: 0 1 320px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--k-track);
+}
+.instrument-solo-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--k-solo);
+}
+.instrument-chords {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: #0a0d11;
+}
+.instrument-chords .lyrics-view-lines {
+  padding: 18vh 24px 30vh;
+}
+.instrument-after {
+  text-align: center;
+  font-size: clamp(16px, 2vw, 24px);
+  color: var(--k-muted);
+}
+.instrument-after span {
+  margin-right: 8px;
+  font-size: 0.7em;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}

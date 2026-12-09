@@ -15,7 +15,9 @@ import {
 import type { Range } from './timelineRange';
 import { scoreTrackForStem, stemForScoreTrack } from './analysisTrack';
 import { alignmentForPractice, mappedTime, validAlignment } from './scoreTransport';
-import { scoreTimeAt, type ScoreSync } from './scoreSync';
+import { mediaTimeAt, scoreTimeAt, type ScoreSync } from './scoreSync';
+import { SoloSectionsPanel } from './SoloSectionsPanel';
+import { sectionName, sectionTimes, type SoloSetup } from './soloSections';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
 import { LoopChips, PhoneDock, PhoneHeader, PhoneMenu, TempoPresets, usePhoneLayout } from './PhoneUi';
@@ -609,6 +611,31 @@ function App() {
           : time;
     return Math.max(0, Math.min(scoreDocument.duration, position));
   }
+  /** A time in the score as the recording's time; the reverse of scoreTimeOf. */
+  function mediaTimeOf(scoreTime: number) {
+    if (!scoreDocument) return scoreTime;
+    const link = scoreState?.alignment;
+    const position =
+      link && validAlignment(link)
+        ? link.mediaStart +
+          ((scoreTime - link.scoreStart) * (link.mediaEnd - link.mediaStart)) /
+            (link.scoreEnd - link.scoreStart)
+        : scoreDocument.recordingSync
+          ? mediaTimeAt(scoreDocument.recordingSync, scoreTime)
+          : scoreTime;
+    return Math.max(0, duration > 0 ? Math.min(duration, position) : position);
+  }
+  /** The solo sections as passages of the recording, for the waveform. */
+  const soloMarks =
+    scoreDocument?.solo?.sections.map((section) => {
+      const span = sectionTimes(scoreDocument, section);
+      return {
+        id: section.id,
+        start: mediaTimeOf(span.start),
+        end: mediaTimeOf(span.end),
+        label: sectionName(scoreDocument.solo!, section),
+      };
+    }) ?? [];
   const chordLine = (compact: boolean) =>
     chords.length ? (
       <ChordStrip
@@ -1075,8 +1102,12 @@ function App() {
     setLooping(true);
     setMessage('');
   }
-  async function saveLoop() {
-    if (!loopValid || savingLoop) return;
+  /** Saves the A/B passage as a loop, or the given passage (e.g. a solo section). */
+  async function saveLoop(passage?: { start: number; end: number; name: string }) {
+    if ((!passage && !loopValid) || savingLoop) return;
+    const start = passage ? passage.start : a!,
+      end = passage ? passage.end : b!;
+    if (!(end > start)) return;
     setSavingLoop(true);
     if (loops.length >= 500) {
       setSavingLoop(false);
@@ -1089,10 +1120,10 @@ function App() {
       const materialId = await saveMaterial(
         {
           version: 1,
-          analysis: analysis && samePassage(a, b, analysis.start, analysis.end) ? analysis : null,
+          analysis: analysis && samePassage(start, end, analysis.start, analysis.end) ? analysis : null,
           score: scoreDocument ? serializeScore(scoreDocument) : null,
           scoreState,
-          tabDraft: selectedLoop ? tabDraft : undefined,
+          tabDraft: selectedLoop && !passage ? tabDraft : undefined,
           analysisTrack: track,
           offset,
         },
@@ -1103,17 +1134,18 @@ function App() {
         ...old,
         {
           id,
-          name: loopName.trim() || `Passage ${old.length + 1}`,
-          start: a!,
-          end: b!,
+          name: passage?.name || loopName.trim() || `Passage ${old.length + 1}`,
+          start,
+          end,
           materialId,
           rhythm: { bpm: null, beatsPerBar: 4, beatUnit: 4, bars: null },
           practice: practiceFromState({ speed, semitones, trainer, countIn }),
         },
       ]);
       materialEditable.current = true;
+      if (passage) changeRange({ a: start, b: end }, 'both');
       setSelectedLoopId(id);
-      setLoopName('');
+      if (!passage) setLoopName('');
     } catch (e) {
       setMessage(t('The loop could not be saved: {reason}', { reason: String(e) }));
     } finally {
@@ -1571,6 +1603,12 @@ function App() {
     else stemMap[track] = stem;
     const next = { ...scoreDocument, stemMap: Object.keys(stemMap).length ? stemMap : undefined };
     flushSync(() => setScoreDocument(next));
+    await storageFlushRef.current();
+  }
+  /** Stores the solo sections with the score, so band tablets get them too. */
+  async function changeSolo(solo: SoloSetup | undefined) {
+    if (!scoreDocument) return;
+    flushSync(() => setScoreDocument({ ...scoreDocument, solo }));
     await storageFlushRef.current();
   }
   async function changeRecordingSync(sync: ScoreSync | undefined) {
@@ -2389,6 +2427,9 @@ function App() {
           clock={clock}
           toScore={scoreTimeOf}
           chords={chordLine(true)}
+          chordEvents={chords}
+          semitones={semitones}
+          onSeekTo={seek}
           title={project?.snapshot.name || media.name}
           subtitle={setlistPosition}
           lyrics={lyricLines}
@@ -2806,6 +2847,7 @@ function App() {
               loops={loops}
               selectedLoopId={selectedLoopId}
               onChooseLoop={(loop) => void chooseLoop(loop)}
+              marks={soloMarks}
               onSeek={seek}
               rhythm={rhythm}
               snap={songTempo.snap}
@@ -3001,7 +3043,7 @@ function App() {
                   className="button subtle small"
                   disabled={!loopValid || savingLoop}
                   title={selectedLoop ? t('Changes to the chosen loop are saved automatically.') : undefined}
-                  onClick={saveLoop}
+                  onClick={() => void saveLoop()}
                 >
                   <Save size={14} /> {selectedLoop ? t('Save as new loop') : t('Save')}
                 </button>
@@ -3142,6 +3184,34 @@ function App() {
             </div>
           )}
           {practiceMode ? !scoreDocument && scoreCard : showSection('score') && scoreCard}
+          {showSection('score') && scoreDocument && scoreDocument.tracks.length > 1 && (
+            <Fold
+              id="solo-sections"
+              className="solo-fold"
+              title={t('Solo sections')}
+              defaultOpen={false}
+              meta={
+                scoreDocument.solo?.sections.length
+                  ? t('{n} solos · {track}', {
+                      n: scoreDocument.solo.sections.length,
+                      track:
+                        scoreDocument.tracks.find((item) => item.id === scoreDocument.solo?.track)?.name ??
+                        '',
+                    })
+                  : t('For a guitarist who takes over a solo')
+              }
+            >
+              <SoloSectionsPanel
+                doc={scoreDocument}
+                clock={clock}
+                toScore={scoreTimeOf}
+                toMedia={mediaTimeOf}
+                disabled={restoring || !!projectBusy || webClient}
+                onChange={(next) => void changeSolo(next)}
+                onLoop={(start, end, name) => void saveLoop({ start, end, name })}
+              />
+            </Fold>
+          )}
           {showSection('score') && (
             <div className="practice-setup">
               {!mobileApp && selectedLoop && media?.kind === 'video' && !restoring && (

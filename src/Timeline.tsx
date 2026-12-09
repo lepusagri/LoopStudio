@@ -31,6 +31,8 @@ type Props = Range & {
   loops?: Loop[];
   selectedLoopId?: string | null;
   onChooseLoop?: (loop: Loop) => void;
+  /** Solo sections taken over by guitarists: a tap jumps there, a double tap makes them the A/B. */
+  marks?: { id: string; start: number; end: number; label: string }[];
   /** Tempo for the bar grid and snapping; without BPM there is no grid. */
   rhythm?: Pick<LoopRhythm, 'bpm' | 'beatsPerBar' | 'beatUnit'> | null;
   snap?: boolean;
@@ -67,6 +69,7 @@ export function Timeline({
   loops = [],
   selectedLoopId = null,
   onChooseLoop,
+  marks = [],
   rhythm = null,
   snap = false,
   onSeek,
@@ -364,6 +367,28 @@ export function Timeline({
               onDoubleClick={() => setZoom(loopView(loop.start, loop.end, rhythm, duration))}
             >
               <span>{loop.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {marks.length > 0 && duration > 0 && (
+        <div className="loop-lane solo-lane" aria-label={t('Solo sections')}>
+          {marks.map((mark) => (
+            <button
+              key={mark.id}
+              type="button"
+              className="lane-loop lane-solo"
+              disabled={disabled}
+              title={`${mark.label} · ${formatTime(mark.start)} – ${formatTime(mark.end)} · ${t('double-click to practise it as A/B')}`}
+              hidden={mark.end < view.start || mark.start > view.end}
+              style={{
+                left: `${Math.max(0, x(mark.start))}%`,
+                width: `${Math.min(100, x(mark.end)) - Math.max(0, x(mark.start))}%`,
+              }}
+              onClick={() => onSeek(mark.start)}
+              onDoubleClick={() => onRange({ a: mark.start, b: mark.end }, 'both')}
+            >
+              <span>{mark.label}</span>
             </button>
           ))}
         </div>

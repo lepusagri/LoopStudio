@@ -14,6 +14,7 @@ import { useScoreSynth } from './useScoreSynth';
 import { t } from './i18n';
 import { Fold } from './Fold';
 import { ScoreSongSync } from './ScoreSongSync';
+import { SoloMenu } from './SoloMenu';
 import { scoreTimeAt, type ScoreBar, type ScoreSync, type SyncAnchor } from './scoreSync';
 
 export type ScorePlaybackState = {
@@ -55,6 +56,8 @@ export type ScoreDocument = {
    * entry are matched automatically (analysisTrack.ts). Saved with the score, so slaves get it.
    */
   stemMap?: Record<number, number | null>;
+  /** Solo sections of a solo track, taken over by a guitarist on his device; see soloSections.ts. */
+  solo?: import('./soloSections').SoloSetup;
 };
 export function ScoreStudio({
   document: doc,
@@ -435,6 +438,7 @@ export function ScoreStudio({
             )}{' '}
             {!trackChips && <> · {audioOnly ? t('follows the song') : t('follows the video')}</>}
           </span>
+          <SoloMenu doc={doc} ownTrack={track} />
         </div>
       ) : (
         <>

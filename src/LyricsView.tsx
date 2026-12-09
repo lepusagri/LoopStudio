@@ -54,17 +54,7 @@ export function LyricsView({
   onSeek,
   onClose,
 }: Props) {
-  const time = usePlaybackTime(clock);
   const [settings, setSettings] = useState(loadSettings);
-  const lines = useMemo(
-    () => timeLyrics(voiceLines(lyrics, 1), duration || Infinity).filter((line) => line.text.trim()),
-    [lyrics, duration],
-  );
-  let current = -1;
-  lines.forEach((line, i) => {
-    if (line.start <= time) current = i;
-  });
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   function change(next: Settings) {
     setSettings(next);
@@ -80,29 +70,12 @@ export function LyricsView({
   };
 
   useEffect(() => {
-    refs.current[Math.max(0, current)]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [current]);
-  useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [onClose]);
-
-  /** Chords that start within a line, placed by their share of the line's length. */
-  const lineChords = (start: number, end: number) => {
-    if (!settings.chords || !chords.length) return [];
-    const from = toScore(start),
-      to = toScore(end);
-    const length = Math.max(0.001, to - from);
-    return chords
-      .filter((chord) => chord.time >= from && chord.time < to)
-      .map((chord) => ({
-        name: chordName(chord, semitones),
-        left: Math.min(92, ((chord.time - from) / length) * 100),
-      }));
-  };
 
   return (
     <div className="lyrics-view" style={{ ['--lyrics-size' as string]: `${settings.size}px` }}>
@@ -145,37 +118,104 @@ export function LyricsView({
           <X size={16} /> {t('Close')}
         </button>
       </header>
-      <main className="lyrics-view-lines">
-        {lines.length === 0 && <p className="lyrics-view-empty">{t('This song has no timed lyrics yet.')}</p>}
-        {lines.map((line, i) => {
-          const gap = i > 0 && line.start - lines[i - 1].end > VERSE_GAP;
-          const state = i === current ? 'current' : i < current ? 'past' : 'next';
-          const marks = lineChords(line.start, line.end);
-          return (
-            <button
-              key={`${line.start}-${i}`}
-              ref={(element) => {
-                refs.current[i] = element;
-              }}
-              className={`lyrics-view-line ${state} ${gap ? 'verse' : ''}`}
-              aria-current={state === 'current' ? 'true' : undefined}
-              title={t('Play from here')}
-              onClick={() => onSeek(line.start)}
-            >
-              {marks.length > 0 && (
-                <span className="lyrics-view-chords" aria-hidden="true">
-                  {marks.map((mark, j) => (
-                    <span key={j} style={{ left: `${mark.left}%` }}>
-                      {mark.name}
-                    </span>
-                  ))}
-                </span>
-              )}
-              <span className="lyrics-view-text">{line.text}</span>
-            </button>
-          );
-        })}
-      </main>
+      <LyricsLines
+        lyrics={lyrics}
+        clock={clock}
+        duration={duration}
+        chords={settings.chords ? chords : []}
+        toScore={toScore}
+        semitones={semitones}
+        onSeek={onSeek}
+      />
     </div>
+  );
+}
+
+type LinesProps = {
+  lyrics: LyricLine[];
+  clock: PlaybackClock;
+  duration: number;
+  /** Chords to place over the words (none: no chord line). */
+  chords: ChordEvent[];
+  toScore: (time: number) => number;
+  semitones: number;
+  onSeek: (time: number) => void;
+  className?: string;
+};
+
+/**
+ * The lyrics lines that scroll along with playback: sung lines dimmed, the current one large,
+ * chords above the words; a tap on a line jumps there. Text size from `--lyrics-size`.
+ */
+export function LyricsLines({
+  lyrics,
+  clock,
+  duration,
+  chords,
+  toScore,
+  semitones,
+  onSeek,
+  className = '',
+}: LinesProps) {
+  const time = usePlaybackTime(clock);
+  const lines = useMemo(
+    () => timeLyrics(voiceLines(lyrics, 1), duration || Infinity).filter((line) => line.text.trim()),
+    [lyrics, duration],
+  );
+  let current = -1;
+  lines.forEach((line, i) => {
+    if (line.start <= time) current = i;
+  });
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  useEffect(() => {
+    refs.current[Math.max(0, current)]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [current]);
+
+  /** Chords that start within a line, placed by their share of the line's length. */
+  const lineChords = (start: number, end: number) => {
+    if (!chords.length) return [];
+    const from = toScore(start),
+      to = toScore(end);
+    const length = Math.max(0.001, to - from);
+    return chords
+      .filter((chord) => chord.time >= from && chord.time < to)
+      .map((chord) => ({
+        name: chordName(chord, semitones),
+        left: Math.min(92, ((chord.time - from) / length) * 100),
+      }));
+  };
+
+  return (
+    <main className={`lyrics-view-lines ${className}`}>
+      {lines.length === 0 && <p className="lyrics-view-empty">{t('This song has no timed lyrics yet.')}</p>}
+      {lines.map((line, i) => {
+        const gap = i > 0 && line.start - lines[i - 1].end > VERSE_GAP;
+        const state = i === current ? 'current' : i < current ? 'past' : 'next';
+        const marks = lineChords(line.start, line.end);
+        return (
+          <button
+            key={`${line.start}-${i}`}
+            ref={(element) => {
+              refs.current[i] = element;
+            }}
+            className={`lyrics-view-line ${state} ${gap ? 'verse' : ''}`}
+            aria-current={state === 'current' ? 'true' : undefined}
+            title={t('Play from here')}
+            onClick={() => onSeek(line.start)}
+          >
+            {marks.length > 0 && (
+              <span className="lyrics-view-chords" aria-hidden="true">
+                {marks.map((mark, j) => (
+                  <span key={j} style={{ left: `${mark.left}%` }}>
+                    {mark.name}
+                  </span>
+                ))}
+              </span>
+            )}
+            <span className="lyrics-view-text">{line.text}</span>
+          </button>
+        );
+      })}
+    </main>
   );
 }
