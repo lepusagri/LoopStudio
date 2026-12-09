@@ -6,6 +6,12 @@ param(
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 Push-Location $root
+# The variables set below change the calling PowerShell session; they are put back at the end,
+# or a later "tauri dev" in the same window builds into this folder's target (CARGO_TARGET_DIR).
+$savedEnv=@{}
+foreach($name in 'JAVA_HOME','ANDROID_HOME','ANDROID_SDK_ROOT','NDK_HOME','GRADLE_USER_HOME','Path','CARGO_BUILD_JOBS','CARGO_TARGET_DIR','ANDROID_USER_HOME'){
+    $savedEnv[$name]=[Environment]::GetEnvironmentVariable($name,'Process')
+}
 try {
     if(-not $SdkPath){$SdkPath=if($env:ANDROID_HOME){$env:ANDROID_HOME}else{Join-Path $root '.installer/android/sdk'}}
     if(-not $JavaPath){$JavaPath=if($env:JAVA_HOME){$env:JAVA_HOME}else{(Get-ChildItem "$root/.installer/android/java" -Directory | Select-Object -First 1).FullName}}
@@ -139,4 +145,7 @@ try {
         Write-Output "Built Android preview: $target"
     }
     Get-ChildItem $output -Filter *.apk | ForEach-Object { $hash=Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName; "$($hash.Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content -Encoding utf8 "$output/SHA256SUMS.txt"
-} finally { Pop-Location }
+} finally {
+    foreach($name in $savedEnv.Keys){[Environment]::SetEnvironmentVariable($name,$savedEnv[$name],'Process')}
+    Pop-Location
+}

@@ -113,6 +113,12 @@ opt-level = 3
 debug-assertions = false
 overflow-checks = false
 
+# cpal 0.18.2 with ASIO: TimeBase::to_stream_instant (host/asio/stream.rs:44) adds with overflow and
+# panics on the audio thread in debug builds; release builds have no such check. LoopStudio only
+# uses differences between the stream times, which the wrap leaves intact.
+[profile.dev.package.cpal]
+overflow-checks = false
+
 # nam-rs with a fused multiply-add on aarch64 (NEON fmla) for Android: vendor/nam-rs/PATCH.md.
 [patch.crates-io]
 nam-rs = { path = "vendor/nam-rs" }
