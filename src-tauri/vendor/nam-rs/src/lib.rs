@@ -192,6 +192,8 @@
 //! [NeuralAmpModelerCore]: https://github.com/sdatkinson/NeuralAmpModelerCore
 //! [NeuralAudio]: https://github.com/mikeoliphant/NeuralAudio
 
+#[cfg(any(target_os = "ios", nam_force_blas))]
+pub mod blas;
 mod error;
 mod fma;
 mod lstm;

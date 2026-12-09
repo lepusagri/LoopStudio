@@ -58,6 +58,13 @@ pub(super) struct Conv1d {
     /// kernel checks the CPU again before it trusts it.
     #[cfg(target_arch = "x86_64")]
     avx2: bool,
+    /// LoopStudio patch: the weights again, ordered `[tap][out_ch][in_per_group]`, so that each
+    /// tap of each group is one row-major matrix for [`crate::blas`]. Tests clear `blas` to
+    /// compare with the crate's kernel.
+    #[cfg(any(target_os = "ios", nam_force_blas))]
+    tap_weights: Vec<f32>,
+    #[cfg(any(target_os = "ios", nam_force_blas))]
+    blas: bool,
 }
 
 /// Output channels one tile of the block kernel computes at once.
@@ -84,6 +91,21 @@ const TILE_T_AVX2: usize = 16;
 #[inline]
 pub(crate) fn avx2_available() -> bool {
     std::is_x86_feature_detected!("avx2")
+}
+
+/// LoopStudio patch: the compact `[out][in_per_group][kernel]` weights reordered to
+/// `[kernel][out][in_per_group]` for [`Conv1d::tiles_blas`].
+#[cfg(any(target_os = "ios", nam_force_blas))]
+fn tap_major(weights: &[f32], out_ch: usize, ipg: usize, kernel: usize) -> Vec<f32> {
+    let mut taps = vec![0.0; weights.len()];
+    for o in 0..out_ch {
+        for j in 0..ipg {
+            for k in 0..kernel {
+                taps[(k * out_ch + o) * ipg + j] = weights[(o * ipg + j) * kernel + k];
+            }
+        }
+    }
+    taps
 }
 
 impl Conv1d {
@@ -135,6 +157,8 @@ impl Conv1d {
                 .checked_add(hist_len.max(MAX_BLOCK))
                 .expect("conv history overflows usize")
         };
+        #[cfg(any(target_os = "ios", nam_force_blas))]
+        let weights_for_taps = weights.clone();
         Self {
             in_ch,
             out_ch,
@@ -150,6 +174,10 @@ impl Conv1d {
             w: hist_len,
             #[cfg(target_arch = "x86_64")]
             avx2: avx2_available(),
+            #[cfg(any(target_os = "ios", nam_force_blas))]
+            tap_weights: tap_major(&weights_for_taps, out_ch, in_ch / groups, kernel),
+            #[cfg(any(target_os = "ios", nam_force_blas))]
+            blas: true,
         }
     }
 
@@ -260,6 +288,11 @@ impl Conv1d {
     /// Every output of a block whose first column sits at `w` in rows of
     /// length `s` of `src`.
     fn tiles(&self, src: &[f32], s: usize, w: usize, block_out: &mut [f32], n: usize) {
+        #[cfg(any(target_os = "ios", nam_force_blas))]
+        if self.blas && crate::blas::enabled() {
+            self.tiles_blas(src, s, w, block_out, n);
+            return;
+        }
         #[cfg(target_arch = "x86_64")]
         if self.avx2 && avx2_available() {
             // SAFETY: the CPU reports AVX2.
@@ -267,6 +300,27 @@ impl Conv1d {
             return;
         }
         self.tiles_with::<TILE_T>(src, s, w, block_out, n);
+    }
+
+    /// [`Self::tiles`] as matrix products: the bias first, then per tap and group
+    /// `out += W[tap][group] · X[group rows, shifted by the tap's delay]`, read in place.
+    #[cfg(any(target_os = "ios", nam_force_blas))]
+    fn tiles_blas(&self, src: &[f32], s: usize, w: usize, block_out: &mut [f32], n: usize) {
+        let (opg, ipg, kernel) = (self.out_per_group, self.in_per_group, self.kernel);
+        for o in 0..self.out_ch {
+            let b = self.bias.as_ref().map_or(0.0, |b| b[o]);
+            block_out[o * n..o * n + n].fill(b);
+        }
+        let groups = self.out_ch / opg;
+        for k in 0..kernel {
+            let back = (kernel - 1 - k) * self.dilation;
+            for g in 0..groups {
+                let a = &self.tap_weights[(k * self.out_ch + g * opg) * ipg..];
+                let b = &src[g * ipg * s + w - back..];
+                let c = &mut block_out[g * opg * n..];
+                crate::blas::gemm_add(opg, n, ipg, a, ipg, b, s, c, n);
+            }
+        }
     }
 
     /// [`Self::tiles`] compiled with AVX2 enabled.
@@ -888,5 +942,81 @@ mod tests {
         // After reset, history is silence again: out[0] = 2*1 = 2.0
         let got = run(&mut conv, &[&[1.0]]);
         assert_eq!(got, vec![vec![2.0]]);
+    }
+}
+
+/// LoopStudio patch: the BLAS path against the crate's kernel, run with `--cfg nam_force_blas`.
+#[cfg(all(test, nam_force_blas))]
+mod blas_tests {
+    use super::*;
+
+    fn values(n: usize, seed: u32) -> Vec<f32> {
+        let mut state = seed.wrapping_mul(2_654_435_761).wrapping_add(1);
+        (0..n)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                (state % 2001) as f32 / 1000.0 - 1.0
+            })
+            .collect()
+    }
+
+    /// Feeds the same blocks (of changing sizes, past the move to the front) through both paths.
+    fn compare(in_ch: usize, out_ch: usize, kernel: usize, dilation: usize, groups: usize) {
+        let weights = values(out_ch * in_ch * kernel / groups, 7);
+        let bias = Some(values(out_ch, 11));
+        let mut fast = Conv1d::new_grouped(
+            in_ch,
+            out_ch,
+            kernel,
+            dilation,
+            groups,
+            weights.clone(),
+            bias.clone(),
+        );
+        let mut plain = Conv1d::new_grouped(in_ch, out_ch, kernel, dilation, groups, weights, bias);
+        plain.blas = false;
+        let sizes = [64, 128, 1, 37, 256, 1024, 512, 128, 5, 1024, 1024];
+        for (seed, &n) in (1..).zip(sizes.iter()) {
+            let input = values(in_ch * n, seed);
+            let (mut a, mut b) = (vec![0.0; out_ch * n], vec![0.0; out_ch * n]);
+            fast.process_block(&input, &mut a, n);
+            plain.process_block(&input, &mut b, n);
+            for (i, (x, y)) in a.iter().zip(&b).enumerate() {
+                assert!(
+                    (x - y).abs() <= 1e-5 * (1.0 + y.abs()),
+                    "conv {in_ch}->{out_ch} k{kernel} d{dilation} g{groups}, block {n}, value {i}: {x} vs {y}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn blas_matches_kernel() {
+        compare(16, 16, 3, 1, 1);
+        compare(16, 16, 3, 512, 1);
+        compare(8, 16, 3, 128, 1);
+        compare(1, 16, 1, 1, 1);
+        compare(16, 32, 1, 1, 1);
+        compare(16, 16, 6, 7, 1);
+        compare(16, 16, 3, 2, 4);
+        compare(16, 16, 1, 1, 16);
+        compare(3, 5, 2, 3, 1);
+    }
+
+    #[test]
+    fn switch_returns_to_the_kernel() {
+        let weights = values(16 * 16 * 3, 3);
+        let mut conv = Conv1d::new(16, 16, 3, 2, weights.clone(), None);
+        let mut plain = Conv1d::new(16, 16, 3, 2, weights, None);
+        plain.blas = false;
+        crate::blas::set_enabled(false);
+        let input = values(16 * 64, 9);
+        let (mut a, mut b) = (vec![0.0; 16 * 64], vec![0.0; 16 * 64]);
+        conv.process_block(&input, &mut a, 64);
+        plain.process_block(&input, &mut b, 64);
+        crate::blas::set_enabled(true);
+        assert_eq!(a, b, "switched off, the same bits as the kernel");
     }
 }

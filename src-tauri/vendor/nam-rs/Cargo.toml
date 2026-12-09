@@ -57,4 +57,4 @@ version = "1"
 version = "2"
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(nam_force_fma)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(nam_force_fma)", "cfg(nam_force_blas)"] }
