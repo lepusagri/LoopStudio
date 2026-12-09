@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, ListMusic, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListMusic, PackageOpen, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import {
   addSong,
   createSetlist,
@@ -13,6 +13,8 @@ import {
 } from './setlist';
 import type { RecentProject } from './projects';
 import { t } from './i18n';
+import { mobileApp } from './platform';
+import { ExportPanel } from './ExchangePanels';
 
 type Props = {
   projects: RecentProject[];
@@ -26,6 +28,7 @@ export function SetlistPanel({ projects, busy, onOpen }: Props) {
   const { setlists, running } = useSetlists();
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState('');
+  const [exporting, setExporting] = useState<string | null>(null);
 
   function start(id: string, index = 0) {
     const path = startSetlist(id, index);
@@ -149,6 +152,16 @@ export function SetlistPanel({ projects, busy, onOpen }: Props) {
                   >
                     <Plus size={14} /> {t('Add song')}
                   </button>
+                  {!mobileApp && (
+                    <button
+                      className="button subtle small"
+                      disabled={!setlist.songs.length}
+                      title={t('One file with the setlist and all its projects')}
+                      onClick={() => setExporting(setlist.id)}
+                    >
+                      <PackageOpen size={14} /> {t('Export setlist …')}
+                    </button>
+                  )}
                   <button
                     className="button subtle small danger"
                     onClick={() => {
@@ -165,6 +178,14 @@ export function SetlistPanel({ projects, busy, onOpen }: Props) {
                     <Trash2 size={14} /> {t('Delete setlist')}
                   </button>
                 </div>
+                {exporting === setlist.id && (
+                  <ExportPanel
+                    paths={setlist.songs.map((song) => song.path)}
+                    setlistName={setlist.name || t('Unnamed setlist')}
+                    name={setlist.name || t('Unnamed setlist')}
+                    onClose={() => setExporting(null)}
+                  />
+                )}
               </div>
             )}
           </div>

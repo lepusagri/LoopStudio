@@ -73,6 +73,8 @@ flacenc = { version = "0.5", default-features = false }
 nam-rs = "0.4.1"
 # Effect chains: FFT for the cabinet's convolution, pure Rust (MIT/Apache-2.0).
 realfft = "3"
+# Export files for projects and setlists (.lspack): ZIP, stored without compression (MIT).
+zip = { version = "2.4", default-features = false }
 # Monitoring: the input's samples to the output callback without locks (MIT/Apache-2.0).
 rtrb = "0.3"
 # Jam sessions: the audio rings shared with the plugin program loopstudio-jam (MIT/Apache-2.0).

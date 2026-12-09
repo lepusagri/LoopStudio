@@ -31,6 +31,7 @@ mod notes_ocr;
 mod notes_ocr_mobile;
 #[path = "../../shared/platform_paths.rs"]
 mod platform_paths;
+mod project_exchange;
 mod projects;
 mod rhythm_analysis;
 mod sound_bank;
@@ -408,6 +409,10 @@ pub fn run() {
             projects::save_project,
             projects::save_project_material,
             projects::load_project_material,
+            project_exchange::export_estimate,
+            project_exchange::export_pack,
+            project_exchange::inspect_pack,
+            project_exchange::import_pack,
             tab_tools::tab_tools_status,
             tab_tools::stage_tab_input,
             tab_tools::prepare_tab_video,
