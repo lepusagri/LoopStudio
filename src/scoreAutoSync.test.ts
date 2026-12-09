@@ -6,6 +6,7 @@ import {
   autoSyncScore,
   autoSyncSource,
   compareSyncs,
+  checkPlaces,
   syncFromResult,
   type AutoSyncResult,
 } from './scoreAutoSync';
@@ -47,6 +48,7 @@ describe('automatic score sync', () => {
     expect(source.tonal).toEqual(['asset:///stems/guitar.ogg']);
     expect(source.rhythm).toEqual(['asset:///stems/drums.ogg']);
     expect(source.offset).toBe(0);
+    expect(source.stems).toEqual(['guitar', 'drums']);
   });
 
   it('falls back to the recording when the stems cover only a passage', () => {
@@ -95,10 +97,10 @@ describe('automatic score sync', () => {
   it('turns the found anchors into a sync in song time and compares it with one made by hand', () => {
     const result: AutoSyncResult = {
       anchors: [
-        { score: 0, media: 1, similarity: 0.9, snapped: true },
-        { score: 2, media: 3.1, similarity: 0.9, snapped: true },
-        { score: 4, media: 5.2, similarity: 0.9, snapped: false },
-        { score: 6, media: 7.3, similarity: 0.9, snapped: true },
+        { score: 0, media: 1, similarity: 0.9, snapped: true, placed: 'beat', sure: true },
+        { score: 2, media: 3.1, similarity: 0.9, snapped: true, placed: 'beat', sure: true },
+        { score: 4, media: 5.2, similarity: 0.9, snapped: false, placed: 'estimate', sure: false },
+        { score: 6, media: 7.3, similarity: 0.9, snapped: true, placed: 'hand', sure: true },
       ],
       transpose: 0,
       tuningCents: 0,
@@ -109,7 +111,20 @@ describe('automatic score sync', () => {
       mediaEnd: 9.4,
       frameSeconds: 0.046,
     };
-    const auto = syncFromResult(result, 2);
+    const hand = [{ score: 6, media: 9.3 }];
+    const auto = syncFromResult(result, { offset: 2, stems: ['guitar', 'drums'] }, hand);
+    expect(auto.auto).toMatchObject({
+      fixed: hand,
+      check: [{ score: 4, reason: 'noBeat' }],
+      stems: ['guitar', 'drums'],
+      onBeats: true,
+    });
+    expect(
+      checkPlaces(
+        auto,
+        [0, 2, 4, 6].map((time, i) => ({ time, bar: i + 1 })),
+      ),
+    ).toEqual([{ fromBar: 3, toBar: 3, score: 4, reason: 'noBeat' }]);
     expect(auto.anchors[0]).toEqual({ score: 0, media: 3 });
     expect(auto.rate).toBeCloseTo(6 / 6.3);
     const manual = {
@@ -124,5 +139,15 @@ describe('automatic score sync', () => {
     expect(rows[3].differenceMs).toBe(50);
     expect(summary?.maxMs).toBe(50);
     expect(summary?.within50).toBe(1);
+  });
+});
+
+describe('an old A/B link over the whole recording', () => {
+  it('gives way to a whole-song sync, a link to a passage does not', async () => {
+    const { supersededAlignment } = await import('./scoreTransport');
+    const whole = { scoreStart: 0, scoreEnd: 182, mediaStart: 0, mediaEnd: 209.2 };
+    expect(supersededAlignment(whole, true, 209.22)).toBe(true);
+    expect(supersededAlignment(whole, false, 209.22)).toBe(false);
+    expect(supersededAlignment({ ...whole, mediaStart: 30, mediaEnd: 60 }, true, 209.22)).toBe(false);
   });
 });

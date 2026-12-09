@@ -1,6 +1,8 @@
 import { useMemo, useState, type RefObject } from 'react';
 import { MapPin, Trash2 } from 'lucide-react';
+import { AutoSyncPanel } from './AutoSyncPanel';
 import { Fold } from './Fold';
+import type { AutoSyncSource } from './scoreAutoSync';
 import { formatTime } from './music';
 import type { ScoreDocument } from './ScoreStudio';
 import {
@@ -46,6 +48,8 @@ export function ScoreSongSync({
   following,
   onFollow,
   onChange,
+  autoSource,
+  onSeparateSong,
 }: {
   doc: ScoreDocument;
   media: RefObject<HTMLMediaElement | null>;
@@ -55,7 +59,11 @@ export function ScoreSongSync({
   songBpm?: number | null;
   following: boolean;
   onFollow: (follow: boolean) => void;
-  onChange: (sync: ScoreSync | undefined) => void;
+  /** `follow`: the notes follow the recording from now on (an automatic sync was applied). */
+  onChange: (sync: ScoreSync | undefined, options?: { follow?: boolean }) => void;
+  /** What the automatic sync listens to; none where it cannot run (browser). */
+  autoSource?: AutoSyncSource | null;
+  onSeparateSong?: () => void;
 }) {
   const sync = doc.recordingSync ?? EMPTY,
     configured = !!doc.recordingSync,
@@ -89,7 +97,9 @@ export function ScoreSongSync({
   const tempoRate = rateForTempo(fileBpm, songBpm),
     lengthRate = rateForLength(doc.duration, songDuration, start);
   const mediaNow = () => media.current?.currentTime ?? 0;
-  const change = (next: ScoreSync) => onChange(next);
+  // A change by hand ends what the automatic sync found (its bar states no longer apply).
+  const change = (next: ScoreSync) => onChange({ rate: next.rate, anchors: next.anchors });
+  const auto = doc.recordingSync?.auto;
 
   const status = !configured
     ? Math.abs(lengthHint) > 0.01 && songDuration > 0
@@ -98,49 +108,15 @@ export function ScoreSongSync({
         : t('Notes {percent} % shorter than the song', { percent: number(-lengthHint * 100) })
       : t('Not adjusted')
     : following
-      ? t('Follows the recording')
+      ? auto
+        ? auto.fixed.length
+          ? t('Follows the recording · {count} anchors by hand', { count: auto.fixed.length })
+          : t('Follows the recording · automatic')
+        : t('Follows the recording')
       : t('Adjusted');
 
-  return (
-    <Fold
-      id="score-song-sync"
-      defaultOpen={!configured}
-      className="score-sync score-song-sync"
-      title={t('Sync with the whole song')}
-      meta={status}
-    >
-      <div className="song-sync-metrics">
-        <div>
-          <span>{t('Notes (file)')}</span>
-          <strong>{formatTime(doc.duration)}</strong>
-          <span>
-            {t('{bars} bars · {bpm} BPM', { bars: doc.barCount ?? bars.length, bpm: number(fileBpm, 0) })}
-            {doc.variableTiming ? ` · ${t('tempo changes')}` : ''}
-          </span>
-        </div>
-        <div>
-          <span>{t('Song')}</span>
-          <strong>{songDuration > 0 ? formatTime(songDuration) : '–'}</strong>
-          <span>{t('First bar at {time}', { time: formatTime(start) })}</span>
-        </div>
-        <div>
-          <span>{t('Notes end in the recording at')}</span>
-          <strong>{formatTime(notesEnd)}</strong>
-          <span className={Math.abs(endGap) > 1 ? 'song-sync-warn' : undefined}>
-            {songDuration > 0
-              ? endGap >= 0
-                ? t('{seconds} s after the song ends', { seconds: number(endGap) })
-                : t('{seconds} s before the song ends', { seconds: number(-endGap) })
-              : ''}
-          </span>
-        </div>
-        <div>
-          <span>{t('Tempo of the notes')}</span>
-          <strong>{number(fileBpm * rate)} BPM</strong>
-          <span>{t('{percent} % of the file tempo', { percent: number(rate * 100) })}</span>
-        </div>
-      </div>
-
+  const manualControls = (
+    <>
       <div className="score-controls">
         <label>
           {t('First bar starts at')}{' '}
@@ -281,11 +257,82 @@ export function ScoreSongSync({
           </tbody>
         </table>
       )}
+    </>
+  );
+
+  return (
+    <Fold
+      id="score-song-sync"
+      defaultOpen={!configured}
+      className="score-sync score-song-sync"
+      title={t('Sync with the whole song')}
+      meta={status}
+    >
+      <div className="song-sync-metrics">
+        <div>
+          <span>{t('Notes (file)')}</span>
+          <strong>{formatTime(doc.duration)}</strong>
+          <span>
+            {t('{bars} bars · {bpm} BPM', { bars: doc.barCount ?? bars.length, bpm: number(fileBpm, 0) })}
+            {doc.variableTiming ? ` · ${t('tempo changes')}` : ''}
+          </span>
+        </div>
+        <div>
+          <span>{t('Song')}</span>
+          <strong>{songDuration > 0 ? formatTime(songDuration) : '–'}</strong>
+          <span>{t('First bar at {time}', { time: formatTime(start) })}</span>
+        </div>
+        <div>
+          <span>{t('Notes end in the recording at')}</span>
+          <strong>{formatTime(notesEnd)}</strong>
+          <span className={Math.abs(endGap) > 1 ? 'song-sync-warn' : undefined}>
+            {songDuration > 0
+              ? endGap >= 0
+                ? t('{seconds} s after the song ends', { seconds: number(endGap) })
+                : t('{seconds} s before the song ends', { seconds: number(-endGap) })
+              : ''}
+          </span>
+        </div>
+        <div>
+          <span>{t('Tempo of the notes')}</span>
+          <strong>{number(fileBpm * rate)} BPM</strong>
+          <span>{t('{percent} % of the file tempo', { percent: number(rate * 100) })}</span>
+        </div>
+      </div>
+
+      {autoSource && (
+        <AutoSyncPanel
+          doc={doc}
+          sync={doc.recordingSync}
+          bars={bars}
+          media={media}
+          time={time}
+          following={following}
+          songDuration={songDuration}
+          source={autoSource}
+          onSeparateSong={onSeparateSong}
+          onApply={(next) => onChange(next, { follow: true })}
+          onReset={() => onChange(undefined)}
+        />
+      )}
+      {autoSource ? (
+        <Fold
+          id="score-song-sync-manual"
+          defaultOpen={configured && !auto}
+          className="autosync-manual"
+          title={t('Set by hand')}
+          meta={byAnchors ? t('{count} anchors', { count: anchors.length }) : t('Start point and tempo')}
+        >
+          {manualControls}
+        </Fold>
+      ) : (
+        manualControls
+      )}
       <div className="score-controls">
         <button className="button subtle" onClick={() => onFollow(!following)}>
           {following ? t('Unlink') : t('Follow recording')}
         </button>
-        {configured && (
+        {configured && !(autoSource && auto) && (
           <button className="button subtle" onClick={() => onChange(undefined)}>
             {t('Reset')}
           </button>

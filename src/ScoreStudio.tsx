@@ -89,7 +89,13 @@ export function ScoreStudio({
   songDuration = 0,
   songBpm,
   onSyncChange,
+  autoSyncSource,
+  onSeparateSong,
 }: {
+  /** What the automatic sync listens to; none where it cannot run. */
+  autoSyncSource?: import('./scoreAutoSync').AutoSyncSource | null;
+  /** Leads to separating the whole song into tracks. */
+  onSeparateSong?: () => void;
   songDuration?: number;
   songBpm?: number | null;
   /** Saves the whole-song sync with the score (without counting as a note edit). */
@@ -642,8 +648,19 @@ export function ScoreStudio({
             songDuration={songDuration}
             songBpm={songBpm}
             following={linked && songFollow && !!doc.recordingSync}
-            onChange={(next) => {
+            autoSource={autoSyncSource}
+            onSeparateSong={onSeparateSong}
+            onChange={(next, options) => {
               onSyncChange?.(next);
+              if (next && options?.follow) {
+                // An automatic sync: follow it at once, in place of any A/B passage link.
+                setPlaying(false);
+                setAlignment(null);
+                setSongFollow(true);
+                setFollow(true);
+                setLinked(true);
+                return;
+              }
               if (!next && songFollow) {
                 setLinked(false);
                 setSongFollow(false);

@@ -8,7 +8,32 @@
  *   anchor the neighbouring section's tempo continues.
  */
 export type SyncAnchor = { score: number; media: number };
-export type ScoreSync = { rate: number; anchors: SyncAnchor[] };
+/** Why the automatic sync marks a bar as worth a look. */
+export type CheckReason = 'noBeat' | 'tempoJump' | 'weakMatch';
+/** A place where the recording and the score do not match, in song and score time. */
+export type SyncGap = {
+  kind: 'extraInRecording' | 'missingInRecording';
+  scoreStart: number;
+  scoreEnd: number;
+  mediaStart: number;
+  mediaEnd: number;
+};
+/** What the automatic sync found; kept with the sync for the bar strip and later runs. */
+export type AutoSyncInfo = {
+  /** Anchors set by hand: every new calculation goes through them. */
+  fixed: SyncAnchor[];
+  /** Bars worth a look (score time of the bar start). */
+  check: { score: number; reason: CheckReason }[];
+  gaps: SyncGap[];
+  /** Semitones and cents the recording sounds above the score. */
+  transpose: number;
+  tuningCents: number;
+  /** The bars lie on the beats found in the recording. */
+  onBeats: boolean;
+  /** Which tracks were compared, e.g. ['guitar', 'bass', 'drums']; empty = the recording. */
+  stems: string[];
+};
+export type ScoreSync = { rate: number; anchors: SyncAnchor[]; auto?: AutoSyncInfo };
 export type ScoreBar = { time: number; bar: number };
 
 export const MIN_RATE = 0.5,
@@ -76,8 +101,8 @@ export function syncStart(sync: ScoreSync) {
 export function withStart(sync: ScoreSync, media: number): ScoreSync {
   const shift = media - syncStart(sync);
   const anchors = cleanAnchors(sync.anchors);
-  if (!anchors.length) return { ...sync, anchors: [{ score: 0, media: Math.max(0, media) }] };
-  return { ...sync, anchors: anchors.map((a) => ({ ...a, media: Math.max(0, a.media + shift) })) };
+  if (!anchors.length) return { rate: sync.rate, anchors: [{ score: 0, media: Math.max(0, media) }] };
+  return { rate: sync.rate, anchors: anchors.map((a) => ({ ...a, media: Math.max(0, a.media + shift) })) };
 }
 
 /** Sets the tempo rate; only possible while fewer than two anchors exist. */

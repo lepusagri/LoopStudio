@@ -14,7 +14,7 @@ import {
 } from './tempo';
 import type { Range } from './timelineRange';
 import { scoreTrackForStem, stemForScoreTrack } from './analysisTrack';
-import { alignmentForPractice, mappedTime, validAlignment } from './scoreTransport';
+import { alignmentForPractice, mappedTime, supersededAlignment, validAlignment } from './scoreTransport';
 import { mediaTimeAt, scoreTimeAt, type ScoreSync } from './scoreSync';
 import { SoloSectionsPanel } from './SoloSectionsPanel';
 import { sectionName, sectionTimes, type SoloSetup } from './soloSections';
@@ -180,7 +180,7 @@ import { SetlistBar } from './SetlistBar';
 import { followOpened, runningSetlist, stepSetlist, useSetlists } from './setlist';
 import { LyricsPanel } from './LyricsPanel';
 import type { AlignSource } from './lyricsAlign';
-import { installAutoSyncConsole, type AutoSyncContext } from './scoreAutoSync';
+import { autoSyncSource, installAutoSyncConsole, type AutoSyncContext } from './scoreAutoSync';
 import { MidiSettings } from './MidiSettings';
 import { BandBar } from './BandBar';
 import { MasterButton } from './MasterButton';
@@ -600,10 +600,21 @@ function App() {
   const currentRange = useRef({ a, b });
   // Chords of the score (written or worked out), shown over the waveform and in full screen.
   const chords = useMemo(() => (scoreDocument ? chordsOfScore(scoreDocument) : []), [scoreDocument]);
+  // An old link of the score with an A/B passage over the whole recording gives way to a
+  // whole-song sync (it did the same, only less precisely).
+  const scoreLink =
+    scoreState?.alignment &&
+    !supersededAlignment(scoreState.alignment, !!scoreDocument?.recordingSync, duration)
+      ? scoreState.alignment
+      : null;
+  const studioState = useMemo(
+    () => (scoreState?.alignment && !scoreLink ? { ...scoreState, alignment: null } : scoreState),
+    [scoreState, scoreLink],
+  );
   /** A time in the recording as the score's time (via the link between both, if set). */
   function scoreTimeOf(time: number) {
     if (!scoreDocument) return time;
-    const link = scoreState?.alignment;
+    const link = scoreLink;
     const position =
       link && validAlignment(link)
         ? mappedTime(time, link)
@@ -615,7 +626,7 @@ function App() {
   /** A time in the score as the recording's time; the reverse of scoreTimeOf. */
   function mediaTimeOf(scoreTime: number) {
     if (!scoreDocument) return scoreTime;
-    const link = scoreState?.alignment;
+    const link = scoreLink;
     const position =
       link && validAlignment(link)
         ? link.mediaStart +
@@ -808,8 +819,7 @@ function App() {
   }
   // The focus view only follows the score when it is linked with the current loop.
   const scoreFollowsLoop =
-    !!scoreDocument &&
-    (!!alignmentForPractice(scoreState?.alignment ?? null, a, b) || !!scoreDocument.recordingSync);
+    !!scoreDocument && (!!alignmentForPractice(scoreLink, a, b) || !!scoreDocument.recordingSync);
   useEffect(() => {
     if (practiceMode && (!media || area !== 'studio')) setPracticeMode(false);
   }, [practiceMode, media, area]);
@@ -2063,8 +2073,25 @@ function App() {
       };
     return { url: media.url, vocals: false, offset: 0 };
   }, [media, analysis, songStems, playerDuration]);
-  // Prototype of the automatic score sync, measured in the console of the web view
-  // (`await autoSync.run()`, see scoreAutoSync.ts); no interface yet.
+  // What the automatic score sync listens to: the separated tracks of the whole song, or the
+  // recording. Not in the browser (no native part there).
+  const scoreAutoSource = useMemo(
+    () =>
+      media && scoreDocument && isTauri() && !webClient
+        ? autoSyncSource(scoreDocument, media.url, songStems ?? analysis, playerDuration, fileSrc)
+        : null,
+    [media, scoreDocument, songStems, analysis, playerDuration],
+  );
+  const separateSong =
+    media && !mobileApp && !webClient && duration > 0 && duration <= SEPARATE_MAX_SECONDS
+      ? () => {
+          changeRange({ a: 0, b: duration }, 'both');
+          setLooping(false);
+          chooseEditorSection('analysis');
+        }
+      : undefined;
+  // The automatic score sync can also be measured in the console of the web view
+  // (`await autoSync.run()`, see scoreAutoSync.ts).
   const autoSyncContext = useRef<AutoSyncContext | null>(null);
   useEffect(() => {
     autoSyncContext.current =
@@ -2140,7 +2167,7 @@ function App() {
       audioOnly={media?.kind === 'audio'}
       key={`${scoreDocument.id}:${scoreVersion}`}
       active={area === 'studio' && !projectTransition.current}
-      initialState={scoreState}
+      initialState={studioState}
       initialView={view === 'edit' ? 'notation' : view}
       onViewChange={setView}
       selectedTrack={track}
@@ -2161,6 +2188,8 @@ function App() {
       songDuration={duration}
       songBpm={songTempo.bpm}
       onSyncChange={(sync) => void changeRecordingSync(sync)}
+      autoSyncSource={scoreAutoSource}
+      onSeparateSong={separateSong}
     />
   ) : (
     <section className="instrument-card score-empty">

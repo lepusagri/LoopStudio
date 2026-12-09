@@ -1,10 +1,9 @@
 /**
- * Automatic whole-song sync (prototype): the native part (`score_align`) compares what the score
- * should sound like with the recording and returns one anchor per bar. The result is a normal
- * `ScoreSync`, so playback, the cursor and the band session use it unchanged.
- *
- * Until there is an interface for it, development builds offer it in the console of the web view
- * as `autoSync` (see `installAutoSyncConsole`).
+ * Automatic whole-song sync: the native part (`score_align`) compares what the score should
+ * sound like with the recording and returns one anchor per bar. The result is a normal
+ * `ScoreSync` (plus what was found, in `auto`), so playback, the cursor and the band session use
+ * it unchanged. The interface is in ScoreSongSync.tsx; development builds also offer it in the
+ * console of the web view as `autoSync` (see `installAutoSyncConsole`), for measuring.
  */
 import { invoke } from '@tauri-apps/api/core';
 import type { AnalysisResult, Stem } from './analysis';
@@ -13,11 +12,27 @@ import { decodeMono } from './lyricsAlign';
 import { formatTime } from './music';
 import { scoreBars } from './ScoreSongSync';
 import type { ScoreDocument } from './ScoreStudio';
-import { cleanAnchors, mediaTimeAt, MAX_RATE, MIN_RATE, type ScoreSync } from './scoreSync';
+import {
+  cleanAnchors,
+  mediaTimeAt,
+  MAX_RATE,
+  MIN_RATE,
+  type CheckReason,
+  type ScoreSync,
+  type SyncAnchor,
+} from './scoreSync';
 
 export const AUTOSYNC_RATE = 22_050;
 
-export type AutoSyncAnchor = { score: number; media: number; similarity: number; snapped: boolean };
+export type AutoSyncAnchor = {
+  score: number;
+  media: number;
+  similarity: number;
+  snapped: boolean;
+  /** How the bar found its place: on a beat, by its attacks, only estimated, or by hand. */
+  placed: 'beat' | 'attacks' | 'estimate' | 'hand';
+  sure: boolean;
+};
 export type AutoSyncGap = {
   kind: 'extraInRecording' | 'missingInRecording';
   scoreStart: number;
@@ -49,6 +64,8 @@ export type AutoSyncSource = {
   offset: number;
   /** Short description for the report, e.g. "stems: guitar, bass + drums". */
   label: string;
+  /** Kinds of the separated tracks listened to (drums last); empty = the recording itself. */
+  stems: StemKind[];
 };
 
 const PITCHED: readonly StemKind[] = ['guitar', 'bass', 'piano', 'other'];
@@ -71,7 +88,14 @@ export function autoSyncSource(
 ): AutoSyncSource {
   const whole = (song?.stems ?? []).filter((stem) => !!stem.path);
   const covers = !!song && song.start <= 0.5 && duration > 0 && song.end >= duration - 0.5;
-  if (!covers || !whole.length) return { tonal: [recordingUrl], rhythm: [], offset: 0, label: 'recording' };
+  const recording: AutoSyncSource = {
+    tonal: [recordingUrl],
+    rhythm: [],
+    offset: 0,
+    label: 'recording',
+    stems: [],
+  };
+  if (!covers || !whole.length) return recording;
   const offsetOf = (stem: Stem) => song.start - (stem.audioOffset ?? 0);
   const used = doc.tracks.filter((t) => t.count > 0 || doc.notes.some((n) => n.track === t.id));
   const kinds = new Set(used.map((t) => trackKind(t) ?? 'other'));
@@ -80,7 +104,7 @@ export function autoSyncSource(
     whole.filter((stem) => list.includes(stemKind(stem) ?? 'other'));
   let tonal = pick(wanted.length ? wanted : PITCHED);
   if (!tonal.length) tonal = pick(PITCHED);
-  if (!tonal.length) return { tonal: [recordingUrl], rhythm: [], offset: 0, label: 'recording' };
+  if (!tonal.length) return recording;
   // Summed tracks must start at the same song time.
   const offset = offsetOf(tonal[0]);
   tonal = tonal.filter((stem) => Math.abs(offsetOf(stem) - offset) < 0.01);
@@ -91,11 +115,12 @@ export function autoSyncSource(
     rhythm: drums ? [fileUrl(drums.path)] : [],
     offset,
     label: `stems: ${names}${drums ? ' + drums' : ''}`,
+    stems: [...tonal.map((stem) => stemKind(stem) ?? 'other'), ...(drums ? ['drums' as const] : [])],
   };
 }
 
 /** The score as the native part reads it: notes, bar starts and length in score seconds. */
-export function autoSyncScore(doc: ScoreDocument, rhythmIsDrums: boolean) {
+export function autoSyncScore(doc: ScoreDocument, rhythmIsDrums: boolean, fixed: SyncAnchor[] = []) {
   const drums = percussionTracks(doc);
   return {
     notes: doc.notes.map((n) => ({
@@ -109,6 +134,7 @@ export function autoSyncScore(doc: ScoreDocument, rhythmIsDrums: boolean) {
     duration: doc.duration,
     rhythmIsDrums,
     beatsPerBar: doc.meter?.numerator ?? 4,
+    fixed,
   };
 }
 
@@ -139,21 +165,85 @@ async function decodeSum(urls: string[]): Promise<Float32Array> {
   return sum;
 }
 
-export async function runAutoSync(doc: ScoreDocument, source: AutoSyncSource): Promise<AutoSyncResult> {
+export type AutoSyncStage = 'reading' | 'comparing';
+
+/**
+ * Runs the comparison. `fixed` are anchors set by hand, in song time: the result goes through
+ * them. `onStage` tells when the reading of the audio is done.
+ */
+export async function runAutoSync(
+  doc: ScoreDocument,
+  source: AutoSyncSource,
+  fixed: SyncAnchor[] = [],
+  onStage?: (stage: AutoSyncStage) => void,
+): Promise<AutoSyncResult> {
+  onStage?.('reading');
   const [tonal, rhythm] = await Promise.all([decodeSum(source.tonal), decodeSum(source.rhythm)]);
-  const score = autoSyncScore(doc, rhythm.length > 0);
+  onStage?.('comparing');
+  const inSignal = fixed.map((a) => ({ score: a.score, media: a.media - source.offset }));
+  const score = autoSyncScore(doc, rhythm.length > 0, inSignal);
   return invoke('score_align', autoSyncBody(score, tonal, rhythm));
 }
 
-/** The found anchors as a whole-song sync (song times). */
-export function syncFromResult(result: AutoSyncResult, offset: number): ScoreSync {
+/** Why a bar is worth a look, from how it was placed. */
+function checkReason(anchor: AutoSyncAnchor, previous: AutoSyncAnchor | undefined): CheckReason {
+  if (anchor.placed === 'attacks' || anchor.placed === 'estimate') return 'noBeat';
+  if (anchor.similarity < 0.5) return 'weakMatch';
+  return previous ? 'tempoJump' : 'weakMatch';
+}
+
+/** The found anchors as a whole-song sync (song times), with what was found in `auto`. */
+export function syncFromResult(
+  result: AutoSyncResult,
+  source: Pick<AutoSyncSource, 'offset' | 'stems'>,
+  fixed: SyncAnchor[] = [],
+): ScoreSync {
+  const offset = source.offset;
   const anchors = cleanAnchors(
     result.anchors.map((a) => ({ score: a.score, media: Math.max(0, a.media + offset) })),
   );
   const first = anchors[0],
     last = anchors[anchors.length - 1];
   const rate = anchors.length >= 2 ? (last.score - first.score) / (last.media - first.media) : 1;
-  return { rate: Math.min(MAX_RATE, Math.max(MIN_RATE, Number.isFinite(rate) ? rate : 1)), anchors };
+  return {
+    rate: Math.min(MAX_RATE, Math.max(MIN_RATE, Number.isFinite(rate) ? rate : 1)),
+    anchors,
+    auto: {
+      fixed,
+      check: result.anchors
+        .map((a, i) => ({ a, previous: result.anchors[i - 1] }))
+        .filter(({ a }) => !a.sure)
+        .map(({ a, previous }) => ({ score: a.score, reason: checkReason(a, previous) })),
+      gaps: result.gaps.map((g) => ({
+        ...g,
+        mediaStart: g.mediaStart + offset,
+        mediaEnd: g.mediaEnd + offset,
+      })),
+      transpose: result.transpose,
+      tuningCents: result.tuningCents,
+      onBeats: result.onBeats,
+      stems: [...source.stems],
+    },
+  };
+}
+
+/** A run of neighbouring bars worth a look, for the list under the bar strip. */
+export type CheckPlace = { fromBar: number; toBar: number; score: number; reason: CheckReason };
+
+/** Neighbouring bars with the same reason become one place. `bars` are the played bars. */
+export function checkPlaces(sync: ScoreSync, bars: { time: number; bar: number }[]): CheckPlace[] {
+  const marked = new Map((sync.auto?.check ?? []).map((c) => [Math.round(c.score * 1000), c.reason]));
+  const places: (CheckPlace & { index: number })[] = [];
+  bars.forEach((bar, index) => {
+    const reason = marked.get(Math.round(bar.time * 1000));
+    if (!reason) return;
+    const last = places[places.length - 1];
+    if (last && last.reason === reason && last.index === index - 1) {
+      last.toBar = bar.bar;
+      last.index = index;
+    } else places.push({ fromBar: bar.bar, toBar: bar.bar, score: bar.time, reason, index });
+  });
+  return places.map(({ fromBar, toBar, score, reason }) => ({ fromBar, toBar, score, reason }));
 }
 
 export type BarComparison = {
@@ -235,12 +325,12 @@ export function installAutoSyncConsole(context: () => AutoSyncContext | null) {
       const ctx = context();
       if (!ctx) return console.warn('autoSync: Kein Song mit Noten geöffnet.');
       const source = options.mix
-        ? { tonal: [ctx.recordingUrl], rhythm: [], offset: 0, label: 'recording' }
+        ? { tonal: [ctx.recordingUrl], rhythm: [], offset: 0, label: 'recording', stems: [] }
         : autoSyncSource(ctx.doc, ctx.recordingUrl, ctx.song, ctx.duration, ctx.fileUrl);
       const started = performance.now();
       const result = await runAutoSync(ctx.doc, source);
       const seconds = (performance.now() - started) / 1000;
-      const sync = syncFromResult(result, source.offset);
+      const sync = syncFromResult(result, source);
       last = { docId: ctx.doc.id, sync, result };
       const manual = ctx.doc.recordingSync;
       const comparison = manual ? compareSyncs(ctx.doc, manual, sync) : null;

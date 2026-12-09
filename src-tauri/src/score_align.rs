@@ -33,6 +33,8 @@ const ONSET_WEIGHT: f32 = 0.35;
 /// wait on a mismatching note (so intros and outros stay free), higher than a good match (so the
 /// path does not end early where a song repeats itself).
 const TAIL_COST: f32 = 0.25;
+/// Extra cost that keeps the path on an anchor set by hand.
+const PIN_COST: f32 = 50.0;
 /// A wait of at least this long is reported as a gap.
 const GAP_SECONDS: f64 = 2.0;
 /// A bar without beats is shifted at most this far to lay its attacks onto the recording's.
@@ -45,6 +47,9 @@ const BEAT_AGREEMENT: f64 = 0.15;
 const BEAT_REACH: f64 = 0.35;
 /// Bars on each side that vote on how many beats a bar lies from the start.
 const STEP_WINDOW: usize = 6;
+/// A tempo change between two neighbouring bars beyond this (log ratio, about 12 %) marks the
+/// bar between them as worth a look.
+const TEMPO_JUMP: f64 = 0.12;
 /// Neighbouring bars on each side used to smooth an anchor.
 const SMOOTH_BARS: usize = 2;
 
@@ -84,6 +89,30 @@ pub struct ScoreInput {
     /// Beats per bar (meter numerator), for finding the beats in the recording.
     #[serde(default = "four_beats")]
     pub beats_per_bar: u32,
+    /// Anchors set by hand (score time → recording time): the path goes through them, and a
+    /// bar starting there keeps exactly that time.
+    #[serde(default)]
+    pub fixed: Vec<FixedAnchor>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+pub struct FixedAnchor {
+    pub score: f64,
+    pub media: f64,
+}
+
+/// How a bar found its place in the recording.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Placement {
+    /// On a beat of the drums (or of the attacks that give the beat).
+    Beat,
+    /// Its notes laid onto the attacks in the recording.
+    Attacks,
+    /// Only from the comparison of the sound.
+    Estimate,
+    /// Set by hand.
+    Hand,
 }
 
 fn four_beats() -> u32 {
@@ -99,6 +128,9 @@ pub struct BarAnchor {
     pub similarity: f32,
     /// Moved onto an attack in the recording.
     pub snapped: bool,
+    pub placed: Placement,
+    /// Placed with confidence; otherwise worth a look (shown as "please check").
+    pub sure: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
@@ -927,9 +959,35 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
         media: &coarse_media,
         media_onsets: &coarse_media_onsets,
     };
+    // Anchors set by hand: their score frame may only meet the recording frame they name.
+    let pinned: Vec<(usize, usize)> = score
+        .fixed
+        .iter()
+        .filter(|f| f.score.is_finite() && f.media.is_finite() && f.score >= 0.0 && f.media >= 0.0)
+        .map(|f| {
+            (
+                (f.score / FRAME).round() as usize,
+                (f.media / FRAME).round() as usize,
+            )
+        })
+        .filter(|&(i, j)| i < rows && j < columns)
+        .collect();
+    let pin = |i: usize, j: usize, scale: usize| -> f32 {
+        pinned
+            .iter()
+            .filter(|(pi, _)| pi / scale == i)
+            .map(|(_, pj)| {
+                if (j as i64 - (pj / scale) as i64).abs() > 1 {
+                    PIN_COST
+                } else {
+                    0.0
+                }
+            })
+            .sum()
+    };
     let (_, coarse_path) = warp(
         &Band::full(coarse_score.len(), coarse_media.len()),
-        &|i, j| coarse.cost(i, j),
+        &|i, j| coarse.cost(i, j) + pin(i, j, COARSE),
         true,
     );
 
@@ -941,7 +999,7 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
         media_onsets: &media_onsets,
     };
     let band = Band::around(&coarse_path, rows, columns, BAND);
-    let (_, path) = warp(&band, &|i, j| fine.cost(i, j), true);
+    let (_, path) = warp(&band, &|i, j| fine.cost(i, j) + pin(i, j, 1), true);
     let map = mapping(&path, rows, &fine);
 
     // One anchor per bar.
@@ -1043,15 +1101,22 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
         .copied()
         .unwrap_or(0.0);
     let drummed: Vec<bool> = peaks.iter().map(|&p| p > 0.35 * typical).collect();
-    let mut on_beat: Vec<Option<usize>> = smooth
+    let hand: Vec<Option<f64>> = bars
         .iter()
-        .zip(&drummed)
-        .map(|(&m, &d)| {
-            if beats_agree && d {
-                nearest_index(m)
-            } else {
-                None
-            }
+        .map(|&t| {
+            score
+                .fixed
+                .iter()
+                .find(|f| (f.score - t).abs() < 0.03)
+                .map(|f| f.media)
+        })
+        .collect();
+    let mut on_beat: Vec<Option<usize>> = (0..bars.len())
+        .map(|k| match hand[k] {
+            Some(m) if beats_agree => nearest_index(m),
+            Some(_) => None,
+            None if beats_agree && drummed[k] => nearest_index(smooth[k]),
+            None => None,
         })
         .collect();
     // Bars should keep in step with the beats: where most bars around one count the same number
@@ -1067,20 +1132,32 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
         let corrected: Vec<Option<usize>> = (0..bars.len())
             .map(|k| {
                 let near = k.saturating_sub(STEP_WINDOW)..(k + STEP_WINDOW + 1).min(bars.len());
-                let votes: Vec<i64> = near
+                // A bar set by hand outvotes all others around it.
+                let votes: Vec<(i64, usize)> = near
                     .filter(|&j| segment[j] == segment[k])
-                    .filter_map(|j| phase[j])
+                    .filter_map(|j| {
+                        let weight = if hand[j].is_some() {
+                            2 * STEP_WINDOW + 1
+                        } else {
+                            1
+                        };
+                        phase[j].map(|p| (p, weight))
+                    })
                     .collect();
+                let total: usize = votes.iter().map(|v| v.1).sum();
                 let mut best = (0usize, 0i64);
-                for &v in &votes {
-                    let count = votes.iter().filter(|&&w| w == v).count();
+                for &(v, _) in &votes {
+                    let count: usize = votes.iter().filter(|w| w.0 == v).map(|w| w.1).sum();
                     if count > best.0 {
                         best = (count, v);
                     }
                 }
-                if !drummed[k]
+                // Following a bar set by hand, a neighbour may move further than one beat.
+                let by_hand = best.0 > 2 * STEP_WINDOW;
+                if hand[k].is_some()
+                    || !drummed[k]
                     || best.0 < 3
-                    || 2 * best.0 <= votes.len()
+                    || 2 * best.0 <= total
                     || phase[k] == Some(best.1)
                 {
                     return on_beat[k];
@@ -1089,7 +1166,10 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
                 // Only a nearby beat: a bar the comparison put far off stays where it is.
                 (target >= 0 && (target as usize) < beats.len())
                     .then_some(target as usize)
-                    .filter(|&i| (beats[i] - smooth[k]).abs() < beat_length * 1.5)
+                    .filter(|&i| {
+                        let reach = if by_hand { per_bar * 2.0 } else { 1.5 };
+                        (beats[i] - smooth[k]).abs() < beat_length * reach
+                    })
                     .or(on_beat[k])
             })
             .collect();
@@ -1139,17 +1219,55 @@ pub fn align(score: &ScoreInput, tonal: &[f32], rhythm: &[f32]) -> Result<AlignR
                 .map(|shift| smooth + shift)
                 .or_else(|| starts[k].then(|| snap(&fine_onsets, smooth)).flatten())
         });
-        let media = snapped.unwrap_or(smooth);
+        let hand = hand[k];
+        let placed = if hand.is_some() {
+            Placement::Hand
+        } else if on_beat.is_some() {
+            Placement::Beat
+        } else if snapped.is_some() {
+            Placement::Attacks
+        } else {
+            Placement::Estimate
+        };
+        let media = hand.or(snapped).unwrap_or(smooth);
         // Anchors must rise in both times; cleanAnchors in the interface wants 50 ms apart.
-        if anchors.last().is_some_and(|a| media - a.media < 0.06) || media < 0.0 {
+        if let Some(last) = anchors.last() {
+            if media - last.media < 0.06 {
+                if placed != Placement::Hand {
+                    continue;
+                }
+                anchors.pop();
+            }
+        }
+        if media < 0.0 {
             continue;
         }
+        let similarity = similarity[k];
+        let sure = match placed {
+            Placement::Hand => true,
+            Placement::Beat => similarity >= 0.5,
+            Placement::Attacks => similarity >= 0.75,
+            Placement::Estimate => similarity >= 0.85,
+        };
         anchors.push(BarAnchor {
             score: bars[k],
             media,
-            similarity: similarity[k],
-            snapped: snapped.is_some(),
+            similarity,
+            snapped: snapped.is_some() || hand.is_some(),
+            placed,
+            sure,
         });
+    }
+    // A bar where the tempo jumps against both neighbours is worth a look.
+    let rates: Vec<f64> = anchors
+        .windows(2)
+        .map(|w| (w[1].media - w[0].media) / (w[1].score - w[0].score))
+        .collect();
+    for k in 1..anchors.len().saturating_sub(1) {
+        let jump = (rates[k] / rates[k - 1]).ln().abs();
+        if jump > TEMPO_JUMP && anchors[k].placed != Placement::Hand {
+            anchors[k].sure = false;
+        }
     }
     let overall = map.similarity.iter().sum::<f32>() / map.similarity.len() as f32;
     Ok(AlignResult {
@@ -1238,6 +1356,24 @@ mod tests {
             nearest_beat(&[1.0, 2.0, 3.0], 2.4),
             Some((2.0, 0.3999999999999999))
         );
+    }
+
+    #[test]
+    fn a_pinned_frame_forces_the_path() {
+        let band = Band::full(10, 20);
+        // Cheapest without the pin: j = i + 5. Pinned: row 4 must meet column 12.
+        let cost = |i: usize, j: usize| {
+            let base = if j == i + 5 { 0.0 } else { 0.2 };
+            base + if i == 4 && (j as i64 - 12).abs() > 1 {
+                PIN_COST
+            } else {
+                0.0
+            }
+        };
+        let (_, path) = warp(&band, &cost, true);
+        assert!(path
+            .iter()
+            .any(|&(i, j)| i == 4 && (j as i64 - 12).abs() <= 1));
     }
 
     #[test]
