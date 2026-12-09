@@ -25,6 +25,10 @@ cpal = "0.18"
 # MIDI input over CoreMIDI (USB-C controllers and foot switches), as on the desktop.
 midir = "0.11"
 objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }
+# One RemoteIO unit for input and output (native_audio/ios_duplex.rs); cpal already uses these.
+coreaudio-rs = { version = "0.14.2", default-features = false, features = ["core_audio", "audio_toolbox"] }
+objc2-audio-toolbox = { version = "0.3", default-features = false, features = ["std", "AUComponent", "AudioComponent", "AudioOutputUnit", "AudioUnitProperties", "objc2-core-audio-types"] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # Ask AAudio for low-latency input and output streams.

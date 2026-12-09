@@ -468,6 +468,8 @@ pub fn run() {
             native_audio::devices::set_native_audio_settings,
             native_audio::engine::native_engine_open,
             native_audio::engine::native_engine_close,
+            native_audio::engine::native_engine_status,
+            native_audio::engine::native_nam_accelerate,
             native_audio::engine::native_engine_command,
             native_audio::engine::native_engine_stems,
             native_audio::engine::native_engine_take,

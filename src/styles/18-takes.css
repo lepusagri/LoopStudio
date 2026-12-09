@@ -132,3 +132,17 @@
   width: auto;
   padding: 0;
 }
+/* What the open engine really runs at (buffer, load) and, on the iPhone, the NAM switch. */
+.engine-status {
+  display: grid;
+  gap: 6px;
+  grid-column: 1 / -1;
+}
+.engine-status .analysis-hint {
+  margin: 0;
+}
+.engine-status .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -258,6 +258,88 @@ pub struct MonitorTap {
     pub producer: rtrb::Producer<f32>,
 }
 
+/// The recorded inputs of a callback that plays and captures at once (iOS), and where their
+/// blocks go; `latency` is how long before the callback the first frame was captured.
+#[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
+pub struct RecordTap {
+    chosen: Vec<usize>,
+    blocks: mpsc::SyncSender<Block>,
+    latency: f64,
+}
+
+/// What a duplex callback hands on from its input: the monitored inputs to the output, the
+/// recorded ones to the recorder. Either may be absent.
+#[derive(Default)]
+pub struct InputTap {
+    pub monitor: Option<MonitorTap>,
+    pub record: Option<RecordTap>,
+}
+
+/// The input tap shared by the duplex callback and the engine.
+pub type TapSlot = Arc<Mutex<InputTap>>;
+
+/// In the duplex callback: hands `input` (interleaved, `channels` wide) to the tap's monitor
+/// ring and recorder. Skips the block when the engine is changing the tap at that moment.
+#[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
+pub fn feed_tap(slot: &TapSlot, input: &[f32], channels: usize) {
+    if channels == 0 {
+        return;
+    }
+    let Ok(mut tap) = slot.try_lock() else {
+        return;
+    };
+    let frames = input.len() / channels;
+    if let Some(monitor) = tap.monitor.as_mut() {
+        let width = monitor.inputs.len().max(1);
+        let room = frames.min(monitor.producer.slots() / width);
+        if room > 0 {
+            if let Ok(chunk) = monitor.producer.write_chunk_uninit(room * width) {
+                let inputs = &monitor.inputs;
+                chunk.fill_from_iter(input.chunks(channels).take(room).flat_map(|frame| {
+                    inputs
+                        .iter()
+                        .map(move |&c| frame.get(c as usize).copied().unwrap_or(0.0))
+                }));
+            }
+        }
+    }
+    if let Some(record) = tap.record.as_ref() {
+        let t0 = clock() - record.latency;
+        let mut out = Vec::with_capacity(frames * record.chosen.len());
+        for frame in input.chunks(channels) {
+            for &c in &record.chosen {
+                out.push(frame.get(c).copied().unwrap_or(0.0));
+            }
+        }
+        let _ = record.blocks.try_send((t0, out));
+    }
+}
+
+/// The input of a duplex callback, as `start_tapped` records it.
+pub struct TapInput {
+    pub slot: TapSlot,
+    pub channels: usize,
+    pub latency: f64,
+    pub device: String,
+}
+
+/// Takes the recorder's input out of the tap again when the recording ends.
+struct TapGuard(TapSlot);
+
+impl Drop for TapGuard {
+    fn drop(&mut self) {
+        if let Ok(mut tap) = self.0.lock() {
+            tap.record = None;
+        }
+    }
+}
+
+/// Where the recording thread gets its input: a stream of its own, or a duplex callback.
+enum Source {
+    Device(Option<cpal::Device>),
+    Tap(TapInput),
+}
+
 fn build<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
@@ -331,6 +413,48 @@ pub fn start(
     timeline: Arc<Timeline>,
     monitor: Option<MonitorTap>,
 ) -> Result<(Recorder, Recording), String> {
+    spawn(
+        app,
+        settings,
+        Source::Device(output_device),
+        rate,
+        root,
+        timeline,
+        monitor,
+    )
+}
+
+/// Records into the project at `root` from the input of a duplex callback (iOS), and hands the
+/// callback the ring for `monitor`, until dropped.
+pub fn start_tapped(
+    app: tauri::AppHandle,
+    settings: AudioSettings,
+    input: TapInput,
+    rate: u32,
+    root: PathBuf,
+    timeline: Arc<Timeline>,
+    monitor: Option<MonitorTap>,
+) -> Result<(Recorder, Recording), String> {
+    spawn(
+        app,
+        settings,
+        Source::Tap(input),
+        rate,
+        Some(root),
+        timeline,
+        monitor,
+    )
+}
+
+fn spawn(
+    app: tauri::AppHandle,
+    settings: AudioSettings,
+    source: Source,
+    rate: u32,
+    root: Option<PathBuf>,
+    timeline: Arc<Timeline>,
+    monitor: Option<MonitorTap>,
+) -> Result<(Recorder, Recording), String> {
     let stop = Arc::new(AtomicBool::new(false));
     let (opened_tx, opened_rx) = mpsc::channel();
     let thread_stop = stop.clone();
@@ -340,7 +464,7 @@ pub fn start(
             run(
                 app,
                 settings,
-                output_device,
+                source,
                 rate,
                 root,
                 timeline,
@@ -369,7 +493,72 @@ pub fn start(
     }
 }
 
-type OpenedInput = (cpal::Stream, Recording, Vec<(u16, String)>);
+/// The open input (kept until the recording ends), what it records, and the inputs' names.
+type OpenedInput = (Box<dyn std::any::Any>, Recording, Vec<(u16, String)>);
+
+/// The recorded inputs `settings` chooses among `channels`, with their names.
+fn chosen_inputs(settings: &AudioSettings, channels: u16) -> Result<Vec<u16>, String> {
+    let chosen: Vec<u16> = settings
+        .inputs
+        .iter()
+        .copied()
+        .filter(|&c| c < channels)
+        .collect();
+    if chosen.is_empty() {
+        return Err(crate::tr!(
+            "No input chosen for recording (audio settings).",
+            "Kein Eingang für die Aufnahme gewählt (Audio-Einstellungen)."
+        )
+        .into());
+    }
+    Ok(chosen)
+}
+
+/// Hands the duplex callback the recorder's blocks and the monitor ring.
+fn open_tap(
+    settings: &AudioSettings,
+    input: TapInput,
+    rate: u32,
+    blocks: mpsc::SyncSender<Block>,
+    monitor: Option<MonitorTap>,
+) -> Result<OpenedInput, String> {
+    let chosen = chosen_inputs(settings, input.channels as u16)?;
+    if let Some(missing) = monitor
+        .as_ref()
+        .and_then(|tap| tap.inputs.iter().find(|&&c| c as usize >= input.channels))
+    {
+        return Err(crate::trf!(
+            "Input {} is not on this device.",
+            "Eingang {} gibt es an diesem Gerät nicht.",
+            missing + 1
+        ));
+    }
+    {
+        let mut tap = input.slot.lock().map_err(|e| e.to_string())?;
+        tap.monitor = monitor;
+        tap.record = Some(RecordTap {
+            chosen: chosen.iter().map(|&c| c as usize).collect(),
+            blocks,
+            latency: input.latency,
+        });
+    }
+    let names: Vec<(u16, String)> = chosen
+        .iter()
+        .map(|&c| (c, input_name(settings, c)))
+        .collect();
+    let recording = Recording {
+        inputs: names
+            .iter()
+            .map(|(input, name)| RecordInput {
+                input: *input,
+                name: name.clone(),
+            })
+            .collect(),
+        sample_rate: rate,
+        device: input.device,
+    };
+    Ok((Box::new(TapGuard(input.slot)), recording, names))
+}
 
 fn open_input(
     settings: &AudioSettings,
@@ -395,19 +584,11 @@ fn open_input(
         .unwrap_or_default();
     let default = device.default_input_config().map_err(input_error)?;
     let channels = default.channels();
-    let chosen: Vec<u16> = settings
-        .inputs
-        .iter()
-        .copied()
-        .filter(|&c| record && c < channels)
-        .collect();
-    if record && chosen.is_empty() {
-        return Err(crate::tr!(
-            "No input chosen for recording (audio settings).",
-            "Kein Eingang für die Aufnahme gewählt (Audio-Einstellungen)."
-        )
-        .into());
-    }
+    let chosen: Vec<u16> = if record {
+        chosen_inputs(settings, channels)?
+    } else {
+        Vec::new()
+    };
     let supports = |r: u32| {
         device
             .supported_input_configs()
@@ -454,7 +635,14 @@ fn open_input(
         {
             settings
                 .buffer_size
-                .map(cpal::BufferSize::Fixed)
+                // cpal's streams on iOS take 256 frames at the least (the duplex unit less).
+                .map(|frames| {
+                    cpal::BufferSize::Fixed(if cfg!(target_os = "ios") {
+                        frames.max(256)
+                    } else {
+                        frames
+                    })
+                })
                 .unwrap_or(cpal::BufferSize::Default)
         } else {
             cpal::BufferSize::Default
@@ -484,14 +672,14 @@ fn open_input(
         sample_rate,
         device: name,
     };
-    Ok((stream, recording, names))
+    Ok((Box::new(stream), recording, names))
 }
 
 #[allow(clippy::too_many_arguments)]
 fn run(
     app: tauri::AppHandle,
     settings: AudioSettings,
-    output_device: Option<cpal::Device>,
+    source: Source,
     rate: u32,
     root: Option<PathBuf>,
     timeline: Arc<Timeline>,
@@ -501,15 +689,19 @@ fn run(
 ) {
     let (blocks_tx, blocks) = mpsc::sync_channel::<Block>(1024);
     let failed = Arc::new(Mutex::new(None));
-    let (stream, recording, names) = match open_input(
-        &settings,
-        output_device,
-        rate,
-        root.is_some(),
-        blocks_tx,
-        monitor,
-        failed.clone(),
-    ) {
+    let opened_input = match source {
+        Source::Device(output_device) => open_input(
+            &settings,
+            output_device,
+            rate,
+            root.is_some(),
+            blocks_tx,
+            monitor,
+            failed.clone(),
+        ),
+        Source::Tap(input) => open_tap(&settings, input, rate, blocks_tx, monitor),
+    };
+    let (stream, recording, names) = match opened_input {
         Ok(opened) => opened,
         Err(error) => {
             let _ = opened.send(Err(error));

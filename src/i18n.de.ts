@@ -17,6 +17,12 @@ export const de: Record<string, string> = {
   'Your loops and practice settings': 'Deine Loops und Übungseinstellungen',
   'Leave the master': 'Vom Master abmelden',
   'This browser asks for the code again': 'Dieser Browser fragt dann wieder nach dem Code',
+  '{frames} samples ({ms} ms)': '{frames} Samples ({ms} ms)',
+  'load {mean} % (peak {peak} %)': 'Last {mean} % (Spitze {peak} %)',
+  'dropouts {count}': 'Aussetzer {count}',
+  'input and output in one callback': 'Ein- und Ausgabe gemeinsam',
+  'Running now:': 'Läuft gerade:',
+  'NAM through Apple Accelerate (matrix unit)': 'NAM über Apple Accelerate (Matrix-Rechenblock)',
   'Loops, lyrics, tempo, analysis and notes': 'Loops, Songtext, Tempo, Analyse und Noten',
   'This track has no tablature; it shows the notes.': 'Diese Spur hat keine Tabulatur; sie zeigt die Noten.',
   'The sound runs through the browser part of the app. With the audio engine, loops play without a gap and the pitch can be changed; without it the player plays and the pitch stays fixed.':

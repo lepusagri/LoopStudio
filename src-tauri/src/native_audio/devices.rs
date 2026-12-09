@@ -263,6 +263,9 @@ fn describe(device: &cpal::Device, default_id: Option<&str>) -> Option<DeviceInf
             cpal::SupportedBufferSize::Range { min, max } => Some((*min, *max)),
             cpal::SupportedBufferSize::Unknown => None,
         });
+    // The iPhone's own unit (`ios_duplex`) goes below cpal's 256 frames: iOS gives 64 and 128.
+    #[cfg(target_os = "ios")]
+    let buffer = buffer.map(|(_, max)| (64, max));
     Some(DeviceInfo {
         is_default: default_id == Some(id.as_str()),
         id,

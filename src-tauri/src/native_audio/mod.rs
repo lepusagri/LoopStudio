@@ -27,4 +27,6 @@ fn stream_still_running(error: &cpal::Error) -> bool {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use player::{Command as PlayerCommand, JamLink, JamStats};
 #[cfg(target_os = "ios")]
+mod ios_duplex;
+#[cfg(target_os = "ios")]
 mod ios_session;

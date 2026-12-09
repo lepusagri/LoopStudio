@@ -8,7 +8,7 @@ use super::feed::Feed;
 use super::fx::{Chain, ChainSpec};
 use super::monitor::MonitorFeed;
 use super::player::{Command, JamLink, Original, Player, StemSource, TakeSound};
-use super::recorder::{self, Anchor, MonitorTap, Recorder, Timeline};
+use super::recorder::{self, Anchor, MonitorTap, Recorder, TapSlot, Timeline};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
 use serde::{Deserialize, Serialize};
@@ -36,9 +36,31 @@ struct Control {
     /// Whether the chosen take can be heard (played at the current tempo and pitch).
     take_audible: AtomicBool,
     timeline: Arc<Timeline>,
+    /// Frames of the last callback: the buffer the device really runs at.
+    frames: AtomicU32,
+    /// The load since the status was last read: summed time in the callback and summed audio
+    /// (microseconds), and the busiest callback (time over its audio, in thousandths).
+    busy_us: AtomicU64,
+    audio_us: AtomicU64,
+    peak: AtomicU64,
 }
 
 impl Control {
+    /// Notes one callback: `frames` of audio at `rate` that took `started.elapsed()`.
+    fn measure(&self, started: std::time::Instant, frames: usize, rate: f64) {
+        let busy = started.elapsed().as_secs_f64();
+        let audio = frames as f64 / rate;
+        self.frames.store(frames as u32, Ordering::Relaxed);
+        self.busy_us
+            .fetch_add((busy * 1e6) as u64, Ordering::Relaxed);
+        self.audio_us
+            .fetch_add((audio * 1e6) as u64, Ordering::Relaxed);
+        if audio > 0.0 {
+            self.peak
+                .fetch_max((busy / audio * 1000.0) as u64, Ordering::Relaxed);
+        }
+    }
+
     fn send(&self, command: Command) {
         if let Ok(mut queue) = self.commands.lock() {
             queue.push(command);
@@ -64,13 +86,24 @@ pub struct Engine {
     /// A jam session's shared file, held here so that it is never unmapped on the audio
     /// thread.
     jam_region: Option<Arc<crate::jam_ring::Region>>,
-    /// "USB direct": where monitoring hands the driver the ring for the monitored inputs. The
-    /// input then comes from the same callback that plays, not from a stream of its own.
+    /// "USB direct" (Android) and the iPhone's duplex unit: where monitoring and recording
+    /// hand the callback their rings. The input then comes from the same callback that plays,
+    /// not from a stream of its own.
     usb_tap: Option<UsbTap>,
+    /// The duplex callback's input, for recording from it (iOS).
+    tap_input: Option<TapInfo>,
 }
 
-/// The monitored inputs' ring for the USB driver's callback (none: nothing monitored).
-type UsbTap = Arc<Mutex<Option<MonitorTap>>>;
+/// The monitored and recorded inputs' rings for a duplex callback.
+type UsbTap = TapSlot;
+
+/// A duplex callback's input: channels, capture latency in seconds, device name.
+#[derive(Clone)]
+struct TapInfo {
+    channels: usize,
+    latency: f64,
+    device: String,
+}
 
 /// The effect chain for one input (guitar, vocals), as the interface sends it.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -136,6 +169,8 @@ pub struct Opened {
     output_device: Option<cpal::Device>,
     #[serde(skip)]
     usb_tap: Option<UsbTap>,
+    #[serde(skip)]
+    tap_input: Option<TapInfo>,
 }
 
 fn stream_error(e: impl std::fmt::Display) -> String {
@@ -168,6 +203,20 @@ fn run_stream(
         }
         return;
     }
+    // The iPhone: one unit for input and output (see `ios_duplex`); cpal's two streams only if
+    // that unit cannot start.
+    #[cfg(target_os = "ios")]
+    let (original, control, stop, opened) =
+        match run_ios(&settings, original, control, stop, opened) {
+            Ok(()) => return,
+            Err(back) => back,
+        };
+    // cpal's streams on iOS take 256 frames at the least.
+    #[cfg(target_os = "ios")]
+    let settings = AudioSettings {
+        buffer_size: settings.buffer_size.map(|frames| frames.max(256)),
+        ..settings
+    };
     let result = (|| -> Result<(cpal::Stream, Opened), String> {
         let host = devices::host_for(settings.mode)?;
         let device = devices::output_device(&host, settings.device.as_deref())?;
@@ -226,6 +275,7 @@ fn run_stream(
                 device: name,
                 output_device: Some(device.clone()),
                 usb_tap: None,
+                tap_input: None,
             },
         ))
     })();
@@ -241,6 +291,76 @@ fn run_stream(
     }
 }
 
+/// What `run_ios` hands back when its unit does not start, for the cpal streams to try.
+#[cfg(target_os = "ios")]
+type Back = (
+    Original,
+    Arc<Control>,
+    mpsc::Receiver<()>,
+    mpsc::Sender<Result<Opened, String>>,
+);
+
+/// The iPhone: the player and the inputs in one RemoteIO callback (`ios_duplex`), until `stop`.
+/// Hands everything back when the unit does not start.
+#[cfg(target_os = "ios")]
+fn run_ios(
+    settings: &AudioSettings,
+    original: Original,
+    control: Arc<Control>,
+    stop: mpsc::Receiver<()>,
+    opened: mpsc::Sender<Result<Opened, String>>,
+) -> Result<(), Back> {
+    use super::ios_duplex;
+    let device = match ios_duplex::configure(settings.sample_rate, settings.buffer_size) {
+        Ok(device) => device,
+        Err(error) => {
+            eprintln!("iOS duplex: {error}; two streams instead");
+            return Err((original, control, stop, opened));
+        }
+    };
+    let rate = device.rate;
+    let kept = Original {
+        rate: original.rate,
+        data: original.data.clone(),
+    };
+    let player = Player::new(original, rate);
+    let duration = player.duration();
+    let tap = UsbTap::default();
+    let output = (settings.output as usize).min(device.output_channels.saturating_sub(2));
+    let work = duplex_work(
+        player,
+        control.clone(),
+        tap.clone(),
+        output,
+        rate,
+        device.output_latency,
+    );
+    let unit = match ios_duplex::start(&device, work) {
+        Ok(unit) => unit,
+        Err(error) => {
+            eprintln!("iOS duplex: {error}; two streams instead");
+            return Err((kept, control, stop, opened));
+        }
+    };
+    let _ = opened.send(Ok(Opened {
+        id: 0,
+        duration,
+        sample_rate: rate,
+        buffer_size: Some(device.frames),
+        device: crate::tr!("iPhone audio", "iPhone-Audio").into(),
+        output_device: None,
+        usb_tap: Some(tap),
+        tap_input: (device.input_channels > 0).then(|| TapInfo {
+            channels: device.input_channels,
+            latency: device.input_latency,
+            device: crate::tr!("iPhone audio", "iPhone-Audio").into(),
+        }),
+    }));
+    let _ = stop.recv();
+    drop(unit);
+    Ok(())
+}
+
 /// "USB direct": the player runs in the app's own USB driver's real-time callback
 /// (`crate::usb_audio`), and the monitored inputs come from the same callback, so hearing
 /// oneself adds no stream and no latency of its own. Until `stop`, or until the device is gone.
@@ -254,45 +374,76 @@ fn run_usb(
 ) {
     let rate = settings.sample_rate.unwrap_or(48_000);
     let (packets, transfers) = devices::usb_buffer(&settings.usb_buffer);
-    let mut player = Player::new(original, rate);
+    let player = Player::new(original, rate);
     let duration = player.duration();
-    let tap: UsbTap = Arc::new(Mutex::new(None));
+    let tap: UsbTap = UsbTap::default();
     // What is queued for the device: the transfers in flight (no device timestamps here).
     let latency = (transfers * packets) as f64 / 8000.0;
     let output = settings.output as usize;
+    let work = duplex_work(player, control.clone(), tap.clone(), output, rate, latency);
+    let device = match crate::usb_audio::start_host(rate, packets, transfers, work) {
+        Ok(info) => info,
+        Err(error) => {
+            let _ = opened.send(Err(error));
+            return;
+        }
+    };
+    let _ = opened.send(Ok(Opened {
+        id: 0,
+        duration,
+        sample_rate: rate,
+        buffer_size: Some(packets * rate / 8000),
+        device: format!("USB · {device}"),
+        output_device: None,
+        usb_tap: Some(tap),
+        tap_input: None,
+    }));
+    loop {
+        match stop.recv_timeout(Duration::from_millis(500)) {
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if !crate::usb_audio::running() {
+                    if let Ok(mut failed) = control.failed.lock() {
+                        failed.get_or_insert_with(|| {
+                            crate::tr!(
+                                "The USB audio interface was lost.",
+                                "Das USB-Audio-Interface ist weg."
+                            )
+                            .into()
+                        });
+                    }
+                    break;
+                }
+            }
+            _ => break,
+        }
+    }
+    crate::usb_audio::usb_audio_stop();
+}
+
+/// The work of a callback that captures and plays at once ("USB direct" on Android, the
+/// RemoteIO unit on the iPhone): the input first goes to the monitor ring and the recorder (so
+/// it is heard in this very block), then the player renders into the output pair `output`.
+/// `latency` is how long after the callback its first frame is heard.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn duplex_work(
+    mut player: Player,
+    control: Arc<Control>,
+    tap: UsbTap,
+    output: usize,
+    rate: u32,
+    latency: f64,
+) -> Box<dyn FnMut(&[f32], usize, &mut [f32], usize) + Send> {
     let mut stereo = vec![0f32; 2 * 8192];
-    let callback_control = control.clone();
-    let callback_tap = tap.clone();
-    let work: crate::usb_audio::HostFn = Box::new(
+    Box::new(
         move |input: &[f32], in_channels: usize, out: &mut [f32], out_channels: usize| {
-            let control = &callback_control;
+            let started = std::time::Instant::now();
             if let Ok(mut queue) = control.commands.try_lock() {
                 for command in queue.drain(..) {
                     player.apply(command);
                 }
             }
             let frames = out.len() / out_channels.max(1);
-            // The monitored inputs, before rendering: heard in this very block.
-            if in_channels > 0 {
-                if let Ok(mut slot) = callback_tap.try_lock() {
-                    if let Some(tap) = slot.as_mut() {
-                        let width = tap.inputs.len().max(1);
-                        let room = frames.min(tap.producer.slots() / width);
-                        if room > 0 {
-                            if let Ok(chunk) = tap.producer.write_chunk_uninit(room * width) {
-                                let inputs = &tap.inputs;
-                                chunk.fill_from_iter(
-                                    input.chunks(in_channels).take(room).flat_map(|frame| {
-                                        inputs.iter().map(move |&c| {
-                                            frame.get(c as usize).copied().unwrap_or(0.0)
-                                        })
-                                    }),
-                                );
-                            }
-                        }
-                    }
-                }
-            }
+            recorder::feed_tap(&tap, input, in_channels);
             let frames = frames.min(stereo.len() / 2);
             player.render(&mut stereo[..2 * frames]);
             for (i, frame) in out.chunks_mut(out_channels).take(frames).enumerate() {
@@ -332,44 +483,9 @@ fn run_usb(
             if player.stems_failed().is_some() {
                 control.stems_failed.store(true, Ordering::Relaxed);
             }
+            control.measure(started, frames, rate as f64);
         },
-    );
-    let device = match crate::usb_audio::start_host(rate, packets, transfers, work) {
-        Ok(info) => info,
-        Err(error) => {
-            let _ = opened.send(Err(error));
-            return;
-        }
-    };
-    let _ = opened.send(Ok(Opened {
-        id: 0,
-        duration,
-        sample_rate: rate,
-        buffer_size: Some(packets * rate / 8000),
-        device: format!("USB · {device}"),
-        output_device: None,
-        usb_tap: Some(tap),
-    }));
-    loop {
-        match stop.recv_timeout(Duration::from_millis(500)) {
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                if !crate::usb_audio::running() {
-                    if let Ok(mut failed) = control.failed.lock() {
-                        failed.get_or_insert_with(|| {
-                            crate::tr!(
-                                "The USB audio interface was lost.",
-                                "Das USB-Audio-Interface ist weg."
-                            )
-                            .into()
-                        });
-                    }
-                    break;
-                }
-            }
-            _ => break,
-        }
-    }
-    crate::usb_audio::usb_audio_stop();
+    )
 }
 
 fn build<T: SizedSample + FromSample<f32>>(
@@ -387,6 +503,7 @@ fn build<T: SizedSample + FromSample<f32>>(
         .build_output_stream::<T, _, _>(
             *config,
             move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
+                let started = std::time::Instant::now();
                 if let Ok(mut queue) = control.commands.try_lock() {
                     for command in queue.drain(..) {
                         player.apply(command);
@@ -440,6 +557,7 @@ fn build<T: SizedSample + FromSample<f32>>(
                 if player.stems_failed().is_some() {
                     control.stems_failed.store(true, Ordering::Relaxed);
                 }
+                control.measure(started, frames, rate);
             },
             move |error| {
                 if super::stream_still_running(&error) {
@@ -491,6 +609,10 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         count_in: AtomicU32::new(0),
         take_audible: AtomicBool::new(false),
         timeline: Arc::new(Timeline::default()),
+        frames: AtomicU32::new(0),
+        busy_us: AtomicU64::new(0),
+        audio_us: AtomicU64::new(0),
+        peak: AtomicU64::new(0),
     });
     let (stop_tx, stop_rx) = mpsc::channel();
     let (opened_tx, opened_rx) = mpsc::channel();
@@ -531,6 +653,7 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
         take_inputs: Vec::new(),
         jam_region: None,
         usb_tap: info.usb_tap.take(),
+        tap_input: info.tap_input.take(),
     });
     // A running jam goes on with the new song.
     crate::jam::engine_opened(&app);
@@ -695,11 +818,11 @@ pub async fn native_record_start(
     project: String,
 ) -> Result<recorder::Recording, String> {
     let root = super::takes::project_root(&project)?;
-    let (settings, rate, timeline, output_device, monitoring) = {
+    let (settings, rate, timeline, output_device, monitoring, duplex) = {
         let state = app.state::<NativeEngineState>();
         let mut engine = state.0.lock().map_err(|e| e.to_string())?;
         let engine = engine.as_mut().ok_or("no engine")?;
-        if engine.usb_tap.is_some() {
+        if engine.usb_tap.is_some() && engine.tap_input.is_none() {
             return Err(crate::tr!(
                 "Takes cannot be recorded with USB direct yet.",
                 "Mit USB direkt lassen sich noch keine Takes aufnehmen."
@@ -717,12 +840,28 @@ pub async fn native_record_start(
             engine.control.timeline.clone(),
             engine.output_device.clone(),
             engine.monitoring.clone(),
+            engine.usb_tap.clone().zip(engine.tap_input.clone()),
         )
     };
     let (tap, feed) = monitor_tap(&monitoring, rate).unzip();
     let events = app.clone();
-    let started = tauri::async_runtime::spawn_blocking(move || {
-        recorder::start(
+    let started = tauri::async_runtime::spawn_blocking(move || match duplex {
+        // The iPhone: from the callback that also plays.
+        Some((slot, info)) => recorder::start_tapped(
+            events,
+            settings,
+            recorder::TapInput {
+                slot,
+                channels: info.channels,
+                latency: info.latency,
+                device: info.device,
+            },
+            rate,
+            root,
+            timeline,
+            tap,
+        ),
+        None => recorder::start(
             events,
             settings,
             output_device,
@@ -730,7 +869,7 @@ pub async fn native_record_start(
             Some(root),
             timeline,
             tap,
-        )
+        ),
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -783,7 +922,7 @@ fn monitor_usb(engine: &mut Engine, slot: &UsbTap) -> Result<(), String> {
     let tap_and_feed = monitor_tap(&engine.monitoring, engine.sample_rate);
     let (tap, feed) = tap_and_feed.unzip();
     if let Ok(mut slot) = slot.lock() {
-        *slot = tap;
+        slot.monitor = tap;
     }
     let Some(feed) = feed else {
         return Ok(());
@@ -1023,4 +1162,48 @@ pub fn jam_command(app: &tauri::AppHandle, command: Command) {
     if let Some(engine) = engine.as_ref() {
         engine.control.send(command);
     }
+}
+
+/// What the open engine really runs at, and its load since the last call: frames per
+/// callback, rate, the mean and the busiest callback in percent of the audio's time, whether
+/// input and output share one callback, and (iPhone) callbacks without input and whether NAM
+/// uses Accelerate. Null without an engine.
+#[tauri::command]
+pub fn native_engine_status(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let state = app.state::<NativeEngineState>();
+    let engine = state.0.lock().map_err(|e| e.to_string())?;
+    let Some(engine) = engine.as_ref() else {
+        return Ok(serde_json::Value::Null);
+    };
+    let control = &engine.control;
+    let busy = control.busy_us.swap(0, Ordering::Relaxed) as f64;
+    let audio = control.audio_us.swap(0, Ordering::Relaxed) as f64;
+    let peak = control.peak.swap(0, Ordering::Relaxed) as f64 / 10.0;
+    #[cfg(target_os = "ios")]
+    let (dropouts, accelerate) = (
+        Some(super::ios_duplex::DROPOUTS.load(Ordering::Relaxed)),
+        Some(nam_rs::blas::enabled()),
+    );
+    #[cfg(not(target_os = "ios"))]
+    let (dropouts, accelerate): (Option<u64>, Option<bool>) = (None, None);
+    Ok(serde_json::json!({
+        "sampleRate": engine.sample_rate,
+        "frames": control.frames.load(Ordering::Relaxed),
+        "loadMean": if audio > 0.0 { busy / audio * 100.0 } else { 0.0 },
+        "loadPeak": peak,
+        "duplex": engine.usb_tap.is_some(),
+        "dropouts": dropouts,
+        "accelerate": accelerate,
+    }))
+}
+
+/// iPhone: NAM's convolutions through Apple's Accelerate (true) or the app's own kernel, at
+/// once and for every chain; elsewhere nothing to switch.
+#[tauri::command]
+pub fn native_nam_accelerate(on: bool) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    nam_rs::blas::set_enabled(on);
+    #[cfg(not(target_os = "ios"))]
+    let _ = on;
+    Ok(())
 }
