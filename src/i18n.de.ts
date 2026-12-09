@@ -515,6 +515,8 @@ export const de: Record<string, string> = {
   Remove: 'Entfernen',
   'Replace only {track}': 'Nur {track} ersetzen',
   'Reset loop': 'Loop zurücksetzen',
+  'Show the large player': 'Großen Player zeigen',
+  'Make the player compact': 'Player verkleinern',
   'Restore defaults': 'Standardwerte einsetzen',
   'Restore the previous score': 'Vorherige Partitur wiederherstellen',
   'Restoring notes …': 'Noten werden wiederhergestellt …',

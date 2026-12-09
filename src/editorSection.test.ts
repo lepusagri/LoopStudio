@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { isEditorSection, loadEditorSection, saveEditorSection } from './editorSection';
+import {
+  isEditorSection,
+  loadEditorSection,
+  loadPlayerCompact,
+  saveEditorSection,
+  savePlayerCompact,
+} from './editorSection';
 
 beforeEach(() => {
   const store = new Map<string, string>();
@@ -21,4 +27,12 @@ it('ignores unknown stored values', () => {
   expect(loadEditorSection()).toBe('analysis');
   expect(isEditorSection('score')).toBe(true);
   expect(isEditorSection('tracks')).toBe(false);
+});
+
+it('starts with the compact player and remembers the large one', () => {
+  expect(loadPlayerCompact()).toBe(true);
+  savePlayerCompact(false);
+  expect(loadPlayerCompact()).toBe(false);
+  savePlayerCompact(true);
+  expect(loadPlayerCompact()).toBe(true);
 });

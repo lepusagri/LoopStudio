@@ -1,0 +1,49 @@
+/* The player in the editor as a narrow bar: a small picture for video, transport and a flat waveform. */
+.player-card.compact-player {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'stage transport'
+    'stage timeline'
+    'takes takes';
+  align-items: center;
+}
+.compact-player .media-stage {
+  grid-area: stage;
+  min-height: 0;
+  padding: 8px 0 8px 14px;
+  background: none;
+}
+.compact-player .media-stage.audio-mode,
+.compact-player .media-stage.empty-mode,
+.compact-player .loop-bar,
+.compact-player .timeline-wrap .time-labels {
+  display: none;
+}
+.compact-player .media-stage.video-mode video {
+  width: 112px;
+  height: 63px;
+  border-radius: 6px;
+  background: #000;
+}
+.compact-player .transport {
+  grid-area: transport;
+  border-top: 0;
+  padding: 6px 14px 0;
+}
+.compact-player .play-button {
+  width: 38px;
+  height: 38px;
+}
+.compact-player .timeline-wrap {
+  grid-area: timeline;
+  padding: 4px 14px 8px;
+}
+.player-card.compact-player .timeline-wrap .waveform {
+  height: 40px;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.compact-player .take-bar {
+  grid-area: takes;
+}

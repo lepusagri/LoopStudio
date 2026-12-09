@@ -24,3 +24,22 @@ export function saveEditorSection(value: EditorSection): void {
     // Not remembering the choice is fine.
   }
 }
+
+const COMPACT_KEY = 'loopstudio.compactPlayer';
+
+/** In the editor the player starts as a narrow bar, so the open section gets the room. */
+export function loadPlayerCompact(): boolean {
+  try {
+    return localStorage.getItem(COMPACT_KEY) !== 'large';
+  } catch {
+    return true;
+  }
+}
+
+export function savePlayerCompact(compact: boolean): void {
+  try {
+    localStorage.setItem(COMPACT_KEY, compact ? 'compact' : 'large');
+  } catch {
+    // Not remembering the choice is fine.
+  }
+}

@@ -30,6 +30,8 @@ import {
   ArrowRight,
   Check,
   Guitar,
+  ChevronDown,
+  ChevronUp,
   Maximize2,
   Minimize2,
   Headphones,
@@ -183,7 +185,14 @@ import { anchorPosition, setProjectOpener, shareProject, shareSetlist, useBandSe
 import { useBandTransport } from './useBandTransport';
 import { TrackStemMap } from './TrackStemMap';
 import { SidePanel, loadSidePanelOpen, saveSidePanelOpen } from './SidePanel';
-import { isEditorSection, loadEditorSection, saveEditorSection, type EditorSection } from './editorSection';
+import {
+  isEditorSection,
+  loadEditorSection,
+  loadPlayerCompact,
+  saveEditorSection,
+  savePlayerCompact,
+  type EditorSection,
+} from './editorSection';
 import { StemMixer } from './StemMixer';
 import { SoundPanel } from './SoundPanel';
 import { LoopSoundTable } from './LoopSoundTable';
@@ -569,6 +578,11 @@ function App() {
     if (!isEditorSection(id)) return;
     setEditorChoice(id);
     saveEditorSection(id);
+  }, []);
+  const [playerCompactChoice, setPlayerCompactChoice] = useState(loadPlayerCompact);
+  const choosePlayerCompact = useCallback((compact: boolean) => {
+    setPlayerCompactChoice(compact);
+    savePlayerCompact(compact);
   }, []);
   const toggleSidePanel = useRef(() => {});
   toggleSidePanel.current = () => setSideOpen(!sideOpen);
@@ -2110,6 +2124,8 @@ function App() {
     : editorSections[0]?.id;
   /** In the editor only the section chosen in the sidebar is shown; without a recording, the score. */
   const showSection = (id: EditorSection) => !practiceMode && (media ? editorSection === id : id === 'score');
+  /** In the editor the player can shrink to a bar, so the open section gets the room. */
+  const compactPlayer = !!media && !practiceMode && playerCompactChoice;
   const selectedStem =
     analysis && scoreDocument
       ? stemForScoreTrack(scoreDocument, analysis, track)
@@ -2693,7 +2709,7 @@ function App() {
             </div>
           )}
           <SetlistBar onOpen={(path) => void selectProject(path)} busy={!!projectBusy || restoring} />
-          <section className="player-card">
+          <section className={compactPlayer ? 'player-card compact-player' : 'player-card'}>
             <div
               className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
             >
@@ -2705,7 +2721,7 @@ function App() {
                 preload="metadata"
                 onError={mediaError}
               />
-              {media?.kind === 'video' && (
+              {media?.kind === 'video' && !compactPlayer && (
                 <LyricsOverlay lines={timedLyrics} clock={clock} display={lyricsDisplay} placement="video" />
               )}
               {!media && (
@@ -2724,7 +2740,7 @@ function App() {
                 </div>
               )}
             </div>
-            {media?.kind === 'audio' && (
+            {media?.kind === 'audio' && !compactPlayer && (
               <LyricsOverlay
                 lines={timedLyrics}
                 clock={clock}
@@ -2733,7 +2749,7 @@ function App() {
                 placement={phonePractice && !(practiceMode && scoreDocument) ? 'panel' : 'band'}
               />
             )}
-            {chordLine(phonePractice)}
+            {!compactPlayer && chordLine(phonePractice)}
             {practiceMode && scoreDocument && scoreCard}
             <Timeline
               key={sourceVersion}
@@ -2848,6 +2864,17 @@ function App() {
                   value={volume}
                   onChange={(event) => setVolume(+event.target.value)}
                 />
+                {media && !practiceMode && (
+                  <button
+                    className="icon-button player-size"
+                    title={compactPlayer ? t('Show the large player') : t('Make the player compact')}
+                    aria-label={compactPlayer ? t('Show the large player') : t('Make the player compact')}
+                    aria-pressed={compactPlayer}
+                    onClick={() => choosePlayerCompact(!compactPlayer)}
+                  >
+                    {compactPlayer ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+                  </button>
+                )}
               </div>
             </div>
             <div className="loop-bar" hidden={phonePractice}>
