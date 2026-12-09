@@ -5,7 +5,10 @@
   "bundle": {
     "active": false,
     "iOS": {
-      "minimumSystemVersion": "16.0"
+      "minimumSystemVersion": "16.0",
+      "frameworks": [
+        "Accelerate"
+      ]
     }
   }
 }
