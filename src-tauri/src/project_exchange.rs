@@ -138,7 +138,10 @@ pub struct ExportEstimate {
 
 /// Size of an export, for the question before it.
 #[tauri::command]
-pub async fn export_estimate(paths: Vec<String>, with_takes: bool) -> Result<ExportEstimate, String> {
+pub async fn export_estimate(
+    paths: Vec<String>,
+    with_takes: bool,
+) -> Result<ExportEstimate, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut estimate = ExportEstimate {
             bytes: 0,
@@ -244,7 +247,11 @@ pub(crate) fn write_pack(
         .into());
     }
     if parts.len() > MAX_PROJECTS {
-        return Err(crate::tr!("At most 200 projects per file.", "Höchstens 200 Projekte pro Datei.").into());
+        return Err(crate::tr!(
+            "At most 200 projects per file.",
+            "Höchstens 200 Projekte pro Datei."
+        )
+        .into());
     }
     let parent = destination
         .parent()
@@ -255,10 +262,7 @@ pub(crate) fn write_pack(
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Stored)
         .large_file(true);
-    let total = parts
-        .iter()
-        .flat_map(|p| p.files.iter().map(|f| f.2))
-        .sum();
+    let total = parts.iter().flat_map(|p| p.files.iter().map(|f| f.2)).sum();
     let mut progress = Progress {
         app,
         phase: "export",
@@ -274,9 +278,8 @@ pub(crate) fn write_pack(
         for (relative, path, _) in &part.files {
             zip.start_file(format!("projects/{index}/{relative}"), options)
                 .map_err(|e| e.to_string())?;
-            let mut source = fs::File::open(path).map_err(|e| {
-                crate::trf!("{}: {}", "{}: {}", relative, e)
-            })?;
+            let mut source =
+                fs::File::open(path).map_err(|e| crate::trf!("{}: {}", "{}: {}", relative, e))?;
             let (size, sha256) = copy_hashed(&mut source, &mut zip, &mut progress)?;
             files.push(PackFile {
                 path: relative.clone(),
@@ -584,12 +587,7 @@ pub async fn import_pack(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<crate::projects::ProjectsState>();
         let _guard = state.0.lock().map_err(|e| e.to_string())?;
-        let result = unpack(
-            Some(&app),
-            Path::new(&path),
-            Path::new(&parent),
-            &choices,
-        )?;
+        let result = unpack(Some(&app), Path::new(&path), Path::new(&parent), &choices)?;
         for manifest in result.projects.iter().flatten() {
             if let Ok((path, project)) = crate::projects::project_at(Path::new(manifest)) {
                 let _ = crate::projects::remember(&app, &path, &project);
@@ -631,10 +629,10 @@ pub(crate) fn unpack(
     let mut out = Vec::new();
     for (index, (project, choice)) in pack.projects.iter().zip(choices).enumerate() {
         let existing = || -> Result<PathBuf, String> {
-            let manifest = choice
-                .existing
-                .as_deref()
-                .ok_or(crate::tr!("Existing project missing", "Vorhandenes Projekt fehlt"))?;
+            let manifest = choice.existing.as_deref().ok_or(crate::tr!(
+                "Existing project missing",
+                "Vorhandenes Projekt fehlt"
+            ))?;
             let (manifest, _) = crate::projects::project_at(Path::new(manifest))?;
             Ok(manifest)
         };
@@ -643,7 +641,13 @@ pub(crate) fn unpack(
             Choice::Keep => Some(existing()?),
             Choice::Copy => {
                 progress.song(&project.name);
-                Some(unpack_new(&mut archive, index, project, &parent, &mut progress)?)
+                Some(unpack_new(
+                    &mut archive,
+                    index,
+                    project,
+                    &parent,
+                    &mut progress,
+                )?)
             }
             Choice::Replace => {
                 progress.song(&project.name);
@@ -766,7 +770,9 @@ mod tests {
     fn relative_paths_stay_inside_the_project() {
         assert!(relative_ok("materials/abc.json"));
         assert!(relative_ok("media/Song.mp4"));
-        for bad in ["", "../x", "a/../b", "/abs", "C:/x", "a\\b", ".hidden", "a//b", "a/./b"] {
+        for bad in [
+            "", "../x", "a/../b", "/abs", "C:/x", "a\\b", ".hidden", "a//b", "a/./b",
+        ] {
             assert!(!relative_ok(bad), "{bad}");
         }
     }
@@ -828,7 +834,11 @@ mod tests {
             .projects
             .iter()
             .map(|p| ImportChoice {
-                choice: if p.status == "same" { Choice::Keep } else { choice },
+                choice: if p.status == "same" {
+                    Choice::Keep
+                } else {
+                    choice
+                },
                 existing: p.existing.clone(),
             })
             .collect()
@@ -856,14 +866,19 @@ mod tests {
         let song_a = PathBuf::from(imported.projects[0].clone().unwrap());
         let root = song_a.parent().unwrap();
         assert_eq!(fs::read(root.join("media/song.mp3")).unwrap(), b"recording");
-        assert_eq!(fs::read(root.join("assets/notation/a.gp5")).unwrap(), b"notes");
+        assert_eq!(
+            fs::read(root.join("assets/notation/a.gp5")).unwrap(),
+            b"notes"
+        );
         // Takes only on request; the user's own and hidden files never.
         assert!(!root.join("assets/takes/1.flac").exists());
         assert!(!root.join("my-notes.txt").exists());
         assert!(!root.join(".band-index.json").exists());
-        assert!(fs::read_dir(&target)
+        assert!(fs::read_dir(&target).unwrap().all(|e| !e
             .unwrap()
-            .all(|e| !e.unwrap().file_name().to_string_lossy().starts_with('.')));
+            .file_name()
+            .to_string_lossy()
+            .starts_with('.')));
 
         // The same file again: everything is already there.
         let again = preview(&pack, &target, &[]).unwrap();
@@ -872,7 +887,11 @@ mod tests {
         assert_eq!(kept.projects, imported.projects);
 
         // A changed song: offered as different, imported as a copy beside it or over it.
-        fs::write(mine.path().join("Song B/media/song.mp3"), b"new take of the song").unwrap();
+        fs::write(
+            mine.path().join("Song B/media/song.mp3"),
+            b"new take of the song",
+        )
+        .unwrap();
         write_pack(None, &paths, Some("Probe"), false, &pack).unwrap();
         let changed = preview(&pack, &target, &[]).unwrap();
         assert_eq!(changed.projects[0].status, "same");
@@ -885,7 +904,10 @@ mod tests {
         fs::write(root_b.join("assets/takes/1.flac"), b"their take").unwrap();
         let replaced = unpack(None, &pack, &target, &choices(&changed, Choice::Replace)).unwrap();
         assert_eq!(replaced.projects[1], imported.projects[1]);
-        assert_eq!(fs::read(root_b.join("media/song.mp3")).unwrap(), b"new take of the song");
+        assert_eq!(
+            fs::read(root_b.join("media/song.mp3")).unwrap(),
+            b"new take of the song"
+        );
         assert!(root_b.join("assets/takes/1.flac").exists());
     }
 
@@ -895,7 +917,14 @@ mod tests {
         let theirs = tempfile::tempdir().unwrap();
         let a = project(mine.path(), "Song A", "Song A");
         let pack = mine.path().join("a.lspack");
-        write_pack(None, &[a.to_string_lossy().into_owned()], None, false, &pack).unwrap();
+        write_pack(
+            None,
+            &[a.to_string_lossy().into_owned()],
+            None,
+            false,
+            &pack,
+        )
+        .unwrap();
         // Flip one byte of the recording inside the archive (stored, so it is there as it is).
         let mut bytes = fs::read(&pack).unwrap();
         let at = bytes.windows(9).position(|w| w == b"recording").unwrap();

@@ -568,7 +568,11 @@ fn list_recent(path: &Path) -> Result<Vec<RecentProject>, String> {
         )
     })
 }
-pub(crate) fn remember(app: &tauri::AppHandle, path: &Path, project: &Project) -> Result<(), String> {
+pub(crate) fn remember(
+    app: &tauri::AppHandle,
+    path: &Path,
+    project: &Project,
+) -> Result<(), String> {
     let index = recent(app)?;
     let mut list = list_recent(&index)?;
     let entry = RecentProject {
