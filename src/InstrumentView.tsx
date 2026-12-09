@@ -20,7 +20,18 @@ import { formatTime } from './music';
 import type { ChordEvent } from './chords';
 import { LyricsLines } from './LyricsView';
 import { SoloMenu } from './SoloMenu';
-import { sectionName, sectionTimes, soloAt, takenSections, useSoloPrefs, writtenRange } from './soloSections';
+import {
+  paleSoloBars,
+  sectionName,
+  sectionTimes,
+  soloAt,
+  soloStack,
+  takenSections,
+  useSoloPrefs,
+  writtenRange,
+  type SoloSection,
+  type SoloStack,
+} from './soloSections';
 import { t } from './i18n';
 
 export type InstrumentSettings = {
@@ -28,11 +39,13 @@ export type InstrumentSettings = {
   size: 0 | 1 | 2;
   theme: 'light' | 'dark';
   lyrics: boolean;
+  /** Text size of the lyrics with chords (an index of LYRIC_SIZES), set apart from the notes. */
+  text: number;
 };
 const KEY = 'loopstudio.instrumentView';
 const SCALES = [1, 1.3, 1.7];
-/** Text size of the lyrics when the chords and lyrics stand in for the notes. */
-const LYRIC_SIZES = [28, 36, 46];
+/** Text sizes of the lyrics with chords (taking over a solo). */
+const LYRIC_SIZES = [22, 28, 34, 42, 52];
 /** How long the transport and the side panel stay over the notes after the last touch. */
 const HIDE_AFTER = 2000;
 
@@ -44,9 +57,10 @@ export function loadInstrumentSettings(): InstrumentSettings {
       size: raw.size === 0 || raw.size === 2 ? raw.size : 1,
       theme: raw.theme === 'dark' ? 'dark' : 'light',
       lyrics: raw.lyrics !== false,
+      text: typeof raw.text === 'number' && LYRIC_SIZES[raw.text] ? raw.text : 2,
     };
   } catch {
-    return { staff: 'tab', size: 1, theme: 'light', lyrics: true };
+    return { staff: 'tab', size: 1, theme: 'light', lyrics: true, text: 2 };
   }
 }
 
@@ -143,25 +157,62 @@ export function InstrumentView({
   const sung = settings.lyrics && timed.length ? karaokeAt(timed, time) : null;
   const lyricLine = sung?.line?.text ?? (sung?.next ? `… ${sung.next.text}` : '');
 
-  // Taking over a solo: near a chosen solo section the solo track is drawn as well.
+  // Taking over a solo. "One below the other": the solo track runs under the own one all
+  // through the song, pale outside the taken-over solos. "Switch": near a solo the line shows
+  // the solo track instead. "Chords and lyrics": the lyrics run on, each solo stands as notes in
+  // its place between the lines.
   const [soloPrefs] = useSoloPrefs();
   const setup = doc.solo;
   const taken = useMemo(() => takenSections(setup, soloPrefs, trackId), [setup, soloPrefs, trackId]);
   const moment = setup && taken.length ? soloAt(doc, setup, taken, scoreTime) : null;
   const chordsMode = soloPrefs.view === 'chords' && taken.length > 0;
-  const soloShown = !!moment && moment.phase !== 'warn';
-  const gpFile = !!doc.gp && !doc.edited;
-  const soloTracks =
-    setup && soloPrefs.view === 'stack' && gpFile ? [trackId, setup.track] : setup ? [setup.track] : [];
+  const stack = useMemo(
+    () => (soloPrefs.view === 'stack' ? soloStack(doc, setup, taken) : null),
+    [soloPrefs.view, doc, setup, taken],
+  );
+  // Without a Guitar Pro file only one track can be drawn: then the line switches instead.
+  const switching = !!moment && !chordsMode && !stack;
+  const soloShown = switching && moment.phase !== 'warn';
   const soloRange = moment && setup ? writtenRange(doc, moment.section, setup.lead) : undefined;
   const soloName = moment && setup ? sectionName(setup, moment.section) : '';
-  const after = useMemo(() => {
-    if (!chordsMode || !moment) return null;
-    const end = sectionTimes(doc, moment.section).end;
-    return timed.find((line) => line.text.trim() && toScore(line.start) >= end - 0.05) ?? null;
-    // The line after the solo only changes with the solo.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chordsMode, moment?.section.id, doc, timed]);
+  const soloStatus = (section: SoloSection) => {
+    if (moment?.section.id !== section.id) return t('{n} bars', { n: section.to - section.from + 1 });
+    if (moment.phase === 'solo') return t('Bar {bar} of {bars}', { bar: moment.bar, bars: moment.length });
+    return moment.until === 1 ? t('in 1 bar') : t('in {n} bars', { n: moment.until });
+  };
+  const inserts =
+    chordsMode && setup
+      ? taken.map((section) => {
+          const active = moment?.section.id === section.id && moment.phase !== 'warn';
+          return {
+            key: section.id,
+            at: sectionTimes(doc, section).start,
+            focus: active,
+            node: (
+              <div className={`instrument-solo-block${active ? ' active' : ''}`}>
+                <div className="instrument-solo-head">
+                  <strong>{sectionName(setup, section)}</strong>
+                  <span>{soloStatus(section)}</span>
+                  {moment?.section.id === section.id && moment.phase === 'solo' && (
+                    <span className="instrument-solo-progress" aria-hidden="true">
+                      <span style={{ width: `${(moment.bar / moment.length) * 100}%` }} />
+                    </span>
+                  )}
+                </div>
+                <NotesSheet
+                  doc={doc}
+                  tracks={[setup.track]}
+                  range={writtenRange(doc, section)}
+                  settings={settings}
+                  scoreTime={scoreTime}
+                  className="inline"
+                  onError={setError}
+                />
+              </div>
+            ),
+          };
+        })
+      : [];
 
   function change(next: InstrumentSettings) {
     setSettings(next);
@@ -280,7 +331,7 @@ export function InstrumentView({
           {noTab && (
             <p className="instrument-hint">{t('This track has no tablature; it shows the notes.')}</p>
           )}
-          {moment && (
+          {moment && !chordsMode && (
             <div className={`instrument-solo-note ${moment.phase}`} role="status">
               <strong>
                 {moment.phase === 'solo'
@@ -303,8 +354,8 @@ export function InstrumentView({
           )}
           {chordsMode ? (
             <div
-              className={`instrument-chords${soloShown ? ' parked' : moment ? ' with-solo' : ''}`}
-              style={{ ['--lyrics-size' as string]: `${LYRIC_SIZES[settings.size]}px` } as CSSProperties}
+              className="instrument-chords"
+              style={{ ['--lyrics-size' as string]: `${LYRIC_SIZES[settings.text]}px` } as CSSProperties}
             >
               <LyricsLines
                 lyrics={lyrics ?? []}
@@ -314,12 +365,14 @@ export function InstrumentView({
                 toScore={toScore}
                 semitones={semitones}
                 onSeek={(at) => onSeekTo?.(at)}
+                inserts={inserts}
               />
             </div>
           ) : (
             <NotesSheet
               doc={doc}
-              tracks={[trackId]}
+              tracks={stack ? [trackId, stack.track] : [trackId]}
+              stack={stack}
               settings={settings}
               scoreTime={scoreTime}
               className={soloShown ? 'parked' : ''}
@@ -328,23 +381,18 @@ export function InstrumentView({
               onError={setError}
             />
           )}
-          {moment && setup && soloRange && (
+          {switching && setup && soloRange && moment && (
             <NotesSheet
-              key={`${moment.section.id}:${soloTracks.join(',')}`}
+              key={moment.section.id}
               doc={doc}
-              tracks={soloTracks}
+              tracks={[setup.track]}
               range={soloRange}
               settings={settings}
               scoreTime={scoreTime}
-              className={`solo-sheet ${soloShown ? 'shown' : chordsMode ? 'preview' : 'parked'}`}
+              className={`solo-sheet ${soloShown ? 'shown' : 'parked'}`}
               onBar={soloShown ? setBar : undefined}
               onError={setError}
             />
-          )}
-          {chordsMode && soloShown && after && (
-            <div className="instrument-after">
-              <span>{t('Afterwards')}</span> {after.text}
-            </div>
           )}
           {lyricLine && !chordsMode && <div className="instrument-lyrics">{lyricLine}</div>}
         </div>
@@ -403,23 +451,47 @@ export function InstrumentView({
               </button>
             ))}
           </div>
-          <button
-            className="karaoke-button"
-            aria-label={t('Smaller text')}
-            disabled={settings.size === 0}
-            onClick={() => change({ ...settings, size: (settings.size - 1) as InstrumentSettings['size'] })}
-          >
-            <Minus size={20} />
-          </button>
-          <button
-            className="karaoke-button"
-            aria-label={t('Larger text')}
-            disabled={settings.size === 2}
-            onClick={() => change({ ...settings, size: (settings.size + 1) as InstrumentSettings['size'] })}
-          >
-            <Plus size={20} />
-          </button>
-          {timed.length > 0 && (
+          {chordsMode && (
+            <span className="instrument-size" role="group" aria-label={t('Text size')}>
+              <span>{t('Text')}</span>
+              <button
+                className="karaoke-button"
+                aria-label={t('Smaller lyrics')}
+                disabled={settings.text === 0}
+                onClick={() => change({ ...settings, text: settings.text - 1 })}
+              >
+                <Minus size={20} />
+              </button>
+              <button
+                className="karaoke-button"
+                aria-label={t('Larger lyrics')}
+                disabled={settings.text === LYRIC_SIZES.length - 1}
+                onClick={() => change({ ...settings, text: settings.text + 1 })}
+              >
+                <Plus size={20} />
+              </button>
+            </span>
+          )}
+          <span className="instrument-size" role="group" aria-label={t('Notes size')}>
+            {chordsMode && <span>{t('Notes')}</span>}
+            <button
+              className="karaoke-button"
+              aria-label={chordsMode ? t('Smaller notes') : t('Smaller text')}
+              disabled={settings.size === 0}
+              onClick={() => change({ ...settings, size: (settings.size - 1) as InstrumentSettings['size'] })}
+            >
+              <Minus size={20} />
+            </button>
+            <button
+              className="karaoke-button"
+              aria-label={chordsMode ? t('Larger notes') : t('Larger text')}
+              disabled={settings.size === 2}
+              onClick={() => change({ ...settings, size: (settings.size + 1) as InstrumentSettings['size'] })}
+            >
+              <Plus size={20} />
+            </button>
+          </span>
+          {timed.length > 0 && !chordsMode && (
             <button
               className={`karaoke-button${settings.lyrics ? ' active' : ''}`}
               aria-label={settings.lyrics ? t('Hide the lyrics line') : t('Show the lyrics line')}
@@ -451,6 +523,8 @@ type SheetProps = {
   tracks: number[];
   /** Only these written bars (1-based), e.g. a solo; all bars without it. */
   range?: { start: number; count: number };
+  /** The solo track among `tracks`, pale outside the taken-over solos. */
+  stack?: SoloStack | null;
   settings: InstrumentSettings;
   scoreTime: number;
   className?: string;
@@ -464,6 +538,7 @@ function NotesSheet({
   doc,
   tracks: trackIds,
   range,
+  stack = null,
   settings,
   scoreTime,
   className = '',
@@ -478,7 +553,7 @@ function NotesSheet({
     timeRef.current = scoreTime;
     callbacks.current = rest;
   });
-  const trackKey = trackIds.join(',');
+  const trackKey = trackIds.join(',') + (stack ? `|${stack.bright.join(',')}` : '');
 
   useEffect(() => {
     let disposed = false,
@@ -576,6 +651,7 @@ function NotesSheet({
         // A track without strings (keys, vocals, some exports) has no tablature; alphaTab then
         // finds no staff to draw for "Tab" and fails, so such a track shows its notes instead.
         instance.scoreLoaded.on((score) => {
+          if (stack) paleSoloBars(at, score, stack, settings.theme === 'dark');
           if (settings.staff === 'score') return;
           const staves = score.tracks.flatMap((item) => item.staves);
           if (staves.some((staff) => staff.showTablature && staff.tuning.length > 0)) return;

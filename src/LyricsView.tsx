@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Minus, Plus, X } from 'lucide-react';
 import { chordName, type ChordEvent } from './chords';
 import { timeLyrics, type LyricLine } from './lyrics';
@@ -141,7 +141,13 @@ type LinesProps = {
   semitones: number;
   onSeek: (time: number) => void;
   className?: string;
+  /**
+   * Blocks set between the lines at a score time (e.g. a solo's notes). One with `focus` is kept
+   * in view instead of the current line.
+   */
+  inserts?: LyricsInsert[];
 };
+export type LyricsInsert = { key: string; at: number; focus: boolean; node: ReactNode };
 
 /**
  * The lyrics lines that scroll along with playback: sung lines dimmed, the current one large,
@@ -156,6 +162,7 @@ export function LyricsLines({
   semitones,
   onSeek,
   className = '',
+  inserts = [],
 }: LinesProps) {
   const time = usePlaybackTime(clock);
   const lines = useMemo(
@@ -167,9 +174,30 @@ export function LyricsLines({
     if (line.start <= time) current = i;
   });
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const blocks = useRef(new Map<string, HTMLDivElement | null>());
+  const focused = inserts.find((item) => item.focus)?.key ?? '';
   useEffect(() => {
-    refs.current[Math.max(0, current)]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [current]);
+    const target = focused ? blocks.current.get(focused) : refs.current[Math.max(0, current)];
+    target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [current, focused]);
+  /** Each block before the first line that starts with or after it; the rest at the end. */
+  const placed = new Map<number, LyricsInsert[]>();
+  for (const item of inserts) {
+    let index = lines.findIndex((line) => toScore(line.start) >= item.at - 0.05);
+    if (index < 0) index = lines.length;
+    placed.set(index, [...(placed.get(index) ?? []), item]);
+  }
+  const block = (item: LyricsInsert) => (
+    <div
+      key={item.key}
+      className="lyrics-view-insert"
+      ref={(element) => {
+        blocks.current.set(item.key, element);
+      }}
+    >
+      {item.node}
+    </div>
+  );
 
   /** Chords that start within a line, placed by their share of the line's length. */
   const lineChords = (start: number, end: number) => {
@@ -193,29 +221,32 @@ export function LyricsLines({
         const state = i === current ? 'current' : i < current ? 'past' : 'next';
         const marks = lineChords(line.start, line.end);
         return (
-          <button
-            key={`${line.start}-${i}`}
-            ref={(element) => {
-              refs.current[i] = element;
-            }}
-            className={`lyrics-view-line ${state} ${gap ? 'verse' : ''}`}
-            aria-current={state === 'current' ? 'true' : undefined}
-            title={t('Play from here')}
-            onClick={() => onSeek(line.start)}
-          >
-            {marks.length > 0 && (
-              <span className="lyrics-view-chords" aria-hidden="true">
-                {marks.map((mark, j) => (
-                  <span key={j} style={{ left: `${mark.left}%` }}>
-                    {mark.name}
-                  </span>
-                ))}
-              </span>
-            )}
-            <span className="lyrics-view-text">{line.text}</span>
-          </button>
+          <Fragment key={`${line.start}-${i}`}>
+            {placed.get(i)?.map(block)}
+            <button
+              ref={(element) => {
+                refs.current[i] = element;
+              }}
+              className={`lyrics-view-line ${state} ${gap ? 'verse' : ''}`}
+              aria-current={state === 'current' ? 'true' : undefined}
+              title={t('Play from here')}
+              onClick={() => onSeek(line.start)}
+            >
+              {marks.length > 0 && (
+                <span className="lyrics-view-chords" aria-hidden="true">
+                  {marks.map((mark, j) => (
+                    <span key={j} style={{ left: `${mark.left}%` }}>
+                      {mark.name}
+                    </span>
+                  ))}
+                </span>
+              )}
+              <span className="lyrics-view-text">{line.text}</span>
+            </button>
+          </Fragment>
         );
       })}
+      {placed.get(lines.length)?.map(block)}
     </main>
   );
 }

@@ -4,6 +4,7 @@ import type { ScoreDocument } from './ScoreStudio';
 import type { Note } from './music';
 import { notationTex } from './notationData';
 import { assignFingerings } from './fingering';
+import { paleSoloBars, type SoloStack } from './soloSections';
 import { t } from './i18n';
 
 export function Notation({
@@ -13,7 +14,10 @@ export function Notation({
   time,
   compact = false,
   scale = 0.9,
+  stack = null,
 }: {
+  /** A solo track drawn under the own one (taking over a solo). */
+  stack?: SoloStack | null;
   compact?: boolean;
   /** Size of the notation; larger notes take more height. */
   scale?: number;
@@ -35,6 +39,7 @@ export function Notation({
   const [voices, setVoices] = useState<number[]>([]),
     [voice, setVoice] = useState(1);
   const singleTrack = track >= 0 || doc.tracks.length === 1;
+  const stackKey = stack ? `${stack.track}:${stack.bright.join(',')}` : '';
 
   useEffect(() => {
     let disposed = false,
@@ -150,8 +155,10 @@ export function Notation({
           width = next;
         });
         resize.observe(viewport.current);
+        if (stack) instance.scoreLoaded.on((score) => paleSoloBars(at, score, stack, false));
+        const own = track < 0 ? doc.tracks[0].id : track;
         if (doc.gp && !doc.edited)
-          instance.load(new Uint8Array(doc.gp), [track < 0 ? doc.tracks[0].id : track]);
+          instance.load(new Uint8Array(doc.gp), stack && stack.track !== own ? [own, stack.track] : [own]);
         else instance.tex(notationTex(renderedNotes, doc.bpm, doc.duration, staff === 'tab'));
       })
       .catch((e) => {
@@ -166,7 +173,9 @@ export function Notation({
       api.current?.destroy();
       api.current = null;
     };
-  }, [doc, track, notes, staff, singleTrack, voice]);
+    // The solo track is read through its key; a new drawing is needed only when that changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, track, notes, staff, singleTrack, voice, stackKey]);
 
   useEffect(() => {
     sync.current();

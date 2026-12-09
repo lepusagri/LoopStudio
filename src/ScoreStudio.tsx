@@ -15,6 +15,7 @@ import { t } from './i18n';
 import { Fold } from './Fold';
 import { ScoreSongSync } from './ScoreSongSync';
 import { SoloMenu } from './SoloMenu';
+import { soloStack, takenSections, useSoloPrefs } from './soloSections';
 import { scoreTimeAt, type ScoreBar, type ScoreSync, type SyncAnchor } from './scoreSync';
 
 export type ScorePlaybackState = {
@@ -137,6 +138,12 @@ export function ScoreStudio({
     ),
     [time, setTime] = useState(initialState?.start ?? 0),
     [playing, setPlaying] = useState(false);
+  // Taking over a solo: the solo track runs under the own one in the practice view.
+  const [soloPrefs] = useSoloPrefs();
+  const stack = useMemo(
+    () => soloStack(doc, doc.solo, takenSections(doc.solo, soloPrefs, track)),
+    [doc, soloPrefs, track],
+  );
   useEffect(() => {
     if (
       selectedTrack !== undefined &&
@@ -794,6 +801,7 @@ export function ScoreStudio({
           track={track}
           notes={notes}
           time={time}
+          stack={compact ? stack : null}
         />
       )}
       {compact && <ScaleHandle value={practiceScale} onChange={changePracticeScale} />}

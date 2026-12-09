@@ -362,8 +362,7 @@
 .instrument-main {
   position: relative;
 }
-.instrument-sheet.parked,
-.instrument-chords.parked {
+.instrument-sheet.parked {
   position: absolute;
   inset: 0;
   visibility: hidden;
@@ -371,13 +370,6 @@
 }
 .instrument-sheet.solo-sheet.shown {
   flex: 1;
-}
-.instrument-sheet.solo-sheet.preview {
-  flex: 0 0 auto;
-  max-height: 34vh;
-  border: 2px solid var(--k-solo);
-  border-radius: 12px;
-  opacity: 0.75;
 }
 .instrument-solo-note {
   display: flex;
@@ -416,14 +408,53 @@
 .instrument-chords .lyrics-view-lines {
   padding: 18vh 24px 30vh;
 }
-.instrument-after {
-  text-align: center;
-  font-size: clamp(16px, 2vw, 24px);
-  color: var(--k-muted);
+
+/* Chords and lyrics: each taken-over solo as notes in its place between the lines */
+.lyrics-view-insert {
+  margin: calc(var(--lyrics-size) * 0.3) 0;
 }
-.instrument-after span {
-  margin-right: 8px;
-  font-size: 0.7em;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.instrument-solo-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px 6px;
+  border-left: 4px solid var(--solo);
+  border-radius: 12px;
+  background: rgba(76, 201, 240, 0.06);
+  opacity: 0.7;
+  transition: opacity 0.2s;
+}
+.instrument-solo-block.active {
+  opacity: 1;
+  background: rgba(76, 201, 240, 0.1);
+}
+.instrument-solo-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-2);
+  font-size: 15px;
+}
+.instrument-solo-head strong {
+  color: var(--solo);
+  font-family: var(--font-head);
+  font-size: 20px;
+}
+.instrument-sheet.inline {
+  flex: none;
+  overflow: visible;
+  border-radius: 8px;
+  background: #f4f1ea;
+}
+.instrument-view.theme-dark .instrument-sheet.inline {
+  background: transparent;
+}
+.instrument-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.instrument-size > span {
+  font-size: 12px;
+  color: var(--k-muted);
 }

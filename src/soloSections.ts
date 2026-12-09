@@ -257,3 +257,64 @@ export function takenSections(
   if (!setup || !prefs.on || setup.track === ownTrack) return [];
   return setup.sections.filter((section) => !prefs.skipped.includes(section.id));
 }
+
+/** The solo track drawn under the own one, bright only in the taken-over solos. */
+export type SoloStack = { track: number; bright: number[] };
+
+/**
+ * The solo track to draw under the musician's own track, with the written bars (0-based) of
+ * the solos he takes over; null when nothing is taken over or the score file can't show two
+ * tracks (only a Guitar Pro file, unedited, has them both).
+ */
+export function soloStack(
+  doc: ScoreDocument,
+  setup: SoloSetup | undefined,
+  sections: SoloSection[],
+): SoloStack | null {
+  if (!setup || !sections.length || !doc.gp || doc.edited) return null;
+  const bright = new Set<number>();
+  for (const section of sections) {
+    const range = writtenRange(doc, section);
+    for (let i = 0; i < range.count; i++) bright.add(range.start - 1 + i);
+  }
+  return { track: setup.track, bright: [...bright].sort((a, b) => a - b) };
+}
+
+type AlphaTabModule = typeof import('@coderline/alphatab');
+type AlphaTabScore = InstanceType<AlphaTabModule['model']['Score']>;
+
+/**
+ * Pales the solo track's bars outside the taken-over solos, so the line stays in its place all
+ * through the song without drawing the eye. Called on the loaded score, before it is drawn.
+ */
+export function paleSoloBars(
+  at: AlphaTabModule,
+  score: AlphaTabScore,
+  stack: SoloStack,
+  dark: boolean,
+): void {
+  const { model } = at;
+  const pale = dark ? new model.Color(255, 255, 255, 60) : new model.Color(22, 27, 23, 60);
+  const keys = (values: object) =>
+    Object.values(values).filter((value): value is number => typeof value === 'number');
+  const barKeys = keys(model.BarSubElement),
+    beatKeys = keys(model.BeatSubElement),
+    noteKeys = keys(model.NoteSubElement);
+  const bright = new Set(stack.bright);
+  const track = score.tracks.find((item) => item.index === stack.track);
+  for (const staff of track?.staves ?? [])
+    for (const bar of staff.bars) {
+      if (bright.has(bar.index)) continue;
+      bar.style = new model.BarStyle();
+      for (const key of barKeys) bar.style.colors.set(key, pale);
+      for (const voice of bar.voices)
+        for (const beat of voice.beats) {
+          beat.style = new model.BeatStyle();
+          for (const key of beatKeys) beat.style.colors.set(key, pale);
+          for (const note of beat.notes) {
+            note.style = new model.NoteStyle();
+            for (const key of noteKeys) note.style.colors.set(key, pale);
+          }
+        }
+    }
+}
