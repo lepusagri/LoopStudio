@@ -335,6 +335,12 @@ function App() {
     [busy, setBusy] = useState(false),
     [help, setHelp] = useState(false),
     [dragging, setDragging] = useState(false);
+  // Notices close on their own after a few seconds; a new notice restarts the timer.
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
   const [trainer, setTrainer] = useState<SpeedTrainer>(defaultSpeedTrainer),
     [trainerPasses, setTrainerPasses] = useState(0);
   // A different passage restarts the trainer at its start tempo.
