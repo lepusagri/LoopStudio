@@ -31,6 +31,8 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <dd>L</dd>
           <dt>{t('Jump 5 seconds')}</dt>
           <dd>← / →</dd>
+          <dt>{t('Back to song start')}</dt>
+          <dd>{t('Home')}</dd>
           <dt>{t('Practice view on / off')}</dt>
           <dd>F / Esc</dd>
           <dt>{t('Practice and mix panel on / off')}</dt>

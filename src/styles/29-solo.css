@@ -250,6 +250,13 @@
   white-space: nowrap;
   cursor: pointer;
 }
+.solo-chip.icon-only {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  flex: none;
+}
 .solo-chip.on {
   border-color: var(--solo);
   background: var(--solo-soft);

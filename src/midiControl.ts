@@ -13,6 +13,7 @@ export type MidiAction =
   | 'markB'
   | 'toggleLoop'
   | 'loopStart'
+  | 'songStart'
   | 'seekBack'
   | 'seekForward'
   | 'previousLoop'
@@ -37,6 +38,7 @@ export const MIDI_ACTIONS: { id: MidiAction; label: string }[] = [
   { id: 'markB', label: 'Set loop end (B)' },
   { id: 'toggleLoop', label: 'Loop on / off' },
   { id: 'loopStart', label: 'Back to loop start' },
+  { id: 'songStart', label: 'Back to song start' },
   { id: 'seekBack', label: 'Back 5 seconds' },
   { id: 'seekForward', label: 'Forward 5 seconds' },
   { id: 'previousLoop', label: 'Previous saved loop' },

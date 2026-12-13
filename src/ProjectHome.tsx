@@ -525,18 +525,17 @@ export function ProjectHome({
                   className="project-card"
                   disabled={!!busy || item.missing}
                   onClick={() => onOpen(item.path)}
+                  // One line per project; recording, loops and folder show on hover.
+                  title={`${item.mediaName} · ${item.loopCount} ${
+                    item.loopCount === 1 ? t('loop') : t('loops')
+                  }\n${item.path}`}
                 >
-                  {item.missing ? <FolderX size={24} /> : <FolderOpen size={24} />}
+                  {item.missing ? <FolderX size={22} /> : <FolderOpen size={22} />}
                   <span>
                     <strong>
                       {item.name}
                       {item.missing && <span className="project-tag">{t('Folder missing')}</span>}
                     </strong>
-                    <small>
-                      <FileAudio size={13} /> {item.mediaName} · {item.loopCount}{' '}
-                      {item.loopCount === 1 ? t('loop') : t('loops')}
-                    </small>
-                    <small className="project-path">{item.path}</small>
                   </span>
                   <time>{new Date(item.updatedAt * 1000).toLocaleDateString(locale())}</time>
                 </button>

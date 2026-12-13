@@ -224,6 +224,18 @@
 }
 .project-row-main > .button {
   flex-shrink: 0;
+  /* As tall as the project next to it. */
+  height: auto;
+  min-height: 0;
+}
+/* One line per project; the details are in the tooltip. */
+.project-list .project-card {
+  padding: 14px 18px;
+}
+.project-list .project-card strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .project-row.missing .project-card {
   opacity: 0.6;

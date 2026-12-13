@@ -85,16 +85,18 @@ export function SoloMenu({
     <span className={`solo-menu ${className}`} ref={box}>
       <button
         type="button"
-        className={`solo-chip${taken.length ? ' on' : ''}`}
+        className={`solo-chip icon-only${taken.length ? ' on' : ''}`}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title={t('Take over a solo')}
+        // Only the guitar: listing the chosen solos made the button grow past any screen.
+        title={`${t('Take over a solo')} · ${label}`}
+        aria-label={`${t('Take over a solo')} · ${label}`}
         onClick={(event) => {
           event.stopPropagation();
           setOpen(!open);
         }}
       >
-        <Guitar size={14} aria-hidden="true" /> {label}
+        <Guitar size={16} aria-hidden="true" />
       </button>
       {open &&
         createPortal(

@@ -32,6 +32,7 @@ import {
   ArrowRight,
   Check,
   Guitar,
+  ChevronFirst,
   Maximize2,
   Minimize2,
   Headphones,
@@ -526,6 +527,12 @@ function App() {
   function seek(time: number) {
     if (!masterControls()) player.seek(time);
   }
+  /** Back to the very beginning; a loop further on is switched off so playback really starts there. */
+  function toSongStart() {
+    if (masterControls()) return;
+    if (looping && a !== null && a > 0.05) setLooping(false);
+    player.seek(0);
+  }
   const [projectSaver] = useState(() =>
     createProjectSaver({
       onSaving: () => setProjectSaveState(t('Saving …')),
@@ -632,7 +639,8 @@ function App() {
         label: sectionName(scoreDocument.solo!, section),
       };
     }) ?? [];
-  const chordLine = (compact: boolean) =>
+  /** The running chord line; only the karaoke view still shows it (the lyrics view has its own). */
+  const chordLine = () =>
     chords.length ? (
       <ChordStrip
         chords={chords}
@@ -640,8 +648,7 @@ function App() {
         toScore={scoreTimeOf}
         semitones={semitones}
         capo={capo}
-        onCapo={compact ? undefined : setCapo}
-        compact={compact}
+        compact
       />
     ) : null;
   currentRange.current = { a, b };
@@ -976,6 +983,10 @@ function App() {
         event.preventDefault();
         seek(clock.get() - 5);
       }
+      if (event.code === 'Home') {
+        event.preventDefault();
+        toSongStart();
+      }
       if (event.code === 'ArrowRight') {
         event.preventDefault();
         seek(clock.get() + 5);
@@ -1023,6 +1034,7 @@ function App() {
     else if (action === 'toggleLoop') {
       if (loopValid && !masterControls()) setLooping((value) => !value);
     } else if (action === 'loopStart') seek(a ?? 0);
+    else if (action === 'songStart') toSongStart();
     else if (action === 'seekBack') seek(clock.get() - 5);
     else if (action === 'seekForward') seek(clock.get() + 5);
     else if (action === 'previousLoop') stepLoop(-1);
@@ -2319,7 +2331,7 @@ function App() {
           title={media.name}
           bpm={songTempo.bpm}
           loop={a !== null && b !== null ? { a, b } : null}
-          chords={chordLine(true)}
+          chords={chordLine()}
           onClose={closeKaraoke}
         />
       )}
@@ -2329,7 +2341,6 @@ function App() {
           track={scoreDocument.tracks.some((item) => item.id === track) ? track : -1}
           clock={clock}
           toScore={scoreTimeOf}
-          chords={chordLine(true)}
           chordEvents={chords}
           semitones={semitones}
           onSeekTo={seek}
@@ -2754,7 +2765,6 @@ function App() {
                 placement={phonePractice && !(practiceMode && scoreDocument) ? 'panel' : 'band'}
               />
             )}
-            {!compactPlayer && chordLine(phonePractice)}
             {practiceMode && scoreDocument && scoreCard}
             <Timeline
               key={sourceVersion}
@@ -2814,6 +2824,15 @@ function App() {
             )}
             <div className="transport" hidden={phonePractice}>
               <div className="playback">
+                <button
+                  className="icon-button"
+                  title={t('To the song start (Home)')}
+                  aria-label={t('To the song start (Home)')}
+                  disabled={!duration}
+                  onClick={toSongStart}
+                >
+                  <ChevronFirst size={18} />
+                </button>
                 <button
                   className="icon-button"
                   title={t('Back 5 seconds (←)')}
