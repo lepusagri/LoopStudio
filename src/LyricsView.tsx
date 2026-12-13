@@ -15,11 +15,17 @@ type Settings = {
   /** Lyrics line by line, or the chords bar by bar. */
   mode: 'lines' | 'bars';
   /** Bars to a row in the bar chart. */
-  perRow: 4 | 8;
+  perRow: PerRow;
   /** Words small above the bars. */
   words: boolean;
 };
+type PerRow = 2 | 4 | 8;
+const PER_ROW: PerRow[] = [2, 4, 8];
 const KEY = 'loopstudio.lyricsView';
+/** On a phone four bars to a row no longer fit their chords; two do. */
+function defaultPerRow(): PerRow {
+  return typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 520 ? 2 : 4;
+}
 const SIZES = [24, 30, 36, 44, 54];
 
 function loadSettings(): Settings {
@@ -29,11 +35,11 @@ function loadSettings(): Settings {
       size: typeof raw.size === 'number' && SIZES.includes(raw.size) ? raw.size : 36,
       chords: raw.chords !== false,
       mode: raw.mode === 'bars' ? 'bars' : 'lines',
-      perRow: raw.perRow === 8 ? 8 : 4,
+      perRow: raw.perRow && PER_ROW.includes(raw.perRow) ? raw.perRow : defaultPerRow(),
       words: raw.words !== false,
     };
   } catch {
-    return { size: 36, chords: true, mode: 'lines', perRow: 4, words: true };
+    return { size: 36, chords: true, mode: 'lines', perRow: defaultPerRow(), words: true };
   }
 }
 
@@ -192,7 +198,12 @@ export function LyricsView({
           <button
             className="button subtle"
             title={t('Bars per row')}
-            onClick={() => change({ ...settings, perRow: settings.perRow === 4 ? 8 : 4 })}
+            onClick={() =>
+              change({
+                ...settings,
+                perRow: PER_ROW[(PER_ROW.indexOf(settings.perRow) + 1) % PER_ROW.length],
+              })
+            }
           >
             {t('{count} bars per row', { count: settings.perRow })}
           </button>
