@@ -96,8 +96,6 @@ type Props = {
   subtitle?: string;
   lyrics?: LyricLine[];
   duration: number;
-  /** The chord line, if the song has chords. */
-  chords?: ReactNode;
   /** The chords themselves, for the lyrics with chords (taking over a solo). */
   chordEvents?: ChordEvent[];
   /** Transposition of the playback, so the chords match what sounds. */
@@ -131,7 +129,6 @@ export function InstrumentView({
   title,
   subtitle,
   lyrics,
-  chords,
   chordEvents = [],
   semitones = 0,
   onSeekTo,
@@ -310,7 +307,6 @@ export function InstrumentView({
             )}
             <SoloMenu doc={doc} ownTrack={trackId} />
           </span>
-          {chords}
           <span>
             {[
               subtitle,

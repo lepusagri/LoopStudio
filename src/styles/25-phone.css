@@ -438,15 +438,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Chords: one row to swipe through. */
-.phone .chord-strip.compact .chord-row {
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.phone .chord-strip.compact .chord-row::-webkit-scrollbar {
-  display: none;
-}
-
 /* The practice view fills the screen; waveform, time and loops sit right above the transport. */
 .app.phone.focus-mode .studio-main > .workspace {
   min-height: calc(100dvh - env(safe-area-inset-top, 0px) - 64px);
@@ -459,9 +450,6 @@
 }
 .phone.focus-mode .player-card > .timeline-wrap.compact {
   margin-top: auto;
-}
-.phone.focus-mode .player-card > .chord-strip {
-  flex: none;
 }
 .phone-sheet .side-practice .practice-row > * {
   grid-column: 1 / -1;
@@ -601,17 +589,6 @@
 }
 
 /* --- practice view details ----------------------------------------------------------------- */
-.phone .chord-strip.compact {
-  align-items: stretch;
-}
-.phone .chord-strip.compact .chord-row {
-  justify-content: flex-start;
-  gap: 6px;
-}
-.phone .chord-strip.compact .chord {
-  min-width: 48px;
-  padding: 3px 10px;
-}
 .phone-skip {
   position: relative;
   display: inline-flex;

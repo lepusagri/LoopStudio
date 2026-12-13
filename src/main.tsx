@@ -101,7 +101,6 @@ import {
   type NotesReview,
 } from './analysis';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
-import { ChordStrip } from './ChordStrip';
 import { AudioSettingsPanel } from './AudioSettingsPanel';
 import {
   defaultAudioSettings,
@@ -639,18 +638,6 @@ function App() {
         label: sectionName(scoreDocument.solo!, section),
       };
     }) ?? [];
-  /** The running chord line; only the karaoke view still shows it (the lyrics view has its own). */
-  const chordLine = () =>
-    chords.length ? (
-      <ChordStrip
-        chords={chords}
-        clock={clock}
-        toScore={scoreTimeOf}
-        semitones={semitones}
-        capo={capo}
-        compact
-      />
-    ) : null;
   currentRange.current = { a, b };
   const [editRequest, setEditRequest] = useState(0);
   const storageFlushRef = useRef<() => Promise<void>>(async () => {});
@@ -2331,7 +2318,6 @@ function App() {
           title={media.name}
           bpm={songTempo.bpm}
           loop={a !== null && b !== null ? { a, b } : null}
-          chords={chordLine()}
           onClose={closeKaraoke}
         />
       )}
