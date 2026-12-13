@@ -1396,8 +1396,8 @@ export const de: Record<string, string> = {
   Library: 'Bibliothek',
   'Amp models and impulse responses are kept in the app; presets point to them.':
     'Amp-Modelle und Impulsantworten liegen in der App; Presets verweisen darauf.',
-  'Import amp model…': 'Amp-Modell importieren …',
-  'Import impulse response…': 'Impulsantwort importieren …',
+  'Import amp models…': 'Amp-Modelle importieren …',
+  'Import impulse responses…': 'Impulsantworten importieren …',
   'Remove “{name}” from the library': '„{name}“ aus der Bibliothek entfernen',
   '{name} on': '{name} an',
   'Unknown effect': 'Unbekannter Effekt',

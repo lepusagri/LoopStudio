@@ -57,7 +57,7 @@ import {
   type Scene,
 } from './presetBank';
 import { mobileApp } from './platform';
-import { pickAndStage } from './stageMedia';
+import { pickAndStageMany } from './stageMedia';
 import { t } from './i18n';
 
 const empty: ChainSpec = { links: [], levelDb: 0 };
@@ -217,30 +217,43 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
     run(async () => {
       for (const changed of movePlace(fx.presets, target, to)) await savePreset(changed);
     });
-  /** A file for the library: the system dialog, on Android the web view's chooser. */
-  async function pickLibraryFile(kind: LibraryKind): Promise<{ path: string; name?: string } | null> {
-    if (mobileApp) return pickAndStage(kind === 'ir' ? '.wav,audio/wav,audio/x-wav' : '');
-    const path = await open({
-      multiple: false,
+  /** Files for the library: the system dialog, on phones and tablets the web view's chooser. */
+  async function pickLibraryFiles(
+    kind: LibraryKind,
+    multiple: boolean,
+  ): Promise<{ path: string; name?: string }[]> {
+    if (mobileApp) return pickAndStageMany(kind === 'ir' ? '.wav,audio/wav,audio/x-wav' : '', multiple);
+    const picked = await open({
+      multiple,
       filters: [
         kind === 'model'
           ? { name: t('Amp model'), extensions: ['nam'] }
           : { name: t('Impulse response'), extensions: ['wav'] },
       ],
     });
-    return typeof path === 'string' ? { path } : null;
+    const paths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
+    return paths.map((path) => ({ path }));
   }
   const chooseFile = (index: number, slot: string, kind: LibraryKind) =>
     run(async () => {
-      const picked = await pickLibraryFile(kind);
+      const [picked] = await pickLibraryFiles(kind, false);
       if (!picked) return;
       const item = await importToLibrary(picked.path, kind, picked.name);
       changeLink(index, { files: { ...chain.links[index].files, [slot]: item.file } });
     });
+  /** Imports every chosen file; one that cannot be read does not stop the others. */
   const importOnly = (kind: LibraryKind) =>
     run(async () => {
-      const picked = await pickLibraryFile(kind);
-      if (picked) await importToLibrary(picked.path, kind, picked.name);
+      const failed: string[] = [];
+      for (const picked of await pickLibraryFiles(kind, true)) {
+        try {
+          await importToLibrary(picked.path, kind, picked.name);
+        } catch (e) {
+          const name = picked.name ?? picked.path.split(/[\\/]/).pop() ?? picked.path;
+          failed.push(`${name}: ${String(e)}`);
+        }
+      }
+      if (failed.length) throw new Error(failed.join('\n'));
     });
 
   const recorded = fx.settings?.inputs ?? [0];
@@ -297,7 +310,7 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
               </small>
               <button className="button subtle small" disabled={busy} onClick={() => void importOnly(kind)}>
                 <Upload size={13} />{' '}
-                {kind === 'model' ? t('Import amp model…') : t('Import impulse response…')}
+                {kind === 'model' ? t('Import amp models…') : t('Import impulse responses…')}
               </button>
             </div>
             {byKind[kind].length === 0 ? (

@@ -39,21 +39,31 @@ export async function stageMedia(blob: Blob): Promise<string> {
  * Lets the user pick a file with the web view's own chooser (on Android the system dialog
  * answers no file path), staged into the cache. Resolves to null when nothing was picked.
  */
-export function pickAndStage(accept: string): Promise<{ path: string; name: string } | null> {
+export async function pickAndStage(accept: string): Promise<{ path: string; name: string } | null> {
+  const [first] = await pickAndStageMany(accept, false);
+  return first ?? null;
+}
+
+/** Like `pickAndStage`, but the chooser may take several files; staged one after the other. */
+export function pickAndStageMany(accept: string, multiple = true): Promise<{ path: string; name: string }[]> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
+    input.multiple = multiple;
     const filter = accept && fileAccept(accept);
     if (filter) input.accept = filter;
     input.addEventListener('change', () => {
-      const file = input.files?.[0];
-      if (!file) return resolve(null);
-      stageMedia(file).then(
-        (path) => resolve({ path, name: file.name.replace(/\.[^.]+$/, '') }),
-        (error: unknown) => reject(error instanceof Error ? error : new Error(String(error))),
+      const files = [...(input.files ?? [])];
+      void (async () => {
+        const staged: { path: string; name: string }[] = [];
+        for (const file of files)
+          staged.push({ path: await stageMedia(file), name: file.name.replace(/\.[^.]+$/, '') });
+        return staged;
+      })().then(resolve, (error: unknown) =>
+        reject(error instanceof Error ? error : new Error(String(error))),
       );
     });
-    input.addEventListener('cancel', () => resolve(null));
+    input.addEventListener('cancel', () => resolve([]));
     input.click();
   });
 }
