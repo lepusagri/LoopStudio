@@ -172,6 +172,7 @@ import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
 import { WebBandPanel } from './WebBandPanel';
 import { WebAccessPanel, restoreWebAccess } from './WebAccessPanel';
+import { HomeServicePanel, restoreHomeService } from './HomeServicePanel';
 import {
   WEB_AUTH_EVENT,
   fileSrc,
@@ -2558,6 +2559,7 @@ function App() {
             settings={globalSettings}
             loadError={globalSettingsError}
             webAccess={<WebAccessPanel />}
+            homeService={<HomeServicePanel />}
             midi={
               <MidiSettings
                 prefs={midiPrefs}
@@ -3335,5 +3337,8 @@ function WebRoot() {
   return joined ? <App /> : <WebJoin onJoined={() => setJoined(true)} />;
 }
 if (webClient) installWebPolyfills();
-else restoreWebAccess();
+else {
+  restoreWebAccess();
+  restoreHomeService();
+}
 createRoot(document.getElementById('root')!).render(webClient ? <WebRoot /> : <App />);

@@ -183,6 +183,19 @@ Konzept: https://claude.ai/artifact/YCgKLn9Vx2ZCGPpy2QHZpb
 - Im Browser nur die Übungsansicht; kein HTTPS, daher kein `crypto.subtle`, kein Mikrofon, kein
   Web MIDI (`crypto.randomUUID` wird ergänzt).
 
+## PC-Heimdienst (eigene Geräte)
+
+Konzept: https://claude.ai/artifact/C32ru7YBbk7fuQRDN7MJhZ
+
+- Läuft im Server des Web-Zugangs (Port 47810), aber mit eigenem Schalter (Globale Einstellungen →
+  PC-Heimdienst): Der Server läuft, solange einer der beiden Teile an ist, und lässt nur Tokens
+  der eingeschalteten Teile herein. Eigener Gerätecode (Wort + 4 Ziffern, nach falschem Code 1 s
+  Sperre für alle), Geräte-Tokens mit `kind: "device"` in `web-access.json`.
+- Nur Geräte-Tokens dürfen `/api/device/…`: `POST /api/device/pair`, `GET /api/device/hello`,
+  `DELETE /api/device`. Der PC kündigt sich per mDNS als `_loopstudio-home._tcp` an.
+- Geräteseite: `src-tauri/src/home_link.rs` (Verbindung in `home-link.json`), Oberfläche in
+  `src/HomeServicePanel.tsx`. Stufe 1 = Koppeln, Prüfen, Trennen; Rechenaufträge und Abgleich folgen.
+
 ## Automatische Songtext-Synchronisation
 
 - `src-tauri/src/lyrics_align.rs`, `src/lyricsAlign.ts`: MMS-Forced-Aligner (int8-ONNX,
