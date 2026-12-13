@@ -5,7 +5,8 @@ name: Build iOS device app (unsigned IPA)
 on:
   workflow_dispatch:
   push:
-    branches: [feature/ios]
+    # Like the Android build: every push to main gives a new IPA to install.
+    branches: [main, feature/ios]
 jobs:
   ipa:
     # Intel Macs: the Apple Silicon runners were often unavailable for 15 minutes and more.
