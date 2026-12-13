@@ -171,6 +171,19 @@
 .loop-chips::-webkit-scrollbar {
   display: none;
 }
+.loop-naming input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--accent);
+  border-radius: 17px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  /* 16 px keeps iOS from zooming into the field. */
+  font-size: 16px;
+}
 
 /* --- transport at the bottom ------------------------------------------------------------ */
 .phone-dock {

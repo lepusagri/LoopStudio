@@ -1,4 +1,10 @@
-/* The player in the editor as a narrow bar: a small picture for video, transport and a flat waveform. */
+/* The sound page has no player; it stays in the page so the video element is kept. */
+.player-card[hidden] {
+  display: none !important;
+}
+
+/* The player on the lyrics and score pages as a narrow bar: a small picture for video, transport
+   and a flat waveform. */
 .player-card.compact-player {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

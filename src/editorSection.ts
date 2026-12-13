@@ -1,20 +1,25 @@
-/** The sections of the editor, chosen in the sidebar; one at a time opens below the player. */
-export type EditorSection = 'analysis' | 'lyrics' | 'score' | 'sound';
+/**
+ * The pages of the editor, chosen in the sidebar (on the phone in a row of tabs). Only the loops
+ * page shows the whole player; lyrics and score get a narrow play bar, sound none at all.
+ */
+export type EditorSection = 'loops' | 'lyrics' | 'score' | 'sound';
 
 const KEY = 'loopstudio.editorSection';
 
 export function isEditorSection(value: unknown): value is EditorSection {
-  return value === 'analysis' || value === 'lyrics' || value === 'score' || value === 'sound';
+  return value === 'loops' || value === 'lyrics' || value === 'score' || value === 'sound';
 }
 
 export function loadEditorSection(): EditorSection {
   try {
     const value = localStorage.getItem(KEY);
     if (isEditorSection(value)) return value;
+    // Picking out instruments now lives on the score page.
+    if (value === 'analysis') return 'score';
   } catch {
-    // Without storage the editor starts with the first section.
+    // Without storage the editor starts with the loops.
   }
-  return 'analysis';
+  return 'loops';
 }
 
 export function saveEditorSection(value: EditorSection): void {
@@ -25,21 +30,7 @@ export function saveEditorSection(value: EditorSection): void {
   }
 }
 
-const COMPACT_KEY = 'loopstudio.compactPlayer';
-
-/** In the editor the player starts as a narrow bar, so the open section gets the room. */
-export function loadPlayerCompact(): boolean {
-  try {
-    return localStorage.getItem(COMPACT_KEY) !== 'large';
-  } catch {
-    return true;
-  }
-}
-
-export function savePlayerCompact(compact: boolean): void {
-  try {
-    localStorage.setItem(COMPACT_KEY, compact ? 'compact' : 'large');
-  } catch {
-    // Not remembering the choice is fine.
-  }
+/** How much of the player a page shows. */
+export function playerOnPage(page: EditorSection): 'full' | 'bar' | 'none' {
+  return page === 'loops' ? 'full' : page === 'sound' ? 'none' : 'bar';
 }

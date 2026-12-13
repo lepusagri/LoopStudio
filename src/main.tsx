@@ -32,8 +32,6 @@ import {
   ArrowRight,
   Check,
   Guitar,
-  ChevronDown,
-  ChevronUp,
   Maximize2,
   Minimize2,
   Headphones,
@@ -191,9 +189,8 @@ import { SidePanel, loadSidePanelOpen, saveSidePanelOpen } from './SidePanel';
 import {
   isEditorSection,
   loadEditorSection,
-  loadPlayerCompact,
+  playerOnPage,
   saveEditorSection,
-  savePlayerCompact,
   type EditorSection,
 } from './editorSection';
 import { StemMixer } from './StemMixer';
@@ -581,11 +578,6 @@ function App() {
     setEditorChoice(id);
     saveEditorSection(id);
   }, []);
-  const [playerCompactChoice, setPlayerCompactChoice] = useState(loadPlayerCompact);
-  const choosePlayerCompact = useCallback((compact: boolean) => {
-    setPlayerCompactChoice(compact);
-    savePlayerCompact(compact);
-  }, []);
   const toggleSidePanel = useRef(() => {});
   toggleSidePanel.current = () => setSideOpen(!sideOpen);
   loopsRef.current = loops;
@@ -972,13 +964,14 @@ function App() {
         event.preventDefault();
         void playPause();
       }
-      if (event.code === 'KeyR' && takes.recordable) void toggleRecording();
-      if (event.code === 'KeyA') markA();
-      if (event.code === 'KeyB') markB();
-      if (event.code === 'KeyL' && loopValid && !masterControls()) setLooping((value) => !value);
+      // Setting and recording passages belongs to the loops page (and the practice view).
+      if (event.code === 'KeyR' && takes.recordable && loopKeys) void toggleRecording();
+      if (event.code === 'KeyA' && loopKeys) markA();
+      if (event.code === 'KeyB' && loopKeys) markB();
+      if (event.code === 'KeyL' && loopKeys && loopValid && !masterControls()) setLooping((value) => !value);
       if (event.code === 'KeyF' && media && !instrumentView) setPracticeMode((value) => !value);
       if (event.code === 'KeyP') toggleSidePanel.current();
-      if (event.code === 'KeyZ' && media && !instrumentView) setZoomRequest((value) => value + 1);
+      if (event.code === 'KeyZ' && loopKeys && media && !instrumentView) setZoomRequest((value) => value + 1);
       if (event.code === 'ArrowLeft') {
         event.preventDefault();
         seek(clock.get() - 5);
@@ -1954,7 +1947,7 @@ function App() {
       ? () => {
           changeRange({ a: 0, b: duration }, 'both');
           setLooping(false);
-          chooseEditorSection('analysis');
+          chooseEditorSection('score');
         }
       : undefined;
   // The automatic score sync can also be measured in the console of the web view
@@ -2095,31 +2088,26 @@ function App() {
 
   const editorSections: EditorSectionItem<EditorSection>[] = media
     ? [
-        ...(mobileApp
-          ? []
-          : [
-              {
-                id: 'analysis' as const,
-                label: t('Pick out instruments'),
-                badge: analysis ? '✓' : undefined,
-              },
-            ]),
+        { id: 'loops' as const, label: t('Loops'), badge: loops.length ? String(loops.length) : undefined },
         {
           id: 'lyrics' as const,
           label: t('Lyrics'),
           badge: lyricsSummary.lines ? `${lyricsSummary.synced}/${lyricsSummary.lines}` : undefined,
         },
-        { id: 'score' as const, label: t('Score') },
+        { id: 'score' as const, label: t('Score'), badge: scoreDocument ? '✓' : undefined },
         { id: 'sound' as const, label: t('Sound') },
       ]
     : [];
   const editorSection = editorSections.some((item) => item.id === editorChoice)
     ? editorChoice
     : editorSections[0]?.id;
-  /** In the editor only the section chosen in the sidebar is shown; without a recording, the score. */
+  /** In the editor only the page chosen in the sidebar is shown; without a recording, the score. */
   const showSection = (id: EditorSection) => !practiceMode && (media ? editorSection === id : id === 'score');
-  /** In the editor the player can shrink to a bar, so the open section gets the room. */
-  const compactPlayer = !!media && !practiceMode && playerCompactChoice;
+  /** The whole player belongs to the loops page; lyrics and score get a bar, sound none. */
+  const editorPlayer = media && !practiceMode && editorSection ? playerOnPage(editorSection) : 'full';
+  const compactPlayer = editorPlayer === 'bar';
+  /** A, B, L, Z and recording work where the loops are made: the loops page and the practice view. */
+  const loopKeys = editorPlayer === 'full';
   const selectedStem =
     analysis && scoreDocument
       ? stemForScoreTrack(scoreDocument, analysis, track)
@@ -2708,7 +2696,25 @@ function App() {
             </div>
           )}
           <SetlistBar onOpen={(path) => void selectProject(path)} busy={!!projectBusy || restoring} />
-          <section className={compactPlayer ? 'player-card compact-player' : 'player-card'}>
+          {media && !practiceMode && editorSections.length > 1 && (
+            <div className="editor-tabs" role="tablist" aria-label={t('Editor sections')}>
+              {editorSections.map((item) => (
+                <button
+                  key={item.id}
+                  role="tab"
+                  aria-selected={item.id === editorSection}
+                  onClick={() => chooseEditorSection(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {/* Hidden, not removed: the one video element keeps playing state and position across pages. */}
+          <section
+            className={compactPlayer ? 'player-card compact-player' : 'player-card'}
+            hidden={editorPlayer === 'none'}
+          >
             <div
               className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
             >
@@ -2778,8 +2784,8 @@ function App() {
                 selectedId={selectedLoopId}
                 disabled={restoring || !!projectBusy}
                 onChoose={(loop) => void chooseLoop(loop)}
-                canSave={loopValid && !selectedLoop && !savingLoop && !webClient}
-                onSave={() => void saveLoop()}
+                canSave={loopValid && !selectedLoop && !savingLoop}
+                onSave={(name) => saveLoop({ start: a!, end: b!, name })}
               />
             )}
             {phonePractice && (
@@ -2864,17 +2870,6 @@ function App() {
                   value={volume}
                   onChange={(event) => setVolume(+event.target.value)}
                 />
-                {media && !practiceMode && (
-                  <button
-                    className="icon-button player-size"
-                    title={compactPlayer ? t('Show the large player') : t('Make the player compact')}
-                    aria-label={compactPlayer ? t('Show the large player') : t('Make the player compact')}
-                    aria-pressed={compactPlayer}
-                    onClick={() => choosePlayerCompact(!compactPlayer)}
-                  >
-                    {compactPlayer ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
-                  </button>
-                )}
               </div>
             </div>
             <div className="loop-bar" hidden={phonePractice}>
@@ -2965,81 +2960,10 @@ function App() {
                 </button>
               </div>
             </div>
-            {takes.recordable && !phonePractice && (
+            {takes.recordable && !phonePractice && !compactPlayer && (
               <TakeBar takes={takes} looped={looping && loopValid} countIn={takes.countIn} />
             )}
           </section>
-          {media && !practiceMode && editorSections.length > 1 && (
-            <div className="editor-tabs" role="tablist" aria-label={t('Editor sections')}>
-              {editorSections.map((item) => (
-                <button
-                  key={item.id}
-                  role="tab"
-                  aria-selected={item.id === editorSection}
-                  onClick={() => chooseEditorSection(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {media && !mobileApp && (
-            <AnalysisPanel
-              hidden={practiceMode || editorSection !== 'analysis'}
-              settings={globalSettings}
-              settingsReady={globalSettingsReady}
-              onSettings={showSettings}
-              key={sourceVersion}
-              player={player.ref}
-              onOriginalMuted={player.setOriginalMuted}
-              engine={player.engine}
-              nativePath={media.nativePath}
-              blob={media.blob}
-              start={a}
-              end={b}
-              valid={loopValid}
-              duration={duration}
-              silent={bandSilent || band.stemsLoading}
-              onWholeSong={() => {
-                changeRange({ a: 0, b: duration }, 'both');
-                setLooping(false);
-              }}
-              volume={volume}
-              result={analysis}
-              mix={stemMix}
-              onResult={acceptAnalysis}
-              onReviewNotes={() => setNotesReview('pending')}
-            >
-              {analysis &&
-                scoreDocument &&
-                scoreDocument.origin?.kind !== 'analysis' &&
-                scoreDocument.tracks.length > 0 && (
-                  <TrackStemMap
-                    document={scoreDocument}
-                    analysis={analysis}
-                    disabled={restoring || !!projectBusy}
-                    onChange={(track, stem) => void changeStemMap(track, stem)}
-                  />
-                )}
-            </AnalysisPanel>
-          )}
-          {showSection('analysis') && analysis && !mobileApp && notesPending(analysis, !!scoreDocument) && (
-            <DetectedNotesReview
-              key={`${analysis.start}:${analysis.end}`}
-              analysis={analysis}
-              rhythm={validBpm(rhythm.bpm) ? rhythm : undefined}
-              activeDocument={scoreDocument}
-              onTakeOver={async (document, range, target) => {
-                await takeOverScore(document, range, target);
-                setNotesReview('taken');
-                setMessage(t('Detected notes taken over. The previous score can be restored.'));
-              }}
-              onDiscard={() => {
-                setNotesReview('discarded');
-                setMessage(t('Detected notes discarded. The tracks stay in the mixer.'));
-              }}
-            />
-          )}
           {media && showSection('lyrics') && (
             <Fold
               id="lyrics"
@@ -3147,6 +3071,63 @@ function App() {
                 />
               )}
             </div>
+          )}
+          {media && !mobileApp && (
+            <AnalysisPanel
+              hidden={!showSection('score')}
+              settings={globalSettings}
+              settingsReady={globalSettingsReady}
+              onSettings={showSettings}
+              key={sourceVersion}
+              player={player.ref}
+              onOriginalMuted={player.setOriginalMuted}
+              engine={player.engine}
+              nativePath={media.nativePath}
+              blob={media.blob}
+              start={a}
+              end={b}
+              valid={loopValid}
+              duration={duration}
+              silent={bandSilent || band.stemsLoading}
+              onWholeSong={() => {
+                changeRange({ a: 0, b: duration }, 'both');
+                setLooping(false);
+              }}
+              volume={volume}
+              result={analysis}
+              mix={stemMix}
+              onResult={acceptAnalysis}
+              onReviewNotes={() => setNotesReview('pending')}
+            >
+              {analysis &&
+                scoreDocument &&
+                scoreDocument.origin?.kind !== 'analysis' &&
+                scoreDocument.tracks.length > 0 && (
+                  <TrackStemMap
+                    document={scoreDocument}
+                    analysis={analysis}
+                    disabled={restoring || !!projectBusy}
+                    onChange={(track, stem) => void changeStemMap(track, stem)}
+                  />
+                )}
+            </AnalysisPanel>
+          )}
+          {showSection('score') && analysis && !mobileApp && notesPending(analysis, !!scoreDocument) && (
+            <DetectedNotesReview
+              key={`${analysis.start}:${analysis.end}`}
+              analysis={analysis}
+              rhythm={validBpm(rhythm.bpm) ? rhythm : undefined}
+              activeDocument={scoreDocument}
+              onTakeOver={async (document, range, target) => {
+                await takeOverScore(document, range, target);
+                setNotesReview('taken');
+                setMessage(t('Detected notes taken over. The previous score can be restored.'));
+              }}
+              onDiscard={() => {
+                setNotesReview('discarded');
+                setMessage(t('Detected notes discarded. The tracks stay in the mixer.'));
+              }}
+            />
           )}
           <footer className="workspace-footer">
             <span>

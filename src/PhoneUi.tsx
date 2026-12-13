@@ -11,6 +11,7 @@ import {
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import type { Loop } from './music';
 import { t } from './i18n';
@@ -174,21 +175,56 @@ export function PhoneHeader(props: {
   );
 }
 
-/** Saved loops as a row of chips to swipe through, plus saving the current passage. */
+/**
+ * Saved loops as a row of chips to swipe through, plus saving the current passage. "+ Loop" first
+ * asks for a name in place of the row; an empty name gets the usual "Passage n".
+ */
 export function LoopChips(props: {
   loops: Loop[];
   selectedId: string | null;
   disabled?: boolean;
   onChoose: (loop: Loop) => void;
   canSave: boolean;
-  onSave: () => void;
+  onSave: (name: string) => void;
 }) {
+  const [naming, setNaming] = useState<string | null>(null);
+  if (naming !== null && !props.canSave) setNaming(null);
+  if (naming !== null && props.canSave) {
+    const save = () => {
+      props.onSave(naming.trim());
+      setNaming(null);
+    };
+    return (
+      <form
+        className="loop-chips loop-naming"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <input
+          autoFocus
+          aria-label={t('Loop name')}
+          placeholder={t('Name the passage …')}
+          maxLength={100}
+          value={naming}
+          onChange={(event) => setNaming(event.target.value)}
+        />
+        <button type="submit" className="phone-chip on">
+          {t('Save')}
+        </button>
+        <button type="button" className="phone-chip" aria-label={t('Cancel')} onClick={() => setNaming(null)}>
+          <X size={14} />
+        </button>
+      </form>
+    );
+  }
   if (props.loops.length === 0 && !props.canSave) return null;
   return (
     <div className="loop-chips" role="group" aria-label={t('Saved loops')}>
       {/* First, so saving stays in sight however many loops follow. */}
       {props.canSave && (
-        <button className="phone-chip add" onClick={props.onSave}>
+        <button className="phone-chip add" onClick={() => setNaming('')}>
           <Plus size={14} /> {t('Loop')}
         </button>
       )}
