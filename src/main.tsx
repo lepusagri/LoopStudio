@@ -2614,7 +2614,7 @@ function App() {
                           {
                             icon: <Pencil size={22} />,
                             label: t('Prepare'),
-                            hint: t('Loops, lyrics, tempo, analysis and notes'),
+                            hint: t('Loops, lyrics, score and sound'),
                             onClick: () => setPracticeMode(false),
                           },
                           {

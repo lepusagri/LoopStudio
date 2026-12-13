@@ -23,7 +23,11 @@ export const de: Record<string, string> = {
   'input and output in one callback': 'Ein- und Ausgabe gemeinsam',
   'Running now:': 'Läuft gerade:',
   'NAM through Apple Accelerate (matrix unit)': 'NAM über Apple Accelerate (Matrix-Rechenblock)',
-  'Loops, lyrics, tempo, analysis and notes': 'Loops, Songtext, Tempo, Analyse und Noten',
+  'Loops, lyrics, score and sound': 'Loops, Songtext, Noten und Klang',
+  'Please choose a LoopStudio export (.lspack).': 'Bitte eine LoopStudio-Exportdatei (.lspack) wählen.',
+  'Copying the file into the app …': 'Datei wird in die App kopiert …',
+  'In the Files app under On My iPhone › LoopStudio › {folder} – share it from there.':
+    'In der Dateien-App unter Auf meinem iPhone › LoopStudio › {folder} – von dort teilen.',
   'This track has no tablature; it shows the notes.': 'Diese Spur hat keine Tabulatur; sie zeigt die Noten.',
   'The sound runs through the browser part of the app. With the audio engine, loops play without a gap and the pitch can be changed; without it the player plays and the pitch stays fixed.':
     'Der Ton läuft über den Browser-Teil der App. Mit der Audio-Engine spielen Loops ohne Lücke und die Tonhöhe lässt sich ändern; ohne sie spielt der Player und die Tonhöhe bleibt fest.',
