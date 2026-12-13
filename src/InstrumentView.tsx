@@ -33,6 +33,7 @@ import {
   type SoloStack,
 } from './soloSections';
 import { t } from './i18n';
+import { holdScreenAwake } from './keepAwake';
 import { DARK_NOTATION, LIGHT_NOTATION } from './notationColors';
 
 export type InstrumentSettings = {
@@ -245,23 +246,12 @@ export function InstrumentView({
       else showControls();
     };
     window.addEventListener('keydown', close);
-    let lock: { release: () => Promise<void> } | null = null;
-    let closed = false;
-    const wake = (
-      navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<typeof lock> } }
-    ).wakeLock;
-    wake
-      ?.request('screen')
-      .then((sentinel) => {
-        if (closed) void sentinel?.release();
-        else lock = sentinel;
-      })
-      .catch(() => {});
+    // Keep the screen on while playing along.
+    const release = holdScreenAwake();
     return () => {
-      closed = true;
       if (hideTimer.current) clearTimeout(hideTimer.current);
       window.removeEventListener('keydown', close);
-      void lock?.release().catch(() => {});
+      release();
     };
   }, [onClose, showControls]);
 

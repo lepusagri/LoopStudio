@@ -156,6 +156,7 @@ import { PlaybackTime, Timeline } from './Timeline';
 import { readWaveform } from './waveform';
 import './style.css';
 import { fileAccept, iosDevice, mobileApp, webClient } from './platform';
+import { useAwakeAroundPlayback } from './keepAwake';
 import { debugLog } from './debugLog';
 import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
@@ -519,6 +520,8 @@ function App() {
     setTrainer(next);
   }
   const { clock, duration, playing, loopValid } = player;
+  // Hands on the instrument: the screen stays on while the song plays and a while after.
+  useAwakeAroundPlayback(playing);
   // Band session: while this device follows the master's song, only the master steers playback
   // (the band session itself moves the player through player.seek and the raw setters).
   const followingMaster = band.role === 'slave' && band.follow?.state === 'ready';

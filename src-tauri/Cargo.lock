@@ -2450,6 +2450,7 @@ dependencies = [
  "memmap2",
  "midir",
  "nam-rs",
+ "objc2",
  "objc2-audio-toolbox",
  "objc2-avf-audio",
  "objc2-core-audio-types",
