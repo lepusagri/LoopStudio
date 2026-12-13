@@ -355,9 +355,24 @@
 .song-sync-anchors td:last-child {
   text-align: right;
 }
+/* Notes and tabs on a dark sheet (colours of the glyphs in notationColors.ts). */
 .notation-viewport,
 .notation-sheet {
-  background: #f4f1ea;
+  background: #0d1016;
+  color: #eef1f5;
+}
+.notation-viewport {
+  border: 1px solid #262d38;
+}
+.notation-viewport .at-cursor-bar {
+  background: #ffffff14;
+}
+.notation-viewport .at-cursor-beat {
+  background: var(--accent);
+}
+.notation-viewport .at-highlight * {
+  fill: var(--lime);
+  stroke: var(--lime);
 }
 
 /* Fine tuning in cents: a slim row without the trainer's frame. */

@@ -33,11 +33,14 @@ import {
   type SoloStack,
 } from './soloSections';
 import { t } from './i18n';
+import { DARK_NOTATION, LIGHT_NOTATION } from './notationColors';
 
 export type InstrumentSettings = {
   staff: 'tab' | 'score' | 'both';
   size: 0 | 1 | 2;
   theme: 'light' | 'dark';
+  /** Set once the background was switched by hand; until then the notes are dark. */
+  themeChosen?: boolean;
   lyrics: boolean;
   /** Text size of the lyrics with chords (an index of LYRIC_SIZES), set apart from the notes. */
   text: number;
@@ -55,12 +58,13 @@ export function loadInstrumentSettings(): InstrumentSettings {
     return {
       staff: raw.staff === 'score' || raw.staff === 'both' ? raw.staff : 'tab',
       size: raw.size === 0 || raw.size === 2 ? raw.size : 1,
-      theme: raw.theme === 'dark' ? 'dark' : 'light',
+      theme: raw.themeChosen && raw.theme === 'light' ? 'light' : 'dark',
+      themeChosen: raw.themeChosen === true,
       lyrics: raw.lyrics !== false,
       text: typeof raw.text === 'number' && LYRIC_SIZES[raw.text] ? raw.text : 2,
     };
   } catch {
-    return { staff: 'tab', size: 1, theme: 'light', lyrics: true, text: 2 };
+    return { staff: 'tab', size: 1, theme: 'dark', lyrics: true, text: 2 };
   }
 }
 
@@ -71,18 +75,6 @@ function saveInstrumentSettings(settings: InstrumentSettings) {
     // Remembering the settings is a convenience only.
   }
 }
-
-/** Bar numbers in grey instead of alphaTab's red, on the paper-like background. */
-const LIGHT = { barNumberColor: '#7a828f' };
-/** Colours of the notation on the dark background (alphaTab draws black on white otherwise). */
-const DARK = {
-  staffLineColor: '#5c6675',
-  barSeparatorColor: '#5c6675',
-  barNumberColor: '#8c96a6',
-  mainGlyphColor: '#eef1f5',
-  secondaryGlyphColor: '#b8c0cc',
-  scoreInfoColor: '#eef1f5',
-};
 
 type Props = {
   doc: ScoreDocument;
@@ -499,7 +491,9 @@ export function InstrumentView({
           <button
             className="karaoke-button"
             aria-label={settings.theme === 'dark' ? t('Light background') : t('Dark background')}
-            onClick={() => change({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+            onClick={() =>
+              change({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark', themeChosen: true })
+            }
           >
             {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
           </button>
@@ -586,7 +580,7 @@ function NotesSheet({
             scale: SCALES[settings.size],
             padding: [16, 16, 16, 16],
             ...(range ? { startBar: range.start, barCount: range.count } : {}),
-            resources: settings.theme === 'dark' ? DARK : LIGHT,
+            resources: settings.theme === 'dark' ? DARK_NOTATION : LIGHT_NOTATION,
           },
           player: {
             playerMode: at.PlayerMode.EnabledExternalMedia,

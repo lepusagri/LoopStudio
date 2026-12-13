@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AlphaTabApi } from '@coderline/alphatab';
+import { DARK_NOTATION } from './notationColors';
 import type { ScoreDocument } from './ScoreStudio';
 import type { Note } from './music';
 import { notationTex } from './notationData';
@@ -80,6 +81,7 @@ export function Notation({
                 : at.StaveProfile.Score,
             scale: scaleRef.current,
             padding: [12, 12, 12, 12],
+            resources: DARK_NOTATION,
           },
           player: {
             playerMode: at.PlayerMode.EnabledExternalMedia,
@@ -155,7 +157,7 @@ export function Notation({
           width = next;
         });
         resize.observe(viewport.current);
-        if (stack) instance.scoreLoaded.on((score) => paleSoloBars(at, score, stack, false));
+        if (stack) instance.scoreLoaded.on((score) => paleSoloBars(at, score, stack, true));
         const own = track < 0 ? doc.tracks[0].id : track;
         if (doc.gp && !doc.edited)
           instance.load(new Uint8Array(doc.gp), stack && stack.track !== own ? [own, stack.track] : [own]);
