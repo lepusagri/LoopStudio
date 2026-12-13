@@ -23,6 +23,20 @@ import { stageMedia } from './stageMedia';
 import { MasterButton } from './MasterButton';
 import { ExportPanel, ImportPanel, choosePack } from './ExchangePanels';
 
+/**
+ * A recording opened in the studio: every recording becomes a project, so it opens the creation
+ * form filled in with it. `id` changes with each request.
+ */
+export type CreateFrom = {
+  id: number;
+  path?: string;
+  /** Set when `path` is a staged copy: the original file name, used as the media name. */
+  fileName?: string;
+  jellyfin?: JellyfinFetched;
+  /** Practice-session key the recording had before projects, to take its loops over. */
+  sessionKey?: string;
+};
+
 type Props = {
   projects: RecentProject[];
   legacy: Session[];
@@ -30,6 +44,7 @@ type Props = {
   error: string;
   current?: { path: string; name: string };
   createCurrent: number;
+  createFrom?: CreateFrom | null;
   onOpen: (path: string) => void;
   onCreate: (input: NewProject) => void;
   onDemo: () => void;
@@ -53,6 +68,7 @@ export function ProjectHome({
   error,
   current,
   createCurrent,
+  createFrom,
   onOpen,
   onCreate,
   onDemo,
@@ -88,6 +104,8 @@ export function ProjectHome({
   /** Android: a recording chosen in the system picker, copied into app storage (file name for the project). */
   const [localFile, setLocalFile] = useState<string | null>(null),
     [staging, setStaging] = useState(false);
+  /** Session key of a recording opened before projects existed; its loops are taken over. */
+  const [sessionKey, setSessionKey] = useState<string | undefined>(undefined);
   const fileInput = useRef<HTMLInputElement>(null);
   async function stageAndroidFile(file: File) {
     setLocalError('');
@@ -147,6 +165,26 @@ export function ProjectHome({
       setName(current.name.replace(/\.[^.]+$/, ''));
     }
   }, [createCurrent]);
+  // A recording opened in the studio fills in the form, adjusted while rendering as React recommends.
+  const [takenFrom, setTakenFrom] = useState<number | null>(null);
+  if (createFrom && createFrom.id !== takenFrom) {
+    setTakenFrom(createFrom.id);
+    const title = (
+      createFrom.jellyfin?.name ??
+      createFrom.fileName ??
+      createFrom.path?.split(/[\\/]/).pop() ??
+      ''
+    ).replace(/\.[^.]+$/, '');
+    setForm(true);
+    setInheritCurrent(false);
+    setLocalError('');
+    setSessionKey(createFrom.sessionKey);
+    setJellyfin(createFrom.jellyfin ?? null);
+    setLocalFile(createFrom.fileName ? mediaFileName(createFrom.fileName, createFrom.fileName) : null);
+    setSource(createFrom.jellyfin?.path ?? createFrom.path ?? '');
+    setName(title);
+    setAutoName(title);
+  }
   async function chooseProject() {
     try {
       const path = await open({
@@ -200,6 +238,7 @@ export function ProjectHome({
           .pop()!
           .replace(/\.[^.]+$/, '');
         setSource(path);
+        setSessionKey(undefined);
         setJellyfin(null);
         setLocalFile(null);
         setInheritCurrent(false);
@@ -246,6 +285,7 @@ export function ProjectHome({
               setJellyfin(null);
               setLocalFile(null);
               setSource('');
+              setSessionKey(undefined);
               setName('');
               setAutoName('');
               setLocalError('');
@@ -322,8 +362,14 @@ export function ProjectHome({
                         sessionKey: jellyfin.key,
                       }
                     : localFile && !inheritCurrent
-                      ? { name, source, parent, inheritCurrent: false, mediaName: localFile }
-                      : { name, source, parent, inheritCurrent },
+                      ? { name, source, parent, inheritCurrent: false, mediaName: localFile, sessionKey }
+                      : {
+                          name,
+                          source,
+                          parent,
+                          inheritCurrent,
+                          sessionKey: inheritCurrent ? undefined : sessionKey,
+                        },
                 );
               }}
             >
@@ -611,6 +657,7 @@ export function ProjectHome({
                   setJellyfin(null);
                   setLocalFile(null);
                   setSource(session.key);
+                  setSessionKey(undefined);
                   setName(
                     session.key
                       .split(/[\\/]/)
@@ -645,6 +692,7 @@ export function ProjectHome({
           hidden
           onChange={(event) => {
             const file = event.target.files?.[0];
+            setSessionKey(undefined);
             if (file) void stageAndroidFile(file);
             event.target.value = '';
           }}

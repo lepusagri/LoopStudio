@@ -211,6 +211,8 @@ export const de: Record<string, string> = {
   'Demo notes': 'Demo-Noten',
   'On Android, recordings up to 512 MB can be used for projects.':
     'Auf Android lassen sich Aufnahmen bis 512 MB für Projekte verwenden.',
+  'Recordings over 512 MB cannot be dropped in. Please use “Choose recording”.':
+    'Aufnahmen über 512 MB lassen sich nicht hineinziehen. Bitte „Aufnahme auswählen“ verwenden.',
   'Copied into the project': 'Wird ins Projekt kopiert',
   'No recording chosen yet': 'Noch keine Aufnahme gewählt',
   'Preparing the recording …': 'Aufnahme wird vorbereitet …',
@@ -261,8 +263,6 @@ export const de: Record<string, string> = {
   'Fit the loop duration to the score': 'Loopdauer an Partitur anpassen',
   'Follow recording': 'Aufnahme folgen',
   'follows the video': 'folgt dem Video',
-  'For a different recording please create a new project. You can still load MIDI / Guitar Pro into this project.':
-    'Für eine andere Aufnahme bitte ein neues Projekt anlegen. MIDI / Guitar Pro kannst du weiterhin zu diesem Projekt laden.',
   'For the light installation: download stem separation, tab OMR and fingering (about 450 MB). The offline installation already contains these models. MuScriptor stays separate.':
     'Für die Light-Installation: Audio-Trennung, Tab-OMR und Griffzuordnung herunterladen (etwa 450 MB). Die Offline-Installation enthält diese Modelle bereits. MuScriptor bleibt separat.',
   'Forward 5 seconds (→)': '5 Sekunden vor (→)',

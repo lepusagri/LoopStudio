@@ -56,12 +56,12 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { convertFileSrc, isTauri } from '@tauri-apps/api/core';
+import { isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { closeAfterSaving } from './windowClose';
-import { ProjectHome } from './ProjectHome';
+import { ProjectHome, type CreateFrom } from './ProjectHome';
 import { createProjectSaver } from './projectSaver';
 import { restoreMaterial, type RestoredMaterial } from './materialRestore';
 import {
@@ -290,6 +290,8 @@ function App() {
     [projectSaveState, setProjectSaveState] = useState(() => t('Saved'));
   const [createCurrent, setCreateCurrent] = useState(0),
     [saveAttempt, setSaveAttempt] = useState(0);
+  /** A recording to turn into a project: the creation form opens filled in with it. */
+  const [createFrom, setCreateFrom] = useState<CreateFrom | null>(null);
   const projectTransition = useRef(false),
     projectLoading = useRef(false),
     /** Counts opened projects, so the band session can tell whether a followed song opened. */
@@ -735,18 +737,10 @@ function App() {
   const [tempoOpen, setTempoOpen] = useState(false);
   const [zoomRequest, setZoomRequest] = useState(0);
   const [jellyfinOpen, setJellyfinOpen] = useState(false);
-  /** Opens a video or song fetched from Jellyfin like a local file; loops stay with the Jellyfin item. */
+  /** A video or song fetched from Jellyfin becomes a project; its loops stay with the Jellyfin item. */
   function openJellyfin(media: JellyfinFetched) {
     setJellyfinOpen(false);
-    fileGeneration.current++;
-    setArea('studio');
-    setSource({
-      key: media.key,
-      name: media.name,
-      url: convertFileSrc(media.path),
-      kind: media.audio ? 'audio' : 'video',
-      nativePath: media.path,
-    });
+    askProject({ jellyfin: media });
   }
   /** Sets the selected loop's own rhythm; null makes it follow the song tempo again. */
   function setLoopRhythm(next: LoopRhythm | null) {
@@ -1425,14 +1419,6 @@ function App() {
       await loadMidi(file);
       return;
     }
-    if (project) {
-      setMessage(
-        t(
-          'For a different recording please create a new project. You can still load MIDI / Guitar Pro into this project.',
-        ),
-      );
-      return;
-    }
     const kind =
       file.type.startsWith('video') || /\.(mp4|webm|mov|mkv|m4v)$/i.test(file.name) ? 'video' : 'audio';
     if (
@@ -1443,9 +1429,31 @@ function App() {
       setMessage(t('Please choose an audio, video, MIDI or Guitar Pro file.'));
       return;
     }
+    const key = `${file.name}:${file.size}:${file.lastModified}`;
+    // Every recording is a project; only the browser without the app still plays it as it is.
+    if (isTauri()) {
+      // The web view hands over the file without its path: a copy is staged for the project.
+      if (file.size > 512 * 1024 * 1024) {
+        setMessage(
+          mobileApp
+            ? t('On Android, recordings up to 512 MB can be used for projects.')
+            : t('Recordings over 512 MB cannot be dropped in. Please use “Choose recording”.'),
+        );
+        return;
+      }
+      setMessage(t('Preparing the recording …'));
+      try {
+        const path = await stageMedia(file);
+        setMessage('');
+        askProject({ path, fileName: file.name, sessionKey: key });
+      } catch (e) {
+        setMessage(String(e));
+      }
+      return;
+    }
     fileGeneration.current++;
     setSource({
-      key: `${file.name}:${file.size}:${file.lastModified}`,
+      key,
       name: file.name,
       url: URL.createObjectURL(file),
       blob: file,
@@ -1453,10 +1461,6 @@ function App() {
     });
   }
   async function chooseMedia() {
-    if (project) {
-      showProjects();
-      return;
-    }
     if (!isTauri() || mobileApp) {
       mediaInput.current?.click();
       return;
@@ -1472,11 +1476,7 @@ function App() {
           },
         ],
       });
-      if (!path) return;
-      fileGeneration.current++;
-      const name = path.split(/[\\/]/).pop() || path;
-      const kind = /\.(mp4|webm|mov|mkv)$/i.test(name) ? 'video' : 'audio';
-      setSource({ key: path, name, url: convertFileSrc(path), kind, nativePath: path });
+      if (path) askProject({ path });
     } catch {
       setMessage(t('The file dialog could not be opened. You can also drag the file into the window.'));
     }
@@ -1735,10 +1735,16 @@ function App() {
   }
   function showProjects() {
     setCreateCurrent(0);
+    setCreateFrom(null);
     player.pause();
     setDragging(false);
     setArea('projects');
     void refreshProjects();
+  }
+  /** A recording to practise with: it opens the project form filled in with it. */
+  function askProject(from: Omit<CreateFrom, 'id'>) {
+    showProjects();
+    setCreateFrom({ ...from, id: Date.now() });
   }
   async function applyProject(loaded: OpenProject) {
     projectsApplied.current++;
@@ -2581,6 +2587,7 @@ function App() {
               : undefined
           }
           createCurrent={createCurrent}
+          createFrom={createFrom}
           onOpen={(path) => void selectProject(path)}
           onCreate={(input) => void newProject(input)}
           onDemo={() => void loadDemo()}
