@@ -2,12 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Band session: the hub on port 47800 and the master search via mDNS (_loopstudio._tcp). -->
+	<!-- Band session: the hub on port 47800 and the master search via mDNS (_loopstudio._tcp).
+	     Home service: pairing with the own PC on port 47810, found via mDNS (_loopstudio-home._tcp). -->
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>LoopStudio connects to the band session's master in your local network.</string>
+	<string>LoopStudio connects to the band session's master and to your own PC in your local network.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_loopstudio._tcp</string>
+		<string>_loopstudio-home._tcp</string>
 	</array>
 	<!-- Native audio engine (later): recording takes and live monitoring. -->
 	<key>NSMicrophoneUsageDescription</key>

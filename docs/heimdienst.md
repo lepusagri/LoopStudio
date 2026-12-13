@@ -161,9 +161,9 @@ cd src-tauri; cargo fmt; cargo check; cargo test --lib -- web_access home_link b
    abgewiesen), Gerät am PC entfernen (→ Tablet zeigt „Neu koppeln“), Trennen am Tablet (→
    verschwindet am PC), Adresse von Hand.
 5. iPhone: IPA über `gh workflow run ios-device.yml --ref feature/heimdienst`. Lokales Netz
-   unter iOS braucht ggf. `NSLocalNetworkUsageDescription` und `NSBonjourServices`
-   (`_loopstudio-home._tcp`) in der Info.plist – **noch nicht geprüft**; die Band-Suche
-   (`_loopstudio._tcp`) zeigt, wie es dort bisher gelöst ist.
+   unter iOS braucht `NSLocalNetworkUsageDescription` und `NSBonjourServices`: In
+   `src-tauri/Info.ios.plist` ist `_loopstudio-home._tcp` jetzt neben `_loopstudio._tcp`
+   eingetragen und der Hinweistext nennt auch den eigenen PC. Am iPhone noch nicht getestet.
 
 ## 7. Plan für Stufe 2 (Rechenaufträge)
 
