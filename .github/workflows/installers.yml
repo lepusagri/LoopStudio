@@ -41,6 +41,8 @@ jobs:
           . ./scripts/setup-asio.ps1
           "CPAL_ASIO_DIR=$env:CPAL_ASIO_DIR" >> $env:GITHUB_ENV
           "LIBCLANG_PATH=$env:LIBCLANG_PATH" >> $env:GITHUB_ENV
+          "CL=$env:CL" >> $env:GITHUB_ENV
+          "BINDGEN_EXTRA_CLANG_ARGS=$env:BINDGEN_EXTRA_CLANG_ARGS" >> $env:GITHUB_ENV
       - name: Build native workers
         run: |
           cargo build --manifest-path native-analysis/Cargo.toml --release --locked

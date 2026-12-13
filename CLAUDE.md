@@ -76,7 +76,8 @@ Auf dem PC wird immer mit ASIO gebaut (Rust-Feature `asio`): auch `build-local.p
 `build-windows-installer.ps1` und der Windows-Teil von `installers.yml`; abschalten mit `-NoAsio`.
 Voraussetzung einmalig: `winget install LLVM.LLVM`. `scripts\setup-asio.ps1` lädt das ASIO-SDK
 einmal nach `.installer\asio-sdk` im Hauptordner (Arbeitsordner nutzen es mit) und setzt
-`CPAL_ASIO_DIR` und `LIBCLANG_PATH`. Von Hand immer `npm.cmd`, nicht `npm`: Das PowerShell-Skript
+`CPAL_ASIO_DIR` und `LIBCLANG_PATH`, dazu `CL` und `BINDGEN_EXTRA_CLANG_ARGS` mit der SDK-Wurzel
+(ab SDK 2.3.5 nötig, asio-sys 0.4 findet sonst `host/pc/asiolist.h` nicht). Von Hand immer `npm.cmd`, nicht `npm`: Das PowerShell-Skript
 `npm.ps1` verschluckt das erste `--`, dann fehlt das Feature ohne Fehlermeldung.
 
 Die Analyse-Laufzeit (ONNX Runtime, Modelle) liegt nur im Hauptordner; ohne die Variablen

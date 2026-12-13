@@ -37,6 +37,16 @@ if (-not $header) {
 $env:CPAL_ASIO_DIR = $header.Directory.Parent.FullName
 Write-Host "CPAL_ASIO_DIR = $env:CPAL_ASIO_DIR"
 
+# ASIO SDK 2.3.5 (December 2026) includes its headers relative to the SDK root
+# ("host/pc/asiolist.h"), but asio-sys 0.4 passes only host, common and host/pc. The SDK root is
+# added for cl.exe (CL) and bindgen. Forward slashes: bindgen splits BINDGEN_EXTRA_CLANG_ARGS like
+# a shell and would drop the backslashes. Harmless with SDK 2.3.4.
+$asioInclude = $env:CPAL_ASIO_DIR.Replace('\', '/')
+if ("$env:CL" -notlike "*$asioInclude*") { $env:CL = "$env:CL /I`"$asioInclude`"".Trim() }
+if ("$env:BINDGEN_EXTRA_CLANG_ARGS" -notlike "*$asioInclude*") {
+    $env:BINDGEN_EXTRA_CLANG_ARGS = "$env:BINDGEN_EXTRA_CLANG_ARGS -I$asioInclude".Trim()
+}
+
 if (-not $env:LIBCLANG_PATH) {
     $candidates = @("$env:ProgramFiles\LLVM\bin", "${env:ProgramFiles(x86)}\LLVM\bin")
     $found = $candidates | Where-Object { Test-Path (Join-Path $_ 'libclang.dll') } | Select-Object -First 1
