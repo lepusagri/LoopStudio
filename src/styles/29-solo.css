@@ -446,6 +446,10 @@
   color: var(--text-2);
   font-size: 15px;
 }
+.instrument-solo-head > strong,
+.instrument-solo-head > span:not(.instrument-solo-progress) {
+  white-space: nowrap;
+}
 .instrument-solo-head strong {
   color: var(--solo);
   font-family: var(--font-head);

@@ -25,16 +25,26 @@ export function fitChordRow(row: HTMLElement) {
   }
   for (let pass = 0; pass < 3; pass++) {
     const size = parseFloat(getComputedStyle(row).fontSize) || 16;
-    let end = 0;
+    const gap = GAP * size;
+    const widths = chords.map((chord) => chord.offsetWidth);
+    // Each chord at its place or right after the one before; then, from the end, pulled back so
+    // that the last one still fits.
+    const lefts: number[] = [];
     chords.forEach((chord, i) => {
       const wanted = Number(chord.dataset.at) * width;
-      const left = i === 0 ? wanted : Math.max(wanted, end + GAP * size);
-      chord.style.left = `${left}px`;
-      end = left + chord.offsetWidth;
+      lefts.push(i === 0 ? wanted : Math.max(wanted, lefts[i - 1] + widths[i - 1] + gap));
     });
-    if (end <= room + 0.5) return;
+    for (let i = chords.length - 1; i >= 0; i--) {
+      const limit = i === chords.length - 1 ? room - widths[i] : lefts[i + 1] - gap - widths[i];
+      lefts[i] = Math.min(lefts[i], limit);
+    }
+    if (lefts[0] >= -0.5 || pass === 2) {
+      chords.forEach((chord, i) => (chord.style.left = `${Math.max(0, lefts[i])}px`));
+      return;
+    }
     // Everything scales with the text, so shrinking by the overshoot fits on the next pass.
-    row.style.fontSize = `${Math.max(8, size * (room / end) * 0.98)}px`;
+    const needed = widths.reduce((sum, w) => sum + w, 0) + gap * (chords.length - 1);
+    row.style.fontSize = `${Math.max(8, size * (room / needed) * 0.98)}px`;
   }
 }
 
