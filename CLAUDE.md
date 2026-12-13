@@ -122,6 +122,12 @@ Taktgeber (`driven` in `useMediaPlayer.ts`), das Video-Element bleibt pausiert. 
 laufen auch im Browser auf WebKit (`iosDevice`); Handy-Oberfläche in `PhoneUi.tsx` und
 `styles/25-phone.css` (kürzere Seite ≤ 520 px).
 
+## GitHub Actions
+
+Alle Workflows starten nur von Hand, es gibt keine Auslöser für push oder pull_request. „Build
+installers“ hat ein Häkchen pro Plattform (standardmäßig nur Windows); Android und iPhone haben
+eigene Workflows (`android.yml`, `ios-device.yml`). Das gilt auch für BandSession.
+
 ## Regeln im Code
 
 - Oberflächentexte auf Englisch über `t('…')`, deutsche Übersetzung in `src/i18n.de.ts`. Ein

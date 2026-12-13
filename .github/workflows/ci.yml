@@ -1,7 +1,6 @@
 name: CI
 on:
-  push:
-  pull_request:
+  # Only started by hand (no push or pull-request trigger).
   workflow_dispatch:
 
 concurrency:

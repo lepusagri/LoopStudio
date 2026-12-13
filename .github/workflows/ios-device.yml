@@ -4,9 +4,7 @@ name: Build iOS device app (unsigned IPA)
 # (the app then runs for 7 days). See IOS.md.
 on:
   workflow_dispatch:
-  push:
-    # Like the Android build: every push to main gives a new IPA to install.
-    branches: [main, feature/ios]
+  # No push trigger: builds start only by hand.
 jobs:
   ipa:
     # Intel Macs: the Apple Silicon runners were often unavailable for 15 minutes and more.

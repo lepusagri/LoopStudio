@@ -3,9 +3,7 @@ name: Build Android preview
 # and uploads it as a workflow artifact.
 on:
   workflow_dispatch:
-  push:
-    # feature/android-engine: the native engine on Android, built for testing before it joins.
-    branches: [main, feature/android-engine]
+  # No push trigger: builds start only by hand.
 jobs:
   apk:
     runs-on: ubuntu-24.04
