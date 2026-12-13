@@ -204,6 +204,37 @@ export function renameScene(scenes: Scene[] | undefined, n: number, name: string
   });
 }
 
+/** Scene `to` changes the same as scene `from` (1 = nothing); its own name stays. */
+export function copyScene(scenes: Scene[] | undefined, from: number, to: number): Scene[] | undefined {
+  if (to < 2 || from === to) return scenes;
+  const source = from > 1 ? scenes?.[from - 1] : undefined;
+  return withScene(scenes, to, (scene) => {
+    const next: Scene = {};
+    if (scene.name) next.name = scene.name;
+    if (source?.links)
+      next.links = source.links.map((l) => (l ? { ...l, params: l.params && { ...l.params } } : null));
+    if (source?.levelDb !== undefined) next.levelDb = source.levelDb;
+    return next;
+  });
+}
+
+/** Scene `n` without any change of its own (it sounds like scene 1); its name stays. */
+export function clearScene(scenes: Scene[] | undefined, n: number): Scene[] | undefined {
+  return copyScene(scenes, 1, n);
+}
+
+/** The scenes after a new link went in at `index`: what they change moves along. */
+export function insertInScenes(scenes: Scene[] | undefined, index: number): Scene[] | undefined {
+  if (!scenes) return scenes;
+  return tidy(
+    scenes.map((scene) =>
+      scene.links && scene.links.length > index
+        ? { ...scene, links: [...scene.links.slice(0, index), null, ...scene.links.slice(index)] }
+        : scene,
+    ),
+  );
+}
+
 /** The scenes after a link moved from `from` to `to`: each keeps what it changes in that link. */
 export function moveInScenes(scenes: Scene[] | undefined, from: number, to: number): Scene[] | undefined {
   if (!scenes) return scenes;

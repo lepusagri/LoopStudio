@@ -3,12 +3,15 @@
   max-width: 1100px;
 }
 .fx-rack {
+  /* What a scene (2 to 8) changes is shown in this colour. */
+  --scene-color: #58a6ff;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--panel);
-  overflow: hidden;
+  /* clip, not hidden: the save bar sticks to the window's bottom edge. */
+  overflow: clip;
 }
 .fx-rack-head {
   display: flex;
@@ -46,19 +49,13 @@
   border-radius: 50%;
   background: var(--accent);
 }
-.fx-rack-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
 
 .fx-path {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  row-gap: 16px;
   padding: 24px 16px;
-  overflow-x: auto;
   background: #0f1318;
 }
 .fx-slot {
@@ -202,9 +199,6 @@
 .fx-add.active {
   border-color: var(--accent);
   color: var(--accent);
-}
-.fx-rack .sound-add {
-  margin: 0 16px 12px;
 }
 
 .fx-editor {
@@ -496,35 +490,390 @@
   gap: 8px;
 }
 
-/* iPhone upright: one column, everything full width and big enough for a thumb. */
+/* Head: role and "hear it live", then the preset with its menu. */
+.fx-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.fx-monitor {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.fx-monitor.on {
+  border-color: #7bd88f;
+  color: #7bd88f;
+}
+.fx-monitor:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.fx-menu-wrap {
+  position: relative;
+}
+.fx-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.fx-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-menu button:hover {
+  background: var(--hover);
+}
+.fx-menu button.danger {
+  color: var(--danger, #ff7b72);
+}
+.fx-menu button:disabled {
+  opacity: 0.5;
+}
+
+/* Scenes: eight small numbers, below them which scene is being changed. */
+.fx-scenes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.fx-scene-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fx-scene-row > strong {
+  font-size: 13px;
+  cursor: help;
+}
+.fx-scene-buttons {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 420px;
+}
+.fx-scene {
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fx-scene.unused {
+  background: transparent;
+  color: var(--muted);
+}
+.fx-scene.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.fx-scene.active:not(:first-child) {
+  border-color: var(--scene-color);
+  background: var(--scene-color);
+  color: #04172b;
+}
+.fx-scene-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 4px 4px 10px;
+  border-left: 3px solid var(--border-strong);
+  border-radius: 0;
+}
+.fx-scene-band.own {
+  border-left-color: var(--scene-color);
+  background: rgba(88, 166, 255, 0.12);
+}
+.fx-scene-band > span {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+.fx-scene-band small {
+  color: var(--muted);
+}
+.fx-scene-band.own strong,
+.fx-scene-band.own small {
+  color: var(--scene-color);
+}
+.fx-scene-band input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+}
+.fx-scene-dot {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--scene-color);
+}
+.fx-block.scene-own {
+  border-color: var(--scene-color);
+}
+.fx-scene-note {
+  color: var(--scene-color);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-grip {
+  display: none;
+}
+.fx-in {
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  background: transparent;
+  cursor: pointer;
+}
+.fx-in small {
+  max-width: 90px;
+  overflow: hidden;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-in:disabled {
+  cursor: default;
+}
+
+/* Sheets (add effect; on a phone also places and a block's settings). */
+.fx-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+}
+.fx-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(560px, 100%);
+  max-height: 85dvh;
+  overflow-y: auto;
+  padding: 12px 14px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  border: 1px solid var(--border-strong);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--panel);
+}
+.fx-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fx-sheet-head.end {
+  justify-content: flex-end;
+  margin-bottom: -40px;
+}
+.fx-sheet .fx-bank-head {
+  padding-right: 52px;
+}
+.fx-sheet .fx-bank {
+  max-width: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.fx-add-at {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fx-add-at select {
+  flex: 1;
+  min-width: 0;
+}
+.fx-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+.fx-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--fx-color);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-tile:hover {
+  border-color: var(--border-strong);
+  border-top-color: var(--fx-color);
+}
+.fx-tile small {
+  color: var(--muted);
+}
+.fx-tile:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Changed: undo, hear the saved version, save; stays at the bottom edge. */
+.fx-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--raised);
+}
+.fx-savebar-state {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+}
+.fx-compare {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.fx-compare.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.fx-savebar-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fx-savebar-name input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+/* Sliders instead of dials (phone). */
+.fx-knobs.sliders {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.fx-slider {
+  position: relative;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) 76px;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.fx-slider span {
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-slider input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.fx-slider output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fx-slider.own output,
+.fx-knob.own output {
+  color: var(--scene-color);
+}
+.fx-slider .fx-knob-reset {
+  top: -6px;
+  right: -4px;
+}
+
+/* iPhone upright: one column, the chain downwards, everything big enough for a thumb. */
 .phone .sound-columns {
   flex-direction: column;
   align-items: stretch;
 }
-.phone .fx-bank {
-  max-width: none;
-  flex: none;
-}
 .phone .fx-bank-list {
-  max-height: 240px;
+  max-height: none;
 }
-.phone .fx-bank-item {
-  min-height: 44px;
-  font-size: 15px;
-}
+.phone .fx-bank-item,
 .phone .fx-bank-new,
 .phone .fx-bank-row .button,
 .phone .fx-bank-place .button {
   min-height: 44px;
 }
+.phone .fx-bank-item {
+  font-size: 15px;
+}
 .phone .fx-rack-head {
   padding: 10px 12px;
+  gap: 10px;
 }
-.phone .fx-rack-head .sound-tabs,
-.phone .fx-preset,
-.phone .fx-rack-head .sound-inline,
-.phone .fx-rack-actions {
+.phone .fx-head-row,
+.phone .fx-preset {
   width: 100%;
+}
+.phone .fx-head-row .sound-tabs {
+  flex: 1;
+}
+.phone .fx-head-row .sound-tabs button,
+.phone .fx-monitor {
+  min-height: 44px;
 }
 .phone .fx-preset label {
   flex: 1;
@@ -537,23 +886,18 @@
 }
 .phone .fx-preset .icon-button {
   flex: none;
-  width: 44px;
+  width: 40px;
   height: 44px;
 }
-.phone .fx-rack-actions {
-  margin-left: 0;
+/* The place is already part of the preset's name in the list. */
+.phone .fx-preset .fx-number,
+.phone .fx-preset label small {
+  display: none;
 }
-.phone .fx-rack-actions > .button,
-.phone .fx-rack-actions .sound-inline .button {
-  flex: 1;
-  min-height: 44px;
+.phone .fx-preset {
+  gap: 4px;
 }
-.phone .fx-rack-actions .sound-inline {
-  width: 100%;
-  flex-wrap: wrap;
-}
-.phone .fx-rack-actions .sound-inline input {
-  flex: 1 1 100%;
+.phone .fx-menu button {
   min-height: 44px;
 }
 .phone .fx-leave {
@@ -567,112 +911,165 @@
   flex: 1;
   min-height: 44px;
 }
-
-/* Scenes of the guitar preset. */
-.fx-scenes {
-  display: flex;
+.phone .fx-scenes {
+  padding: 10px 12px;
+}
+.phone .fx-scene-buttons {
+  max-width: none;
+}
+.phone .fx-scene {
+  height: 40px;
+}
+.phone .fx-scene-band .icon-button {
+  width: 44px;
+  height: 40px;
+}
+.phone .fx-path {
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
+  flex-wrap: nowrap;
+  align-items: stretch;
+  row-gap: 0;
+  padding: 12px;
 }
-.fx-scenes-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
+.phone .fx-slot {
+  flex-direction: column;
+  align-items: stretch;
 }
-.fx-scenes-head small {
-  color: var(--muted);
+.phone .fx-wire {
+  width: 2px;
+  height: 8px;
+  margin-left: 24px;
 }
-.fx-scene-buttons {
+.phone .fx-node {
+  flex-direction: row;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 6px 12px;
+}
+.phone .fx-in small {
+  max-width: none;
+}
+.phone .fx-add {
+  width: 100%;
+}
+.phone .fx-block {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 6px;
-}
-@media (max-width: 760px) {
-  .fx-scene-buttons {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-.fx-scene {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-height: 48px;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--raised);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-}
-.fx-scene small {
-  font-size: 11px;
-  color: var(--muted);
-}
-.fx-scene strong {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fx-scene.unused {
-  background: transparent;
-  color: var(--muted);
-}
-.fx-scene.active {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.fx-scene.active small {
-  color: var(--on-accent);
-}
-.fx-scene-name {
-  display: flex;
+  grid-template-columns: minmax(0, 1fr) 44px 32px;
+  column-gap: 6px;
+  row-gap: 1px;
   align-items: center;
-  gap: 10px;
+  width: auto;
+  height: auto;
+  min-height: 56px;
+  padding: 8px 4px 8px 16px;
+  border-width: 1px;
+  cursor: pointer;
+  touch-action: pan-y;
 }
-.fx-scene-name small {
-  color: var(--muted);
+.phone .fx-block.selected {
+  border-color: var(--border);
+  background: var(--raised);
 }
-.fx-scene-name input {
-  width: 220px;
-  max-width: 100%;
+.phone .fx-block.scene-own {
+  border-color: var(--scene-color);
 }
-.fx-scene-dot {
+.phone .fx-block.drop-here {
+  box-shadow: 0 -4px 0 -1px var(--accent-2);
+}
+.phone .fx-stripe {
   position: absolute;
   top: 8px;
-  right: 10px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
+  bottom: 8px;
+  left: 6px;
+  width: 4px;
+  height: auto;
 }
-.fx-knob {
-  position: relative;
+.phone .fx-block > small,
+.phone .fx-block > strong,
+.phone .fx-detail,
+.phone .fx-scene-note {
+  grid-column: 1;
 }
-.fx-knob.own output {
-  color: var(--accent);
+.phone .fx-block > strong {
+  font-size: 15px;
 }
-.fx-knob-reset {
-  position: absolute;
-  top: 0;
-  right: 4px;
-  width: 22px;
-  height: 22px;
+.phone .fx-led {
+  position: static;
+  grid-column: 2;
+  grid-row: 1 / span 4;
+  width: 36px;
+  height: 36px;
+  justify-self: center;
+}
+.phone .fx-grip {
   display: grid;
+  grid-column: 3;
+  grid-row: 1 / span 4;
   place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
-  cursor: pointer;
+  align-self: stretch;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.phone .fx-scene-dot {
+  display: none;
+}
+.phone .fx-out input[type='number'] {
+  height: 40px;
+}
+.phone .fx-editor-sheet {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
+  z-index: 40;
+  overflow-y: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 0 80px;
+  background: var(--panel);
+}
+.phone .fx-editor-sheet > .fx-sheet-head {
+  padding: 0 12px;
+}
+.phone .fx-editor-sheet .fx-editor {
+  padding: 12px 14px;
+  border-top: 0;
+}
+.phone .fx-editor-head .button,
+.phone .fx-editor-head .icon-button {
+  min-height: 44px;
+}
+.phone .fx-editor-head .icon-button {
+  width: 44px;
+}
+.phone .fx-savebar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
+  z-index: 45;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+}
+.phone .fx-savebar .button,
+.phone .fx-savebar .icon-button {
+  min-height: 44px;
+}
+.phone .fx-savebar .icon-button {
+  width: 44px;
+}
+.phone .fx-savebar-name input {
+  flex-basis: 100%;
+  min-height: 44px;
+}
+.phone .fx-savebar-name .button {
+  flex: 1;
+}
+.phone .sound-tool {
+  padding-bottom: 72px;
+}
+.phone .fx-tile {
+  min-height: 64px;
 }
 
 /* MIDI: presets and scenes. */

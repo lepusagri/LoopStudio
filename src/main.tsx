@@ -3258,7 +3258,17 @@ function App() {
           }}
         />
       </div>
-      {area === 'sound' && <SoundPage onTuner={tunerAvailable ? () => setTunerOpen(true) : undefined} />}
+      {area === 'sound' && (
+        <SoundPage
+          onTuner={tunerAvailable ? () => setTunerOpen(true) : undefined}
+          monitor={sound.monitor}
+          onMonitor={nativeEngine ? sound.toggleMonitor : undefined}
+          onInputs={() => {
+            settingsOpenAt('recording');
+            showSettings();
+          }}
+        />
+      )}
       {tunerOpen && tunerAvailable && (
         <TunerPage
           engine={nativeEngine}

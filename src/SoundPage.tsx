@@ -3,6 +3,7 @@ import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './Secti
 import { SoundTool } from './SoundTool';
 import { t } from './i18n';
 import { TuningForkIcon } from './TunerPage';
+import type { Role } from './sound';
 
 type View = 'chains' | 'library';
 const VIEWS: View[] = ['chains', 'library'];
@@ -10,9 +11,20 @@ const VIEW_KEY = 'loopstudio.sound.section';
 
 /**
  * The Sound area: effect chains for guitar and vocals and the library they draw on. `onTuner`
- * opens the tuner (only while a song is open).
+ * opens the tuner (only while a song is open); `monitor` and `onMonitor` let the chain be heard
+ * live while it is built, `onInputs` opens the input settings.
  */
-export function SoundPage({ onTuner }: { onTuner?: () => void }) {
+export function SoundPage({
+  onTuner,
+  monitor,
+  onMonitor,
+  onInputs,
+}: {
+  onTuner?: () => void;
+  monitor?: Partial<Record<Role, boolean>>;
+  onMonitor?: (role: Role) => void;
+  onInputs?: () => void;
+}) {
   const [view, setView] = useState<View>(() => rememberedArea(VIEW_KEY, VIEWS));
   const items = [
     {
@@ -59,7 +71,7 @@ export function SoundPage({ onTuner }: { onTuner?: () => void }) {
               <p>{current.intro}</p>
             </div>
           </section>
-          <SoundTool active view={current.id} />
+          <SoundTool active view={current.id} monitor={monitor} onMonitor={onMonitor} onInputs={onInputs} />
         </SectionLayout>
       </div>
     </main>

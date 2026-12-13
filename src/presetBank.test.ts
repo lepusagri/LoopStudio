@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest';
 import {
   applyScene,
+  clearScene,
+  copyScene,
   editScene,
   freePlace,
+  insertInScenes,
   guitarBank,
   movePlace,
   moveInScenes,
@@ -98,4 +101,32 @@ it('places from 1 to 99: free ones, moving and swapping, stepping round the bank
   expect(stepBank(all, 'b', 1)?.id).toBe('c');
   expect(stepBank(all, 'c', 1)?.id).toBe('a');
   expect(stepBank(all, undefined, -1)?.id).toBe('c');
+});
+
+it('copies and clears what a scene changes, keeping its name', () => {
+  const scenes = [
+    {},
+    { name: 'Lead', links: [null, { bypass: false, params: { gain: 6 } }], levelDb: 2 },
+    { name: 'Solo' },
+  ];
+  const copied = copyScene(scenes, 2, 3);
+  expect(copied?.[2]).toEqual({
+    name: 'Solo',
+    links: [null, { bypass: false, params: { gain: 6 } }],
+    levelDb: 2,
+  });
+  expect(copied?.[1]?.name).toBe('Lead');
+  expect(clearScene(copied, 2)?.[1]).toEqual({ name: 'Lead' });
+  expect(copyScene(scenes, 2, 1)).toBe(scenes);
+});
+
+it('moves scene changes along when a link goes in before them', () => {
+  const scenes = [{}, { links: [{ bypass: true }, null, { params: { mix: 50 } }] }];
+  expect(insertInScenes(scenes, 1)?.[1]?.links).toEqual([
+    { bypass: true },
+    null,
+    null,
+    { params: { mix: 50 } },
+  ]);
+  expect(insertInScenes(scenes, 3)).toEqual(scenes);
 });
