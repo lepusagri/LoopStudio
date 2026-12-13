@@ -2174,19 +2174,10 @@ function App() {
     if (tab) setSheetRequest({ tab, at: Date.now() });
     setSheetOpen(true);
   }
+  // The phone's full screen button holds only the full screen views; the tuner sits in "More".
   const phoneFullScreen =
     phonePractice && media
       ? [
-          ...(tunerAvailable
-            ? [
-                {
-                  icon: <TuningForkIcon size={22} />,
-                  label: t('Tuner'),
-                  hint: t('Tune your guitar; the input is heard dry, before the effect chain.'),
-                  onClick: () => setTunerOpen(true),
-                },
-              ]
-            : []),
           ...(scoreDocument
             ? [
                 {
@@ -2575,7 +2566,13 @@ function App() {
               .filter(Boolean)
               .join(' · ')}
             onBack={showProjects}
-            onFullScreen={phoneFullScreen.length > 0 ? () => setPhoneMenu('full') : undefined}
+            onFullScreen={
+              phoneFullScreen.length > 1
+                ? () => setPhoneMenu('full')
+                : phoneFullScreen.length === 1
+                  ? phoneFullScreen[0].onClick
+                  : undefined
+            }
             onMenu={() => setPhoneMenu('menu')}
             extra={isTauri() && !webClient ? <MasterButton onError={setMessage} /> : undefined}
           />
@@ -2587,7 +2584,18 @@ function App() {
             phoneMenu === 'full'
               ? [{ title: t('Full screen'), items: phoneFullScreen }]
               : [
-                  { title: t('Full screen'), items: phoneFullScreen },
+                  {
+                    items: tunerAvailable
+                      ? [
+                          {
+                            icon: <TuningForkIcon size={22} />,
+                            label: t('Tuner'),
+                            hint: t('Tune your guitar; the input is heard dry, before the effect chain.'),
+                            onClick: () => setTunerOpen(true),
+                          },
+                        ]
+                      : [],
+                  },
                   {
                     // A browser only practises: preparing and opening files happen on the master.
                     items: webClient
