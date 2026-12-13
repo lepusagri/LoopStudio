@@ -2163,7 +2163,7 @@ function App() {
       projectPath={project?.path}
       externalContext={selectedLoopId ? `loop:${selectedLoopId}` : 'workspace'}
       compact={practiceMode && (scoreFollowsLoop || phone)}
-      trackChips={phone && practiceMode}
+      phoneBar={phone && practiceMode}
       audioOnly={media?.kind === 'audio'}
       key={`${scoreDocument.id}:${scoreVersion}`}
       active={area === 'studio' && !projectTransition.current}

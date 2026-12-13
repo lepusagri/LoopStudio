@@ -616,12 +616,6 @@
 .phone .score-practice .practice-score-bar {
   align-items: center;
 }
-.practice-track-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: 100%;
-}
 .tempo-presets {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

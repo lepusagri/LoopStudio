@@ -82,7 +82,7 @@ export function ScoreStudio({
   selectedTrack,
   onTrackChange,
   compact = false,
-  trackChips = false,
+  phoneBar = false,
   audioOnly = false,
   projectPath,
   externalContext,
@@ -103,8 +103,8 @@ export function ScoreStudio({
   projectPath?: string;
   externalContext?: string;
   compact?: boolean;
-  /** Phone: the tracks as chips to tap instead of a list. */
-  trackChips?: boolean;
+  /** Phone: only the track list, without the hint beside it. */
+  phoneBar?: boolean;
   /** The recording is audio only: the notes follow the song, not a video. */
   audioOnly?: boolean;
   loadLabel?: string;
@@ -414,23 +414,7 @@ export function ScoreStudio({
       {compact ? (
         <div className="practice-score-bar">
           <span className="practice-score-track">
-            {doc.tracks.length > 1 && trackChips ? (
-              <span className="practice-track-chips" role="group" aria-label={t('Track')}>
-                {doc.tracks.map((item) => (
-                  <button
-                    key={item.id}
-                    className={`phone-chip ${item.id === track ? 'on' : ''}`}
-                    aria-pressed={item.id === track}
-                    onClick={() => {
-                      setTrack(item.id);
-                      onTrackChange?.(item.id);
-                    }}
-                  >
-                    {item.name}
-                  </button>
-                ))}
-              </span>
-            ) : doc.tracks.length > 1 ? (
+            {doc.tracks.length > 1 ? (
               <select
                 aria-label={t('Track')}
                 value={track}
@@ -449,7 +433,7 @@ export function ScoreStudio({
             ) : (
               (doc.tracks.find((item) => item.id === track)?.name ?? doc.name)
             )}{' '}
-            {!trackChips && <> · {audioOnly ? t('follows the song') : t('follows the video')}</>}
+            {!phoneBar && <> · {audioOnly ? t('follows the song') : t('follows the video')}</>}
           </span>
           <SoloMenu doc={doc} ownTrack={track} />
         </div>
