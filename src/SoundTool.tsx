@@ -234,18 +234,34 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
     const paths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
     return paths.map((path) => ({ path }));
   }
-  const chooseFile = (index: number, slot: string, kind: LibraryKind) =>
-    run(async () => {
-      const [picked] = await pickLibraryFiles(kind, false);
-      if (!picked) return;
+  /**
+   * Chooses files without locking the page: a chooser that never reports back (iOS after a
+   * cancel) must not leave the buttons disabled. Only the import itself counts as busy.
+   */
+  async function pickFiles(kind: LibraryKind, multiple: boolean) {
+    setError('');
+    try {
+      return await pickLibraryFiles(kind, multiple);
+    } catch (e) {
+      setError(String(e));
+      return [];
+    }
+  }
+  const chooseFile = async (index: number, slot: string, kind: LibraryKind) => {
+    const [picked] = await pickFiles(kind, false);
+    if (!picked) return;
+    await run(async () => {
       const item = await importToLibrary(picked.path, kind, picked.name);
       changeLink(index, { files: { ...chain.links[index].files, [slot]: item.file } });
     });
+  };
   /** Imports every chosen file; one that cannot be read does not stop the others. */
-  const importOnly = (kind: LibraryKind) =>
-    run(async () => {
+  const importOnly = async (kind: LibraryKind) => {
+    const chosen = await pickFiles(kind, true);
+    if (!chosen.length) return;
+    await run(async () => {
       const failed: string[] = [];
-      for (const picked of await pickLibraryFiles(kind, true)) {
+      for (const picked of chosen) {
         try {
           await importToLibrary(picked.path, kind, picked.name);
         } catch (e) {
@@ -255,6 +271,7 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
       }
       if (failed.length) throw new Error(failed.join('\n'));
     });
+  };
 
   const recorded = fx.settings?.inputs ?? [0];
   const inputLabel = (channel: number) =>

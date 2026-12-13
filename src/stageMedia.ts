@@ -44,16 +44,42 @@ export async function pickAndStage(accept: string): Promise<{ path: string; name
   return first ?? null;
 }
 
-/** Like `pickAndStage`, but the chooser may take several files; staged one after the other. */
+/**
+ * Like `pickAndStage`, but the chooser may take several files; staged one after the other.
+ * Always settles: iOS reports neither a cancelled chooser nor, for an input outside the page,
+ * always the choice, so the input sits in the page and a return without a choice counts as none.
+ */
 export function pickAndStageMany(accept: string, multiple = true): Promise<{ path: string; name: string }[]> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = multiple;
+    input.hidden = true;
     const filter = accept && fileAccept(accept);
     if (filter) input.accept = filter;
+    let settled = false;
+    let fallback: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      settled = true;
+      if (fallback) clearTimeout(fallback);
+      window.removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
+      input.remove();
+    };
+    // Back on the page: the choice, if any, follows within a moment.
+    const back = () => {
+      if (document.visibilityState !== 'visible' || settled) return;
+      if (fallback) clearTimeout(fallback);
+      fallback = setTimeout(() => {
+        if (settled || input.files?.length) return;
+        finish();
+        resolve([]);
+      }, 1500);
+    };
     input.addEventListener('change', () => {
+      if (settled) return;
       const files = [...(input.files ?? [])];
+      finish();
       void (async () => {
         const staged: { path: string; name: string }[] = [];
         for (const file of files)
@@ -63,7 +89,18 @@ export function pickAndStageMany(accept: string, multiple = true): Promise<{ pat
         reject(error instanceof Error ? error : new Error(String(error))),
       );
     });
-    input.addEventListener('cancel', () => resolve([]));
+    input.addEventListener('cancel', () => {
+      if (settled) return;
+      finish();
+      resolve([]);
+    });
+    document.body.appendChild(input);
+    // Listened to only after the chooser opened, so the click itself does not count as a return.
+    setTimeout(() => {
+      if (settled) return;
+      window.addEventListener('focus', back);
+      document.addEventListener('visibilitychange', back);
+    }, 300);
     input.click();
   });
 }
