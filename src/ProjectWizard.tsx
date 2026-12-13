@@ -210,12 +210,15 @@ export function ProjectWizard({
           ? { name, source, parent, inheritCurrent: false, mediaName: localFile, sessionKey }
           : { name, source, parent, inheritCurrent: false, sessionKey };
     if (await onCreate(input)) {
-      setDraft(lyrics);
+      // A new project starts with an empty field; a taken-over session keeps its lyrics. (`lyrics`
+      // is still the studio's state from before the project was opened.)
+      setDraft(inherit ? lyrics : '');
       setStep(3);
     }
   }
+  /** Lyrics entered here replace the project's; an empty field leaves them as they are. */
   function keepLyrics() {
-    if (draft !== lyrics) onLyrics(draft.slice(0, MAX_LYRICS_LENGTH));
+    if (draft.trim() && draft !== lyrics) onLyrics(draft.slice(0, MAX_LYRICS_LENGTH));
   }
   async function chooseScore(file: File) {
     setScoreFile({ name: file.name, state: 'loading' });
