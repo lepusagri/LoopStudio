@@ -1411,9 +1411,11 @@ export const de: Record<string, string> = {
   'Move later': 'Nach hinten',
   'Remove {name}': '{name} entfernen',
   'Default ({name})': 'Standard ({name})',
-  Range: 'Bereich',
-  '{role} sound': 'Sound {role}',
   'whole song': 'ganzer Song',
+  'Sound for': 'Klang für',
+  'No {role} presets yet – make them on the Sound page.':
+    'Noch keine Presets für {role} – auf der Klang-Seite anlegen.',
+  'Open the Sound page': 'Klang-Seite öffnen',
   'Default {role} sound': 'Standard-Sound {role}',
   '{role} sound of {loop}': 'Sound {role} für {loop}',
   'No loops yet. Each loop can have its own sound.':

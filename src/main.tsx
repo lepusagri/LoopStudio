@@ -3100,6 +3100,7 @@ function App() {
                 onLoop={setLoopSound}
                 onProjectScene={(n) => setProjectSound((old) => withScene(old, n))}
                 onLoopScene={setLoopScene}
+                onOpenSound={isTauri() ? () => setArea('sound') : undefined}
               />
             </Fold>
           )}

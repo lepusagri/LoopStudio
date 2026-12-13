@@ -1,5 +1,6 @@
+import { useState, type ReactNode } from 'react';
 import { formatTime, type Loop } from './music';
-import { roleName, soundFor, type LoopSound, type Preset, type Role } from './sound';
+import { ROLES, roleName, soundFor, type LoopSound, type Preset, type Role } from './sound';
 import { presetLabel, sceneLabel, usedScenes } from './presetBank';
 import { t } from './i18n';
 
@@ -12,11 +13,24 @@ type Props = {
   onLoop: (loopId: string, role: Role, id: string | null) => void;
   onProjectScene: (n: number) => void;
   onLoopScene: (loopId: string, n: number) => void;
+  /** Opens the Sound page, to make presets; none where it does not exist. */
+  onOpenSound?: () => void;
 };
 
+const ROLE_KEY = 'loopstudio.loopSound.role';
+
+function storedRole(): Role {
+  try {
+    return localStorage.getItem(ROLE_KEY) === 'vocals' ? 'vocals' : 'guitar';
+  } catch {
+    return 'guitar';
+  }
+}
+
 /**
- * Preparation: the presets per loop, the guitar preset's scene, and the project's default for
- * loops without their own.
+ * Preparation: the presets per loop for one role at a time (guitar with the preset's scene), and
+ * the project's default for loops without their own. One row per loop: name and range, then the
+ * choice; on a phone the choice goes below.
  */
 export function LoopSoundTable({
   loops,
@@ -27,9 +41,21 @@ export function LoopSoundTable({
   onLoop,
   onProjectScene,
   onLoopScene,
+  onOpenSound,
 }: Props) {
+  const [role, setRole] = useState<Role>(storedRole);
+  const chooseRole = (next: Role) => {
+    setRole(next);
+    try {
+      localStorage.setItem(ROLE_KEY, next);
+    } catch {
+      // Not kept; the choice still holds for now.
+    }
+  };
+  const ofRole = presets.filter((preset) => preset.role === role);
+  const name = roleName(role);
+
   const choice = (
-    role: Role,
     value: string | undefined,
     fallback: string | undefined,
     onChange: (id: string | null) => void,
@@ -49,17 +75,15 @@ export function LoopSoundTable({
             ? t('No effects')
             : t('Default ({name})', { name: fallbackName ?? t('No effects') })}
         </option>
-        {presets
-          .filter((preset) => preset.role === role)
-          .map((preset) => (
-            <option key={preset.id} value={preset.id}>
-              {presetLabel(preset)}
-            </option>
-          ))}
+        {ofRole.map((preset) => (
+          <option key={preset.id} value={preset.id}>
+            {presetLabel(preset)}
+          </option>
+        ))}
       </select>
     );
   };
-  /** The scenes of the guitar preset that `sound` ends up with. */
+  /** The scenes of the guitar preset that `sound` ends up with; nothing with fewer than two. */
   const sceneChoice = (
     sound: LoopSound,
     own: number | undefined,
@@ -68,7 +92,7 @@ export function LoopSoundTable({
   ) => {
     const preset = presets.find((p) => p.id === sound.guitar && p.role === 'guitar');
     const scenes = usedScenes(preset);
-    if (scenes.length < 2) return <span className="muted">–</span>;
+    if (scenes.length < 2) return null;
     return (
       <select
         aria-label={label}
@@ -84,76 +108,93 @@ export function LoopSoundTable({
       </select>
     );
   };
-  const guitar = roleName('guitar'),
-    vocals = roleName('vocals');
+  const row = (
+    key: string,
+    title: string,
+    range: string,
+    classes: string,
+    preset: ReactNode,
+    scene: ReactNode,
+  ) => (
+    <li key={key} className={`loop-sound-row ${classes}`}>
+      <span className="loop-sound-name">
+        <strong>{title}</strong>
+        <small>{range}</small>
+      </span>
+      <span className="loop-sound-choice">
+        {preset}
+        {scene}
+      </span>
+    </li>
+  );
+
   return (
     <div className="loop-sound">
-      <div className="loop-sound-row head">
-        <span>{t('Loop')}</span>
-        <span>{t('Range')}</span>
-        <span>{t('{role} sound', { role: guitar })}</span>
-        <span>{t('Scene')}</span>
-        <span>{t('{role} sound', { role: vocals })}</span>
-      </div>
-      <div className="loop-sound-row default">
-        <strong>{t('Project default')}</strong>
-        <span className="muted">{t('whole song')}</span>
-        <span>
-          {choice(
-            'guitar',
-            projectSound?.guitar,
-            undefined,
-            (id) => onProject('guitar', id),
-            t('Default {role} sound', { role: guitar }),
-          )}
-        </span>
-        <span>
-          {sceneChoice(projectSound ?? {}, projectSound?.scene, onProjectScene, t('Default scene'))}
-        </span>
-        <span>
-          {choice(
-            'vocals',
-            projectSound?.vocals,
-            undefined,
-            (id) => onProject('vocals', id),
-            t('Default {role} sound', { role: vocals }),
-          )}
-        </span>
-      </div>
-      {loops.map((loop) => (
-        <div key={loop.id} className={`loop-sound-row ${loop.id === selectedLoopId ? 'selected' : ''}`}>
-          <span>{loop.name}</span>
-          <span className="muted">
-            {formatTime(loop.start)}–{formatTime(loop.end)}
-          </span>
-          <span>
-            {choice(
-              'guitar',
-              loop.sound?.guitar,
-              projectSound?.guitar ?? '',
-              (id) => onLoop(loop.id, 'guitar', id),
-              t('{role} sound of {loop}', { role: guitar, loop: loop.name }),
-            )}
-          </span>
-          <span>
-            {sceneChoice(
-              soundFor(loop.sound, projectSound),
-              loop.sound?.scene,
-              (n) => onLoopScene(loop.id, n),
-              t('Scene of {loop}', { loop: loop.name }),
-            )}
-          </span>
-          <span>
-            {choice(
-              'vocals',
-              loop.sound?.vocals,
-              projectSound?.vocals ?? '',
-              (id) => onLoop(loop.id, 'vocals', id),
-              t('{role} sound of {loop}', { role: vocals, loop: loop.name }),
-            )}
-          </span>
+      <div className="loop-sound-head">
+        <div role="tablist" aria-label={t('Sound for')} className="sound-tabs">
+          {ROLES.map((r) => (
+            <button
+              key={r}
+              role="tab"
+              aria-selected={r === role}
+              className={r === role ? 'active' : ''}
+              onClick={() => chooseRole(r)}
+            >
+              {roleName(r)}
+            </button>
+          ))}
         </div>
-      ))}
+      </div>
+      {ofRole.length === 0 ? (
+        <div className="loop-sound-empty">
+          <span className="muted">
+            {t('No {role} presets yet – make them on the Sound page.', { role: name })}
+          </span>
+          {onOpenSound && (
+            <button className="button subtle small" onClick={onOpenSound}>
+              {t('Open the Sound page')}
+            </button>
+          )}
+        </div>
+      ) : (
+        <ul className="loop-sound-list">
+          {row(
+            'default',
+            t('Project default'),
+            t('whole song'),
+            'default',
+            choice(
+              projectSound?.[role],
+              undefined,
+              (id) => onProject(role, id),
+              t('Default {role} sound', { role: name }),
+            ),
+            role === 'guitar' &&
+              sceneChoice(projectSound ?? {}, projectSound?.scene, onProjectScene, t('Default scene')),
+          )}
+          {loops.map((loop) =>
+            row(
+              loop.id,
+              loop.name,
+              `${formatTime(loop.start)}–${formatTime(loop.end)}`,
+              loop.id === selectedLoopId ? 'selected' : '',
+              choice(
+                loop.sound?.[role],
+                projectSound?.[role] ?? '',
+                (id) => onLoop(loop.id, role, id),
+                t('{role} sound of {loop}', { role: name, loop: loop.name }),
+              ),
+              role === 'guitar' &&
+                sceneChoice(
+                  soundFor(loop.sound, projectSound),
+                  loop.sound?.scene,
+                  (n) => onLoopScene(loop.id, n),
+                  t('Scene of {loop}', { loop: loop.name }),
+                ),
+            ),
+          )}
+        </ul>
+      )}
       {loops.length === 0 && (
         <small className="muted">{t('No loops yet. Each loop can have its own sound.')}</small>
       )}
