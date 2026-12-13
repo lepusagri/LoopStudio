@@ -2357,6 +2357,11 @@ function App() {
           toScore={scoreTimeOf}
           semitones={semitones}
           onSeek={seek}
+          playing={playing}
+          onPlayPause={() => void playPause()}
+          onSkip={(delta) => seek(clock.get() + delta)}
+          looping={looping}
+          onLoop={loopValid ? () => !masterControls() && setLooping(!looping) : undefined}
           onClose={closeLyricsView}
         />
       )}
