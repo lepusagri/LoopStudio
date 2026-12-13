@@ -419,6 +419,35 @@
 .fx-bank-item.free {
   color: var(--muted);
 }
+.fx-bank-item.add {
+  border-style: dashed;
+  border-color: var(--border);
+}
+.fx-bank-new {
+  justify-content: center;
+}
+.fx-bank-loose {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.fx-bank-loose > small {
+  color: var(--muted);
+}
+.fx-bank-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fx-bank-row .fx-bank-item {
+  flex: 1;
+  min-width: 0;
+}
+.fx-bank-row .button {
+  flex: none;
+}
 .fx-bank-no {
   width: 24px;
   font-family: var(--font-head);
@@ -448,6 +477,95 @@
   font-variant-numeric: tabular-nums;
   color: var(--accent);
   padding: 0 4px;
+}
+
+/* "Save the changes?" before another preset is shown. */
+.fx-leave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+.fx-leave > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* iPhone upright: one column, everything full width and big enough for a thumb. */
+.phone .sound-columns {
+  flex-direction: column;
+  align-items: stretch;
+}
+.phone .fx-bank {
+  max-width: none;
+  flex: none;
+}
+.phone .fx-bank-list {
+  max-height: 240px;
+}
+.phone .fx-bank-item {
+  min-height: 44px;
+  font-size: 15px;
+}
+.phone .fx-bank-new,
+.phone .fx-bank-row .button,
+.phone .fx-bank-place .button {
+  min-height: 44px;
+}
+.phone .fx-rack-head {
+  padding: 10px 12px;
+}
+.phone .fx-rack-head .sound-tabs,
+.phone .fx-preset,
+.phone .fx-rack-head .sound-inline,
+.phone .fx-rack-actions {
+  width: 100%;
+}
+.phone .fx-preset label {
+  flex: 1;
+  min-width: 0;
+}
+.phone .fx-preset select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.phone .fx-preset .icon-button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.phone .fx-rack-actions {
+  margin-left: 0;
+}
+.phone .fx-rack-actions > .button,
+.phone .fx-rack-actions .sound-inline .button {
+  flex: 1;
+  min-height: 44px;
+}
+.phone .fx-rack-actions .sound-inline {
+  width: 100%;
+  flex-wrap: wrap;
+}
+.phone .fx-rack-actions .sound-inline input {
+  flex: 1 1 100%;
+  min-height: 44px;
+}
+.phone .fx-leave {
+  flex-direction: column;
+  align-items: stretch;
+}
+.phone .fx-leave > div {
+  flex-wrap: nowrap;
+}
+.phone .fx-leave > div .button {
+  flex: 1;
+  min-height: 44px;
 }
 
 /* Scenes of the guitar preset. */

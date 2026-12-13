@@ -110,6 +110,8 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
   const [sceneDrafts, setSceneDrafts] = useState<Partial<Record<Role, { scenes: Scene[] | undefined }>>>({});
   /** The place a new guitar chain gets when it is saved (chosen in the bank). */
   const [newPlace, setNewPlace] = useState<number | undefined>();
+  /** A change of preset waiting for the answer to "save the changes?". */
+  const [pending, setPending] = useState<(() => void) | null>(null);
   const presets =
     role === 'guitar' ? guitarBank(fx.presets) : fx.presets.filter((preset) => preset.role === role);
   const preset = presets.find((p) => p.id === presetId[role]) ?? null;
@@ -185,13 +187,16 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
   const move = (index: number, by: number) => moveTo(index, index + by);
   const chosen = Math.min(selected, Math.max(0, chain.links.length - 1));
 
-  async function run(work: () => Promise<void>) {
+  /** Runs `work` with the page locked; false when it failed (the error is shown). */
+  async function run(work: () => Promise<void>): Promise<boolean> {
     setBusy(true);
     setError('');
     try {
       await work();
+      return true;
     } catch (e) {
       setError(String(e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -295,10 +300,41 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
     setSceneNo(1);
     setNewPlace(undefined);
   };
-  const stepPreset = (by: number) => {
+  /** Leaving the shown chain: with unsaved changes only after asking. */
+  const leave = (action: () => void) => (dirty ? setPending(() => action) : action());
+  const pick = (id: string) => leave(() => choosePreset(id));
+  /** An empty chain; on guitar on `place`, else on the lowest free place. */
+  const startNew = (place?: number) =>
+    leave(() => {
+      choosePreset(undefined);
+      if (role === 'guitar') setNewPlace(place ?? freePlace(fx.presets));
+    });
+  /** The arrows go through the saved presets; from a new chain, on from its place. */
+  const stepPreset = (by: 1 | -1) => {
     if (!presets.length) return;
-    const next = presetIndex < 0 ? (by > 0 ? 0 : presets.length - 1) : presetIndex + by;
-    choosePreset(presets[(next + presets.length) % presets.length].id);
+    let next = presetIndex >= 0 ? (presetIndex + by + presets.length) % presets.length : -1;
+    if (next < 0) {
+      const at = role === 'guitar' ? (newPlace ?? 0) : 0;
+      const places = presets.map((p) => p.number ?? PLACES + 1);
+      if (by > 0) next = places.findIndex((n) => n > at);
+      else for (let i = places.length - 1; i >= 0 && next < 0; i--) if (places[i] < at) next = i;
+      if (next < 0) next = by > 0 ? 0 : presets.length - 1;
+    }
+    pick(presets[next].id);
+  };
+  /** The answer to "save the changes?". */
+  const answer = (choice: 'save' | 'discard' | 'cancel') => {
+    const action = pending;
+    setPending(null);
+    if (choice === 'discard') action?.();
+    else if (choice === 'save') {
+      // A new chain needs a name first; the change of preset then waits for the next try.
+      if (preset)
+        void save(preset.name, preset.id).then((saved) => {
+          if (saved) action?.();
+        });
+      else setNaming('');
+    }
   };
   const libraryName = (link: LinkSpec) => {
     if (link.kind === 'pitch') return pitchSummary(link.params);
@@ -370,11 +406,8 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
             current={preset}
             newPlace={preset ? undefined : newPlace}
             busy={busy}
-            onPick={(id) => choosePreset(id)}
-            onFree={(n) => {
-              choosePreset(undefined);
-              setNewPlace(n);
-            }}
+            onPick={pick}
+            onNew={startNew}
             onPlace={(target, to) => void place(target, to)}
           />
         )}
@@ -417,9 +450,13 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
                 <small>{t('Preset')}</small>
                 <select
                   value={preset?.id ?? ''}
-                  onChange={(event) => choosePreset(event.target.value || undefined)}
+                  onChange={(event) => event.target.value && pick(event.target.value)}
                 >
-                  <option value="">{t('New chain')}</option>
+                  {!preset && (
+                    <option value="" disabled>
+                      {t('New chain')}
+                    </option>
+                  )}
                   {presets.map((p) => (
                     <option key={p.id} value={p.id}>
                       {presetLabel(p)}
@@ -439,6 +476,18 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
               >
                 <ChevronRight size={16} />
               </button>
+              {/* On guitar the bank beside has this as a button with text. */}
+              {role !== 'guitar' && (
+                <button
+                  className="icon-button"
+                  disabled={busy}
+                  aria-label={t('New preset')}
+                  title={t('New preset')}
+                  onClick={() => startNew()}
+                >
+                  <Plus size={16} />
+                </button>
+              )}
             </div>
             <label className="sound-inline">
               <span>{t('Input')}</span>
@@ -519,6 +568,27 @@ export function SoundTool({ active, view }: { active: boolean; view: 'chains' | 
               )}
             </div>
           </div>
+
+          {pending && (
+            <div className="fx-leave" role="alertdialog" aria-label={t('Unsaved changes')}>
+              <span>
+                {preset
+                  ? t('Save the changes to “{name}”?', { name: preset.name })
+                  : t('Save the new chain first?')}
+              </span>
+              <div>
+                <button className="button light small" disabled={busy} onClick={() => answer('save')}>
+                  {preset ? t('Save') : t('Name and save…')}
+                </button>
+                <button className="button subtle small" onClick={() => answer('discard')}>
+                  {t('Discard')}
+                </button>
+                <button className="button subtle small" onClick={() => answer('cancel')}>
+                  {t('Cancel')}
+                </button>
+              </div>
+            </div>
+          )}
 
           {role === 'guitar' && (
             <SceneBar
@@ -1097,14 +1167,17 @@ function LinkEditor({
   );
 }
 
-/** The guitar presets by place, 1 to 99; a place is changed or swapped here. */
+/**
+ * The guitar presets by place, 1 to 99: picks one, starts a new one on a free place, and changes
+ * or swaps places. Presets without a place stand apart; a MIDI program change cannot call them.
+ */
 function PresetBank({
   presets,
   current,
   newPlace,
   busy,
   onPick,
-  onFree,
+  onNew,
   onPlace,
 }: {
   presets: Preset[];
@@ -1113,7 +1186,8 @@ function PresetBank({
   newPlace: number | undefined;
   busy: boolean;
   onPick: (id: string) => void;
-  onFree: (place: number) => void;
+  /** A new chain, on this place or the lowest free one. */
+  onNew: (place?: number) => void;
   onPlace: (preset: Preset, to: number) => void;
 }) {
   const [all, setAll] = useState(false);
@@ -1121,6 +1195,9 @@ function PresetBank({
   const bank = guitarBank(presets);
   const byPlace = new Map<number, Preset>();
   for (const p of bank) if (p.number) byPlace.set(p.number, p);
+  /** The lowest place neither taken nor held by the new chain. */
+  let free: number | undefined;
+  for (let n = 1; n <= PLACES && free === undefined; n++) if (!byPlace.has(n) && n !== newPlace) free = n;
   const places = all ? Array.from({ length: PLACES }, (_, i) => i + 1) : [...byPlace.keys()];
   if (!all && newPlace && !byPlace.has(newPlace)) places.push(newPlace);
   places.sort((x, y) => x - y);
@@ -1135,6 +1212,13 @@ function PresetBank({
         <strong>{t('Guitar presets')}</strong>
         <small>{t('{count} of 99 used', { count: byPlace.size })}</small>
       </div>
+      <button
+        className="button light small fx-bank-new"
+        disabled={busy || free === undefined}
+        onClick={() => onNew(free)}
+      >
+        <Plus size={14} /> {t('New preset')}
+      </button>
       <label className="fx-bank-show">
         <small>{t('Show')}</small>
         <select value={all ? 'all' : 'used'} onChange={(event) => setAll(event.target.value === 'all')}>
@@ -1151,7 +1235,8 @@ function PresetBank({
               <button
                 className={['fx-bank-item', mine ? 'current' : '', p ? '' : 'free'].join(' ')}
                 aria-current={mine ? 'true' : undefined}
-                onClick={() => (p ? onPick(p.id) : onFree(n))}
+                disabled={busy}
+                onClick={() => (p ? onPick(p.id) : onNew(n))}
               >
                 <span className="fx-bank-no">{two(n)}</span>
                 <span>{p ? p.name : n === newPlace ? t('New chain') : t('free')}</span>
@@ -1159,19 +1244,46 @@ function PresetBank({
             </li>
           );
         })}
-        {loose.map((p) => (
-          <li key={p.id}>
-            <button
-              className={['fx-bank-item', p.id === current?.id ? 'current' : ''].join(' ')}
-              aria-current={p.id === current?.id ? 'true' : undefined}
-              onClick={() => onPick(p.id)}
-            >
-              <span className="fx-bank-no">–</span>
-              <span>{p.name}</span>
+        {/* Among the places in use, always a way to a free one. */}
+        {!all && free !== undefined && (
+          <li>
+            <button className="fx-bank-item free add" disabled={busy} onClick={() => onNew(free)}>
+              <span className="fx-bank-no">{two(free)}</span>
+              <span>{t('+ free – new preset here')}</span>
             </button>
           </li>
-        ))}
+        )}
       </ol>
+      {loose.length > 0 && (
+        <div className="fx-bank-loose">
+          <small>{t('Without MIDI place')}</small>
+          <ol className="fx-bank-list">
+            {loose.map((p) => (
+              <li key={p.id} className="fx-bank-row">
+                <button
+                  className={['fx-bank-item', p.id === current?.id ? 'current' : ''].join(' ')}
+                  aria-current={p.id === current?.id ? 'true' : undefined}
+                  disabled={busy}
+                  onClick={() => onPick(p.id)}
+                >
+                  <span className="fx-bank-no">–</span>
+                  <span>{p.name}</span>
+                </button>
+                {free !== undefined && (
+                  <button
+                    className="button subtle small"
+                    disabled={busy}
+                    title={t('Puts “{name}” on place {number}.', { name: p.name, number: free })}
+                    onClick={() => onPlace(p, free)}
+                  >
+                    {t('Give place')}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {current &&
         (placing === null ? (
           <button
@@ -1194,6 +1306,7 @@ function PresetBank({
             <input
               autoFocus
               type="number"
+              inputMode="numeric"
               min={1}
               max={PLACES}
               aria-label={t('Place (1–99)')}
@@ -1217,7 +1330,6 @@ function PresetBank({
     </aside>
   );
 }
-
 /** Scenes 1 to 8 of the guitar preset: which one is shown and heard, and its name. */
 function SceneBar({
   scenes,
