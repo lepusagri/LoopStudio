@@ -107,8 +107,6 @@ export const de: Record<string, string> = {
     'Ein PDF wird einzeln erkannt; weitere Dateien wurden nicht übernommen.',
   'A project contains a .loopstudio file and its media and notes folders. To move or back it up, take the whole project folder. Changes in the practice room are saved automatically.':
     'Ein Projekt enthält eine .loopstudio-Datei und die zugehörigen Medien- und Notenordner. Zum Verschieben oder Sichern den gesamten Projektordner mitnehmen. Änderungen im Übungsraum werden automatisch gespeichert.',
-  'A project folder is created in the target folder and the recording is copied into it. Existing loops of this recording are taken over.':
-    'Im Zielordner wird ein eigener Projektordner angelegt. Die Aufnahme wird hineinkopiert. Vorhandene Loops dieser Aufnahme werden übernommen.',
   'A score editor is already open.': 'Ein Noteneditor ist bereits geöffnet.',
   'A: {a} s · B: {b} s · length: {length} s': 'A: {a} s · B: {b} s · Länge: {length} s',
   'Acoustic sketch': 'Akustische Skizze',
@@ -140,7 +138,6 @@ export const de: Record<string, string> = {
   'At most eight clips per PDF.': 'Maximal acht Ausschnitte pro PDF.',
   'At most {pages} pages; extra pages were not taken over.':
     'Maximal {pages} Seiten; überzählige Seiten wurden nicht übernommen.',
-  'Audio / video file': 'Audio-/Videodatei',
   'Audio could not be enabled.': 'Audio konnte nicht aktiviert werden.',
   'Audio engine (beta)': 'Audio-Engine (Beta)',
   'Automatic analysis is available in the desktop app.':
@@ -179,7 +176,6 @@ export const de: Record<string, string> = {
   'Choose GuitarPro.exe': 'GuitarPro.exe auswählen',
   'Choose PDF / image': 'PDF / Bild auswählen',
   'Choose photo / scan': 'Foto / Scan auswählen',
-  'Choose recording': 'Aufnahme auswählen',
   'Choose tab image': 'Tab-Bild auswählen',
   'Choose the original file of the current recording': 'Originaldatei der aktuellen Aufnahme auswählen',
   'Choose video': 'Video auswählen',
@@ -358,7 +354,6 @@ export const de: Record<string, string> = {
   'Native analysis not ready yet. Run build-local.ps1 and setup-analysis.ps1 in the project folder.':
     'Native Analyse noch nicht bereit. build-local.ps1 und setup-analysis.ps1 im Projektordner ausführen.',
   'New note': 'Neue Note',
-  'New practice project': 'Neues Übungsprojekt',
   'New project': 'Neues Projekt',
   'New working copy': 'Neue Arbeitskopie',
   Next: 'Weiter',
@@ -1887,4 +1882,51 @@ export const de: Record<string, string> = {
   '{count} anchors': '{count} Anker',
   '{count} anchors set by hand': '{count} Anker von Hand',
   '{count} bars placed': '{count} Takte zugeordnet',
+  // New-project wizard
+  Project: 'Projekt',
+  'Audio or video': 'Audio oder Video',
+  optional: 'optional',
+  'Finish: to the editor': 'Fertig: zum Editor',
+  'Import Guitar Pro or MIDI': 'Guitar Pro oder MIDI importieren',
+  'Choose a file; the notes are then synced with the recording automatically.':
+    'Datei wählen; die Noten werden danach automatisch mit der Aufnahme synchronisiert.',
+  'Choose a file; sync it with the recording on the Notes page.':
+    'Datei wählen; synchronisiert wird sie auf der Seite „Noten“.',
+  'Work out the instruments': 'Instrumente heraushören',
+  'Separates the whole song into tracks for the mixer and suggests notes for you to check. Starts on the Notes page.':
+    'Trennt den ganzen Song in Spuren für den Mixer und schlägt Noten vor, die du prüfst. Startet auf der Seite „Noten“.',
+  'desktop only': 'nur PC',
+  Later: 'Später',
+  'Go on without notes. Loops and lyrics work without them too.':
+    'Ohne Noten weiter. Loops und Songtext funktionieren auch so.',
+  'Step {n} of 4': 'Schritt {n} von 4',
+  Steps: 'Schritte',
+  'What should the project be called?': 'Wie soll das Projekt heißen?',
+  'Usually the song title. It shows in the project list and in setlists.':
+    'Meist der Songtitel. Er steht in der Projektliste und in Setlists.',
+  'Which recording do you want to practise?': 'Welche Aufnahme willst du üben?',
+  'The recording open in the studio, with its loops, lyrics and notes.':
+    'Die Aufnahme, die im Studio offen ist, mit ihren Loops, dem Songtext und den Noten.',
+  'Audio or video. The file is copied into the project; the original stays unchanged.':
+    'Audio oder Video. Die Datei wird ins Projekt kopiert, das Original bleibt unverändert.',
+  'Current recording': 'Aktuelle Aufnahme',
+  'Add lyrics': 'Songtext hinzufügen',
+  'Paste the text, load a file or search LRCLIB. Without time markers, LoopStudio can set them.':
+    'Text einfügen, eine Datei laden oder in LRCLIB suchen. Fehlen die Zeitmarken, kann LoopStudio sie setzen.',
+  '{count} lines': '{count} Zeilen',
+  'Lyrics taken over without markers.': 'Songtext ohne Zeitmarken übernommen.',
+  'Then sync automatically': 'Danach automatisch synchronisieren',
+  'The first time, a speech model is downloaded (356 MB, licence CC BY-NC 4.0, non-commercial use only). The sync runs on the Lyrics page.':
+    'Beim ersten Mal wird ein Sprachmodell geladen (356 MB, Lizenz CC BY-NC 4.0, nur nicht-kommerziell). Die Synchronisation läuft auf der Seite „Songtext“.',
+  'The lyrics already have time markers; no sync needed.':
+    'Der Songtext hat schon Zeitmarken; synchronisieren ist nicht nötig.',
+  'Add notes': 'Noten hinzufügen',
+  'Notes belong to the whole song. You can change them on the Notes page at any time.':
+    'Noten gelten für den ganzen Song. Auf der Seite „Noten“ kannst du sie jederzeit ändern.',
+  'Choose another file': 'Andere Datei wählen',
+  'Choose score file': 'Notendatei wählen',
+  loaded: 'geladen',
+  'The project is created with this step.': 'Mit diesem Schritt wird das Projekt angelegt.',
+  'Project created. Lyrics can also be added later.': 'Projekt angelegt. Songtext geht auch später.',
+  'Then the editor opens.': 'Danach öffnet sich der Editor.',
 };

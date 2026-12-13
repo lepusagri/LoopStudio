@@ -27,7 +27,8 @@ import {
   type AlignSource,
 } from './lyricsAlign';
 import { LrclibSearch } from './LrclibSearch';
-import { decodeSongFile, looksLikeUltraStar, parseUltraStar } from './ultrastar';
+import { readLyricsFile } from './lyricsFile';
+import { takeStart } from './wizardStart';
 import { t } from './i18n';
 import { fileAccept } from './platform';
 
@@ -178,6 +179,19 @@ export function LyricsPanel({
   useEffect(() => {
     tapRef.current = sync?.cursor ? tap : null;
   });
+  // The new-project wizard can ask for the automatic sync; it starts once the audio is known.
+  const latestAutoSync = useRef(autoSync);
+  useEffect(() => {
+    latestAutoSync.current = autoSync;
+  });
+  const canStart = !!alignSource && summary.lines > 0 && !summary.synced;
+  useEffect(() => {
+    if (!canStart) return;
+    const timer = setTimeout(() => {
+      if (takeStart('lyrics')) void latestAutoSync.current();
+    });
+    return () => clearTimeout(timer);
+  }, [canStart]);
   useEffect(
     () => () => {
       tapRef.current = null;
@@ -286,32 +300,13 @@ export function LyricsPanel({
             e.target.value = '';
             if (!chosen) return;
             if (lyrics.trim() && !window.confirm(t('Replace the current lyrics?'))) return;
-            const text = decodeSongFile(await chosen.arrayBuffer());
             setNotice('');
-            if (!looksLikeUltraStar(text)) {
-              onLyrics(text.slice(0, MAX_LYRICS_LENGTH));
-              return;
-            }
             try {
-              const song = parseUltraStar(text);
-              onLyrics(serializeLyrics(song.lines, song.melody).slice(0, MAX_LYRICS_LENGTH));
-              setNotice(
-                (song.voices === 2
-                  ? t('UltraStar duet imported: {lines} lines, {notes} notes, two voices.', {
-                      lines: song.lines.length,
-                      notes: song.melody.length,
-                    })
-                  : t('UltraStar file imported: {lines} lines, {notes} notes.', {
-                      lines: song.lines.length,
-                      notes: song.melody.length,
-                    })) +
-                  ' ' +
-                  t(
-                    'Its times belong to the audio file it was made for; check that they fit this recording.',
-                  ),
-              );
-            } catch {
-              setNotice(t('This UltraStar file could not be read.'));
+              const read = await readLyricsFile(chosen);
+              onLyrics(read.text);
+              setNotice(read.notice);
+            } catch (error) {
+              setNotice(error instanceof Error ? error.message : String(error));
             }
           }}
         />

@@ -61,6 +61,8 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { closeAfterSaving } from './windowClose';
 import { ProjectHome, type CreateFrom } from './ProjectHome';
+import { ProjectWizard, type WizardFinish, type WizardOpen } from './ProjectWizard';
+import { clearStarts, requestStart } from './wizardStart';
 import { createProjectSaver } from './projectSaver';
 import { restoreMaterial, type RestoredMaterial } from './materialRestore';
 import { songMaterialFrom } from './songMaterial';
@@ -285,10 +287,9 @@ function App() {
   const [projectBusy, setProjectBusy] = useState(''),
     [projectError, setProjectError] = useState(''),
     [projectSaveState, setProjectSaveState] = useState(() => t('Saved'));
-  const [createCurrent, setCreateCurrent] = useState(0),
-    [saveAttempt, setSaveAttempt] = useState(0);
-  /** A recording to turn into a project: the creation form opens filled in with it. */
-  const [createFrom, setCreateFrom] = useState<CreateFrom | null>(null);
+  const [saveAttempt, setSaveAttempt] = useState(0);
+  /** The open new-project wizard and what it was opened with. */
+  const [wizard, setWizard] = useState<WizardOpen | null>(null);
   const projectTransition = useRef(false),
     projectLoading = useRef(false),
     /** Counts opened projects, so the band session can tell whether a followed song opened. */
@@ -1344,7 +1345,8 @@ function App() {
       setMessage(t('The file dialog could not be opened. You can also drag the file into the window.'));
     }
   }
-  async function loadMidi(file: File) {
+  /** Loads a Guitar Pro or MIDI file as the song's notes; false when it could not be read. */
+  async function loadMidi(file: File): Promise<boolean> {
     const generation = ++midiGeneration.current;
     restoreGeneration.current++;
     setRestoring(false);
@@ -1357,7 +1359,7 @@ function App() {
       const parsed = /\.(gp3|gp4|gp5|gpx|gp)$/i.test(file.name)
         ? await parseGuitarPro(buffer)
         : parseMidi(buffer);
-      if (generation !== midiGeneration.current) return;
+      if (generation !== midiGeneration.current) return false;
       materialEditable.current = true;
       const doc = await ensureGp7({
         ...parsed,
@@ -1370,10 +1372,13 @@ function App() {
         setScoreState(null);
         setScoreVersion((v) => v + 1);
         setScoreDocument(doc);
+        return true;
       }
+      return false;
     } catch (error) {
       if (generation === midiGeneration.current)
         setMessage(error instanceof Error ? error.message : t('The score file could not be read.'));
+      return false;
     } finally {
       if (generation === midiGeneration.current) setBusy(false);
     }
@@ -1595,19 +1600,22 @@ function App() {
     await refreshProjects();
   }
   function showProjects() {
-    setCreateCurrent(0);
-    setCreateFrom(null);
     player.pause();
     setDragging(false);
     setArea('projects');
     void refreshProjects();
   }
-  /** A recording to practise with: it opens the project form filled in with it. */
-  function askProject(from: Omit<CreateFrom, 'id'>) {
+  /** A recording to practise with: it opens the new-project wizard filled in with it. */
+  function askProject(from: CreateFrom) {
     showProjects();
-    setCreateFrom({ ...from, id: Date.now() });
+    openWizard({ from });
+  }
+  function openWizard(start: Omit<WizardOpen, 'id'>) {
+    setProjectError('');
+    setWizard({ ...start, id: Date.now() });
   }
   async function applyProject(loaded: OpenProject) {
+    clearStarts();
     projectsApplied.current++;
     projectLoading.current = true;
     fileGeneration.current++;
@@ -1682,8 +1690,9 @@ function App() {
       setProjectBusy('');
     }
   }
-  async function newProject(input: NewProject) {
-    if (!ready || projectTransition.current || savingLoop || busy || restoring) return;
+  /** Creates a project and opens it; false when that failed (the error is in `projectError`). */
+  async function newProject(input: NewProject): Promise<boolean> {
+    if (!ready || projectTransition.current || savingLoop || busy || restoring) return false;
     projectTransition.current = true;
     player.pause();
     setProjectError('');
@@ -1725,7 +1734,7 @@ function App() {
                 },
               ],
             });
-            if (typeof original !== 'string') return;
+            if (typeof original !== 'string') return false;
             source = original;
           } else source = await stageMedia(media.blob);
         }
@@ -1791,8 +1800,10 @@ function App() {
       const loaded = await createProject(input, initial, workspace);
       await applyProject(loaded);
       await refreshProjects();
+      return true;
     } catch (e) {
       setProjectError(String(e));
+      return false;
     } finally {
       unlisten?.();
       projectTransition.current = false;
@@ -1941,6 +1952,25 @@ function App() {
         : null,
     [media, scoreDocument, songStems, analysis, playerDuration],
   );
+  /** The recording open in the studio without a project, to be taken over into one. */
+  const currentRecording =
+    !project && media
+      ? { path: media.nativePath || t('(current recording in the studio)'), name: media.name }
+      : undefined;
+  /** The wizard is done: the editor opens on the page that still has work. */
+  function finishWizard(choice: WizardFinish) {
+    setWizard(null);
+    if (!projectRef.current) return;
+    clearStarts();
+    setArea('studio');
+    setPracticeMode(false);
+    if (choice.lyricsSync) requestStart('lyrics');
+    if (choice.score === 'detect' && separateSong) separateSong();
+    else if (choice.score === 'file' && choice.scoreLoaded) {
+      requestStart('score');
+      chooseEditorSection('score');
+    } else chooseEditorSection(choice.lyricsSync ? 'lyrics' : 'loops');
+  }
   const separateSong =
     media && !mobileApp && !webClient && duration > 0 && duration <= SEPARATE_MAX_SECONDS
       ? () => {
@@ -2296,6 +2326,27 @@ function App() {
       <BandBar onOpen={webClient ? () => setWebBandOpen(true) : showSettings} />
       {!webClient && <JamBar onOpen={showSettings} />}
       {webClient && webBandOpen && <WebBandPanel onClose={() => setWebBandOpen(false)} />}
+      {wizard && !webClient && (
+        <ProjectWizard
+          key={wizard.id}
+          start={wizard}
+          busy={projectBusy}
+          error={projectError}
+          onCreate={newProject}
+          lyrics={lyrics}
+          onLyrics={setLyrics}
+          recordingName={media?.name ?? ''}
+          recordingLength={duration}
+          canAutoSync={isTauri()}
+          canDetect={!!separateSong}
+          onScoreFile={loadMidi}
+          onFinish={finishWizard}
+          onClose={() => {
+            setWizard(null);
+            setProjectError('');
+          }}
+        />
+      )}
       {lyricsView && media && (
         <LyricsView
           lyrics={lyricLines}
@@ -2427,15 +2478,9 @@ function App() {
                       : '')
           }
           error={projectError}
-          current={
-            !project && media
-              ? { path: media.nativePath || t('(current recording in the studio)'), name: media.name }
-              : undefined
-          }
-          createCurrent={createCurrent}
-          createFrom={createFrom}
+          current={currentRecording}
           onOpen={(path) => void selectProject(path)}
-          onCreate={(input) => void newProject(input)}
+          onNewProject={openWizard}
           onDemo={() => void loadDemo()}
           onRefresh={() => void refreshProjects()}
           openPath={project?.path}
@@ -2588,7 +2633,7 @@ function App() {
                 className="button subtle"
                 onClick={() => {
                   showProjects();
-                  setCreateCurrent(Date.now());
+                  openWizard({ current: currentRecording });
                 }}
               >
                 {t('Save as project')}

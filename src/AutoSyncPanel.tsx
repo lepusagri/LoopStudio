@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { CircleCheck, Info, LoaderCircle, MapPin, Play, Sparkles } from 'lucide-react';
 import type { StemKind } from './analysisTrack';
 import { formatTime } from './music';
@@ -12,6 +12,7 @@ import {
 } from './scoreAutoSync';
 import { mediaTimeAt, type CheckReason, type ScoreBar, type ScoreSync, type SyncAnchor } from './scoreSync';
 import { t } from './i18n';
+import { takeStart } from './wizardStart';
 
 const STEM_NAMES: Record<StemKind, string> = {
   guitar: 'Guitar',
@@ -98,6 +99,19 @@ export function AutoSyncPanel({
       setStage(null);
     }
   };
+  // The new-project wizard can ask for the sync right after a score was imported.
+  const latestRun = useRef(run);
+  useEffect(() => {
+    latestRun.current = run;
+  });
+  const fresh = !auto;
+  useEffect(() => {
+    if (!fresh) return;
+    const timer = setTimeout(() => {
+      if (takeStart('score')) void latestRun.current([]);
+    });
+    return () => clearTimeout(timer);
+  }, [fresh]);
   const seek = (at: number, play = false) => seekMedia(media.current, at, play);
 
   const progress = busy && (

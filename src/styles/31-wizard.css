@@ -1,0 +1,387 @@
+/* New-project wizard: name, recording, lyrics, notes. */
+.wizard {
+  width: min(760px, 100%);
+  height: min(640px, 100%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #39475c;
+  border-radius: 14px;
+  background: #191f29;
+  box-shadow: 0 20px 90px #0008;
+}
+.wizard-head {
+  padding: 20px 26px 16px;
+  border-bottom: 1px solid #2b3340;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.wizard-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wizard-title h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.wizard-count {
+  display: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wizard-close {
+  padding: 8px;
+}
+.wizard-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.wizard-steps button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #2b3340;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.wizard-steps button:not(:disabled) {
+  cursor: pointer;
+}
+.wizard-steps button:not(:disabled):hover {
+  border-color: #455060;
+}
+.wizard-steps .done button {
+  color: var(--text-2, #c4cad2);
+}
+.wizard-steps .current button {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.wizard-dot {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #232a34;
+  font-size: 12px;
+  font-weight: 700;
+}
+.wizard-steps .current .wizard-dot {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.wizard-steps .done .wizard-dot {
+  background: #33452f;
+  color: #bfe3b0;
+}
+.wizard-step-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.wizard-step-text small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.wizard-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 22px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.wizard-body h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.wizard-body h3 small {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.wizard-lead {
+  margin: 0;
+  color: #aab4c3;
+}
+.wizard-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wizard-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--red, #f08b8b);
+}
+.wizard-progress {
+  margin: 0;
+  font-size: 13px;
+  color: var(--accent);
+}
+.wizard-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: #b1bbcb;
+}
+.wizard-field input,
+.wizard-lyrics {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  background: #141920;
+  border: 1px solid #455060;
+  border-radius: 8px;
+  padding: 11px 12px;
+  color: #e8ecf1;
+  font: inherit;
+  font-size: 15px;
+}
+.wizard-field input:focus,
+.wizard-lyrics:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.wizard-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.wizard-source {
+  height: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #39475c;
+  border-radius: 10px;
+  background: #222a35;
+  color: #e8ecf1;
+  font: inherit;
+  cursor: pointer;
+}
+.wizard-source svg {
+  color: var(--accent);
+}
+.wizard-source:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.wizard-chosen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+.wizard-chosen svg {
+  flex: none;
+  color: var(--accent);
+}
+.wizard-chosen span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wizard-chosen strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wizard-chosen small {
+  font-size: 12px;
+  color: #aab4c3;
+}
+.wizard-lyrics {
+  min-height: 150px;
+  flex: 1;
+  resize: none;
+  line-height: 1.55;
+}
+.wizard-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.wizard-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #2b3340;
+  border-radius: 10px;
+  background: #151a22;
+  cursor: pointer;
+}
+.wizard-check input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.wizard-check span,
+.wizard-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wizard-check small,
+.wizard-option-text small,
+.wizard-tag {
+  font-size: 12px;
+  color: var(--muted);
+}
+.wizard-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wizard-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #39475c;
+  border-radius: 10px;
+  background: #222a35;
+  color: #e8ecf1;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wizard-option.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.wizard-option-text {
+  flex: 1;
+}
+.wizard-radio {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  box-sizing: border-box;
+  border: 2px solid #6f7782;
+  border-radius: 50%;
+}
+.wizard-option.selected .wizard-radio {
+  border: 5px solid var(--accent);
+}
+.wizard-score-file {
+  padding-left: 30px;
+}
+.wizard-body .lrclib-search {
+  margin: 0;
+}
+.wizard-foot {
+  padding: 14px 26px;
+  border-top: 1px solid #2b3340;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wizard-note {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Phone: the wizard fills the screen; the step bar becomes a thin progress line. */
+.phone .wizard-backdrop {
+  padding: 0;
+}
+.phone .wizard {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.phone .wizard-head {
+  padding: 8px 12px 10px 16px;
+  gap: 10px;
+}
+.phone .wizard-count {
+  display: inline;
+}
+.phone .wizard-steps {
+  gap: 6px;
+}
+.phone .wizard-steps button {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.phone .wizard-dot {
+  width: auto;
+  height: 4px;
+  border-radius: 2px;
+  font-size: 0;
+}
+.phone .wizard-dot svg {
+  display: none;
+}
+.phone .wizard-steps .done .wizard-dot {
+  background: var(--accent);
+}
+.phone .wizard-step-text small {
+  display: none;
+}
+.phone .wizard-step-text strong {
+  font-size: 11px;
+  font-weight: 500;
+}
+.phone .wizard-body {
+  padding: 16px;
+}
+.phone .wizard-body h3 {
+  font-size: 22px;
+}
+.phone .wizard-field input,
+.phone .wizard-lyrics {
+  font-size: 16px;
+}
+.phone .wizard-foot {
+  flex-wrap: wrap;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.phone .wizard-note {
+  flex-basis: 100%;
+  order: -1;
+}
+.phone .wizard-foot .button {
+  flex: 1;
+  min-height: 46px;
+  justify-content: center;
+}
+.phone .wizard-foot .button.light {
+  flex-basis: 100%;
+  order: 3;
+}
