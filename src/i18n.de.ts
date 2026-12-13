@@ -138,7 +138,6 @@ export const de: Record<string, string> = {
   'At most eight clips per PDF.': 'Maximal acht Ausschnitte pro PDF.',
   'At most {pages} pages; extra pages were not taken over.':
     'Maximal {pages} Seiten; überzählige Seiten wurden nicht übernommen.',
-  'Audio could not be enabled.': 'Audio konnte nicht aktiviert werden.',
   'Audio engine (beta)': 'Audio-Engine (Beta)',
   'Automatic analysis is available in the desktop app.':
     'Die automatische Analyse ist in der Desktop-App verfügbar.',
@@ -165,7 +164,6 @@ export const de: Record<string, string> = {
   'Check report': 'Prüfbericht',
   'Check the bar count and loop data first.': 'Taktumfang und Loop-Daten zuerst prüfen.',
   'Checking the external score …': 'Externe Partitur wird geprüft …',
-  'Choose a passage in both players.': 'In beiden Playern eine Passage auswählen.',
   'Choose a single track to edit.': 'Zum Bearbeiten eine einzelne Notenspur auswählen.',
   'Choose a track to change its sound': 'Eine Notenspur wählen, um ihren Klang zu ändern',
   'Choose another PDF / tab image': 'Anderes PDF / Tab-Bild wählen',
@@ -243,7 +241,6 @@ export const de: Record<string, string> = {
   'Electric guitar clean': 'E-Gitarre clean',
   'Electric guitar distortion': 'E-Gitarre Distortion',
   'Electric guitar overdrive': 'E-Gitarre Overdrive',
-  'End here': 'Hier enden',
   'Enter a pitch of 0–127, a valid start, a duration of at least 0.01 s and a velocity of 0–100 % within the passage.':
     'Tonhöhe 0–127, gültigen Anfang, Dauer ab 0,01 s und Lautstärke 0–100 % innerhalb der Notenpassage eingeben.',
   'Estimating rhythm …': 'Rhythmus wird geschätzt …',
@@ -302,7 +299,6 @@ export const de: Record<string, string> = {
   'Keep A ({seconds} s)': 'A beibehalten ({seconds} s)',
   Language: 'Sprache',
   'Left-handed': 'Linkshändig',
-  'Link score passage with recording A/B': 'Notenpassage mit Aufnahme A/B verknüpfen',
   'Load better sounds (51 MB)': 'Bessere Klänge laden (51 MB)',
   'Load demo': 'Demo laden',
   'Load MIDI / Guitar Pro': 'MIDI / Guitar Pro laden',
@@ -320,7 +316,6 @@ export const de: Record<string, string> = {
     'Loop und Partitur sind auf {seconds} s abgestimmt. A: {a} s · B: {b} s. Im Notenplayer „Aufnahme folgen“ aktivieren.',
   'Loop duration and the whole score taken over.': 'Loopdauer und gesamte Partitur übernommen.',
   'Loop name': 'Name des Loops',
-  'Loop notes': 'Noten loopen',
   'Loop on / off': 'Loop an / aus',
   'Loop passage': 'Passage loopen',
   'Loop score': 'Loop-Partitur',
@@ -540,9 +535,6 @@ export const de: Record<string, string> = {
   'Score files may be at most 20 MB.': 'Notendateien dürfen maximal 20 MB groß sein.',
   'Score opened from the tools. To keep it with a loop, save the passage or use a saved loop.':
     'Notenfassung aus den Werkzeugen geöffnet. Zum Hinterlegen beim Loop die Passage speichern oder einen gespeicherten Loop verwenden.',
-  'Score passage end': 'Notenpassage Ende',
-  'Score passage from': 'Notenpassage von',
-  'Score passage start': 'Notenpassage Anfang',
   'Score playback could not be started.': 'Notenwiedergabe konnte nicht gestartet werden.',
   'Score ready': 'Partitur bereit',
   'Score sound not available: {reason}': 'Notenklang nicht verfügbar: {reason}',
@@ -593,7 +585,6 @@ export const de: Record<string, string> = {
   Start: 'Anfang',
   'Start %': 'Start %',
   'Start (s)': 'Anfang (s)',
-  'Start here': 'Hier starten',
   'Start point': 'Startpunkt',
   'Start recognition': 'Erkennung starten',
   'steady pulse': 'regelmäßiger Puls',
@@ -697,8 +688,6 @@ export const de: Record<string, string> = {
   'The recognition result could not be read as MusicXML.':
     'Das Erkennungsergebnis ließ sich nicht als MusicXML lesen.',
   'The recognition result is empty or too large.': 'Das Erkennungsergebnis ist leer oder zu groß.',
-  'The recording controls position and tempo of the notes. Start playback above. Outside the linked passage the score sound stays silent.':
-    'Die Aufnahme steuert Position und Tempo der Noten. Wiedergabe oben starten. Außerhalb der verknüpften Passage bleibt der Notenklang stumm.',
   'The recording could not be read for the waveform.':
     'Die Aufnahme konnte für die Wellenform nicht gelesen werden.',
   'The recording is missing.': 'Die Aufnahme fehlt.',
@@ -804,8 +793,6 @@ export const de: Record<string, string> = {
     '{name}: Das Analysemodell hat für diese Passage keine sicheren Tonnoten erkannt. Die Audiospur kann trotzdem gehört werden.',
   '{notes} notes in {bars} bars recognised. Please compare with the original.':
     '{notes} Noten in {bars} Takten erkannt. Bitte mit der Vorlage vergleichen.',
-  '{scoreStart}–{scoreEnd} notes ↔ {mediaStart}–{mediaEnd} recording':
-    '{scoreStart}–{scoreEnd} Noten ↔ {mediaStart}–{mediaEnd} Aufnahme',
   '{seconds} s longer': '{seconds} s länger',
   '{seconds} s shorter': '{seconds} s kürzer',
   '{track}: fingering not available; pitches are kept as notes.':
@@ -833,9 +820,6 @@ export const de: Record<string, string> = {
   'The recording sets the tempo while the notes follow it.':
     'Die Aufnahme bestimmt das Tempo, solange die Noten ihr folgen.',
   'Follows the recording': 'Folgt der Aufnahme',
-  'Not linked': 'Nicht verknüpft',
-  'Linked notes start with the big play button above.':
-    'Verknüpfte Noten starten mit dem großen Play-Button oben.',
   'Saved loops': 'Gespeicherte Loops',
   'Playback position': 'Wiedergabeposition',
   'Back to preparing (Esc)': 'Zurück zum Vorbereiten (Esc)',
@@ -1257,7 +1241,6 @@ export const de: Record<string, string> = {
   'First bar at {time}': 'Erster Takt bei {time}',
   'First bar starts at': 'Erster Takt beginnt bei',
   'Fit to song length': 'An Songlänge anpassen',
-  'Link a passage (A/B)': 'Abschnitt verknüpfen (A/B)',
   'Not adjusted': 'Nicht angepasst',
   'Notes (file)': 'Noten (Datei)',
   'Notes at {time}': 'Noten bei {time}',

@@ -7,12 +7,11 @@ import { reconcileScoreState, type ScoreOrigin, type ScoreSource } from './gp7Do
 import { Notation } from './Notation';
 import { Fretboard, Waterfall } from './Instrument';
 import { formatTime, isActive, noteName, type Note, type NoteTrack } from './music';
-import { mappedTime, validAlignment, alignmentForPractice, type Alignment } from './scoreTransport';
+import { mappedTime, alignmentForPractice, type Alignment } from './scoreTransport';
 import { SOUNDS, type SoundId } from './scoreSynth';
 import { canInstallFullBank } from './soundBank';
 import { useScoreSynth } from './useScoreSynth';
 import { t } from './i18n';
-import { Fold } from './Fold';
 import { ScoreSongSync } from './ScoreSongSync';
 import { SoloMenu } from './SoloMenu';
 import { soloStack, takenSections, useSoloPrefs } from './soloSections';
@@ -165,7 +164,7 @@ export function ScoreStudio({
     [leftHanded, setLeftHanded] = useState(false);
   const [start, setStart] = useState(initialState?.start ?? 0),
     [end, setEnd] = useState(initialState?.end ?? doc.duration),
-    [loop, setLoop] = useState(initialState?.loop ?? false);
+    [loop] = useState(initialState?.loop ?? false);
   const [alignment, setAlignment] = useState<Alignment | null>(initialState?.alignment ?? null),
     [linked, setLinked] = useState(!!initialState?.alignment && doc.origin?.kind === 'analysis'),
     // Whether the notes should join in when the recording starts.
@@ -396,7 +395,6 @@ export function ScoreStudio({
       }
     }
   }, [compact]);
-  const candidate = { scoreStart: start, scoreEnd: end, mediaStart: a ?? -1, mediaEnd: b ?? -1 };
   const [practiceScale, setPracticeScale] = useState(loadPracticeScale);
   const changePracticeScale = (value: number) => {
     setPracticeScale(value);
@@ -672,113 +670,6 @@ export function ScoreStudio({
                 }
             }}
           />
-          <Fold
-            id="score-sync"
-            defaultOpen={!alignment}
-            className="score-sync"
-            title={t('Link a passage (A/B)')}
-            meta={
-              linked && !songFollow
-                ? t('Follows the recording')
-                : alignment
-                  ? t('{scoreStart}–{scoreEnd} notes ↔ {mediaStart}–{mediaEnd} recording', {
-                      scoreStart: formatTime(alignment.scoreStart),
-                      scoreEnd: formatTime(alignment.scoreEnd),
-                      mediaStart: formatTime(alignment.mediaStart),
-                      mediaEnd: formatTime(alignment.mediaEnd),
-                    })
-                  : t('Not linked')
-            }
-          >
-            <div className="score-controls">
-              <label>
-                {t('Score passage from')}{' '}
-                <input
-                  aria-label={t('Score passage start')}
-                  type="number"
-                  min="0"
-                  max={doc.duration}
-                  step=".1"
-                  value={start}
-                  onChange={(e) => setStart(+e.target.value)}
-                />{' '}
-                s
-              </label>
-              <button className="button subtle small" onClick={() => setStart(time)}>
-                {t('Start here')}
-              </button>
-              <label>
-                {t('to')}{' '}
-                <input
-                  aria-label={t('Score passage end')}
-                  type="number"
-                  min="0"
-                  max={doc.duration}
-                  step=".1"
-                  value={end}
-                  onChange={(e) => setEnd(+e.target.value)}
-                />{' '}
-                s
-              </label>
-              <button className="button subtle small" onClick={() => setEnd(time)}>
-                {t('End here')}
-              </button>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={loop}
-                  disabled={end <= start}
-                  onChange={(e) => setLoop(e.target.checked)}
-                />{' '}
-                {t('Loop notes')}
-              </label>
-            </div>
-            <div className="score-controls">
-              <button
-                className="button subtle"
-                disabled={!validAlignment(candidate) || end > doc.duration}
-                title={!validAlignment(candidate) ? t('Choose a passage in both players.') : undefined}
-                onClick={async () => {
-                  setAlignment(candidate);
-                  setSongFollow(false);
-                  setFollow(true);
-                  try {
-                    await enableAudio();
-                  } catch {
-                    // The notes still follow the recording visually.
-                  }
-                  setPlaying(false);
-                  setLinked(true);
-                }}
-              >
-                {t('Link score passage with recording A/B')}
-              </button>
-              <button
-                className="button subtle"
-                disabled={!alignment}
-                onClick={async () => {
-                  try {
-                    await enableAudio();
-                    setPlaying(false);
-                    setSongFollow(false);
-                    setFollow(!linked);
-                    setLinked(!linked);
-                  } catch {
-                    setError(t('Audio could not be enabled.'));
-                  }
-                }}
-              >
-                {linked ? t('Unlink') : t('Follow recording')}
-              </button>
-              <span className="muted">
-                {linked
-                  ? t(
-                      'The recording controls position and tempo of the notes. Start playback above. Outside the linked passage the score sound stays silent.',
-                    )
-                  : t('Linked notes start with the big play button above.')}
-              </span>
-            </div>
-          </Fold>
           {!mobileApp && (
             <ExternalScoreEditor
               document={doc}
