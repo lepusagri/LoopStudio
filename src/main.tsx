@@ -1,11 +1,10 @@
 import { Fold } from './Fold';
+import { LoopShift } from './LoopShift';
 import { DetectedNotesReview } from './DetectedNotesReview';
 import { emptyScoreDocument } from './emptyScore';
 import {
-  beatSeconds,
   defaultSongTempo,
   effectiveRhythm,
-  exactBars,
   moveRange,
   normalizeSongTempo,
   snapRange,
@@ -20,7 +19,17 @@ import { SoloSectionsPanel } from './SoloSectionsPanel';
 import { sectionName, sectionTimes, type SoloSetup } from './soloSections';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
-import { LoopChips, PhoneDock, PhoneHeader, PhoneMenu, TempoPresets, usePhoneLayout } from './PhoneUi';
+import {
+  LoopChips,
+  PhoneDock,
+  PhoneHeader,
+  PhoneLoopList,
+  PhoneMenu,
+  PhoneMiniBar,
+  TempoPresets,
+  usePhoneLayout,
+} from './PhoneUi';
+import { practiceSummary } from './loopPractice';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -2079,6 +2088,7 @@ function App() {
       externalContext="workspace"
       compact={practiceMode && (scoreFollowsLoop || phone)}
       phoneBar={phone && practiceMode}
+      phonePrepare={phone && !practiceMode}
       audioOnly={media?.kind === 'audio'}
       key={`${scoreDocument.id}:${scoreVersion}`}
       active={area === 'studio' && !projectTransition.current}
@@ -2142,6 +2152,16 @@ function App() {
       );
   };
 
+  const loopShift = (
+    <LoopShift
+      a={a}
+      b={b}
+      duration={duration}
+      rhythm={rhythm}
+      onMove={(range) => changeRange(range, 'both')}
+    />
+  );
+
   const editorSections: EditorSectionItem<EditorSection>[] = media
     ? [
         { id: 'loops' as const, label: t('Loops'), badge: loops.length ? String(loops.length) : undefined },
@@ -2173,6 +2193,20 @@ function App() {
   /** The full screen notes carry the side panel themselves, so there is only one of it. */
   const notesFullScreen = instrumentView && !!media && !!scoreDocument;
   const phonePractice = phone && practiceMode && !!media;
+  /** Preparing on a phone: its own header, the pages as a bar, playback at the bottom. */
+  const phonePrepare = phone && !practiceMode && !!media && area === 'studio';
+  const phoneMiniBar = (extra?: React.ReactNode) => (
+    <PhoneMiniBar
+      playing={playing}
+      ready={!!duration}
+      onPlayPause={() => void playPause()}
+      onBack={() => seek(clock.get() - 5)}
+      onForward={() => seek(clock.get() + 5)}
+      time={<PlaybackTime clock={clock} duration={duration} />}
+    >
+      {extra}
+    </PhoneMiniBar>
+  );
   function openSheet(tab: 'practice' | 'mix' | 'record' | null) {
     if (tab) setSheetRequest({ tab, at: Date.now() });
     setSheetOpen(true);
@@ -2302,7 +2336,7 @@ function App() {
   ) : null;
   return (
     <div
-      className={`app ${mobileApp ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''} ${phone ? 'phone' : ''} ${landscape ? 'phone-landscape' : ''} ${iosDevice ? 'ios' : ''}`}
+      className={`app ${mobileApp ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''} ${phone ? 'phone' : ''} ${phonePrepare ? 'phone-prepare' : ''} ${landscape ? 'phone-landscape' : ''} ${iosDevice ? 'ios' : ''}`}
       onDragOver={(event) => {
         event.preventDefault();
         if (area !== 'studio') return;
@@ -2558,17 +2592,19 @@ function App() {
           </main>
         ))}
       <main className="studio-main" style={{ display: area === 'studio' ? undefined : 'none' }}>
-        {phonePractice && media && (
+        {(phonePractice || phonePrepare) && media && (
           <PhoneHeader
             title={project?.snapshot.name || media.name}
             meta={[
+              phonePrepare ? t('Preparing') : '',
               media.demo ? t('Demo') : media.kind === 'video' ? t('Video') : t('Audio'),
               duration ? formatTime(duration) : '',
-              selectedLoop?.name ?? '',
+              phonePrepare ? '' : (selectedLoop?.name ?? ''),
             ]
               .filter(Boolean)
               .join(' · ')}
-            onBack={showProjects}
+            onBack={phonePrepare ? () => setPracticeMode(true) : showProjects}
+            backLabel={phonePrepare ? t('Practice') : undefined}
             onFullScreen={
               phoneFullScreen.length > 1
                 ? () => setPhoneMenu('full')
@@ -2611,12 +2647,16 @@ function App() {
                           },
                         ]
                       : [
-                          {
-                            icon: <Pencil size={22} />,
-                            label: t('Prepare'),
-                            hint: t('Loops, lyrics, score and sound'),
-                            onClick: () => setPracticeMode(false),
-                          },
+                          ...(phonePrepare
+                            ? []
+                            : [
+                                {
+                                  icon: <Pencil size={22} />,
+                                  label: t('Prepare'),
+                                  hint: t('Loops, lyrics, score and sound'),
+                                  onClick: () => setPracticeMode(false),
+                                },
+                              ]),
                           {
                             icon: <Plus size={22} />,
                             label: project ? t('Switch project') : t('Open file'),
@@ -2627,7 +2667,7 @@ function App() {
                 ]
           }
         />
-        <header className="studio-header" hidden={phonePractice}>
+        <header className="studio-header" hidden={phonePractice || phonePrepare}>
           <div className="studio-title">
             <h1>{project?.snapshot.name || media?.name || t('Editor')}</h1>
             <span className="studio-meta">
@@ -2788,6 +2828,9 @@ function App() {
                   onClick={() => chooseEditorSection(item.id)}
                 >
                   {item.label}
+                  {phone && item.badge && item.badge.length <= 2 && (
+                    <span className="tab-badge">{item.badge}</span>
+                  )}
                 </button>
               ))}
             </div>
@@ -2795,7 +2838,7 @@ function App() {
           {/* Hidden, not removed: the one video element keeps playing state and position across pages. */}
           <section
             className={compactPlayer ? 'player-card compact-player' : 'player-card'}
-            hidden={editorPlayer === 'none'}
+            hidden={editorPlayer === 'none' || (phonePrepare && editorPlayer === 'bar')}
           >
             <div
               className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
@@ -2857,8 +2900,9 @@ function App() {
               onRange={changeRange}
               zoomRequest={zoomRequest}
               practice={practiceMode}
-              compact={phonePractice}
+              compact={phonePractice || phonePrepare}
             />
+            {phonePrepare && loopShift}
             {phonePractice && (
               <LoopChips
                 loops={loops}
@@ -2869,8 +2913,9 @@ function App() {
                 onSave={(name) => saveLoop({ start: a!, end: b!, name })}
               />
             )}
-            {phonePractice && (
+            {(phonePractice || phonePrepare) && (
               <PhoneDock
+                transportOnly={phonePrepare}
                 playing={playing}
                 ready={!!duration}
                 onPlayPause={() => void playPause()}
@@ -2889,11 +2934,11 @@ function App() {
                 recording={!!takes.recording}
                 onRecord={() => void toggleRecording()}
                 onMix={() => openSheet(null)}
-                compact={landscape}
+                compact={landscape && !phonePrepare}
                 lead={landscape ? <PlaybackTime clock={clock} duration={duration} /> : undefined}
               />
             )}
-            <div className="transport" hidden={phonePractice}>
+            <div className="transport" hidden={phonePractice || phonePrepare}>
               <div className="playback">
                 <button
                   className="icon-button"
@@ -2962,7 +3007,7 @@ function App() {
                 />
               </div>
             </div>
-            <div className="loop-bar" hidden={phonePractice}>
+            <div className="loop-bar" hidden={phonePractice || phonePrepare}>
               <span className="loop-label">
                 <Repeat2 size={15} /> {t('Loop passage')}
               </span>
@@ -2994,41 +3039,7 @@ function App() {
               >
                 <X size={15} />
               </button>
-              {validLoop(a, b, duration) && (
-                <div className="loop-shift" role="group" aria-label={t('Move the whole loop')}>
-                  <span className="loop-length" title={t('Loop length')}>
-                    {(b! - a!).toFixed(2)} s
-                    {exactBars(b! - a!, rhythm) !== null &&
-                      ` · ${t('{bars} bars', { bars: exactBars(b! - a!, rhythm)! })}`}
-                  </span>
-                  {(
-                    [
-                      [
-                        -(beatSeconds(rhythm) ?? 0.1),
-                        validBpm(rhythm.bpm) ? t('1 beat earlier') : t('0.1 s earlier'),
-                        '‹‹',
-                      ],
-                      [-0.01, t('10 ms earlier'), '‹'],
-                      [0.01, t('10 ms later'), '›'],
-                      [
-                        beatSeconds(rhythm) ?? 0.1,
-                        validBpm(rhythm.bpm) ? t('1 beat later') : t('0.1 s later'),
-                        '››',
-                      ],
-                    ] as const
-                  ).map(([delta, label, symbol]) => (
-                    <button
-                      key={symbol}
-                      className="icon-button"
-                      title={t('Move the whole loop: {step}', { step: label })}
-                      aria-label={t('Move the whole loop: {step}', { step: label })}
-                      onClick={() => changeRange(moveRange({ a, b }, delta, duration), 'both')}
-                    >
-                      {symbol}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {loopShift}
               <div className="save-loop">
                 <input
                   aria-label={t('Loop name')}
@@ -3050,10 +3061,27 @@ function App() {
                 </button>
               </div>
             </div>
-            {takes.recordable && !phonePractice && !compactPlayer && (
+            {takes.recordable && !phonePractice && !phonePrepare && !compactPlayer && (
               <TakeBar takes={takes} looped={looping && loopValid} countIn={takes.countIn} />
             )}
           </section>
+          {phonePrepare && editorPlayer === 'full' && (
+            <PhoneLoopList
+              loops={loops}
+              selectedId={selectedLoopId}
+              disabled={restoring || !!projectBusy}
+              canSave={loopValid && !savingLoop}
+              canDelete={(id) => !(webClient && project && webMasterLoop(project.path, id))}
+              summary={(loop) => practiceSummary(loop.practice)}
+              onChoose={(loop) => void chooseLoop(loop)}
+              onRename={(id, name) =>
+                setLoops((old) => old.map((loop) => (loop.id === id ? { ...loop, name } : loop)))
+              }
+              onDelete={deleteLoop}
+              onSave={(name) => saveLoop({ start: a!, end: b!, name })}
+            />
+          )}
+          {phonePrepare && editorSection === 'score' && <div className="phone-bottom">{phoneMiniBar()}</div>}
           {media && showSection('lyrics') && (
             <Fold
               id="lyrics"
@@ -3084,6 +3112,7 @@ function App() {
                 onKaraoke={() => setKaraoke(true)}
                 recordingName={media?.name}
                 recordingLength={duration}
+                phoneBar={phonePrepare ? phoneMiniBar : undefined}
               />
             </Fold>
           )}

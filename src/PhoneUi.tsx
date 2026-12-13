@@ -7,13 +7,15 @@ import {
   Pause,
   Play,
   Plus,
+  Pencil,
   Repeat2,
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
+  Trash2,
   X,
 } from 'lucide-react';
-import type { Loop } from './music';
+import { formatTime, type Loop } from './music';
 import { t } from './i18n';
 
 /**
@@ -149,15 +151,24 @@ export function PhoneHeader(props: {
   title: string;
   meta: string;
   onBack: () => void;
+  /** A word beside the back arrow (preparing: back to practising); none: the arrow alone. */
+  backLabel?: string;
   onFullScreen?: () => void;
   onMenu: () => void;
   extra?: ReactNode;
 }) {
   return (
     <header className="phone-header">
-      <button className="phone-icon" aria-label={t('Back to the projects')} onClick={props.onBack}>
-        <ChevronLeft size={22} />
-      </button>
+      {props.backLabel ? (
+        <button className="phone-back" onClick={props.onBack}>
+          <ChevronLeft size={20} aria-hidden="true" />
+          {props.backLabel}
+        </button>
+      ) : (
+        <button className="phone-icon" aria-label={t('Back to the projects')} onClick={props.onBack}>
+          <ChevronLeft size={22} />
+        </button>
+      )}
       <div className="phone-title">
         <strong>{props.title}</strong>
         <small>{props.meta}</small>
@@ -264,6 +275,8 @@ type DockProps = {
   onMix: () => void;
   /** Sideways: one row, for the narrow height. */
   compact?: boolean;
+  /** Preparing: the transport row alone, without loop, tempo, recording and mix. */
+  transportOnly?: boolean;
   /** Shown left of the buttons when sideways (time, mini waveform). */
   lead?: ReactNode;
 };
@@ -355,6 +368,18 @@ export function PhoneDock(props: DockProps) {
         {mix}
       </nav>
     );
+  if (props.transportOnly)
+    return (
+      <nav className="phone-dock transport-only" aria-label={t('Playback')}>
+        <div className="phone-dock-main">
+          {marker('A', props.aSet, props.onA)}
+          {back}
+          {play}
+          {forward}
+          {marker('B', props.bSet, props.onB)}
+        </div>
+      </nav>
+    );
   return (
     <nav className="phone-dock" aria-label={t('Playback')}>
       <div className="phone-dock-main">
@@ -439,5 +464,184 @@ export function PhoneMenu(props: {
         </button>
       </div>
     </>
+  );
+}
+
+/** A narrow playback bar for preparing: back, play, forward and the time; `children` go right. */
+export function PhoneMiniBar(props: {
+  playing: boolean;
+  ready: boolean;
+  onPlayPause: () => void;
+  onBack: () => void;
+  onForward: () => void;
+  time: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="phone-mini-bar" role="group" aria-label={t('Playback')}>
+      <button className="phone-icon" aria-label={t('Back 5 seconds')} onClick={props.onBack}>
+        <RotateCcw size={20} strokeWidth={1.75} />
+      </button>
+      <button
+        className="phone-icon play"
+        aria-label={props.playing ? t('Pause') : t('Play')}
+        disabled={!props.ready}
+        onClick={props.onPlayPause}
+      >
+        {props.playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
+      </button>
+      <button className="phone-icon" aria-label={t('Forward 5 seconds')} onClick={props.onForward}>
+        <RotateCw size={20} strokeWidth={1.75} />
+      </button>
+      <span className="phone-mini-time">{props.time}</span>
+      {props.children}
+    </div>
+  );
+}
+
+/**
+ * The loops page on a phone: the saved loops as a list to choose, rename and delete, and saving
+ * the A/B passage as a new loop (named in place).
+ */
+export function PhoneLoopList(props: {
+  loops: Loop[];
+  selectedId: string | null;
+  disabled?: boolean;
+  canSave: boolean;
+  canDelete: (id: string) => boolean;
+  summary: (loop: Loop) => string;
+  onChoose: (loop: Loop) => void;
+  onRename: (id: string, name: string) => void;
+  onDelete: (id: string) => void;
+  onSave: (name: string) => void;
+}) {
+  const [menu, setMenu] = useState<Loop | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [naming, setNaming] = useState<string | null>(null);
+  if (naming !== null && !props.canSave) setNaming(null);
+  const finishRename = () => {
+    if (renaming && renaming.name.trim()) props.onRename(renaming.id, renaming.name.trim().slice(0, 100));
+    setRenaming(null);
+  };
+  return (
+    <section className="phone-loops" aria-label={t('Saved loops')}>
+      <div className="phone-loops-head">
+        <strong>{t('Loops')}</strong>
+        <small>{t('Changes are saved automatically')}</small>
+      </div>
+      <ul>
+        {props.loops.map((loop) => (
+          <li key={loop.id} className={loop.id === props.selectedId ? 'selected' : ''}>
+            {renaming?.id === loop.id ? (
+              <form
+                className="phone-loop-rename"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  finishRename();
+                }}
+              >
+                <input
+                  autoFocus
+                  aria-label={t('Loop name')}
+                  maxLength={100}
+                  value={renaming.name}
+                  onChange={(event) => setRenaming({ id: loop.id, name: event.target.value })}
+                  onBlur={finishRename}
+                />
+              </form>
+            ) : (
+              <>
+                <button
+                  className="phone-loop-main"
+                  aria-pressed={loop.id === props.selectedId}
+                  disabled={props.disabled}
+                  onClick={() => props.onChoose(loop)}
+                >
+                  <strong>{loop.name}</strong>
+                  <small>
+                    {[`${formatTime(loop.start)} – ${formatTime(loop.end)}`, props.summary(loop)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </button>
+                <button
+                  className="phone-icon plain"
+                  aria-label={t('Edit loop {name}', { name: loop.name })}
+                  onClick={() => setMenu(loop)}
+                >
+                  <MoreHorizontal size={20} />
+                </button>
+              </>
+            )}
+          </li>
+        ))}
+        <li className="phone-loop-add">
+          {naming !== null ? (
+            <form
+              className="loop-naming"
+              onSubmit={(event) => {
+                event.preventDefault();
+                props.onSave(naming.trim());
+                setNaming(null);
+              }}
+            >
+              <input
+                autoFocus
+                aria-label={t('Loop name')}
+                placeholder={t('Name the passage …')}
+                maxLength={100}
+                value={naming}
+                onChange={(event) => setNaming(event.target.value)}
+              />
+              <button type="submit" className="phone-chip on">
+                {t('Save')}
+              </button>
+              <button
+                type="button"
+                className="phone-chip"
+                aria-label={t('Cancel')}
+                onClick={() => setNaming(null)}
+              >
+                <X size={14} />
+              </button>
+            </form>
+          ) : (
+            <button disabled={!props.canSave} onClick={() => setNaming('')}>
+              <Plus size={16} />{' '}
+              {props.canSave ? t('Save passage A–B as a new loop') : t('Set A and B for a new loop')}
+            </button>
+          )}
+        </li>
+      </ul>
+      <PhoneMenu
+        open={menu !== null}
+        onClose={() => setMenu(null)}
+        groups={
+          menu
+            ? [
+                {
+                  title: menu.name,
+                  items: [
+                    {
+                      icon: <Pencil size={22} />,
+                      label: t('Rename'),
+                      onClick: () => setRenaming({ id: menu.id, name: menu.name }),
+                    },
+                    ...(props.canDelete(menu.id)
+                      ? [
+                          {
+                            icon: <Trash2 size={22} />,
+                            label: t('Delete loop'),
+                            onClick: () => props.onDelete(menu.id),
+                          },
+                        ]
+                      : []),
+                  ],
+                },
+              ]
+            : []
+        }
+      />
+    </section>
   );
 }

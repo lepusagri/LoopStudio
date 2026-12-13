@@ -889,3 +889,483 @@ html {
 .phone-landscape .lyrics-panel-other {
   display: none;
 }
+
+/* --- preparing on a phone: own header, the pages as a bar, playback at the bottom -------------- */
+.app.phone.phone-prepare .area-mobile {
+  display: none;
+}
+.app.phone.phone-prepare {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 170px);
+}
+.phone-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  padding: 0 12px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.phone-prepare .editor-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 4px 0 10px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  overflow: visible;
+}
+.phone-prepare .editor-tabs button {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone-prepare .editor-tabs button[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.editor-tabs .tab-badge {
+  margin-left: 4px;
+  opacity: 0.7;
+}
+/* The bar already names the page. */
+.phone-prepare .fold.fixed > .section-heading {
+  display: none;
+}
+.phone-prepare .fold.fixed > .fold-body {
+  padding: 12px;
+}
+/* The time line above already gives the loop length: here only the four steps, full width. */
+.phone-prepare .player-card .loop-shift {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 12px 12px;
+}
+.phone-prepare .player-card .loop-shift .loop-length {
+  display: none;
+}
+.phone-prepare .player-card .loop-shift .icon-button {
+  min-height: 40px;
+}
+
+/* Loops as a list on the page. */
+.phone-loops {
+  margin-top: 16px;
+}
+.phone-loops-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 4px 8px;
+}
+.phone-loops-head strong {
+  font: 700 15px var(--font-head);
+}
+.phone-loops-head small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.phone-loops ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.phone-loops li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.phone-loops li.selected {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+.phone-loops li.phone-loop-add {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.phone-loop-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.phone-loop-main strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone-loop-main small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.phone-icon.plain {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.phone-loop-rename {
+  flex: 1;
+  display: flex;
+  padding: 4px 8px;
+}
+.phone-loop-rename input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.phone-loop-add > button {
+  width: 100%;
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.phone-loop-add > button:disabled {
+  color: var(--muted);
+}
+.phone-loop-add .loop-naming {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+/* A narrow playback bar at the bottom (lyrics, score). */
+.phone-bottom,
+.phone-lyrics-bottom {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px);
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+.phone-mini-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.phone-mini-bar .phone-icon.play {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.phone-mini-time {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  color: var(--muted);
+  font-size: 12px;
+}
+.phone-done {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* A list of things to do: one per row, with a line of explanation. */
+.phone-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.phone-actions-title {
+  margin: 0 4px 2px;
+  font: 700 15px var(--font-head);
+}
+.phone-actions > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.phone-actions > button > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.phone-actions > button strong {
+  font-weight: 600;
+}
+.phone-actions > button small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.phone-actions > button > svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 150ms ease;
+}
+.phone-actions > button > svg.open {
+  transform: rotate(90deg);
+}
+.phone-actions > button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.phone-actions > button.primary small,
+.phone-actions > button.primary > svg {
+  color: inherit;
+  opacity: 0.75;
+}
+.phone-actions > button.danger {
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  color: var(--danger, #ff8a7a);
+}
+.phone-actions > button:disabled {
+  opacity: 0.5;
+}
+.phone-actions-body {
+  padding: 4px 0 8px;
+}
+.phone-actions-hint {
+  margin: 4px 4px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.phone-score-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.phone-score-head strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone-score-head label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.phone-score-head select {
+  min-height: 40px;
+  max-width: 160px;
+}
+
+/* Lyrics: the lines as a list, a large tap button at the bottom. */
+.phone-lyrics-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.phone-segmented {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.phone-segmented button {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.phone-segmented button[aria-checked='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+.phone-lyrics-count {
+  flex: 1;
+  text-align: right;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.phone-text-button {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.phone-text-button:disabled {
+  opacity: 0.5;
+}
+.phone-lyrics-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.phone-lyrics-lines button {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+}
+.phone-lyrics-lines button:disabled {
+  opacity: 1;
+}
+.phone-lyrics-lines li.current button {
+  border-color: var(--accent);
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 600;
+}
+.phone-lyrics-lines li.next button {
+  border: 1px dashed var(--border-strong);
+  color: var(--text);
+}
+.phone-lyrics-time {
+  flex: none;
+  width: 52px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+.phone-lyrics-lines li.current .phone-lyrics-time {
+  color: var(--accent);
+  font-weight: 700;
+}
+.phone-tap {
+  min-height: 60px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 17px var(--font-head);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.phone-tap:disabled {
+  opacity: 0.5;
+}
+.phone-lyrics-empty {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 8px;
+}
+.phone-lyrics-empty h2 {
+  margin: 0 0 6px;
+  text-align: center;
+  font: 700 20px var(--font-head);
+}
+.phone-lyrics-empty p {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.phone-lyrics-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.phone-lyrics-edit textarea {
+  min-height: 55dvh;
+  font-size: 16px;
+}
+.phone-prepare .workspace-footer {
+  display: none;
+}
+.app.phone.phone-prepare .studio-main {
+  display: block;
+}
+/* While syncing, the buttons beside it need the room more than the time. */
+.phone-mini-bar:has(.phone-done) .phone-mini-time {
+  display: none;
+}
+.phone-mini-bar:has(.phone-done) .phone-done {
+  margin-left: auto;
+}
