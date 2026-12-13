@@ -304,8 +304,9 @@ type LinesProps = {
   onSeek: (time: number) => void;
   className?: string;
   /**
-   * Blocks set between the lines at a score time (e.g. a solo's notes). One with `focus` is kept
-   * in view instead of the current line.
+   * Blocks set between the lines at a score time (e.g. a solo's notes). While one has `focus`,
+   * the lines do not scroll: the block keeps its own position in view (its notes follow the
+   * cursor row by row).
    */
   inserts?: LyricsInsert[];
 };
@@ -336,11 +337,10 @@ export function LyricsLines({
     if (line.start <= time) current = i;
   });
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const blocks = useRef(new Map<string, HTMLDivElement | null>());
   const focused = inserts.find((item) => item.focus)?.key ?? '';
   useEffect(() => {
-    const target = focused ? blocks.current.get(focused) : refs.current[Math.max(0, current)];
-    target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (focused) return;
+    refs.current[Math.max(0, current)]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [current, focused]);
   /** Each block before the first line that starts with or after it; the rest at the end. */
   const placed = new Map<number, LyricsInsert[]>();
@@ -350,13 +350,7 @@ export function LyricsLines({
     placed.set(index, [...(placed.get(index) ?? []), item]);
   }
   const block = (item: LyricsInsert) => (
-    <div
-      key={item.key}
-      className="lyrics-view-insert"
-      ref={(element) => {
-        blocks.current.set(item.key, element);
-      }}
-    >
+    <div key={item.key} className="lyrics-view-insert">
       {item.node}
     </div>
   );

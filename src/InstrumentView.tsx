@@ -162,6 +162,8 @@ export function InstrumentView({
   );
   // Without a Guitar Pro file only one track can be drawn: then the line switches instead.
   const switching = !!moment && !chordsMode && !stack;
+  // The bar in the header comes from the full sheet; in the lyrics it would stand still.
+  const headerBar = chordsMode ? null : bar;
   const soloShown = switching && moment.phase !== 'warn';
   const soloRange = moment && setup ? writtenRange(doc, moment.section, setup.lead) : undefined;
   const soloName = moment && setup ? sectionName(setup, moment.section) : '';
@@ -196,6 +198,7 @@ export function InstrumentView({
                   settings={settings}
                   scoreTime={scoreTime}
                   className="inline"
+                  follow={active}
                   onError={setError}
                 />
               </div>
@@ -292,8 +295,10 @@ export function InstrumentView({
           <span>
             {[
               subtitle,
-              bar && bar.total ? t('Bar {bar}/{bars}', { bar: bar.index, bars: bar.total }) : '',
-              bar?.section,
+              headerBar && headerBar.total
+                ? t('Bar {bar}/{bars}', { bar: headerBar.index, bars: headerBar.total })
+                : '',
+              headerBar?.section,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -511,6 +516,11 @@ type SheetProps = {
   onBar?: (bar: Bar | null) => void;
   onNoTab?: (noTab: boolean) => void;
   onError?: (error: string) => void;
+  /**
+   * Set for a sheet inside the lyrics (no scrolling of its own): while true, the row at the cursor
+   * is kept in the middle of the lyrics that scroll around it.
+   */
+  follow?: boolean;
 };
 
 /** Notes drawn page by page by alphaTab, following the score time with a cursor. */
@@ -522,8 +532,15 @@ function NotesSheet({
   settings,
   scoreTime,
   className = '',
+  follow,
   ...rest
 }: SheetProps) {
+  const inline = follow !== undefined;
+  const following = useRef({ on: false, row: NaN });
+  useEffect(() => {
+    // Coming into the solo: bring the cursor's row into view with the next update.
+    following.current = { on: !!follow, row: NaN };
+  }, [follow]);
   const host = useRef<HTMLDivElement>(null),
     viewport = useRef<HTMLDivElement>(null);
   const sync = useRef<(seconds: number) => void>(() => {});
@@ -578,7 +595,7 @@ function NotesSheet({
             enableElementHighlighting: true,
             enableUserInteraction: false,
             scrollElement: viewport.current,
-            scrollMode: at.ScrollMode.Continuous,
+            scrollMode: inline ? at.ScrollMode.Off : at.ScrollMode.Continuous,
             scrollOffsetY: -40,
           },
           notation: {
@@ -610,13 +627,26 @@ function NotesSheet({
           for (let i = index; i >= 0 && !section; i--) section = bars[i].section?.text ?? '';
           callbacks.current.onBar?.({ index: index + 1, total: bars.length, section });
         };
+        /** Inside the lyrics: scroll them so that a new row at the cursor sits in the middle. */
+        const followCursor = () => {
+          const cursor = host.current?.querySelector<HTMLElement>('.at-cursor-bar');
+          if (!cursor || !host.current) return;
+          const row = Math.round(
+            cursor.getBoundingClientRect().top - host.current.getBoundingClientRect().top,
+          );
+          if (row === following.current.row) return;
+          following.current.row = row;
+          cursor.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        };
         const update = (seconds: number) => {
           if (disposed || !loaded) return;
           instance.timePosition = Math.max(0, seconds) * 1000;
           showBar();
           cancelAnimationFrame(frame);
           frame = requestAnimationFrame(() => {
-            if (!disposed) instance.scrollToCursor();
+            if (disposed) return;
+            if (!inline) instance.scrollToCursor();
+            else if (following.current.on) followCursor();
           });
         };
         sync.current = update;
@@ -653,7 +683,7 @@ function NotesSheet({
     };
     // The time and the callbacks are read through refs; a new render needs only these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, trackKey, range?.start, range?.count, settings.staff, settings.size, settings.theme]);
+  }, [doc, trackKey, range?.start, range?.count, settings.staff, settings.size, settings.theme, inline]);
 
   useEffect(() => {
     sync.current(scoreTime);
