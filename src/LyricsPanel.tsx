@@ -28,7 +28,7 @@ import {
 } from './lyricsAlign';
 import { LrclibSearch } from './LrclibSearch';
 import { readLyricsFile } from './lyricsFile';
-import { takeStart } from './wizardStart';
+import { takeStart, type WizardNext } from './wizardStart';
 import { t } from './i18n';
 import { fileAccept } from './platform';
 
@@ -50,6 +50,8 @@ type Props = {
   /** File name and length of the recording, for the LRCLIB search. */
   recordingName?: string;
   recordingLength?: number;
+  /** Shown once a sync the new-project wizard asked for is done. */
+  wizardNext?: WizardNext;
 };
 
 type AutoSync = {
@@ -76,6 +78,7 @@ export function LyricsPanel({
   onKaraoke,
   recordingName = '',
   recordingLength = 0,
+  wizardNext,
 }: Props) {
   const lines = useMemo(() => parseLyrics(lyrics), [lyrics]);
   // The melody from an UltraStar import stays when markers change.
@@ -88,6 +91,7 @@ export function LyricsPanel({
   const autoBusy = !!auto?.busy;
   const [lrclib, setLrclib] = useState(false);
   const [notice, setNotice] = useState('');
+  const [fromWizard, setFromWizard] = useState(false);
 
   /** Lets the alignment model listen to the singing and sets the markers it finds. */
   async function autoSync() {
@@ -188,7 +192,10 @@ export function LyricsPanel({
   useEffect(() => {
     if (!canStart) return;
     const timer = setTimeout(() => {
-      if (takeStart('lyrics')) void latestAutoSync.current();
+      if (takeStart('lyrics')) {
+        setFromWizard(true);
+        void latestAutoSync.current();
+      }
     });
     return () => clearTimeout(timer);
   }, [canStart]);
@@ -408,6 +415,11 @@ export function LyricsPanel({
                   {auto.uncertain.length > 8 && <li>…</li>}
                 </ul>
               </>
+            )}
+            {fromWizard && wizardNext && !auto.busy && !auto.error && (
+              <button className="button light small" onClick={wizardNext.run}>
+                {wizardNext.label}
+              </button>
             )}
           </div>
         )}

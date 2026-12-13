@@ -4,6 +4,9 @@
  */
 export type WizardStart = 'lyrics' | 'score';
 
+/** The way on after a sync the wizard started: the next page with work, or practising. */
+export type WizardNext = { label: string; run: () => void };
+
 const pending = new Set<WizardStart>();
 
 export function requestStart(kind: WizardStart) {

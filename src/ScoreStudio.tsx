@@ -90,7 +90,10 @@ export function ScoreStudio({
   onSyncChange,
   autoSyncSource,
   onSeparateSong,
+  wizardNext,
 }: {
+  /** The way on after a sync the new-project wizard started. */
+  wizardNext?: import('./wizardStart').WizardNext;
   /** What the automatic sync listens to; none where it cannot run. */
   autoSyncSource?: import('./scoreAutoSync').AutoSyncSource | null;
   /** Leads to separating the whole song into tracks. */
@@ -632,6 +635,7 @@ export function ScoreStudio({
             following={linked && songFollow && !!doc.recordingSync}
             autoSource={autoSyncSource}
             onSeparateSong={onSeparateSong}
+            wizardNext={wizardNext}
             onChange={(next, options) => {
               onSyncChange?.(next);
               if (next && options?.follow) {

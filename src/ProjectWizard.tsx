@@ -225,15 +225,22 @@ export function ProjectWizard({
     const ok = await onScoreFile(file);
     setScoreFile({ name: file.name, state: ok ? 'ready' : 'failed' });
   }
-  function finish() {
-    onFinish({
-      lyricsSync: offerSync && lyricsSync && summary.lines > 0,
-      score,
-      scoreLoaded: score === 'file' && scoreFile?.state === 'ready',
-    });
-  }
-
   const offerSync = canAutoSync && summary.lines > 0 && !summary.synced;
+  const wantLyricsSync = offerSync && lyricsSync;
+  const scoreLoaded = score === 'file' && scoreFile?.state === 'ready';
+  function finish() {
+    onFinish({ lyricsSync: wantLyricsSync, score, scoreLoaded });
+  }
+  /** Where finishing leads: straight to practising, or first to the page where work runs. */
+  const practiceNext = score !== 'detect' && !(scoreLoaded && canAutoSync) && !wantLyricsSync;
+  const finishLabel =
+    score === 'detect'
+      ? t('Finish: work out the instruments')
+      : scoreLoaded && canAutoSync
+        ? t('Finish: sync the notes')
+        : wantLyricsSync
+          ? t('Finish: sync the lyrics')
+          : t('Finish: start practising');
   const working = !!busy || staging;
   const fileLabel =
     start.current?.name ?? jellyfin?.name ?? localFile ?? (source ? source.split(/[\\/]/).pop() : '');
@@ -261,9 +268,9 @@ export function ProjectWizard({
   };
   const skip = () => {
     if (step === 3) setStep(4);
-    else onFinish({ lyricsSync: false, score: 'later', scoreLoaded: false });
+    else onFinish({ lyricsSync: wantLyricsSync, score: 'later', scoreLoaded: false });
   };
-  const nextLabel = step === 2 ? t('Create project') : step === 4 ? t('Finish: to the editor') : t('Next');
+  const nextLabel = step === 2 ? t('Create project') : step === 4 ? finishLabel : t('Next');
   const scoreOptions: [ScoreChoice, string, string, string][] = [
     [
       'file',
@@ -596,7 +603,9 @@ export function ProjectWizard({
               : step === 3
                 ? t('Project created. Lyrics can also be added later.')
                 : step === 4
-                  ? t('Then the editor opens.')
+                  ? practiceNext
+                    ? t('Then the practice view opens.')
+                    : t('The editor opens where it runs, then you go on to the practice view.')
                   : ''}
           </span>
           {created && (

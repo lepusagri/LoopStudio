@@ -1869,7 +1869,12 @@ export const de: Record<string, string> = {
   Project: 'Projekt',
   'Audio or video': 'Audio oder Video',
   optional: 'optional',
-  'Finish: to the editor': 'Fertig: zum Editor',
+  'Finish: work out the instruments': 'Fertig: Instrumente heraushören',
+  'Finish: sync the notes': 'Fertig: Noten synchronisieren',
+  'Finish: sync the lyrics': 'Fertig: Songtext synchronisieren',
+  'Finish: start practising': 'Fertig: jetzt üben',
+  'Next: sync the lyrics': 'Weiter: Songtext synchronisieren',
+  'To the practice view': 'Zur Übungsansicht',
   'Import Guitar Pro or MIDI': 'Guitar Pro oder MIDI importieren',
   'Choose a file; the notes are then synced with the recording automatically.':
     'Datei wählen; die Noten werden danach automatisch mit der Aufnahme synchronisiert.',
@@ -1911,5 +1916,7 @@ export const de: Record<string, string> = {
   loaded: 'geladen',
   'The project is created with this step.': 'Mit diesem Schritt wird das Projekt angelegt.',
   'Project created. Lyrics can also be added later.': 'Projekt angelegt. Songtext geht auch später.',
-  'Then the editor opens.': 'Danach öffnet sich der Editor.',
+  'Then the practice view opens.': 'Danach öffnet sich die Übungsansicht.',
+  'The editor opens where it runs, then you go on to the practice view.':
+    'Der Editor öffnet sich dort, wo es läuft; danach geht es weiter zur Übungsansicht.',
 };

@@ -12,7 +12,7 @@ import {
 } from './scoreAutoSync';
 import { mediaTimeAt, type CheckReason, type ScoreBar, type ScoreSync, type SyncAnchor } from './scoreSync';
 import { t } from './i18n';
-import { takeStart } from './wizardStart';
+import { takeStart, type WizardNext } from './wizardStart';
 
 const STEM_NAMES: Record<StemKind, string> = {
   guitar: 'Guitar',
@@ -63,7 +63,10 @@ export function AutoSyncPanel({
   onSeparateSong,
   onApply,
   onReset,
+  wizardNext,
 }: {
+  /** Shown once a sync the new-project wizard asked for is done. */
+  wizardNext?: WizardNext;
   doc: ScoreDocument;
   sync: ScoreSync | undefined;
   bars: ScoreBar[];
@@ -82,6 +85,7 @@ export function AutoSyncPanel({
   const [stage, setStage] = useState<AutoSyncStage | null>(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
+  const [fromWizard, setFromWizard] = useState(false);
   const auto = sync?.auto;
   const fixed = auto?.fixed ?? [];
   const busy = stage !== null;
@@ -108,7 +112,10 @@ export function AutoSyncPanel({
   useEffect(() => {
     if (!fresh) return;
     const timer = setTimeout(() => {
-      if (takeStart('score')) void latestRun.current([]);
+      if (takeStart('score')) {
+        setFromWizard(true);
+        void latestRun.current([]);
+      }
     });
     return () => clearTimeout(timer);
   }, [fresh]);
@@ -245,6 +252,11 @@ export function AutoSyncPanel({
           <button className="button subtle small" disabled={busy} onClick={onReset}>
             {t('Reset')}
           </button>
+          {fromWizard && wizardNext && !busy && !error && (
+            <button className="button light small" onClick={wizardNext.run}>
+              {wizardNext.label}
+            </button>
+          )}
         </div>
       </div>
 

@@ -50,7 +50,9 @@ export function ScoreSongSync({
   onChange,
   autoSource,
   onSeparateSong,
+  wizardNext,
 }: {
+  wizardNext?: import('./wizardStart').WizardNext;
   doc: ScoreDocument;
   media: RefObject<HTMLMediaElement | null>;
   /** Current position in the score (seconds at the file tempo). */
@@ -311,6 +313,7 @@ export function ScoreSongSync({
           songDuration={songDuration}
           source={autoSource}
           onSeparateSong={onSeparateSong}
+          wizardNext={wizardNext}
           onApply={(next) => onChange(next, { follow: true })}
           onReset={() => onChange(undefined)}
         />

@@ -290,6 +290,8 @@ function App() {
   const [saveAttempt, setSaveAttempt] = useState(0);
   /** The open new-project wizard and what it was opened with. */
   const [wizard, setWizard] = useState<WizardOpen | null>(null);
+  /** After the wizard started a sync: whether the lyrics still wait for theirs. */
+  const [afterWizard, setAfterWizard] = useState<{ lyrics: boolean } | null>(null);
   const projectTransition = useRef(false),
     projectLoading = useRef(false),
     /** Counts opened projects, so the band session can tell whether a followed song opened. */
@@ -1616,6 +1618,7 @@ function App() {
   }
   async function applyProject(loaded: OpenProject) {
     clearStarts();
+    setAfterWizard(null);
     projectsApplied.current++;
     projectLoading.current = true;
     fileGeneration.current++;
@@ -1963,14 +1966,34 @@ function App() {
     if (!projectRef.current) return;
     clearStarts();
     setArea('studio');
-    setPracticeMode(false);
     if (choice.lyricsSync) requestStart('lyrics');
+    const scoreSync = choice.score === 'file' && choice.scoreLoaded && isTauri();
+    // Nothing left to run: straight to practising.
+    if (!scoreSync && choice.score !== 'detect' && !choice.lyricsSync) {
+      chooseEditorSection('loops');
+      setPracticeMode(true);
+      return;
+    }
+    setPracticeMode(false);
+    setAfterWizard({ lyrics: choice.lyricsSync });
     if (choice.score === 'detect' && separateSong) separateSong();
-    else if (choice.score === 'file' && choice.scoreLoaded) {
+    else if (scoreSync) {
       requestStart('score');
       chooseEditorSection('score');
-    } else chooseEditorSection(choice.lyricsSync ? 'lyrics' : 'loops');
+    } else chooseEditorSection('lyrics');
   }
+  /** The button after a sync the wizard started: on to the lyrics if they still wait, else practise. */
+  const wizardNext = afterWizard
+    ? afterWizard.lyrics && editorChoice !== 'lyrics'
+      ? { label: t('Next: sync the lyrics'), run: () => chooseEditorSection('lyrics') }
+      : {
+          label: t('To the practice view'),
+          run: () => {
+            setAfterWizard(null);
+            setPracticeMode(true);
+          },
+        }
+    : undefined;
   const separateSong =
     media && !mobileApp && !webClient && duration > 0 && duration <= SEPARATE_MAX_SECONDS
       ? () => {
@@ -2079,6 +2102,7 @@ function App() {
       onSyncChange={(sync) => void changeRecordingSync(sync)}
       autoSyncSource={scoreAutoSource}
       onSeparateSong={separateSong}
+      wizardNext={wizardNext}
     />
   ) : (
     <section className="instrument-card score-empty">
@@ -3045,6 +3069,7 @@ function App() {
                 tapRef={lyricsTap}
                 disabled={restoring || !!projectBusy}
                 alignSource={lyricsAlignSource}
+                wizardNext={wizardNext}
                 onKaraoke={() => setKaraoke(true)}
                 recordingName={media?.name}
                 recordingLength={duration}
