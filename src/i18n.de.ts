@@ -313,7 +313,6 @@ export const de: Record<string, string> = {
   'Loading better sounds …': 'Bessere Klänge werden geladen …',
   'Loading global settings …': 'Globale Einstellungen werden geladen …',
   'Loading projects …': 'Projekte werden geladen …',
-  'Loading saved tracks and notes …': 'Gespeicherte Spuren und Noten werden geladen …',
   'Loading settings …': 'Einstellungen werden geladen …',
   'Loading sound …': 'Klang wird geladen …',
   'Loading the score file …': 'Notendatei wird geladen …',
@@ -324,8 +323,6 @@ export const de: Record<string, string> = {
   'Loop and score are matched to {seconds} s. A: {a} s · B: {b} s. Turn on “Follow recording” in the score player.':
     'Loop und Partitur sind auf {seconds} s abgestimmt. A: {a} s · B: {b} s. Im Notenplayer „Aufnahme folgen“ aktivieren.',
   'Loop duration and the whole score taken over.': 'Loopdauer und gesamte Partitur übernommen.',
-  'Loop loaded. No note data is saved for this passage yet.':
-    'Loop geladen. Für diese Passage sind noch keine Notendaten gespeichert.',
   'Loop name': 'Name des Loops',
   'Loop notes': 'Noten loopen',
   'Loop on / off': 'Loop an / aus',
@@ -374,8 +371,6 @@ export const de: Record<string, string> = {
   'No playable notes were recognised in the image.': 'Im Bild wurden keine spielbaren Noten erkannt.',
   'No recording loaded.': 'Keine Aufnahme geladen.',
   'No sheet music image chosen yet': 'Noch kein Notenbild ausgewählt',
-  'No tracks or note files are saved for this passage yet.':
-    'Für diese Passage sind noch keine Spuren oder Notendateien gespeichert.',
   'Not available: {reason} Playback runs through the player.':
     'Nicht verfügbar: {reason} Wiedergabe läuft über den Player.',
   Notation: 'Noten',
@@ -541,7 +536,6 @@ export const de: Record<string, string> = {
   'SAVED LOOPS': 'GESPEICHERTE LOOPS',
   'Saved note data is missing.': 'Gespeicherte Notendaten fehlen.',
   'Saved practice settings': 'Gespeicherte Übungseinstellungen',
-  'Saved tracks and notes restored.': 'Gespeicherte Spuren und Noten wiederhergestellt.',
   'Saved. Used for the next analysis.': 'Gespeichert. Wird für die nächste Analyse verwendet.',
   'Saving failed': 'Speichern fehlgeschlagen',
   'Saving failed – the editor stays open': 'Speichern fehlgeschlagen – Editor bleibt geöffnet',
@@ -688,7 +682,6 @@ export const de: Record<string, string> = {
   'The local recording is missing.': 'Die lokale Aufnahme fehlt.',
   'The local tab tools are available in the desktop app.':
     'Die lokalen Tab-Werkzeuge sind in der Desktop-App verfügbar.',
-  'The loop could not be saved: {reason}': 'Loop konnte nicht gespeichert werden: {reason}',
   'The loop has a lead-in or pickup; align the matching passage manually.':
     'Loop enthält einen Vorlauf oder Auftakt; die passende Notenpassage manuell zuordnen.',
   'The loop or the score has changed.': 'Der Loop oder die Partitur wurde gewechselt.',
@@ -697,7 +690,6 @@ export const de: Record<string, string> = {
   'The metronome could not be started.': 'Metronom konnte nicht gestartet werden.',
   'The MIDI file is too large (at most 200,000 notes).':
     'Die MIDI-Datei ist zu groß (maximal 200.000 Noten).',
-  'The note data could not be saved: {reason}': 'Notendaten konnten nicht gespeichert werden: {reason}',
   'The note length or rhythm has changed. Please link the score passage with the recording again.':
     'Die Notenlänge oder der Rhythmus hat sich geändert. Bitte die Notenpassage erneut mit der Aufnahme verknüpfen.',
   'The number of bars in the score is unknown.': 'Taktzahl der Partitur ist unbekannt.',
@@ -719,8 +711,6 @@ export const de: Record<string, string> = {
   'The recording is missing.': 'Die Aufnahme fehlt.',
   'The recording is too long for the audio engine (max. 15 minutes).':
     'Aufnahme ist für die Audio-Engine zu lang (max. 15 Minuten).',
-  'The saved note data could not be loaded: {reason}':
-    'Gespeicherte Notendaten konnten nicht geladen werden: {reason}',
   'The score could not be opened': 'Partitur konnte nicht geöffnet werden',
   'The score exceeds 20 MB.': 'Die Partitur überschreitet 20 MB.',
   'The score file could not be read.': 'Die Notendatei konnte nicht gelesen werden.',

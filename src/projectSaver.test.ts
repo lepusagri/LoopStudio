@@ -85,8 +85,9 @@ describe('ProjectSaver', () => {
     expect(saveMaterial.mock.calls.filter(([value]) => value.analysis === songStems)).toHaveLength(1);
   });
 
-  it('attaches the material to the selected saved loop and clears the pending entry', async () => {
-    const { saver, written } = setup();
+  it('keeps loops as plain passages and leaves an old loop file reference untouched', async () => {
+    const { saver, written, saveMaterial } = setup();
+    const old: Loop = { id: 'solo', name: 'Solo', start: 8, end: 12, materialId: 'a'.repeat(64) };
     const workspace = {
       selectedLoopId: 'riff',
       a: 2,
@@ -95,12 +96,12 @@ describe('ProjectSaver', () => {
       view: 'notation' as const,
       volume: 1,
     };
-    const saving = saver.save(request({ offset: 2, workspace }));
-    expect(saver.pendingMaterials.has('riff')).toBe(true);
-    await saving;
-    expect(written[0].session.loops[0].materialId).toBe('material-2-0');
+    await saver.save(request({ offset: 2, loops: [loop, old], workspace }));
+    expect(written[0].session.loops).toEqual([loop, old]);
+    expect(written[0].workspace.materialId).toBe('material-2-0');
     expect(written[0].workspace.selectedLoopId).toBe('riff');
-    await vi.waitFor(() => expect(saver.pendingMaterials.has('riff')).toBe(false));
+    // Only the song's material is written, none per loop.
+    expect(saveMaterial).toHaveBeenCalledTimes(1);
   });
 
   it('reports failures, keeps going afterwards and ignores results of a closed project', async () => {

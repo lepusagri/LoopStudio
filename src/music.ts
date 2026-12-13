@@ -39,6 +39,10 @@ export type Loop = {
   name: string;
   start: number;
   end: number;
+  /**
+   * Only in older projects: notes the loop once kept on its own. Kept so the file stays referenced;
+   * nothing reads it except the one-time takeover in songMaterial.ts.
+   */
   materialId?: string;
   rhythm?: LoopRhythm;
   /** Tempo, pitch, speed trainer and count-in last used with this loop. */

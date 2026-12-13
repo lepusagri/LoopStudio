@@ -1,9 +1,8 @@
 import type { SongTempo } from './tempo';
 import type { AnalysisResult } from './analysis';
-import { createMaterialSaver, samePassage, saveMaterial, serializeScore } from './loopMaterials';
+import { createMaterialSaver, saveMaterial, serializeScore } from './loopMaterials';
 import type { TabDraft } from './loopTabs';
 import type { Loop } from './music';
-import { ProjectHeads } from './projectHeads';
 import { saveProject, type ProjectWorkspace } from './projects';
 import type { ScoreDocument, ScorePlaybackState } from './ScoreStudio';
 
@@ -15,7 +14,6 @@ export type ProjectSaveRequest = {
   analysis: AnalysisResult | null;
   scoreDocument: ScoreDocument | null;
   scoreState: ScorePlaybackState | null;
-  /** Only passed while a saved loop is selected. */
   tabDraft: TabDraft | undefined;
   track: number;
   offset: number;
@@ -29,6 +27,10 @@ export type ProjectSaveRequest = {
   capo?: number;
   /** Default effect presets of the project. */
   sound?: import('./sound').LoopSound;
+  /**
+   * The loops as they are: plain passages. A `materialId` of an older loop is kept untouched so
+   * its file stays referenced, but nothing reads it any more.
+   */
   loops: Loop[];
   /** Separated tracks of the whole song, saved as their own material. */
   songStems?: AnalysisResult | null;
@@ -39,20 +41,17 @@ type Dependencies = {
   saveMaterial: typeof saveMaterial;
   saveProject: typeof saveProject;
   onSaving: () => void;
-  /** Called after the newest save finished, with the loops as written (material IDs resolved). */
-  onSaved: (loops: Loop[]) => void;
+  /** Called after the newest save finished. */
+  onSaved: () => void;
   onFailed: (error: unknown) => void;
 };
 
 /**
- * Writes project saves strictly in order. Material snapshots are prepared immediately (and
- * reused while unchanged); the manifest writes are queued so an older save can never land
- * after a newer one. Only the newest save reports "saved".
+ * Writes project saves strictly in order. The song's material (score, sync, analysis, tab
+ * draft) is prepared immediately and reused while unchanged; the manifest writes are queued so
+ * an older save can never land after a newer one. Only the newest save reports "saved".
  */
 export class ProjectSaver {
-  readonly heads = new ProjectHeads();
-  /** Newest material save per loop ID; loading a loop waits for it (also used outside projects). */
-  readonly pendingMaterials = new Map<string, Promise<string>>();
   private queue: Promise<void> = Promise.resolve();
   private revision = 0;
   private readonly materials: ReturnType<typeof createMaterialSaver>;
@@ -69,37 +68,33 @@ export class ProjectSaver {
   }
 
   save(request: ProjectSaveRequest): Promise<void> {
-    const { path, isCurrent, scoreDocument, scoreState, tabDraft, track, offset, loops, workspace } = request;
+    const {
+      path,
+      isCurrent,
+      analysis,
+      scoreDocument,
+      scoreState,
+      tabDraft,
+      track,
+      offset,
+      loops,
+      workspace,
+    } = request;
     const revision = ++this.revision;
     // Only material inputs form the key; view-only changes (volume, A/B, view) reuse the last save.
-    const material = (analysis: AnalysisResult | null) =>
-      this.materials(
-        [analysis, scoreDocument, scoreState, tabDraft, track, offset],
-        () => ({
-          version: 1,
-          analysis,
-          score: scoreDocument ? serializeScore(scoreDocument) : null,
-          scoreState,
-          tabDraft,
-          analysisTrack: track,
-          offset,
-        }),
-        path,
-      );
-    const { a, b, selectedLoopId } = workspace;
-    const saved = loops.find((l) => l.id === selectedLoopId && samePassage(a, b, l.start, l.end));
-    const draft = material(request.analysis).id;
-    const matchingAnalysis =
-      request.analysis && samePassage(a, b, request.analysis.start, request.analysis.end)
-        ? request.analysis
-        : null;
-    const attached = saved ? material(matchingAnalysis) : null;
-    const attachment = attached?.id ?? null;
-    const pending = this.pendingMaterials;
-    if (saved && attached && attachment) {
-      pending.set(saved.id, attachment);
-      this.heads.stage(saved.id, attached.value, attachment);
-    }
+    const material = this.materials(
+      [analysis, scoreDocument, scoreState, tabDraft, track, offset],
+      () => ({
+        version: 1,
+        analysis,
+        score: scoreDocument ? serializeScore(scoreDocument) : null,
+        scoreState,
+        tabDraft,
+        analysisTrack: track,
+        offset,
+      }),
+      path,
+    ).id;
     const songStems = request.songStems ?? null;
     const song = songStems
       ? this.songMaterials(
@@ -116,22 +111,18 @@ export class ProjectSaver {
         ).id
       : null;
     // Attach rejection handlers immediately, even while an earlier disk write is queued.
-    const prepared = Promise.all([
-      draft,
-      this.heads.resolve(loops, (data) => this.deps.saveMaterial(data, path)),
-      song,
-    ]);
+    const prepared = Promise.all([material, song]);
     void prepared.catch(() => {});
     this.deps.onSaving();
     const task = this.queue
       .catch(() => {})
       .then(async () => {
-        const [materialId, snapshotLoops, songMaterialId] = await prepared;
+        const [materialId, songMaterialId] = await prepared;
         await this.deps.saveProject(
           path,
           {
             key: 'project',
-            loops: snapshotLoops,
+            loops,
             speed: request.speed,
             offset,
             tempo: request.tempo,
@@ -144,19 +135,17 @@ export class ProjectSaver {
             ...workspace,
             materialId,
             songMaterialId,
-            selectedLoopId: snapshotLoops.some((l) => l.id === selectedLoopId) ? selectedLoopId : null,
+            selectedLoopId: loops.some((l) => l.id === workspace.selectedLoopId)
+              ? workspace.selectedLoopId
+              : null,
           },
         );
-        if (isCurrent() && revision === this.revision) this.deps.onSaved(snapshotLoops);
+        if (isCurrent() && revision === this.revision) this.deps.onSaved();
       });
     this.queue = task;
-    void task
-      .catch((error) => {
-        if (isCurrent()) this.deps.onFailed(error);
-      })
-      .finally(() => {
-        if (saved && pending.get(saved.id) === attachment) pending.delete(saved.id);
-      });
+    void task.catch((error) => {
+      if (isCurrent()) this.deps.onFailed(error);
+    });
     return task;
   }
 }

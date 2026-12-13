@@ -64,6 +64,7 @@ import { closeAfterSaving } from './windowClose';
 import { ProjectHome, type CreateFrom } from './ProjectHome';
 import { createProjectSaver } from './projectSaver';
 import { restoreMaterial, type RestoredMaterial } from './materialRestore';
+import { songMaterialFrom } from './songMaterial';
 import {
   listProjects,
   forgetProjects,
@@ -125,7 +126,6 @@ import {
   restoreScore,
   samePassage,
   serializeScore,
-  type LoopMaterial,
 } from './loopMaterials';
 import { TabTools } from './TabTools';
 import { Sidebar, type EditorSectionItem } from './Sidebar';
@@ -308,9 +308,7 @@ function App() {
     [scoreVersion, setScoreVersion] = useState(0);
   const [selectedLoopId, setSelectedLoopId] = useState<string | null>(null),
     [restoring, setRestoring] = useState(false);
-  const materialEditable = useRef(true),
-    materialRevision = useRef(0);
-  const materialRevisions = useRef(new Map<string, number>());
+  const materialEditable = useRef(true);
   const restoreGeneration = useRef(0),
     loopsRef = useRef<Loop[]>([]);
   const mediaInput = useRef<HTMLInputElement>(null),
@@ -534,15 +532,7 @@ function App() {
   const [projectSaver] = useState(() =>
     createProjectSaver({
       onSaving: () => setProjectSaveState(t('Saving …')),
-      onSaved: (saved) => {
-        setProjectSaveState(t('Saved'));
-        const ids = new Map(saved.map((l) => [l.id, l.materialId]));
-        setLoops((old) =>
-          old.some((l) => ids.has(l.id) && ids.get(l.id) !== l.materialId)
-            ? old.map((l) => (ids.has(l.id) ? { ...l, materialId: ids.get(l.id) } : l))
-            : old,
-        );
-      },
+      onSaved: () => setProjectSaveState(t('Saved')),
       onFailed: (error) => {
         setProjectSaveState(t('Saving failed'));
         setMessage(t('The project could not be saved: {reason}', { reason: String(error) }));
@@ -827,7 +817,6 @@ function App() {
   }
 
   function setSource(source: Media, projectSession?: Session) {
-    projectSaver.heads.clear();
     restoreGeneration.current++;
     materialEditable.current = true;
     setSelectedLoopId(null);
@@ -1108,7 +1097,7 @@ function App() {
     setMessage('');
   }
   /** Saves the A/B passage as a loop, or the given passage (e.g. a solo section). */
-  async function saveLoop(passage?: { start: number; end: number; name: string }) {
+  function saveLoop(passage?: { start: number; end: number; name: string }) {
     if ((!passage && !loopValid) || savingLoop) return;
     const start = passage ? passage.start : a!,
       end = passage ? passage.end : b!;
@@ -1119,154 +1108,36 @@ function App() {
       setMessage(t('500 loops are already saved for this file.'));
       return;
     }
-    const id = crypto.randomUUID(),
-      generation = restoreGeneration.current;
-    try {
-      const materialId = await saveMaterial(
-        {
-          version: 1,
-          analysis: analysis && samePassage(start, end, analysis.start, analysis.end) ? analysis : null,
-          score: scoreDocument ? serializeScore(scoreDocument) : null,
-          scoreState,
-          tabDraft: selectedLoop && !passage ? tabDraft : undefined,
-          analysisTrack: track,
-          offset,
-        },
-        project?.path,
-      );
-      if (generation !== restoreGeneration.current) return;
-      setLoops((old) => [
-        ...old,
-        {
-          id,
-          name: passage?.name || loopName.trim() || `Passage ${old.length + 1}`,
-          start,
-          end,
-          materialId,
-          rhythm: { bpm: null, beatsPerBar: 4, beatUnit: 4, bars: null },
-          practice: practiceFromState({ speed, semitones, trainer, countIn }),
-        },
-      ]);
-      materialEditable.current = true;
-      if (passage) changeRange({ a: start, b: end }, 'both');
-      setSelectedLoopId(id);
-      if (!passage) setLoopName('');
-    } catch (e) {
-      setMessage(t('The loop could not be saved: {reason}', { reason: String(e) }));
-    } finally {
-      setSavingLoop(false);
-    }
+    // A loop is a plain passage: notes, sync and analysis belong to the whole song.
+    const id = crypto.randomUUID();
+    setLoops((old) => [
+      ...old,
+      {
+        id,
+        name: passage?.name || loopName.trim() || `Passage ${old.length + 1}`,
+        start,
+        end,
+        rhythm: { bpm: null, beatsPerBar: 4, beatUnit: 4, bars: null },
+        practice: practiceFromState({ speed, semitones, trainer, countIn }),
+      },
+    ]);
+    if (passage) changeRange({ a: start, b: end }, 'both');
+    setSelectedLoopId(id);
+    if (!passage) setLoopName('');
+    setSavingLoop(false);
   }
-  // Keep large notes/GP data outside sessions.json; each loop stores a content ID.
-  useEffect(() => {
-    const saved = loopsRef.current.find((l) => l.id === selectedLoopId);
-    if (
-      project ||
-      !materialEditable.current ||
-      !saved ||
-      restoring ||
-      !samePassage(a, b, saved.start, saved.end)
-    )
-      return;
-    const generation = fileGeneration.current,
-      revision = ++materialRevision.current;
-    const material: LoopMaterial = {
-      version: 1,
-      analysis: analysis && samePassage(a, b, analysis.start, analysis.end) ? analysis : null,
-      score: scoreDocument ? serializeScore(scoreDocument) : null,
-      scoreState,
-      tabDraft: selectedLoop ? tabDraft : undefined,
-      analysisTrack: track,
-      offset,
-    };
-    materialRevisions.current.set(saved.id, revision);
-    const pending = saveMaterial(material);
-    projectSaver.pendingMaterials.set(saved.id, pending);
-    void pending
-      .then((materialId) => {
-        if (generation !== fileGeneration.current || materialRevisions.current.get(saved.id) !== revision)
-          return;
-        setLoops((old) =>
-          old.map((l) =>
-            l.id === saved.id && samePassage(l.start, l.end, saved.start, saved.end)
-              ? { ...l, materialId }
-              : l,
-          ),
-        );
-      })
-      .catch((e) => {
-        if (generation === fileGeneration.current)
-          setMessage(t('The note data could not be saved: {reason}', { reason: String(e) }));
-      })
-      .finally(() => {
-        if (projectSaver.pendingMaterials.get(saved.id) === pending)
-          projectSaver.pendingMaterials.delete(saved.id);
-      });
-  }, [selectedLoopId, restoring, a, b, analysis, scoreDocument, scoreState, tabDraft, track, offset]);
 
-  async function chooseLoop(loop: Loop) {
+  /** Jumps to a saved loop. Notes, sync and analysis belong to the song and stay as they are. */
+  function chooseLoop(loop: Loop) {
     if (masterControls()) return;
-    const request = ++restoreGeneration.current;
-    materialEditable.current = false;
-    midiGeneration.current++;
-    setBusy(false);
+    // Running score requests (tab capture, fitting) belong to the previous passage.
+    restoreGeneration.current++;
     setSelectedLoopId(loop.id);
     applyPractice(loop);
-    setRestoring(true);
     setA(loop.start);
     setB(loop.end);
     setLooping(true);
     seek(loop.start);
-    setAnalysis(null);
-    setTabDraft({ clips: [] });
-    setNoteSource('score');
-    setNotes([]);
-    setTracks([]);
-    setTrack(-1);
-    setMidiName('');
-    setScoreDocument(null);
-    setScoreState(null);
-    setMessage(t('Loading saved tracks and notes …'));
-    try {
-      const materialId =
-        (await (projectSaver.pendingMaterials.get(loop.id) ?? projectSaver.heads.get(loop.id))) ||
-        loop.materialId;
-      if (request !== restoreGeneration.current) return;
-      let material = materialId ? await loadMaterial(materialId, project?.path) : null;
-      if (request !== restoreGeneration.current) return;
-      if (!material && media && !project) {
-        let source = media.nativePath;
-        if (!source && media.blob && isTauri()) source = await stageMedia(media.blob);
-        if (request !== restoreGeneration.current) return;
-        const cached = source ? await findCachedAnalysis(source, loop.start, loop.end) : null;
-        if (cached)
-          material = {
-            version: 1,
-            analysis: cached,
-            score: null,
-            scoreState: null,
-            analysisTrack: cached.stems.find((s) => s.source === 'guitar')?.id ?? cached.stems[0].id,
-            offset: cached.start,
-          };
-      }
-      if (request !== restoreGeneration.current) return;
-      if (material) {
-        const restored = await restoreMaterial(material);
-        if (request !== restoreGeneration.current) return;
-        applyRestored(restored);
-        setMessage(
-          material.analysis || material.score
-            ? t('Saved tracks and notes restored.')
-            : t('Loop loaded. No note data is saved for this passage yet.'),
-        );
-      } else setMessage(t('No tracks or note files are saved for this passage yet.'));
-      materialEditable.current = true;
-    } catch (e) {
-      if (request === restoreGeneration.current)
-        setMessage(t('The saved note data could not be loaded: {reason}', { reason: String(e) }));
-    } finally {
-      if (request === restoreGeneration.current) setRestoring(false);
-    }
   }
   /**
    * Separated tracks go straight into the mixer. Detected notes never replace the score on their own:
@@ -1531,7 +1402,6 @@ function App() {
     player.pause();
     restoreGeneration.current++;
     midiGeneration.current++;
-    materialRevisions.current.set(loop.id, ++materialRevision.current);
     materialEditable.current = true;
     flushSync(() => {
       setLoops((old) => old.map((item) => (item.id === loop.id ? resized : item)));
@@ -1697,7 +1567,6 @@ function App() {
   async function flushStorage() {
     cancelAutosave();
     const forced = persistProject(true);
-    if (!project) await Promise.all([...projectSaver.pendingMaterials.values()]);
     await saveQueue.current;
     await (forced ?? projectSaver.latest());
   }
@@ -1750,9 +1619,6 @@ function App() {
     projectsApplied.current++;
     projectLoading.current = true;
     fileGeneration.current++;
-    projectSaver.heads.clear();
-    projectSaver.pendingMaterials.clear();
-    materialRevisions.current.clear();
     setProject(loaded);
     setSource(
       {
@@ -1779,12 +1645,15 @@ function App() {
         const song = await loadMaterial(w.songMaterialId, loaded.path);
         setSongStems(song.analysis);
       }
-      if (w.materialId) {
-        materialEditable.current = false;
-        const material = await loadMaterial(w.materialId, loaded.path);
-        applyRestored(await restoreMaterial(material));
-        materialEditable.current = true;
-      }
+      materialEditable.current = false;
+      const material = await songMaterialFrom(
+        w.materialId,
+        loaded.snapshot.session.loops,
+        w.selectedLoopId,
+        (id) => loadMaterial(id, loaded.path),
+      );
+      if (material) applyRestored(await restoreMaterial(material));
+      materialEditable.current = true;
       setMessage(
         loaded.warnings.length
           ? loaded.warnings.join('\n')
@@ -1829,11 +1698,7 @@ function App() {
     setProjectBusy(t('Preparing the project …'));
     let unlisten: (() => void) | undefined;
     try {
-      const pending = [...projectSaver.pendingMaterials.entries()];
       await flushSession();
-      const completed = new Map(
-        await Promise.all(pending.map(async ([id, promise]) => [id, await promise] as const)),
-      );
       const sessionKey = input.sessionKey ?? input.source;
       let initial: Session = { key: sessionKey, loops: [], speed: 1, offset: 0 },
         workspace = emptyWorkspace();
@@ -1880,7 +1745,7 @@ function App() {
         };
         initial = {
           key: media.key,
-          loops: loopsRef.current.map((l) => ({ ...l, materialId: completed.get(l.id) ?? l.materialId })),
+          loops: loopsRef.current,
           speed,
           offset,
           tempo: songTempo,
@@ -1899,7 +1764,7 @@ function App() {
           analysis,
           score: projectScore ? serializeScore(projectScore) : null,
           scoreState,
-          tabDraft: selectedLoop ? tabDraft : undefined,
+          tabDraft,
           analysisTrack: track,
           offset,
         });
@@ -1926,11 +1791,7 @@ function App() {
         const previous = store.current.find(
           (s) => s.key.replaceAll('\\', '/').toLowerCase() === sessionKey.replaceAll('\\', '/').toLowerCase(),
         );
-        if (previous)
-          initial = {
-            ...previous,
-            loops: previous.loops.map((l) => ({ ...l, materialId: completed.get(l.id) ?? l.materialId })),
-          };
+        if (previous) initial = previous;
       }
       unlisten = await listen<{ percent: number; message: string }>('project-progress', (e) =>
         setProjectBusy(`${e.payload.message} ${Math.floor(e.payload.percent)} %`),
@@ -1964,7 +1825,7 @@ function App() {
       analysis,
       scoreDocument,
       scoreState,
-      tabDraft: selectedLoop ? tabDraft : undefined,
+      tabDraft,
       track,
       offset,
       speed,
@@ -2167,7 +2028,7 @@ function App() {
   const scoreCard = scoreDocument ? (
     <ScoreStudio
       projectPath={project?.path}
-      externalContext={selectedLoopId ? `loop:${selectedLoopId}` : 'workspace'}
+      externalContext="workspace"
       compact={practiceMode && (scoreFollowsLoop || phone)}
       phoneBar={phone && practiceMode}
       audioOnly={media?.kind === 'audio'}
