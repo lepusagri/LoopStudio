@@ -407,6 +407,8 @@ export const de: Record<string, string> = {
   'Parent folder': 'Übergeordneter Ordner',
   'Pass {passes}': 'Durchlauf {passes}',
   'Pause (space)': 'Pause (Leertaste)',
+  Play: 'Abspielen',
+  Pause: 'Pause',
   'Pause notes': 'Noten pausieren',
   'PDF saved. The clips stay with the loop.': 'PDF gespeichert. Die Ausschnitte bleiben beim Loop erhalten.',
   'per track': 'je Spur',

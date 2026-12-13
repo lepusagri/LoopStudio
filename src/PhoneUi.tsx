@@ -273,7 +273,7 @@ export function PhoneDock(props: DockProps) {
   const play = (
     <button
       className="phone-play"
-      aria-label={props.playing ? t('Pause (space)') : t('Play (space)')}
+      aria-label={props.playing ? t('Pause') : t('Play')}
       disabled={!props.ready}
       onClick={props.onPlayPause}
     >
@@ -291,7 +291,7 @@ export function PhoneDock(props: DockProps) {
     </button>
   );
   const back = (
-    <button className="phone-icon" aria-label={t('Back 5 seconds (←)')} onClick={props.onBack}>
+    <button className="phone-icon" aria-label={t('Back 5 seconds')} onClick={props.onBack}>
       <span className="phone-skip">
         <RotateCcw size={26} strokeWidth={1.75} />
         <b>5</b>
@@ -299,7 +299,7 @@ export function PhoneDock(props: DockProps) {
     </button>
   );
   const forward = (
-    <button className="phone-icon" aria-label={t('Forward 5 seconds (→)')} onClick={props.onForward}>
+    <button className="phone-icon" aria-label={t('Forward 5 seconds')} onClick={props.onForward}>
       <span className="phone-skip">
         <RotateCw size={26} strokeWidth={1.75} />
         <b>5</b>
