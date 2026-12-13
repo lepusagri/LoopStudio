@@ -67,7 +67,12 @@ describe('setlists', () => {
     startSetlist(id);
     followOpened('c:/songs/drei/project.loopstudio');
     expect(runningSetlist()?.index).toBe(2);
+  });
+
+  it('ends the setlist when a project outside it is opened', () => {
+    const id = rehearsal();
+    startSetlist(id);
     followOpened('C:/Other/project.loopstudio');
-    expect(runningSetlist()?.index).toBe(2);
+    expect(runningSetlist()).toBeNull();
   });
 });

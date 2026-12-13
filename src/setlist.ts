@@ -182,7 +182,10 @@ export function stepSetlist(direction: 1 | -1): string | null {
   return running.setlist.songs[index].path;
 }
 
-/** When a song of the running setlist is opened by hand, the setlist follows. */
+/**
+ * When a song of the running setlist is opened by hand, the setlist follows. A project that is not
+ * in it ends the setlist: its bar (previous / next song) only belongs to a setlist being played.
+ */
 export function followOpened(path: string) {
   const running = runningSetlist();
   if (!running) return;
@@ -190,7 +193,7 @@ export function followOpened(path: string) {
     a.replaceAll('\\', '/').toLowerCase() === b.replaceAll('\\', '/').toLowerCase();
   if (same(running.setlist.songs[running.index]?.path ?? '', path)) return;
   const index = running.setlist.songs.findIndex((song) => same(song.path, path));
-  if (index >= 0) set({ ...current(), running: { id: running.setlist.id, index } });
+  set({ ...current(), running: index >= 0 ? { id: running.setlist.id, index } : null });
 }
 
 /** For tests: forget the loaded state so the next access reads the storage again. */
