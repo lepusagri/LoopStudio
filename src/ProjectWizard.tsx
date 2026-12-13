@@ -115,9 +115,11 @@ export function ProjectWizard({
   );
   const scoreInput = useRef<HTMLInputElement>(null);
 
+  // Also on phones: there the folder is not shown, but the project needs it (an empty parent
+  // would be a relative path, which iOS answers with "No such file or directory").
   useEffect(() => {
     let active = true;
-    if (isTauri() && !mobileApp)
+    if (isTauri())
       void invoke<string>('default_project_dir')
         .then((path) => {
           if (active) setParent(path);
@@ -252,7 +254,7 @@ export function ProjectWizard({
   ];
   const canNext =
     step === 1
-      ? !!name.trim() && (mobileApp || !!parent.trim())
+      ? !!name.trim() && (!isTauri() || !!parent.trim())
       : step === 2
         ? !!source && !working && isTauri()
         : step === 4
