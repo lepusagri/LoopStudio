@@ -33,6 +33,12 @@ export const de: Record<string, string> = {
     'Der Ton läuft über den Browser-Teil der App. Mit der Audio-Engine spielen Loops ohne Lücke und die Tonhöhe lässt sich ändern; ohne sie spielt der Player und die Tonhöhe bleibt fest.',
   'Chords on': 'Akkorde an',
   'Chords off': 'Akkorde aus',
+  'Show as': 'Anzeigen als',
+  'Words on': 'Text an',
+  'Words off': 'Text aus',
+  'Bars per row': 'Takte pro Zeile',
+  '{count} bars per row': '{count} Takte/Zeile',
+  'Play from bar {bar}': 'Ab Takt {bar} abspielen',
   'This song has no timed lyrics yet.': 'Dieser Song hat noch keinen synchronisierten Songtext.',
   'Play from here': 'Ab hier abspielen',
   'Turn on the audio engine under Settings › Playback to change the pitch.':

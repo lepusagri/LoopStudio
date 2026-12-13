@@ -5,9 +5,20 @@ import { chordName, type ChordEvent } from './chords';
 import { timeLyrics, type LyricLine } from './lyrics';
 import { voiceLines } from './karaoke';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
+import { chartBars } from './barChart';
+import { BarChartView } from './BarChartView';
 import { t } from './i18n';
 
-type Settings = { size: number; chords: boolean };
+type Settings = {
+  size: number;
+  chords: boolean;
+  /** Lyrics line by line, or the chords bar by bar. */
+  mode: 'lines' | 'bars';
+  /** Bars to a row in the bar chart. */
+  perRow: 4 | 8;
+  /** Words small above the bars. */
+  words: boolean;
+};
 const KEY = 'loopstudio.lyricsView';
 const SIZES = [24, 30, 36, 44, 54];
 
@@ -17,9 +28,12 @@ function loadSettings(): Settings {
     return {
       size: typeof raw.size === 'number' && SIZES.includes(raw.size) ? raw.size : 36,
       chords: raw.chords !== false,
+      mode: raw.mode === 'bars' ? 'bars' : 'lines',
+      perRow: raw.perRow === 8 ? 8 : 4,
+      words: raw.words !== false,
     };
   } catch {
-    return { size: 36, chords: true };
+    return { size: 36, chords: true, mode: 'lines', perRow: 4, words: true };
   }
 }
 
@@ -36,6 +50,12 @@ type Props = {
   chords: ChordEvent[];
   /** Turns a time in the recording into the score's time (chords are in score time). */
   toScore: (time: number) => number;
+  /** Turns a score time into the recording's time; the reverse of `toScore`. */
+  toMedia: (time: number) => number;
+  /** Played bars of the score in score time (none: no bar chart). */
+  bars: { time: number; bar: number }[];
+  scoreDuration: number;
+  beatsPerBar: number;
   /** Transposition of the playback, so the chords match what sounds. */
   semitones: number;
   onSeek: (time: number) => void;
@@ -60,6 +80,10 @@ export function LyricsView({
   title,
   chords,
   toScore,
+  toMedia,
+  bars,
+  scoreDuration,
+  beatsPerBar,
   semitones,
   onSeek,
   playing,
@@ -71,6 +95,16 @@ export function LyricsView({
 }: Props) {
   const [settings, setSettings] = useState(loadSettings);
   const time = usePlaybackTime(clock);
+  const timed = useMemo(
+    () => timeLyrics(voiceLines(lyrics, 1), duration || Infinity).filter((line) => line.text.trim()),
+    [lyrics, duration],
+  );
+  const chart = useMemo(
+    () =>
+      bars.length && chords.length ? chartBars(bars, scoreDuration, chords, timed, toScore, semitones) : [],
+    [bars, scoreDuration, chords, timed, toScore, semitones],
+  );
+  const barMode = settings.mode === 'bars' && chart.length > 0;
   // The playback bar lies over the lyrics: a touch, the mouse or a key shows it, it hides again
   // shortly after, but not while the pointer is on it.
   const [controls, setControls] = useState(true);
@@ -125,7 +159,45 @@ export function LyricsView({
           </button>
         </div>
         <span className="lyrics-view-spacer" />
-        {chords.length > 0 && (
+        {chart.length > 0 && (
+          <div className="segmented" role="radiogroup" aria-label={t('Show as')}>
+            {(
+              [
+                ['lines', t('Lyrics')],
+                ['bars', t('Bars')],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                role="radio"
+                aria-checked={barMode === (mode === 'bars')}
+                className={barMode === (mode === 'bars') ? 'button light' : 'button subtle'}
+                onClick={() => change({ ...settings, mode })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {barMode && timed.length > 0 && (
+          <button
+            className="button subtle"
+            aria-pressed={settings.words}
+            onClick={() => change({ ...settings, words: !settings.words })}
+          >
+            {settings.words ? t('Words on') : t('Words off')}
+          </button>
+        )}
+        {barMode && (
+          <button
+            className="button subtle"
+            title={t('Bars per row')}
+            onClick={() => change({ ...settings, perRow: settings.perRow === 4 ? 8 : 4 })}
+          >
+            {t('{count} bars per row', { count: settings.perRow })}
+          </button>
+        )}
+        {!barMode && chords.length > 0 && (
           <button
             className="button subtle"
             aria-pressed={settings.chords}
@@ -156,15 +228,27 @@ export function LyricsView({
           <X size={16} /> {t('Close')}
         </button>
       </header>
-      <LyricsLines
-        lyrics={lyrics}
-        clock={clock}
-        duration={duration}
-        chords={settings.chords ? chords : []}
-        toScore={toScore}
-        semitones={semitones}
-        onSeek={onSeek}
-      />
+      {barMode ? (
+        <BarChartView
+          chart={chart}
+          clock={clock}
+          toScore={toScore}
+          onSeek={(at) => onSeek(toMedia(at))}
+          perRow={settings.perRow}
+          words={settings.words}
+          beatsPerBar={beatsPerBar}
+        />
+      ) : (
+        <LyricsLines
+          lyrics={lyrics}
+          clock={clock}
+          duration={duration}
+          chords={settings.chords ? chords : []}
+          toScore={toScore}
+          semitones={semitones}
+          onSeek={onSeek}
+        />
+      )}
       <div
         className={`instrument-bar lyrics-view-bar${controls ? ' shown' : ''}`}
         onPointerEnter={() => {

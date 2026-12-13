@@ -128,6 +128,7 @@ import { JamMixer } from './JamMixer';
 import { JamBar } from './JamBar';
 import { useJamSession } from './jam';
 import { chordsOfScore } from './chords';
+import { scoreBars } from './ScoreSongSync';
 import {
   findCachedAnalysis,
   loadMaterial,
@@ -605,6 +606,8 @@ function App() {
   const currentRange = useRef({ a, b });
   // Chords of the score (written or worked out), shown over the waveform and in full screen.
   const chords = useMemo(() => (scoreDocument ? chordsOfScore(scoreDocument) : []), [scoreDocument]);
+  // Played bars of the score, for the chords bar by bar in the lyrics full screen.
+  const chartBarTimes = useMemo(() => (scoreDocument ? scoreBars(scoreDocument) : []), [scoreDocument]);
   // An old link of the score with an A/B passage over the whole recording gives way to a
   // whole-song sync (it did the same, only less precisely).
   const scoreLink =
@@ -2407,6 +2410,10 @@ function App() {
           title={project?.snapshot.name || media.name}
           chords={chords}
           toScore={scoreTimeOf}
+          toMedia={mediaTimeOf}
+          bars={chartBarTimes}
+          scoreDuration={scoreDocument?.duration ?? 0}
+          beatsPerBar={scoreDocument?.meter?.numerator ?? 4}
           semitones={semitones}
           onSeek={seek}
           playing={playing}

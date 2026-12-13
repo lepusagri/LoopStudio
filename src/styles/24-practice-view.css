@@ -257,3 +257,134 @@
   color: var(--muted);
   font-size: 18px;
 }
+
+/* Full screen lyrics as a chord chart: the chords bar by bar, the words small above. */
+.lyrics-view-head .segmented {
+  display: flex;
+  gap: 4px;
+}
+.bar-chart {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--lyrics-size) * 0.35);
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 30vh 24px 40vh;
+  box-sizing: border-box;
+}
+.bar-chart-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.bar-chart-number {
+  flex: none;
+  width: 2.2em;
+  padding-top: 6px;
+  color: #ffffff59;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.bar-chart-bars {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--bar-columns), minmax(0, 1fr));
+  border-left: 2px solid #ffffff4d;
+}
+.bar-chart-bar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 10px 10px;
+  border: 0;
+  border-right: 1px solid #ffffff38;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.bar-chart-bar:hover {
+  background: #ffffff0d;
+}
+.bar-chart-words {
+  overflow: hidden;
+  color: #ffffff80;
+  font-size: max(12px, calc(var(--lyrics-size) * 0.36));
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bar-chart-chords {
+  position: relative;
+  display: block;
+  height: calc(var(--lyrics-size) * 1.05);
+  color: #e8c27a;
+  font-family: var(--font-head);
+  font-size: calc(var(--lyrics-size) * 0.8);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.bar-chart-chords span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+.bar-chart-chords .repeat {
+  left: 0;
+  color: #ffffff4d;
+}
+.bar-chart-beats {
+  display: flex;
+  gap: 5px;
+}
+.bar-chart-beats i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff26;
+}
+.bar-chart-bar.past .bar-chart-chords {
+  color: #7a6a4a;
+}
+.bar-chart-bar.past .bar-chart-words {
+  color: #ffffff47;
+}
+.bar-chart-bar.current {
+  border-radius: 6px;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.bar-chart-bar.current .bar-chart-chords {
+  color: #fff;
+}
+.bar-chart-bar.current .bar-chart-words {
+  color: #ffffffd9;
+}
+.bar-chart-beats i.on {
+  background: var(--accent);
+}
+.bar-chart-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 0 0 0 6px;
+  background: var(--accent);
+}
+.phone .bar-chart {
+  padding: 20vh 10px 40vh;
+}
+.phone .bar-chart-bar {
+  padding: 4px 6px 8px;
+}
+.phone .bar-chart-number {
+  display: none;
+}
