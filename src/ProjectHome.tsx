@@ -4,13 +4,13 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { FolderOpen, FolderX, Plus, Play, Repeat2, MoreHorizontal, PackageOpen } from 'lucide-react';
 import type { Session } from './music';
 import { projectSize, type RecentProject } from './projects';
-import { mobileApp } from './platform';
+import { iosApp, mobileApp } from './platform';
 import { locale, t } from './i18n';
 import type { JellyfinFetched } from './JellyfinDialog';
 import { SetlistPanel } from './SetlistPanel';
 import type { WizardOpen } from './ProjectWizard';
 import { MasterButton } from './MasterButton';
-import { ExportPanel, ImportPanel, choosePack } from './ExchangePanels';
+import { ExportPanel, ImportPanel, choosePack, discardPack, type ChosenPack } from './ExchangePanels';
 
 /**
  * A recording opened in the studio: every recording becomes a project, so it opens the
@@ -68,7 +68,9 @@ export function ProjectHome({
   const missing = projects.filter((item) => item.missing);
   /** The project being exported, and the export file being imported. */
   const [exporting, setExporting] = useState<string | null>(null);
-  const [importing, setImporting] = useState<string | null>(null);
+  const [importing, setImporting] = useState<ChosenPack | null>(null);
+  /** A phone copies the chosen export file into the app before it can be read. */
+  const [copying, setCopying] = useState(false);
   const [localError, setLocalError] = useState('');
   /** Default folder for imported projects. */
   const [parent, setParent] = useState('');
@@ -106,8 +108,10 @@ export function ProjectHome({
   }
   async function chooseImport() {
     try {
-      const path = await choosePack();
-      if (path) setImporting(path);
+      const pack = await choosePack(setCopying);
+      if (!pack) return;
+      if (importing) discardPack(importing);
+      setImporting(pack);
     } catch (e) {
       setLocalError(String(e));
     }
@@ -143,16 +147,14 @@ export function ProjectHome({
               <FolderOpen size={17} /> {t('Open project')}
             </button>
           )}
-          {!mobileApp && (
-            <button
-              className="button subtle"
-              disabled={!!busy || !isTauri()}
-              title={t('Import projects or a setlist that someone exported')}
-              onClick={() => void chooseImport()}
-            >
-              <PackageOpen size={17} /> {t('Import …')}
-            </button>
-          )}
+          <button
+            className="button subtle"
+            disabled={!!busy || copying || !isTauri()}
+            title={t('Import projects or a setlist that someone exported')}
+            onClick={() => void chooseImport()}
+          >
+            <PackageOpen size={17} /> {t('Import …')}
+          </button>
           <MasterButton onError={setLocalError} />
           {current && (
             <button className="button subtle" disabled={!!busy} onClick={() => onNewProject({ current })}>
@@ -168,10 +170,15 @@ export function ProjectHome({
             {t('Project folders are saved in the desktop app. You can try the demo here.')}
           </p>
         )}
+        {copying && (
+          <div className="notice" role="status">
+            {t('Copying the file into the app …')}
+          </div>
+        )}
         {importing && (
           <ImportPanel
-            key={importing}
-            path={importing}
+            key={importing.path}
+            pack={importing}
             parent={parent}
             onDone={onRefresh}
             onClose={() => setImporting(null)}
@@ -259,7 +266,7 @@ export function ProjectHome({
                   >
                     {t('Remove from the list')}
                   </button>
-                  {!mobileApp && (
+                  {(!mobileApp || iosApp) && (
                     <button
                       className="button subtle"
                       onClick={() => {

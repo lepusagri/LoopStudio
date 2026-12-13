@@ -186,6 +186,10 @@ pub fn stage_media(
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Largest file that arrives in pieces: an exported setlist (`.lspack`) with its tracks can be
+/// far larger than a recording. The pieces go straight to disk, so memory is no limit here.
+const STAGE_CHUNKED_MAX: u64 = 4 * 1024 * 1024 * 1024;
+
 /// Android: the web view cannot hand binary data to a command, so a picked file arrives in
 /// pieces (base64) and is put together in the cache. `offset` 0 starts a new upload; the last
 /// piece (`done`) answers the file's path, as `stage_media` does.
@@ -205,7 +209,7 @@ pub fn stage_media_chunk(
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data)
         .map_err(|e| e.to_string())?;
-    if offset + bytes.len() as u64 > 512 * 1024 * 1024 {
+    if offset + bytes.len() as u64 > STAGE_CHUNKED_MAX {
         return Err(crate::tr!("The file is too large.", "Die Datei ist zu groß.").into());
     }
     let dir = app
@@ -231,6 +235,24 @@ pub fn stage_media_chunk(
     let path = dir.join(format!("{upload}.media"));
     fs::rename(&part, &path).map_err(|e| e.to_string())?;
     Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Removes a staged copy once it was used (an imported `.lspack` on a phone can be gigabytes).
+/// Only files in the staging folder go; any other path is left alone.
+#[tauri::command]
+pub fn discard_staged(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("imports");
+    let path = Path::new(&path);
+    let staged = path.parent() == Some(dir.as_path())
+        && path.extension().is_some_and(|ending| ending == "media");
+    if staged && path.is_file() {
+        fs::remove_file(path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]

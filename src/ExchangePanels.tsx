@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { Check, Download, PackageOpen, TriangleAlert } from 'lucide-react';
 import {
@@ -19,6 +20,8 @@ import {
 } from './projectExchange';
 import { importSetlist, useSetlists } from './setlist';
 import { soundChangedElsewhere } from './sound';
+import { iosApp, mobileApp } from './platform';
+import { pickAndStage } from './stageMedia';
 import { t } from './i18n';
 
 function ProgressBar({ active }: { active: boolean }) {
@@ -59,7 +62,7 @@ export function ExportPanel({ paths, setlistName, name, onClose }: ExportProps) 
   const [withSound, setWithSound] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [done, setDone] = useState<{ bytes: number; warnings: string[] } | null>(null);
+  const [done, setDone] = useState<{ bytes: number; warnings: string[]; destination: string } | null>(null);
   // The estimate belongs to the paths and the takes choice it was made for.
   const key = `${withTakes}\n${paths.join('\n')}`;
   const [measured, setMeasured] = useState<{ key: string; value: ExportEstimate } | null>(null);
@@ -78,10 +81,13 @@ export function ExportPanel({ paths, setlistName, name, onClose }: ExportProps) 
   async function run() {
     setError('');
     try {
-      const destination = await save({
-        defaultPath: packFileName(name),
-        filters: [{ name: t('LoopStudio export'), extensions: [PACK_EXTENSION] }],
-      });
+      // The iPhone has no save dialog: the file goes to the folder of the app in the Files app.
+      const destination = iosApp
+        ? await invoke<string>('mobile_export_path', { fileName: packFileName(name) })
+        : await save({
+            defaultPath: packFileName(name),
+            filters: [{ name: t('LoopStudio export'), extensions: [PACK_EXTENSION] }],
+          });
       if (!destination) return;
       setBusy(true);
       const result = await exportPack(
@@ -91,7 +97,7 @@ export function ExportPanel({ paths, setlistName, name, onClose }: ExportProps) 
         withSound && !!estimate?.sound.presets,
         destination,
       );
-      setDone({ bytes: result.bytes, warnings: result.warnings });
+      setDone({ bytes: result.bytes, warnings: result.warnings, destination });
     } catch (e) {
       setError(String(e));
     } finally {
@@ -163,6 +169,13 @@ export function ExportPanel({ paths, setlistName, name, onClose }: ExportProps) 
           <Check size={14} /> {t('Exported – {size}.', { size: formatBytes(done.bytes) })}
         </p>
       )}
+      {done && iosApp && (
+        <p className="exchange-hint">
+          {t('In the Files app under On My iPhone › LoopStudio › {folder} – share it from there.', {
+            folder: done.destination.split('/').slice(-2, -1)[0] ?? '',
+          })}
+        </p>
+      )}
       {done?.warnings.map((warning) => (
         <p key={warning} className="exchange-warning">
           <TriangleAlert size={14} /> {warning}
@@ -183,7 +196,7 @@ export function ExportPanel({ paths, setlistName, name, onClose }: ExportProps) 
             disabled={busy || !estimate || estimate.missing.length === songs}
             onClick={() => void run()}
           >
-            <Download size={15} /> {t('Save as …')}
+            <Download size={15} /> {iosApp ? t('Export') : t('Save as …')}
           </button>
         )}
       </div>
@@ -191,18 +204,50 @@ export function ExportPanel({ paths, setlistName, name, onClose }: ExportProps) 
   );
 }
 
-/** Asks for an export file to import; null when the user cancels. */
-export async function choosePack(): Promise<string | null> {
+/** An export file chosen for importing. */
+export type ChosenPack = {
+  path: string;
+  /** Name of the file itself (its copy in the cache of the app has another one). */
+  name: string;
+  /** A copy in the cache of the app, to remove once it is no longer needed. */
+  staged: boolean;
+};
+
+/** Removes the cache copy of a chosen export file, if it is one. */
+export function discardPack(pack: ChosenPack) {
+  if (pack.staged) void invoke('discard_staged', { path: pack.path }).catch(() => {});
+}
+
+/**
+ * Asks for an export file to import; null when the user cancels. Phones and tablets answer no
+ * file path from the system dialog, so there the chooser of the web view copies the file into the app.
+ */
+export async function choosePack(onCopying?: (copying: boolean) => void): Promise<ChosenPack | null> {
+  if (mobileApp) {
+    onCopying?.(true);
+    try {
+      const picked = await pickAndStage(`.${PACK_EXTENSION}`);
+      if (!picked) return null;
+      const pack = { path: picked.path, name: picked.name, staged: true };
+      if (!picked.name.toLowerCase().endsWith(`.${PACK_EXTENSION}`)) {
+        discardPack(pack);
+        throw new Error(t('Please choose a LoopStudio export (.lspack).'));
+      }
+      return pack;
+    } finally {
+      onCopying?.(false);
+    }
+  }
   const path = await open({
     multiple: false,
     filters: [{ name: t('LoopStudio export'), extensions: [PACK_EXTENSION] }],
   });
-  return typeof path === 'string' ? path : null;
+  return typeof path === 'string' ? { path, name: path.split(/[\\/]/).pop() ?? path, staged: false } : null;
 }
 
 type ImportProps = {
   /** The export file. */
-  path: string;
+  pack: ChosenPack;
   /** Default target folder for new projects. */
   parent: string;
   onDone: () => void;
@@ -217,7 +262,12 @@ const CHOICES: { id: Choice; label: string }[] = [
 ];
 
 /** Shows what an export file holds, what of it is already here, and imports it. */
-export function ImportPanel({ path, parent: initialParent, onDone, onClose }: ImportProps) {
+export function ImportPanel({ pack, parent: initialParent, onDone, onClose }: ImportProps) {
+  const path = pack.path;
+  function close() {
+    discardPack(pack);
+    onClose();
+  }
   const { setlists } = useSetlists();
   const [parent, setParent] = useState(initialParent);
   const [choices, setChoices] = useState<ImportChoice[]>([]);
@@ -268,6 +318,7 @@ export function ImportPanel({ path, parent: initialParent, onDone, onClose }: Im
       } else {
         setDone(count === 1 ? t('The project is ready.') : t('{count} projects are ready.', { count }));
       }
+      discardPack(pack);
       onDone();
     } catch (e) {
       setError(String(e));
@@ -275,7 +326,7 @@ export function ImportPanel({ path, parent: initialParent, onDone, onClose }: Im
       setBusy(false);
     }
   }
-  const fileName = path.split(/[\\/]/).pop() ?? path;
+  const fileName = pack.name;
   return (
     <section className="instrument-card exchange-panel exchange-import" aria-label={t('Import')}>
       <strong>
@@ -316,12 +367,15 @@ export function ImportPanel({ path, parent: initialParent, onDone, onClose }: Im
               )}
         </p>
       )}
-      <div className="project-path-control">
-        <input value={parent} disabled={busy || !!done} onChange={(e) => setParent(e.target.value)} />
-        <button className="button subtle" disabled={busy || !!done} onClick={() => void chooseParent()}>
-          {t('Choose folder')}
-        </button>
-      </div>
+      {/* On a phone the projects live in the folder of the app; there is nothing to choose. */}
+      {!mobileApp && (
+        <div className="project-path-control">
+          <input value={parent} disabled={busy || !!done} onChange={(e) => setParent(e.target.value)} />
+          <button className="button subtle" disabled={busy || !!done} onClick={() => void chooseParent()}>
+            {t('Choose folder')}
+          </button>
+        </div>
+      )}
       {!preview && !error && <p className="analysis-hint">{t('Checking the file …')}</p>}
       {preview && (
         <ul className="exchange-list">
@@ -372,7 +426,7 @@ export function ImportPanel({ path, parent: initialParent, onDone, onClose }: Im
         </p>
       )}
       <div className="exchange-actions">
-        <button className="button subtle" disabled={busy} onClick={onClose}>
+        <button className="button subtle" disabled={busy} onClick={close}>
           {done ? t('Close') : t('Cancel')}
         </button>
         {!done && (
