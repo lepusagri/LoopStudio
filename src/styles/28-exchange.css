@@ -32,6 +32,10 @@
   color: var(--muted);
   font-size: 12px;
 }
+/* A note under a choice, in line with its text. */
+.exchange-check + .exchange-hint {
+  padding-left: 21px;
+}
 .exchange-actions {
   display: flex;
   gap: 8px;

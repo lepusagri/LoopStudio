@@ -152,6 +152,12 @@ export async function removeFromLibrary(id: string): Promise<void> {
   emit(LIBRARY_CHANGED);
 }
 
+/** Presets and library changed outside the Sound page (an import): everything reloads them. */
+export function soundChangedElsewhere() {
+  emit(PRESETS_CHANGED);
+  emit(LIBRARY_CHANGED);
+}
+
 /** While the Sound page is open, its unsaved chain for `role` is heard instead of the preset. */
 export function previewChain(role: Role, chain: ChainSpec | null) {
   emit(PREVIEW, { role, chain });

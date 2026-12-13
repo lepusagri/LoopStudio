@@ -1717,6 +1717,14 @@ export const de: Record<string, string> = {
   'Import …': 'Importieren …',
   'Import: setlist “{name}”': 'Import: Setlist „{name}“',
   'Import: {file}': 'Import: {file}',
+  'Include the sound ({presets} presets, {files} files) – {size}':
+    'Klang mitnehmen ({presets} Presets, {files} Dateien) – {size}',
+  'Bought amp models and impulse responses often may not be passed on.':
+    'Gekaufte Amp-Modelle und Impulsantworten dürfen oft nicht weitergegeben werden.',
+  'Sound: {presets} presets, {files} files – all already here':
+    'Klang: {presets} Presets, {files} Dateien – alles schon vorhanden',
+  'Sound: {presets} presets, {files} files – new here: {newPresets} presets, {newFiles} files':
+    'Klang: {presets} Presets, {files} Dateien – neu hier: {newPresets} Presets, {newFiles} Dateien',
   'Include your recorded takes – {size}': 'Eigene Aufnahmen (Takes) mitnehmen – {size}',
   'Keep the existing one': 'Vorhandenes behalten',
   'LoopStudio export': 'LoopStudio-Export',

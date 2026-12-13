@@ -8,7 +8,15 @@ import { useEffect, useState } from 'react';
 
 export const PACK_EXTENSION = 'lspack';
 
-export type ExportEstimate = { bytes: number; takesBytes: number; missing: string[]; warnings: string[] };
+/** The effect presets the projects use and their amp models and impulse responses. */
+export type SoundSummary = { presets: number; files: number; bytes: number };
+export type ExportEstimate = {
+  bytes: number;
+  takesBytes: number;
+  missing: string[];
+  warnings: string[];
+  sound: SoundSummary;
+};
 export type ExportResult = { bytes: number; projects: number; warnings: string[] };
 export type PackSetlist = { name: string; songs: number[] };
 export type PreviewProject = {
@@ -17,7 +25,20 @@ export type PreviewProject = {
   status: 'new' | 'same' | 'different';
   existing: string | null;
 };
-export type PackPreview = { setlist: PackSetlist | null; projects: PreviewProject[]; bytes: number };
+/** The sound a pack brings and what of it is new here. */
+export type SoundPreview = {
+  presets: number;
+  presetsNew: number;
+  files: number;
+  filesNew: number;
+  bytes: number;
+};
+export type PackPreview = {
+  setlist: PackSetlist | null;
+  projects: PreviewProject[];
+  bytes: number;
+  sound: SoundPreview | null;
+};
 export type Choice = 'copy' | 'replace' | 'keep' | 'skip';
 export type ImportChoice = { choice: Choice; existing: string | null };
 export type ImportResult = { projects: (string | null)[]; setlist: PackSetlist | null };
@@ -30,9 +51,10 @@ export function exportPack(
   paths: string[],
   setlistName: string | null,
   withTakes: boolean,
+  withSound: boolean,
   destination: string,
 ): Promise<ExportResult> {
-  return invoke('export_pack', { paths, setlistName, withTakes, destination });
+  return invoke('export_pack', { paths, setlistName, withTakes, withSound, destination });
 }
 export function inspectPack(path: string, parent: string): Promise<PackPreview> {
   return invoke('inspect_pack', { path, parent });

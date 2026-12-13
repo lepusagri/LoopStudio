@@ -16,6 +16,7 @@ beforeEach(() => {
 const preview: PackPreview = {
   setlist: { name: 'Probe', songs: [0, 1, 0] },
   bytes: 30,
+  sound: null,
   projects: [
     { name: 'Eins', bytes: 10, status: 'same', existing: 'C:\\P\\Eins\\project.loopstudio' },
     { name: 'Zwei', bytes: 20, status: 'different', existing: 'C:\\P\\Zwei\\project.loopstudio' },

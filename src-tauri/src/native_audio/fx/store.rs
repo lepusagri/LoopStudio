@@ -114,7 +114,7 @@ fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 40
         && id

@@ -6,7 +6,7 @@ use super::store::{self, FileKind, LibraryItem, Preset};
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 
-fn presets_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn presets_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_config_dir()

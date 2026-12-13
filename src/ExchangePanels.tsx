@@ -18,6 +18,7 @@ import {
   type PackPreview,
 } from './projectExchange';
 import { importSetlist, useSetlists } from './setlist';
+import { soundChangedElsewhere } from './sound';
 import { t } from './i18n';
 
 function ProgressBar({ active }: { active: boolean }) {
@@ -55,6 +56,7 @@ type ExportProps = {
 /** Exporting a project or a setlist with its projects into one file. */
 export function ExportPanel({ paths, setlistName, name, onClose }: ExportProps) {
   const [withTakes, setWithTakes] = useState(false);
+  const [withSound, setWithSound] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState<{ bytes: number; warnings: string[] } | null>(null);
@@ -82,7 +84,13 @@ export function ExportPanel({ paths, setlistName, name, onClose }: ExportProps) 
       });
       if (!destination) return;
       setBusy(true);
-      const result = await exportPack(paths, setlistName, withTakes, destination);
+      const result = await exportPack(
+        paths,
+        setlistName,
+        withTakes,
+        withSound && !!estimate?.sound.presets,
+        destination,
+      );
       setDone({ bytes: result.bytes, warnings: result.warnings });
     } catch (e) {
       setError(String(e));
@@ -126,6 +134,28 @@ export function ExportPanel({ paths, setlistName, name, onClose }: ExportProps) 
           />
           {t('Include your recorded takes – {size}', { size: formatBytes(estimate.takesBytes) })}
         </label>
+      )}
+      {!!estimate?.sound.presets && (
+        <>
+          <label className="exchange-check">
+            <input
+              type="checkbox"
+              checked={withSound}
+              disabled={busy}
+              onChange={(e) => setWithSound(e.target.checked)}
+            />
+            {t('Include the sound ({presets} presets, {files} files) – {size}', {
+              presets: estimate.sound.presets,
+              files: estimate.sound.files,
+              size: formatBytes(estimate.sound.bytes),
+            })}
+          </label>
+          {withSound && estimate.sound.files > 0 && (
+            <p className="exchange-hint">
+              {t('Bought amp models and impulse responses often may not be passed on.')}
+            </p>
+          )}
+        </>
       )}
       <ProgressBar active={busy} />
       {done && (
@@ -228,6 +258,7 @@ export function ImportPanel({ path, parent: initialParent, onDone, onClose }: Im
     setError('');
     try {
       const result = await importPack(path, parent, choices);
+      if (preview.sound) soundChangedElsewhere();
       const count = result.projects.filter(Boolean).length;
       if (result.setlist) {
         importSetlist(result.setlist.name, importedSongs(result, preview));
@@ -265,6 +296,24 @@ export function ImportPanel({ path, parent: initialParent, onDone, onClose }: Im
                 size: formatBytes(preview.bytes),
               })}
           {setlistExists && ` · ${t('a setlist of this name is here and will be updated')}`}
+        </p>
+      )}
+      {preview?.sound && (
+        <p className="exchange-hint">
+          {preview.sound.presetsNew === 0 && preview.sound.filesNew === 0
+            ? t('Sound: {presets} presets, {files} files – all already here', {
+                presets: preview.sound.presets,
+                files: preview.sound.files,
+              })
+            : t(
+                'Sound: {presets} presets, {files} files – new here: {newPresets} presets, {newFiles} files',
+                {
+                  presets: preview.sound.presets,
+                  files: preview.sound.files,
+                  newPresets: preview.sound.presetsNew,
+                  newFiles: preview.sound.filesNew,
+                },
+              )}
         </p>
       )}
       <div className="project-path-control">
