@@ -313,6 +313,38 @@ fn debug_log(lines: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Keeps the screen on while someone practises (`src/keepAwake.ts`). The iOS app switches off the
+/// system's idle timer; elsewhere the interface uses the browser's wake lock and this does nothing.
+#[tauri::command]
+fn keep_screen_awake(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    set_idle_timer(&app, on)
+}
+
+#[cfg(target_os = "ios")]
+fn set_idle_timer(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
+    // UIKit wants its objects touched on the main thread only.
+    app.run_on_main_thread(move || {
+        use objc2::runtime::{AnyClass, AnyObject, Bool};
+        let Some(class) = AnyClass::get(c"UIApplication") else {
+            return;
+        };
+        // SAFETY: `sharedApplication` and `setIdleTimerDisabled:` are UIApplication's own
+        // methods with these signatures; this runs on the main thread, as UIKit requires.
+        unsafe {
+            let shared: *mut AnyObject = objc2::msg_send![class, sharedApplication];
+            if let Some(shared) = shared.as_ref() {
+                let _: () = objc2::msg_send![shared, setIdleTimerDisabled: Bool::new(on)];
+            }
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "ios"))]
+fn set_idle_timer(_app: &tauri::AppHandle, _on: bool) -> Result<(), String> {
+    Ok(())
+}
+
 /// iOS shows no panic message anywhere: write it with its backtrace to
 /// Documents/LoopStudio-crash.txt, which the Files app shows under "On My iPhone".
 #[cfg(target_os = "ios")]
@@ -413,6 +445,7 @@ pub fn run() {
             projects::load_project_material,
             project_exchange::export_estimate,
             project_exchange::export_pack,
+            project_exchange::mobile_export_path,
             project_exchange::inspect_pack,
             project_exchange::import_pack,
             tab_tools::tab_tools_status,
@@ -425,6 +458,7 @@ pub fn run() {
             tab_tools::save_tab_artifact,
             i18n::set_language,
             debug_log,
+            keep_screen_awake,
             midi::midi_start,
             midi::midi_stop,
             lyrics_align::lyrics_model_status,
@@ -468,6 +502,7 @@ pub fn run() {
             analysis::analysis_ready,
             analysis::stage_media,
             analysis::stage_media_chunk,
+            analysis::discard_staged,
             analysis::analyze_passage,
             analysis::cancel_analysis,
             stem_audio::stem_audio,

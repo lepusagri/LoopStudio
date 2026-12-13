@@ -11,6 +11,7 @@ import {
 } from './lyrics';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import { t } from './i18n';
+import { holdScreenAwake } from './keepAwake';
 
 export type KaraokeSettings = { size: 0 | 1 | 2; theme: 'dark' | 'light'; voice: 1 | 2 };
 const KEY = 'loopstudio.karaoke';
@@ -102,24 +103,12 @@ export function KaraokeView({ lyrics, melody = [], clock, duration, title, bpm, 
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', close);
-    // Keep the tablet screen on while singing; not every web view offers this.
-    let lock: { release: () => Promise<void> } | null = null;
-    let closed = false;
-    const wake = (
-      navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<typeof lock> } }
-    ).wakeLock;
-    wake
-      ?.request('screen')
-      .then((sentinel) => {
-        if (closed) void sentinel?.release();
-        else lock = sentinel;
-      })
-      .catch(() => {});
+    // Keep the screen on while singing.
+    const release = holdScreenAwake();
     return () => {
-      closed = true;
       if (hide.current) clearTimeout(hide.current);
       window.removeEventListener('keydown', close);
-      void lock?.release().catch(() => {});
+      release();
     };
   }, [onClose]);
 

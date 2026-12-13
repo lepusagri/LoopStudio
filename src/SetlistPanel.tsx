@@ -13,7 +13,7 @@ import {
 } from './setlist';
 import type { RecentProject } from './projects';
 import { t } from './i18n';
-import { mobileApp } from './platform';
+import { iosApp, mobileApp } from './platform';
 import { ExportPanel } from './ExchangePanels';
 
 type Props = {
@@ -152,7 +152,7 @@ export function SetlistPanel({ projects, busy, onOpen }: Props) {
                   >
                     <Plus size={14} /> {t('Add song')}
                   </button>
-                  {!mobileApp && (
+                  {(!mobileApp || iosApp) && (
                     <button
                       className="button subtle small"
                       disabled={!setlist.songs.length}

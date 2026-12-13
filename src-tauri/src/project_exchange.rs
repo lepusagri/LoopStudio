@@ -533,6 +533,41 @@ pub struct ExportResult {
 
 /// Writes projects (and a setlist over them) to one pack file. `songs` lists the project paths of
 /// the setlist in order; without a setlist name `paths` are exported on their own.
+/// iOS: where an export goes. The app's Documents are shared with the Files app ("On My
+/// iPhone › LoopStudio"), so the file can be passed on from there (AirDrop, mail, a computer).
+/// Answers a path in its export folder that is not taken yet.
+#[tauri::command]
+pub fn mobile_export_path(file_name: String) -> Result<String, String> {
+    #[cfg(target_os = "ios")]
+    {
+        let home = std::env::var_os("HOME").ok_or("HOME")?;
+        let folder = Path::new(&home)
+            .join("Documents")
+            .join(crate::tr!("Exports", "Exporte"));
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let name = Path::new(&file_name)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.starts_with('.'))
+            .unwrap_or_else(|| "LoopStudio.lspack".into());
+        let path = Path::new(&name);
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let ending = path.extension().unwrap_or_default().to_string_lossy();
+        let mut target = folder.join(&name);
+        let mut number = 2;
+        while target.exists() {
+            target = folder.join(format!("{stem} {number}.{ending}"));
+            number += 1;
+        }
+        Ok(target.to_string_lossy().into_owned())
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = file_name;
+        Err("mobile_export_path: iOS only".into())
+    }
+}
+
 #[tauri::command]
 pub async fn export_pack(
     app: tauri::AppHandle,
