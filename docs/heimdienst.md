@@ -1,0 +1,220 @@
+# PC-Heimdienst – Konzept, Stand und Übergabe
+
+Stand: 13.12.2026 · Branch `feature/heimdienst` (Arbeitsordner `.wt/heimdienst`, abgezweigt von
+`main` bei `5be490b`) · Stufe 1 committet in `0bcbda4`.
+
+Diese Datei ist die Übergabe für die Weiterarbeit (anderer Claude-Account, anderer PC). Sie fasst
+das Konzept, alle getroffenen Entscheidungen, den umgesetzten Stand, die Prüfungen und die
+nächsten Schritte zusammen. Das ausführlichere Konzept mit Schaubild liegt zusätzlich als
+Artifact vor: https://claude.ai/artifact/C32ru7YBbk7fuQRDN7MJhZ (privat, nur für den Besitzer
+sichtbar – der andere Account sieht es nur, wenn es geteilt wird; alles Wesentliche steht hier).
+
+---
+
+## 1. Worum es geht
+
+Auf Tablet und Handy (Android, iOS) gibt es keine Spurtrennung und keine Notenerkennung: Die
+Analyse-Laufzeit (ONNX Runtime, `htdemucs_6s.onnx`, `loopstudio-analysis`) gibt es nur am
+Desktop. Außerdem fehlt eine Möglichkeit, den Workspace (alle Projekte) zwischen Geräten
+abzugleichen.
+
+**Idee:** Der PC des Nutzers wird zum **Heimdienst** für dessen eigene Geräte, mit zwei Aufgaben:
+
+1. **Rechenaufträge:** Das Mobilgerät schickt die Aufnahme, der PC trennt Spuren bzw. erkennt
+   Noten oder synchronisiert Songtexte, das Gerät holt das Ergebnis ab.
+2. **Workspace-Abgleich:** Der PC hält den maßgeblichen Stand aller Projekte, jedes Gerät gleicht
+   sich mit ihm ab („persönliche Cloud“ ohne fremden Server).
+
+Beides läuft über **einen** Dienst, **eine** Kopplung und dieselbe Dateiübertragung.
+
+## 2. Getroffene Entscheidungen
+
+| Frage | Entscheidung | Begründung |
+|---|---|---|
+| Eigener Server oder Web-Zugang erweitern? | Im Server des Web-Zugangs (`web_access.rs`, Port 47810), aber mit **eigenem Schalter** | Kopplung, Tokens, Dateiauslieferung mit Byte-Bereichen gibt es dort schon |
+| Gleicher Code wie Web-Zugang? | **Nein, eigener Gerätecode** | Der Web-Zugangs-Code wird an die Band weitergegeben; Schreibrechte dürfen damit nicht entstehen |
+| Codelänge | Wort + **4 Ziffern** (`OWL-6342`), nach falschem Code 1 s Sperre für alle | 2 Ziffern wären im LAN in Minuten durchprobiert; so dauert es Tage |
+| Wie findet das Gerät den PC? | mDNS (`_loopstudio-home._tcp`) + Code eintippen; Adresse von Hand als Ausweg | Die App hat keinen QR-Scanner; ein QR-Code würde am Handy den Browser öffnen, nicht die App |
+| Übertragungsformat Stems | **Ogg Vorbis wie heute** (q6, ~190 kbit/s, ~30–35 MB für 6 Spuren à 4 min) | Die App dekodiert in Rust (Symphonia), Formate des Betriebssystems sind egal. FLAC (3–4× so groß) ist nicht nötig, Opus kann Symphonia 0.5 nicht dekodieren |
+| Safari/Web-Client | Kein Thema | Der Web-Client spielt keine Stems ab (`readStems` nutzt `invoke`); es geht nur um die Apps |
+| Git als Versionsverwaltung des Workspace | **Nein** | Große Binärdateien, Repo wächst endlos, zeilenweises Mergen zerstört JSON. Ein Verlauf lässt sich später aus Abgleichsständen + inhaltsadressierten Dateien bauen |
+| Reihenfolge | Stufe 1 (Kopplung) ist gebaut; ob danach Stufe 2 (Aufträge) oder 3 (Abgleich) kommt, ist **noch offen** | Empfehlung: Stufe 2 zuerst, weil sie die fehlende Spurtrennung auf Mobilgeräten sofort löst |
+| Konflikte in `project.loopstudio` (für Stufe 3) | Empfehlung, noch nicht endgültig bestätigt: feldweise gegen den letzten gemeinsamen Stand zusammenführen, im Zweifel gewinnt der PC und die Gerätefassung bleibt als Kopie „Song (Tablet)“ | Materialien und Stems sind inhaltsadressiert und kommen sich nie in die Quere |
+
+## 3. Ausbaustufen
+
+| Stufe | Inhalt | Stand |
+|---|---|---|
+| 1 | Heimdienst + Kopplung: Geräte-Token neben Lese-Token, Server nimmt POST/DELETE an, Einstellungen am PC, „Mit PC verbinden“ am Gerät | **erledigt** (`0bcbda4`), noch nicht auf echten Geräten getestet |
+| 2 | Rechenaufträge: Hochladen per SHA-256 (fortsetzbar), Warteschlange am PC, Fortschritt, Abholen | offen |
+| 3 | Abgleich von Hand: Manifest, Vergleich gegen letzten gemeinsamen Stand, Hoch-/Herunterladen, Zusammenführen der Projektdatei, Papierkorb für Gelöschtes | offen |
+| 4 | Automatik und unterwegs: Abgleich beim Öffnen/Schließen, nur im WLAN, Warnung bei fremder Adresse, Anleitung Tailscale/WireGuard, Dienst im Infobereich | offen |
+
+## 4. Umgesetzt in Stufe 1
+
+### 4.1 PC-Seite: `src-tauri/src/web_access.rs`
+
+- **Zwei Teile in einem Server:** `Shared` hat `browsers_on` und `home_on` (`AtomicBool`).
+  `switch(app, state, kind, on)` startet den Server beim ersten eingeschalteten Teil und stoppt
+  ihn, wenn beide aus sind. `Shared::touch` lässt ein Token nur herein, wenn sein Teil an ist.
+- **Token-Arten:** `enum Kind { Browser, Device }`, gespeichert als `kind` in
+  `web-access.json` (App-Daten). Alte Einträge ohne `kind` gelten als `browser` (Test
+  `stored_tokens_without_kind_are_browsers`). Geräte haben zusätzlich `platform`
+  (`"android"`/`"ios"`).
+- **Gerätecode:** `device_code` in `web-access.json`, erzeugt von `new_device_code()`
+  (Wort + 1000–9999). Vergleich wie beim Browsercode tolerant (`same_code`: Groß/klein,
+  Bindestriche, Leerzeichen egal).
+- **Brute-Force-Schutz:** `pair_blocked_until` – nach falschem Code lehnt `pair()` 1 s lang
+  jeden Versuch mit 429 ab (global, nicht pro Verbindung).
+- **Anfragen mit Inhalt:** `read_head` liefert jetzt Kopf + bereits gelesenen Teil des Inhalts,
+  `read_body` liest bis `Content-Length` (höchstens `MAX_BODY` = 64 KiB, sonst 413). Ohne
+  `Content-Length` gibt es keinen Inhalt. POST/DELETE nur unter `/api/device…`, sonst 405.
+  **Für Uploads in Stufe 2 muss das gestreamt werden** (nicht in den Speicher lesen).
+- **Endpunkte:**
+  - `POST /api/device/pair` – ohne Token. Inhalt `{code, name, platform}` → `{token, name}`
+    (`name` = PC-Name). Fehler: 403 „Falscher Code“, 429 „bitte warten“, 403 „Heimdienst aus“.
+  - `GET /api/device/hello` – Geräte-Token → `{name, version, analysisReady}`
+    (`analysis_ready()` aus `analysis.rs`).
+  - `DELETE /api/device` – Gerät meldet sich selbst ab.
+  - Browser-Tokens bekommen an `/api/device/…` 403. Geräte-Tokens dürfen die lesenden
+    Browser-Routen (`/api/projects`, `/p/…`) mitbenutzen.
+- **Tauri-Befehle (neu):** `home_service_start`, `home_service_stop`, `home_service_status`,
+  `home_service_new_code`, `home_service_remove`. Bestehende `web_access_*` steuern nur noch den
+  Browser-Teil; `web_access_status().running` heißt jetzt „Browser-Teil an“.
+- `host_name()` liefert `COMPUTERNAME`/`HOSTNAME` (Fallback „LoopStudio“); wird auch von
+  `/api/info` benutzt.
+
+### 4.2 Ankündigung im Netz: `src-tauri/src/band_discovery.rs`
+
+- `announce()` und `discover()` nehmen jetzt den Dienstnamen als Parameter.
+- Neu: `HOME_SERVICE = "_loopstudio-home._tcp.local."`, `home_announce()`,
+  `home_announce_stop()` (vom Schalter in `web_access::switch` aufgerufen) und der Befehl
+  `home_discover(wait_ms)` (liefert dieselbe `FoundMaster`-Liste wie die Band-Suche).
+- Android braucht dafür die Multicast-Sperre: Die Oberfläche ruft `setMulticast(true)` aus
+  `bandSession.ts` und gibt sie nur frei, wenn keine Band-Session läuft.
+
+### 4.3 Geräteseite: `src-tauri/src/home_link.rs` (neu)
+
+- Verbindung in `home-link.json` in den App-Daten: `{address, port, token, name}`.
+- Befehle: `home_link_status` (ohne Token), `home_link_pair(address, port?, code, name,
+  platform)`, `home_link_check` (→ `state: "ok" | "unreachable" | "unknown"`; `unknown` = PC kennt
+  das Gerät nicht mehr → neu koppeln), `home_link_unpair` (DELETE am PC, best effort, dann Datei
+  löschen).
+- HTTP über das vorhandene `reqwest::blocking` in `spawn_blocking`. **reqwest ist ohne
+  `json`-Feature gebaut** – JSON wird über `serde_json` und `.body()`/`.bytes()` gemacht
+  (`json_of`). Timeouts 4 s Verbindung / 10 s gesamt.
+- `parse_address` versteht `192.168.1.20`, `…:5000`, `http://pc:47810/`, IPv6 mit und ohne
+  Klammern (Tests `addresses_are_read_as_typed`, `ipv6_addresses_get_brackets`).
+
+### 4.4 Oberfläche
+
+- `src/HomeServicePanel.tsx` (neu): am PC `HomeServiceCard` (Schalter, Gerätecode, „Neuer Code“,
+  gekoppelte Geräte mit Entfernen, „Im Netz zu finden als …“), auf Mobilgeräten `HomeLinkCard`
+  (gefundene PCs, Code, „Adresse eingeben“, nach dem Koppeln Status, Version, Analyse bereit,
+  „Verbindung prüfen“, „Trennen“). `restoreHomeService()` schaltet den Dienst beim Start wieder
+  ein (localStorage `loopstudio.homeService.on`, nur Desktop).
+- `src/GlobalSettingsPanel.tsx`: neuer Bereich `home` in der Gruppe „App“ – am PC
+  „PC-Heimdienst“, auf Mobilgeräten „Mit PC verbinden“; nur in der App (`isTauri()`).
+- `src/main.tsx`: Panel eingehängt, `restoreHomeService()` beim Start.
+- `src/i18n.de.ts`: alle neuen Texte übersetzt. `src/styles/20-web.css`: Klassen `home-code`,
+  `home-actions`, `home-input`, `home-state` (nutzt sonst die Klassen des Web-Zugangs).
+- Der Entwurf wurde vor dem Einbau gezeigt und freigegeben. Abweichungen: 4-stelliger Code
+  statt 2; das Gerät koppelt unter einem festen Namen („Android-Gerät“, „iPhone“, „iPad“), ein
+  eigener Name ist noch nicht einstellbar.
+
+### 4.5 Bekannte Grenzen von Stufe 1
+
+- Fehlermeldungen vom PC kommen in der Sprache des PCs (`crate::tr!` läuft dort).
+- Kein HTTPS: Tokens gehen im Klartext durchs Heimnetz. Für unterwegs Tailscale/WireGuard statt
+  Portfreigabe (Stufe 4).
+- Der Dienst braucht die offene App am PC (Dienst im Infobereich wäre Stufe 4).
+- Nicht auf echten Geräten getestet (siehe 6.).
+
+## 5. Prüfungen (alle grün vor dem Commit)
+
+Unter Windows direkt im Arbeitsordner ausgeführt (die `node_modules` des Hauptordners passen
+hier, `cargo` ist installiert):
+
+```powershell
+cd C:\Repositories\LoopStudio\.wt\heimdienst
+..\..\node_modules\.bin\tsc -p tsconfig.json --noEmit
+..\..\node_modules\.bin\vitest run          # 297 Tests grün
+..\..\node_modules\.bin\prettier --check src
+..\..\node_modules\.bin\eslint src/HomeServicePanel.tsx src/GlobalSettingsPanel.tsx src/main.tsx src/i18n.de.ts
+cd src-tauri; cargo fmt; cargo check; cargo test --lib -- web_access home_link band_discovery
+```
+
+`eslint`: nur die bekannten älteren Warnungen in `src/main.tsx` (6), keine neuen.
+`cargo check`: nur 7 ältere Warnungen in anderen Modulen.
+
+## 6. Als Nächstes testen (noch nicht gemacht)
+
+1. PC: `.\scripts\dev.ps1` im Arbeitsordner, Globale Einstellungen → PC-Heimdienst einschalten,
+   Gerätecode notieren. Prüfen, dass der Web-Zugang davon unabhängig an/aus geht.
+2. Tablet: APK vom Branch bauen (`.\build-android-apk.ps1 -Ref feature/heimdienst -Install`;
+   im neuen Arbeitsordner vorher `.installer\android\user\debug.keystore` kopieren) und
+   `ACCESS_LOCAL_NETWORK` erteilen:
+   `adb shell pm grant local.loopstudio.preview android.permission.ACCESS_LOCAL_NETWORK`.
+3. Tablet: Einstellungen → Mit PC verbinden. Taucht der PC auf (mDNS)? Code eingeben, koppeln,
+   „Verbindung prüfen“. Am PC erscheint das Gerät in der Liste.
+4. Fälle: falscher Code (Meldung, 1 s Sperre), Heimdienst am PC aus (→ „Nicht erreichbar“ bzw.
+   abgewiesen), Gerät am PC entfernen (→ Tablet zeigt „Neu koppeln“), Trennen am Tablet (→
+   verschwindet am PC), Adresse von Hand.
+5. iPhone: IPA über `gh workflow run ios-device.yml --ref feature/heimdienst`. Lokales Netz
+   unter iOS braucht ggf. `NSLocalNetworkUsageDescription` und `NSBonjourServices`
+   (`_loopstudio-home._tcp`) in der Info.plist – **noch nicht geprüft**; die Band-Suche
+   (`_loopstudio._tcp`) zeigt, wie es dort bisher gelöst ist.
+
+## 7. Plan für Stufe 2 (Rechenaufträge)
+
+- **Blobs:** `HEAD /api/blobs/<sha256>` (hat der PC die Datei?), `PUT /api/blobs/<sha256>?offset=`
+  stückweise und fortsetzbar, Prüfung per SHA-256, Ablage z. B. in `<App-Daten>/home-blobs/`.
+  Dafür muss der Server Inhalte **streamen** statt `read_body` (64-KiB-Grenze).
+- **Aufträge:** `POST /api/jobs` mit `{kind, recording: sha256, range, options}`; `options` wie
+  `AnalysisOptions` in `analysis.rs` (`transcriber`, `instruments`, `reuse_stems`, …).
+  Arten: Spuren trennen, Spuren + Noten, Noten aus vorhandenen Stems (`--reuse-stems`),
+  Songtext synchron (`lyrics_align.rs`). Antwort `{id, state, position}`.
+- **Warteschlange am PC:** nacheinander mit dem vorhandenen Analyseprogramm; wartet, wenn am PC
+  selbst eine Analyse läuft (`AnalysisState`). `GET /api/jobs/<id>` für Fortschritt (Gerät fragt
+  alle 2 s, solange die App offen ist), `DELETE` zum Abbrechen.
+- **Ergebnis:** Dateiliste mit SHA-256 wie `project.open` der Band-Session; das Gerät lädt mit
+  der Logik aus `band_fetch.rs` (fortsetzbar, geprüft) und legt über `projects::destination` in
+  `assets/` und `materials/` ab. Offene Aufträge in den App-Daten des Geräts merken und beim
+  Öffnen der App abholen (iOS rechnet im Hintergrund nicht).
+- **Oberfläche (erst als Entwurf zeigen!):** in der **Vorbereitung** (nicht in der Übungsansicht)
+  beim Spurtrennen „Am PC rechnen lassen“ mit Fortschritt; ist der PC nicht erreichbar, „Wird
+  gesendet, sobald der PC erreichbar ist“. Den MMS-Aligner (CC BY-NC, 356 MB) lädt dann der PC;
+  der Lizenzhinweis muss trotzdem am Gerät erscheinen.
+- `main.tsx` hat `SEPARATE_MAX_SECONDS` und blendet Spurtrennen auf `mobileApp` aus – dort
+  einhaken.
+
+## 8. Plan für Stufe 3 (Abgleich)
+
+- Umfang wie `projects::export_parts`: Projektdatei, Aufnahme, referenzierte `materials/`, Stems,
+  Rest von `assets/`; Takes optional pro Gerät; eigene und versteckte Dateien nie; Setlists dazu.
+- `GET /api/sync/manifest` (alle Projekte, Pfad + SHA-256 je Datei, Versionsnummer pro Projekt),
+  Vergleich gegen den letzten gemeinsamen Stand des Geräts (`.sync/base.json`), fehlende Dateien
+  per Blob-Endpunkten, `POST /api/sync/commit` mit Basisversion (bei Konflikt ablehnen, Gerät
+  beginnt neu).
+- Konfliktregeln: Materialien/Stems konfliktfrei; Aufnahme: PC gewinnt; `project.loopstudio`
+  feldweise (Loops per ID vereinigen, Felder übernehmen, die nur eine Seite geändert hat; sonst PC
+  gewinnt + Kopie „Song (Tablet)“); Gelöschtes 30 Tage als Papierkorb am PC; Setlists wie beim
+  Import (gleicher Name = aktualisieren).
+- Offen: Übungsstand je Loop pro Gerät getrennt oder zusammenführen?
+
+## 9. Offene Fragen an den Nutzer
+
+- Reihenfolge Stufe 2 oder 3 zuerst (Empfehlung: 2).
+- Konfliktregel für `project.loopstudio` endgültig bestätigen.
+- Soll der Dienst ohne Fenster im Infobereich laufen können?
+- Dürfen auch andere Desktops (Laptop) Aufträge schicken?
+- Mehrere PCs: immer einer maßgeblich?
+- Eigenen Gerätenamen beim Koppeln eingeben lassen?
+
+## 10. Arbeitsweise im Projekt (Erinnerung)
+
+- Mit dem Nutzer auf Deutsch; Oberflächenänderungen zuerst als Entwurf zeigen.
+- Nichts pushen ohne ausdrückliche Bitte; Merges nach `main` macht der Nutzer
+  (`git merge --ff-only feature/heimdienst`, vorher auf aktuellen `main` bringen).
+- Commits mit dem Autor des letzten `main`-Commits (siehe `CLAUDE.md`).
+- `CLAUDE.md` enthält einen Kurzabschnitt „PC-Heimdienst (eigene Geräte)“.
