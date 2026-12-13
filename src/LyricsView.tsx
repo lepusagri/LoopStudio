@@ -6,7 +6,8 @@ import { timeLyrics, type LyricLine } from './lyrics';
 import { voiceLines } from './karaoke';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import { chartBars } from './barChart';
-import { BarChartView } from './BarChartView';
+import { BarChartView, PER_ROW, defaultPerRow, nextPerRow, type PerRow } from './BarChartView';
+import { useChordFit } from './chordFit';
 import { t } from './i18n';
 
 type Settings = {
@@ -19,13 +20,7 @@ type Settings = {
   /** Words small above the bars. */
   words: boolean;
 };
-type PerRow = 2 | 4 | 8;
-const PER_ROW: PerRow[] = [2, 4, 8];
 const KEY = 'loopstudio.lyricsView';
-/** On a phone four bars to a row no longer fit their chords; two do. */
-function defaultPerRow(): PerRow {
-  return typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 520 ? 2 : 4;
-}
 const SIZES = [24, 30, 36, 44, 54];
 
 function loadSettings(): Settings {
@@ -201,7 +196,7 @@ export function LyricsView({
             onClick={() =>
               change({
                 ...settings,
-                perRow: PER_ROW[(PER_ROW.indexOf(settings.perRow) + 1) % PER_ROW.length],
+                perRow: nextPerRow(settings.perRow),
               })
             }
           >
@@ -348,6 +343,8 @@ export function LyricsLines({
     if (line.start <= time) current = i;
   });
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const area = useRef<HTMLElement>(null);
+  useChordFit(area, [lines, chords, semitones, current, inserts.length]);
   const focused = inserts.find((item) => item.focus)?.key ?? '';
   useEffect(() => {
     if (focused) return;
@@ -376,12 +373,12 @@ export function LyricsLines({
       .filter((chord) => chord.time >= from && chord.time < to)
       .map((chord) => ({
         name: chordName(chord, semitones),
-        left: Math.min(92, ((chord.time - from) / length) * 100),
+        at: Math.max(0, Math.min(1, (chord.time - from) / length)),
       }));
   };
 
   return (
-    <main className={`lyrics-view-lines ${className}`}>
+    <main ref={area} className={`lyrics-view-lines ${className}`}>
       {lines.length === 0 && <p className="lyrics-view-empty">{t('This song has no timed lyrics yet.')}</p>}
       {lines.map((line, i) => {
         const gap = i > 0 && line.start - lines[i - 1].end > VERSE_GAP;
@@ -400,9 +397,9 @@ export function LyricsLines({
               onClick={() => onSeek(line.start)}
             >
               {marks.length > 0 && (
-                <span className="lyrics-view-chords" aria-hidden="true">
+                <span className="lyrics-view-chords" aria-hidden="true" data-chord-row="spill">
                   {marks.map((mark, j) => (
-                    <span key={j} style={{ left: `${mark.left}%` }}>
+                    <span key={j} data-at={mark.at} style={{ left: `${mark.at * 100}%` }}>
                       {mark.name}
                     </span>
                   ))}
