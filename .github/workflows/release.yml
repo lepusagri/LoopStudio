@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          for file in src-tauri/tauri.conf.json; do
+          for file in src-tauri/tauri.conf.json src-tauri/tauri.ios.conf.json; do
             other="$(node -p "require('./$file').version")"
             [ "$other" = "$version" ] || { echo "::error::$file has version $other, package.json $version"; exit 1; }
           done

@@ -148,8 +148,8 @@ jobs:
           for lib in libloopstudio_lib.so libonnxruntime.so libpdfium.so; do
             unzip -l "$apk" | grep -q "lib/arm64-v8a/$lib" || { echo "APK is missing $lib"; exit 1; }
           done
-          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner
-          cert=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          ls -la "$apk"
+          cert=$(python3 -I scripts/android/apk-cert.py "$apk")
           echo "Signing certificate SHA-256: $cert"
           if [ "$cert" = "$SHARED_KEY_SHA256" ]; then
             echo "Signed with the shared key"
