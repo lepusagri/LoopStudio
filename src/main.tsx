@@ -2445,6 +2445,7 @@ function App() {
           chordEvents={chords}
           semitones={semitones}
           onSeekTo={seek}
+          toMedia={mediaTimeOf}
           title={project?.snapshot.name || media.name}
           subtitle={setlistPosition}
           lyrics={lyricLines}

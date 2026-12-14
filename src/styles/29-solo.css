@@ -412,8 +412,12 @@
   border-radius: 12px;
   background: #0a0d11;
 }
-.instrument-chords .lyrics-view-lines {
+.instrument-chords .lyrics-view-lines,
+.instrument-chords .bar-chart {
   padding: 18vh 24px 30vh;
+}
+.phone .instrument-chords .bar-chart {
+  padding: 14vh 8px 30vh;
 }
 
 /* Chords and lyrics: each taken-over solo as notes in its place between the lines */
@@ -441,6 +445,10 @@
   gap: 14px;
   color: var(--text-2);
   font-size: 15px;
+}
+.instrument-solo-head > strong,
+.instrument-solo-head > span:not(.instrument-solo-progress) {
+  white-space: nowrap;
 }
 .instrument-solo-head strong {
   color: var(--solo);

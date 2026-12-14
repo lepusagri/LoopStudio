@@ -10,7 +10,7 @@ import {
 } from 'react';
 import type { AlphaTabApi } from '@coderline/alphatab';
 import { ArrowLeft, ArrowRight, Minus, Moon, Pause, Play, Plus, Repeat2, Sun, Type, X } from 'lucide-react';
-import { karaokeAt } from './karaoke';
+import { karaokeAt, voiceLines } from './karaoke';
 import { timeLyrics, type LyricLine } from './lyrics';
 import { notationTex } from './notationData';
 import { assignFingerings } from './fingering';
@@ -19,6 +19,9 @@ import type { ScoreDocument } from './ScoreStudio';
 import { formatTime } from './music';
 import type { ChordEvent } from './chords';
 import { LyricsLines } from './LyricsView';
+import { BarChartView, PER_ROW, defaultPerRow, nextPerRow, type PerRow } from './BarChartView';
+import { chartBars } from './barChart';
+import { scoreBars } from './ScoreSongSync';
 import { SoloMenu } from './SoloMenu';
 import {
   paleSoloBars,
@@ -37,7 +40,10 @@ import { holdScreenAwake } from './keepAwake';
 import { DARK_NOTATION, LIGHT_NOTATION } from './notationColors';
 
 export type InstrumentSettings = {
-  staff: 'tab' | 'score' | 'both';
+  /** How the notes are drawn, or `bars`: the chords bar by bar (solos as notes in their place). */
+  staff: 'tab' | 'score' | 'both' | 'bars';
+  /** Bars to a row in the chord chart. */
+  perRow: PerRow;
   size: 0 | 1 | 2;
   theme: 'light' | 'dark';
   /** Set once the background was switched by hand; until then the notes are dark. */
@@ -57,7 +63,8 @@ export function loadInstrumentSettings(): InstrumentSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<InstrumentSettings>;
     return {
-      staff: raw.staff === 'score' || raw.staff === 'both' ? raw.staff : 'tab',
+      staff: raw.staff === 'score' || raw.staff === 'both' || raw.staff === 'bars' ? raw.staff : 'tab',
+      perRow: raw.perRow && PER_ROW.includes(raw.perRow) ? raw.perRow : defaultPerRow(),
       size: raw.size === 0 || raw.size === 2 ? raw.size : 1,
       theme: raw.themeChosen && raw.theme === 'light' ? 'light' : 'dark',
       themeChosen: raw.themeChosen === true,
@@ -65,7 +72,7 @@ export function loadInstrumentSettings(): InstrumentSettings {
       text: typeof raw.text === 'number' && LYRIC_SIZES[raw.text] ? raw.text : 2,
     };
   } catch {
-    return { staff: 'tab', size: 1, theme: 'dark', lyrics: true, text: 2 };
+    return { staff: 'tab', perRow: defaultPerRow(), size: 1, theme: 'dark', lyrics: true, text: 2 };
   }
 }
 
@@ -95,6 +102,8 @@ type Props = {
   semitones?: number;
   /** Jumps to a time in the recording (a tap on a lyrics line). */
   onSeekTo?: (time: number) => void;
+  /** Turns a score time back into the recording's time (a tap on a bar of the chord chart). */
+  toMedia?: (scoreTime: number) => number;
   /** Makes another track the musician's own, here and in the practice view. */
   onTrack: (id: number) => void;
   playing: boolean;
@@ -125,6 +134,7 @@ export function InstrumentView({
   chordEvents = [],
   semitones = 0,
   onSeekTo,
+  toMedia,
   duration,
   onTrack,
   playing,
@@ -152,16 +162,32 @@ export function InstrumentView({
   // the solo track instead. "Chords and lyrics": the lyrics run on, each solo stands as notes in
   // its place between the lines.
   const [soloPrefs] = useSoloPrefs();
+  // The chords bar by bar, with the sung words small above.
+  const chart = useMemo(() => {
+    if (!chordEvents.length || !lyrics) return [];
+    const lines = timeLyrics(voiceLines(lyrics, 1), duration || Infinity).filter((line) => line.text.trim());
+    return chartBars(scoreBars(doc), doc.duration, chordEvents, lines, toScore, semitones);
+  }, [doc, chordEvents, lyrics, duration, toScore, semitones]);
+  const barsMode = settings.staff === 'bars' && chart.length > 0;
+  // Notes drawn by alphaTab never show the chord chart: there "bars" stands for tablature.
+  const sheetSettings = useMemo(
+    () => (settings.staff === 'bars' ? { ...settings, staff: 'tab' as const } : settings),
+    [settings],
+  );
   const setup = doc.solo;
   const taken = useMemo(() => takenSections(setup, soloPrefs, trackId), [setup, soloPrefs, trackId]);
   const moment = setup && taken.length ? soloAt(doc, setup, taken, scoreTime) : null;
-  const chordsMode = soloPrefs.view === 'chords' && taken.length > 0;
+  const chordsMode = !barsMode && soloPrefs.view === 'chords' && taken.length > 0;
+  /** Chords instead of notes: the lyrics with chords, or the chord chart. */
+  const textMode = chordsMode || barsMode;
   const stack = useMemo(
-    () => (soloPrefs.view === 'stack' ? soloStack(doc, setup, taken) : null),
-    [soloPrefs.view, doc, setup, taken],
+    () => (!barsMode && soloPrefs.view === 'stack' ? soloStack(doc, setup, taken) : null),
+    [barsMode, soloPrefs.view, doc, setup, taken],
   );
   // Without a Guitar Pro file only one track can be drawn: then the line switches instead.
-  const switching = !!moment && !chordsMode && !stack;
+  const switching = !!moment && !textMode && !stack;
+  // The bar in the header comes from the full sheet; without it it would stand still.
+  const headerBar = textMode ? null : bar;
   const soloShown = switching && moment.phase !== 'warn';
   const soloRange = moment && setup ? writtenRange(doc, moment.section, setup.lead) : undefined;
   const soloName = moment && setup ? sectionName(setup, moment.section) : '';
@@ -170,13 +196,16 @@ export function InstrumentView({
     if (moment.phase === 'solo') return t('Bar {bar} of {bars}', { bar: moment.bar, bars: moment.length });
     return moment.until === 1 ? t('in 1 bar') : t('in {n} bars', { n: moment.until });
   };
-  const inserts =
-    chordsMode && setup
+  const solos =
+    textMode && setup
       ? taken.map((section) => {
           const active = moment?.section.id === section.id && moment.phase !== 'warn';
+          const times = sectionTimes(doc, section);
           return {
             key: section.id,
-            at: sectionTimes(doc, section).start,
+            at: times.start,
+            from: times.start,
+            to: times.end,
             focus: active,
             node: (
               <div className={`instrument-solo-block${active ? ' active' : ''}`}>
@@ -193,9 +222,10 @@ export function InstrumentView({
                   doc={doc}
                   tracks={[setup.track]}
                   range={writtenRange(doc, section)}
-                  settings={settings}
+                  settings={sheetSettings}
                   scoreTime={scoreTime}
                   className="inline"
+                  follow={active}
                   onError={setError}
                 />
               </div>
@@ -292,8 +322,10 @@ export function InstrumentView({
           <span>
             {[
               subtitle,
-              bar && bar.total ? t('Bar {bar}/{bars}', { bar: bar.index, bars: bar.total }) : '',
-              bar?.section,
+              headerBar && headerBar.total
+                ? t('Bar {bar}/{bars}', { bar: headerBar.index, bars: headerBar.total })
+                : '',
+              headerBar?.section,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -309,7 +341,7 @@ export function InstrumentView({
           {noTab && (
             <p className="instrument-hint">{t('This track has no tablature; it shows the notes.')}</p>
           )}
-          {moment && !chordsMode && (
+          {moment && !textMode && (
             <div className={`instrument-solo-note ${moment.phase}`} role="status">
               <strong>
                 {moment.phase === 'solo'
@@ -330,7 +362,30 @@ export function InstrumentView({
               )}
             </div>
           )}
-          {chordsMode ? (
+          {barsMode ? (
+            <div
+              className="instrument-chords"
+              style={{ ['--lyrics-size' as string]: `${LYRIC_SIZES[settings.text]}px` } as CSSProperties}
+            >
+              <BarChartView
+                chart={chart}
+                clock={clock}
+                toScore={toScore}
+                onSeek={(at) => toMedia && onSeekTo?.(toMedia(at))}
+                perRow={settings.perRow}
+                words={settings.lyrics}
+                beatsPerBar={doc.meter?.numerator ?? 4}
+                inserts={solos.map((solo) => ({
+                  ...solo,
+                  node: (
+                    <div key={solo.key} className="lyrics-view-insert">
+                      {solo.node}
+                    </div>
+                  ),
+                }))}
+              />
+            </div>
+          ) : chordsMode ? (
             <div
               className="instrument-chords"
               style={{ ['--lyrics-size' as string]: `${LYRIC_SIZES[settings.text]}px` } as CSSProperties}
@@ -343,7 +398,7 @@ export function InstrumentView({
                 toScore={toScore}
                 semitones={semitones}
                 onSeek={(at) => onSeekTo?.(at)}
-                inserts={inserts}
+                inserts={solos}
               />
             </div>
           ) : (
@@ -351,7 +406,7 @@ export function InstrumentView({
               doc={doc}
               tracks={stack ? [trackId, stack.track] : [trackId]}
               stack={stack}
-              settings={settings}
+              settings={sheetSettings}
               scoreTime={scoreTime}
               className={soloShown ? 'parked' : ''}
               onBar={setBar}
@@ -365,14 +420,14 @@ export function InstrumentView({
               doc={doc}
               tracks={[setup.track]}
               range={soloRange}
-              settings={settings}
+              settings={sheetSettings}
               scoreTime={scoreTime}
               className={`solo-sheet ${soloShown ? 'shown' : 'parked'}`}
               onBar={soloShown ? setBar : undefined}
               onError={setError}
             />
           )}
-          {lyricLine && !chordsMode && <div className="instrument-lyrics">{lyricLine}</div>}
+          {lyricLine && !textMode && <div className="instrument-lyrics">{lyricLine}</div>}
         </div>
         {side && (
           <div className={`instrument-side${controls ? ' shown' : ''}`} {...overlay}>
@@ -416,6 +471,7 @@ export function InstrumentView({
                 ['tab', t('Tab')],
                 ['score', t('Notes')],
                 ['both', t('Both')],
+                ...(chart.length ? [['bars', t('Bars')] as const] : []),
               ] as const
             ).map(([staff, label]) => (
               <button
@@ -429,7 +485,16 @@ export function InstrumentView({
               </button>
             ))}
           </div>
-          {chordsMode && (
+          {barsMode && (
+            <button
+              className="karaoke-button wide"
+              title={t('Bars per row')}
+              onClick={() => change({ ...settings, perRow: nextPerRow(settings.perRow) })}
+            >
+              {t('{count} bars per row', { count: settings.perRow })}
+            </button>
+          )}
+          {textMode && (
             <span className="instrument-size" role="group" aria-label={t('Text size')}>
               <span>{t('Text')}</span>
               <button
@@ -451,10 +516,10 @@ export function InstrumentView({
             </span>
           )}
           <span className="instrument-size" role="group" aria-label={t('Notes size')}>
-            {chordsMode && <span>{t('Notes')}</span>}
+            {textMode && <span>{t('Notes')}</span>}
             <button
               className="karaoke-button"
-              aria-label={chordsMode ? t('Smaller notes') : t('Smaller text')}
+              aria-label={textMode ? t('Smaller notes') : t('Smaller text')}
               disabled={settings.size === 0}
               onClick={() => change({ ...settings, size: (settings.size - 1) as InstrumentSettings['size'] })}
             >
@@ -462,7 +527,7 @@ export function InstrumentView({
             </button>
             <button
               className="karaoke-button"
-              aria-label={chordsMode ? t('Larger notes') : t('Larger text')}
+              aria-label={textMode ? t('Larger notes') : t('Larger text')}
               disabled={settings.size === 2}
               onClick={() => change({ ...settings, size: (settings.size + 1) as InstrumentSettings['size'] })}
             >
@@ -511,6 +576,11 @@ type SheetProps = {
   onBar?: (bar: Bar | null) => void;
   onNoTab?: (noTab: boolean) => void;
   onError?: (error: string) => void;
+  /**
+   * Set for a sheet inside the lyrics (no scrolling of its own): while true, the row at the cursor
+   * is kept in the middle of the lyrics that scroll around it.
+   */
+  follow?: boolean;
 };
 
 /** Notes drawn page by page by alphaTab, following the score time with a cursor. */
@@ -522,8 +592,15 @@ function NotesSheet({
   settings,
   scoreTime,
   className = '',
+  follow,
   ...rest
 }: SheetProps) {
+  const inline = follow !== undefined;
+  const following = useRef({ on: false, row: NaN });
+  useEffect(() => {
+    // Coming into the solo: bring the cursor's row into view with the next update.
+    following.current = { on: !!follow, row: NaN };
+  }, [follow]);
   const host = useRef<HTMLDivElement>(null),
     viewport = useRef<HTMLDivElement>(null);
   const sync = useRef<(seconds: number) => void>(() => {});
@@ -578,7 +655,7 @@ function NotesSheet({
             enableElementHighlighting: true,
             enableUserInteraction: false,
             scrollElement: viewport.current,
-            scrollMode: at.ScrollMode.Continuous,
+            scrollMode: inline ? at.ScrollMode.Off : at.ScrollMode.Continuous,
             scrollOffsetY: -40,
           },
           notation: {
@@ -610,13 +687,26 @@ function NotesSheet({
           for (let i = index; i >= 0 && !section; i--) section = bars[i].section?.text ?? '';
           callbacks.current.onBar?.({ index: index + 1, total: bars.length, section });
         };
+        /** Inside the lyrics: scroll them so that a new row at the cursor sits in the middle. */
+        const followCursor = () => {
+          const cursor = host.current?.querySelector<HTMLElement>('.at-cursor-bar');
+          if (!cursor || !host.current) return;
+          const row = Math.round(
+            cursor.getBoundingClientRect().top - host.current.getBoundingClientRect().top,
+          );
+          if (row === following.current.row) return;
+          following.current.row = row;
+          cursor.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        };
         const update = (seconds: number) => {
           if (disposed || !loaded) return;
           instance.timePosition = Math.max(0, seconds) * 1000;
           showBar();
           cancelAnimationFrame(frame);
           frame = requestAnimationFrame(() => {
-            if (!disposed) instance.scrollToCursor();
+            if (disposed) return;
+            if (!inline) instance.scrollToCursor();
+            else if (following.current.on) followCursor();
           });
         };
         sync.current = update;
@@ -653,7 +743,7 @@ function NotesSheet({
     };
     // The time and the callbacks are read through refs; a new render needs only these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, trackKey, range?.start, range?.count, settings.staff, settings.size, settings.theme]);
+  }, [doc, trackKey, range?.start, range?.count, settings.staff, settings.size, settings.theme, inline]);
 
   useEffect(() => {
     sync.current(scoreTime);

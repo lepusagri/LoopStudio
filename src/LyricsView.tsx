@@ -6,7 +6,8 @@ import { timeLyrics, type LyricLine } from './lyrics';
 import { voiceLines } from './karaoke';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import { chartBars } from './barChart';
-import { BarChartView } from './BarChartView';
+import { BarChartView, PER_ROW, defaultPerRow, nextPerRow, type PerRow } from './BarChartView';
+import { useChordFit } from './chordFit';
 import { t } from './i18n';
 
 type Settings = {
@@ -15,7 +16,7 @@ type Settings = {
   /** Lyrics line by line, or the chords bar by bar. */
   mode: 'lines' | 'bars';
   /** Bars to a row in the bar chart. */
-  perRow: 4 | 8;
+  perRow: PerRow;
   /** Words small above the bars. */
   words: boolean;
 };
@@ -29,11 +30,11 @@ function loadSettings(): Settings {
       size: typeof raw.size === 'number' && SIZES.includes(raw.size) ? raw.size : 36,
       chords: raw.chords !== false,
       mode: raw.mode === 'bars' ? 'bars' : 'lines',
-      perRow: raw.perRow === 8 ? 8 : 4,
+      perRow: raw.perRow && PER_ROW.includes(raw.perRow) ? raw.perRow : defaultPerRow(),
       words: raw.words !== false,
     };
   } catch {
-    return { size: 36, chords: true, mode: 'lines', perRow: 4, words: true };
+    return { size: 36, chords: true, mode: 'lines', perRow: defaultPerRow(), words: true };
   }
 }
 
@@ -192,7 +193,12 @@ export function LyricsView({
           <button
             className="button subtle"
             title={t('Bars per row')}
-            onClick={() => change({ ...settings, perRow: settings.perRow === 4 ? 8 : 4 })}
+            onClick={() =>
+              change({
+                ...settings,
+                perRow: nextPerRow(settings.perRow),
+              })
+            }
           >
             {t('{count} bars per row', { count: settings.perRow })}
           </button>
@@ -304,8 +310,9 @@ type LinesProps = {
   onSeek: (time: number) => void;
   className?: string;
   /**
-   * Blocks set between the lines at a score time (e.g. a solo's notes). One with `focus` is kept
-   * in view instead of the current line.
+   * Blocks set between the lines at a score time (e.g. a solo's notes). While one has `focus`,
+   * the lines do not scroll: the block keeps its own position in view (its notes follow the
+   * cursor row by row).
    */
   inserts?: LyricsInsert[];
 };
@@ -336,11 +343,12 @@ export function LyricsLines({
     if (line.start <= time) current = i;
   });
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const blocks = useRef(new Map<string, HTMLDivElement | null>());
+  const area = useRef<HTMLElement>(null);
+  useChordFit(area, [lines, chords, semitones, current, inserts.length]);
   const focused = inserts.find((item) => item.focus)?.key ?? '';
   useEffect(() => {
-    const target = focused ? blocks.current.get(focused) : refs.current[Math.max(0, current)];
-    target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (focused) return;
+    refs.current[Math.max(0, current)]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [current, focused]);
   /** Each block before the first line that starts with or after it; the rest at the end. */
   const placed = new Map<number, LyricsInsert[]>();
@@ -350,13 +358,7 @@ export function LyricsLines({
     placed.set(index, [...(placed.get(index) ?? []), item]);
   }
   const block = (item: LyricsInsert) => (
-    <div
-      key={item.key}
-      className="lyrics-view-insert"
-      ref={(element) => {
-        blocks.current.set(item.key, element);
-      }}
-    >
+    <div key={item.key} className="lyrics-view-insert">
       {item.node}
     </div>
   );
@@ -371,12 +373,12 @@ export function LyricsLines({
       .filter((chord) => chord.time >= from && chord.time < to)
       .map((chord) => ({
         name: chordName(chord, semitones),
-        left: Math.min(92, ((chord.time - from) / length) * 100),
+        at: Math.max(0, Math.min(1, (chord.time - from) / length)),
       }));
   };
 
   return (
-    <main className={`lyrics-view-lines ${className}`}>
+    <main ref={area} className={`lyrics-view-lines ${className}`}>
       {lines.length === 0 && <p className="lyrics-view-empty">{t('This song has no timed lyrics yet.')}</p>}
       {lines.map((line, i) => {
         const gap = i > 0 && line.start - lines[i - 1].end > VERSE_GAP;
@@ -395,9 +397,9 @@ export function LyricsLines({
               onClick={() => onSeek(line.start)}
             >
               {marks.length > 0 && (
-                <span className="lyrics-view-chords" aria-hidden="true">
+                <span className="lyrics-view-chords" aria-hidden="true" data-chord-row="spill">
                   {marks.map((mark, j) => (
-                    <span key={j} style={{ left: `${mark.left}%` }}>
+                    <span key={j} data-at={mark.at} style={{ left: `${mark.at * 100}%` }}>
                       {mark.name}
                     </span>
                   ))}

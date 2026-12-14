@@ -334,7 +334,8 @@
 }
 .bar-chart-chords span {
   position: absolute;
-  top: 0;
+  /* Chords made smaller to fit stand on the same line as the others. */
+  bottom: 0;
   white-space: nowrap;
 }
 .bar-chart-chords .repeat {
