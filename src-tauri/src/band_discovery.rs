@@ -12,6 +12,8 @@ use std::{
 };
 
 const SERVICE: &str = "_loopstudio._tcp.local.";
+/// The PC home service (`web_access.rs`): own tablets and phones look for it to pair.
+const HOME_SERVICE: &str = "_loopstudio-home._tcp.local.";
 const PROTOCOL: &str = "1";
 
 #[derive(Default)]
@@ -19,6 +21,8 @@ pub struct DiscoveryState {
     daemon: Mutex<Option<ServiceDaemon>>,
     /// Full name of this device's announcement while it is master.
     announced: Mutex<Option<String>>,
+    /// Full name of this PC's home service announcement while it is on.
+    home_announced: Mutex<Option<String>>,
 }
 
 impl DiscoveryState {
@@ -83,12 +87,35 @@ pub fn band_announce(
     if let Some(previous) = announced.take() {
         let _ = daemon.unregister(&previous);
     }
-    *announced = Some(announce(&daemon, &name, port)?);
+    *announced = Some(announce(&daemon, SERVICE, &name, port)?);
     Ok(())
 }
 
+/// Announces the PC home service under `name` until `home_announce_stop`.
+pub fn home_announce(state: &DiscoveryState, name: &str, port: u16) -> Result<(), String> {
+    let daemon = state.daemon()?;
+    let mut announced = state.home_announced.lock().map_err(|e| e.to_string())?;
+    if let Some(previous) = announced.take() {
+        let _ = daemon.unregister(&previous);
+    }
+    *announced = Some(announce(&daemon, HOME_SERVICE, name, port)?);
+    Ok(())
+}
+
+pub fn home_announce_stop(state: &DiscoveryState) {
+    let previous = state.home_announced.lock().ok().and_then(|mut a| a.take());
+    if let (Some(previous), Ok(daemon)) = (previous, state.daemon()) {
+        let _ = daemon.unregister(&previous);
+    }
+}
+
 /// Registers the announcement and returns its full name.
-fn announce(daemon: &ServiceDaemon, name: &str, port: u16) -> Result<String, String> {
+fn announce(
+    daemon: &ServiceDaemon,
+    service: &str,
+    name: &str,
+    port: u16,
+) -> Result<String, String> {
     let instance = instance_name(name);
     let unique = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -96,7 +123,7 @@ fn announce(daemon: &ServiceDaemon, name: &str, port: u16) -> Result<String, Str
         .unwrap_or_default();
     let host = format!("loopstudio-{:x}.local.", unique & 0xffff_ffff);
     let properties = [("v", PROTOCOL), ("name", instance.as_str())];
-    let info = ServiceInfo::new(SERVICE, &instance, &host, (), port, &properties[..])
+    let info = ServiceInfo::new(service, &instance, &host, (), port, &properties[..])
         .map_err(|e| e.to_string())?
         .enable_addr_auto();
     let fullname = info.get_fullname().to_owned();
@@ -125,18 +152,39 @@ pub async fn band_discover(
     let daemon = state.daemon()?;
     let own = state.announced.lock().map_err(|e| e.to_string())?.clone();
     let wait = Duration::from_millis(wait_ms.unwrap_or(1500).clamp(200, 5000));
-    tauri::async_runtime::spawn_blocking(move || discover(&daemon, own.as_deref(), wait))
+    tauri::async_runtime::spawn_blocking(move || discover(&daemon, SERVICE, own.as_deref(), wait))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Looks for PCs with the home service for about `wait_ms` (at most 5 s).
+#[tauri::command]
+pub async fn home_discover(
+    state: tauri::State<'_, DiscoveryState>,
+    wait_ms: Option<u64>,
+) -> Result<Vec<FoundMaster>, String> {
+    let daemon = state.daemon()?;
+    let own = state
+        .home_announced
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone();
+    let wait = Duration::from_millis(wait_ms.unwrap_or(1500).clamp(200, 5000));
+    tauri::async_runtime::spawn_blocking(move || {
+        discover(&daemon, HOME_SERVICE, own.as_deref(), wait)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Browses for about `wait` and returns the masters that answered, without this device's own.
 fn discover(
     daemon: &ServiceDaemon,
+    service_type: &str,
     own: Option<&str>,
     wait: Duration,
 ) -> Result<Vec<FoundMaster>, String> {
-    let events = daemon.browse(SERVICE).map_err(|e| e.to_string())?;
+    let events = daemon.browse(service_type).map_err(|e| e.to_string())?;
     let until = Instant::now() + wait;
     let mut found: HashMap<String, FoundMaster> = HashMap::new();
     while let Some(left) = until.checked_duration_since(Instant::now()) {
@@ -169,7 +217,7 @@ fn discover(
             );
         }
     }
-    let _ = daemon.stop_browse(SERVICE);
+    let _ = daemon.stop_browse(service_type);
     let mut list: Vec<FoundMaster> = found.into_values().collect();
     list.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(list)
@@ -199,15 +247,16 @@ mod tests {
     #[ignore]
     fn a_master_is_found_by_its_name() {
         let daemon = ServiceDaemon::new().unwrap();
-        let fullname = announce(&daemon, "Proberaum-PC", 47801).unwrap();
-        let found = discover(&daemon, None, Duration::from_secs(3)).unwrap();
+        let fullname = announce(&daemon, SERVICE, "Proberaum-PC", 47801).unwrap();
+        let found = discover(&daemon, SERVICE, None, Duration::from_secs(3)).unwrap();
         let master = found
             .iter()
             .find(|m| m.name == "Proberaum-PC")
             .expect("announced master");
         assert_eq!(master.port, 47801);
         assert!(!master.addresses.is_empty());
-        let without_own = discover(&daemon, Some(&fullname), Duration::from_secs(2)).unwrap();
+        let without_own =
+            discover(&daemon, SERVICE, Some(&fullname), Duration::from_secs(2)).unwrap();
         assert!(without_own.iter().all(|m| m.name != "Proberaum-PC"));
         let _ = daemon.shutdown();
     }

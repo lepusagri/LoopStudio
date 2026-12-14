@@ -12,6 +12,13 @@
 //! if one runs), `/api/projects`, `/api/projects/<id>`,
 //! `/api/projects/<id>/materials/<sha256>`, `/p/<id>/<path in the project>` (with byte ranges);
 //! everything else comes from the interface's files.
+//!
+//! The same server is the PC home service: the user's own tablets and phones (the app, not a
+//! browser) pair with a separate device code, which is never shown to browsers, and get a device
+//! token. Only device tokens may use `/api/device/…` and, in later stages, write. Requests:
+//! `POST /api/device/pair` (`{code, name, platform}` → `{token, name}`), `GET /api/device/hello`,
+//! `DELETE /api/device`. Browser access and the home service are switched on separately; the
+//! server runs while either is on and only lets in the tokens of the parts that are on.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -36,6 +43,11 @@ use crate::projects;
 
 pub const DEFAULT_PORT: u16 = 47810;
 const MAX_HEAD: usize = 16 * 1024;
+/// Largest request body read into memory (pairing and other JSON requests).
+const MAX_BODY: usize = 64 * 1024;
+/// After a wrong device code, pairing is refused for this long, for every device: guessing the
+/// code takes days instead of minutes.
+const PAIR_PAUSE: Duration = Duration::from_secs(1);
 const WORDS: [&str; 16] = [
     "FOX", "OWL", "ELK", "BEE", "CAT", "DOG", "EMU", "YAK", "ANT", "BAT", "COD", "EEL", "HEN",
     "JAY", "KOI", "RAM",
@@ -55,6 +67,22 @@ fn random() -> u64 {
 fn new_code() -> String {
     let r = random();
     format!("{}-{}", WORDS[(r % 16) as usize], (r >> 8) % 90 + 10)
+}
+
+/// The device code: longer than the browser code, because it allows writing.
+fn new_device_code() -> String {
+    let r = random();
+    format!("{}-{}", WORDS[(r % 16) as usize], (r >> 8) % 9000 + 1000)
+}
+
+/// The name this PC shows to devices and announces in the network.
+fn host_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "LoopStudio".into())
 }
 
 fn new_token() -> String {
@@ -107,21 +135,56 @@ fn project_id(path: &str) -> String {
     format!("{:x}", Sha256::digest(path.as_bytes()))[..16].to_owned()
 }
 
-#[derive(Default, Serialize, Deserialize)]
+/// What a token belongs to: a browser (reads only) or one of the user's own devices.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    #[default]
+    Browser,
+    Device,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Stored {
     code: String,
+    #[serde(default)]
+    device_code: String,
     devices: Vec<StoredDevice>,
+    /// Whether paired devices may send analysis jobs.
+    #[serde(default = "yes")]
+    accept_jobs: bool,
+}
+fn yes() -> bool {
+    true
+}
+impl Default for Stored {
+    fn default() -> Self {
+        Stored {
+            code: String::new(),
+            device_code: String::new(),
+            devices: vec![],
+            accept_jobs: true,
+        }
+    }
 }
 #[derive(Serialize, Deserialize)]
 struct StoredDevice {
     token: String,
     name: String,
+    #[serde(default)]
+    kind: Kind,
+    #[serde(default)]
+    platform: String,
 }
 
 struct Device {
     id: u64,
     token: String,
     name: String,
+    kind: Kind,
+    /// "android" or "ios" for devices, empty for browsers.
+    platform: String,
     address: String,
     last_seen: Option<Instant>,
     /// Name of the project the browser opened last.
@@ -132,12 +195,20 @@ struct Shared {
     app: tauri::AppHandle,
     store: PathBuf,
     code: Mutex<String>,
+    device_code: Mutex<String>,
     devices: Mutex<Vec<Device>>,
     next_id: AtomicU64,
+    /// Browser access and the home service, switched on separately.
+    browsers_on: AtomicBool,
+    home_on: AtomicBool,
+    /// Pairing is refused until then after a wrong device code.
+    pair_blocked_until: Mutex<Option<Instant>>,
+    /// Analysis jobs of the paired devices.
+    jobs: Arc<crate::home_jobs::Jobs>,
 }
 
 impl Shared {
-    fn load(app: tauri::AppHandle) -> Result<Shared, String> {
+    fn load(app: tauri::AppHandle, stop: Arc<AtomicBool>) -> Result<Shared, String> {
         let store = app
             .path()
             .app_data_dir()
@@ -155,6 +226,8 @@ impl Shared {
                 id: next_id.fetch_add(1, Ordering::SeqCst),
                 token: d.token,
                 name: d.name,
+                kind: d.kind,
+                platform: d.platform,
                 address: String::new(),
                 last_seen: None,
                 project: None,
@@ -165,12 +238,23 @@ impl Shared {
         } else {
             stored.code
         };
+        let device_code = if stored.device_code.is_empty() {
+            new_device_code()
+        } else {
+            stored.device_code
+        };
+        let jobs = crate::home_jobs::Jobs::start(app.clone(), stop, stored.accept_jobs)?;
         let shared = Shared {
             app,
             store,
             code: Mutex::new(code),
+            device_code: Mutex::new(device_code),
             devices: Mutex::new(devices),
             next_id,
+            browsers_on: AtomicBool::new(false),
+            home_on: AtomicBool::new(false),
+            pair_blocked_until: Mutex::new(None),
+            jobs,
         };
         shared.save();
         Ok(shared)
@@ -180,6 +264,11 @@ impl Shared {
     fn save(&self) {
         let stored = Stored {
             code: self.code.lock().map(|c| c.clone()).unwrap_or_default(),
+            device_code: self
+                .device_code
+                .lock()
+                .map(|c| c.clone())
+                .unwrap_or_default(),
             devices: self
                 .devices
                 .lock()
@@ -189,10 +278,13 @@ impl Shared {
                         .map(|d| StoredDevice {
                             token: d.token.clone(),
                             name: d.name.clone(),
+                            kind: d.kind,
+                            platform: d.platform.clone(),
                         })
                         .collect()
                 })
                 .unwrap_or_default(),
+            accept_jobs: self.jobs.accept.load(Ordering::SeqCst),
         };
         if let (Some(parent), Ok(data)) = (self.store.parent(), serde_json::to_vec_pretty(&stored))
         {
@@ -201,30 +293,85 @@ impl Shared {
         }
     }
 
-    /// The device with this token, marked as seen now.
-    fn touch(&self, token: &str, address: &SocketAddr) -> Option<u64> {
-        let mut devices = self.devices.lock().ok()?;
-        let device = devices.iter_mut().find(|d| d.token == token)?;
-        device.last_seen = Some(Instant::now());
-        device.address = address.ip().to_string();
-        Some(device.id)
+    fn is_on(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::Browser => self.browsers_on.load(Ordering::SeqCst),
+            Kind::Device => self.home_on.load(Ordering::SeqCst),
+        }
     }
 
-    fn login(&self, code: &str, name: String, address: &SocketAddr) -> Option<String> {
-        if !same_code(code, &self.code.lock().ok()?) {
+    /// The device with this token, marked as seen now; None while its part is switched off.
+    fn touch(&self, token: &str, address: &SocketAddr) -> Option<(u64, Kind)> {
+        let mut devices = self.devices.lock().ok()?;
+        let device = devices.iter_mut().find(|d| d.token == token)?;
+        if !self.is_on(device.kind) {
             return None;
         }
+        device.last_seen = Some(Instant::now());
+        device.address = address.ip().to_string();
+        Some((device.id, device.kind))
+    }
+
+    fn add(
+        &self,
+        kind: Kind,
+        name: String,
+        platform: String,
+        address: &SocketAddr,
+    ) -> Option<String> {
         let token = new_token();
         self.devices.lock().ok()?.push(Device {
             id: self.next_id.fetch_add(1, Ordering::SeqCst),
             token: token.clone(),
             name,
+            kind,
+            platform,
             address: address.ip().to_string(),
             last_seen: Some(Instant::now()),
             project: None,
         });
         self.save();
         Some(token)
+    }
+
+    fn login(&self, code: &str, name: String, address: &SocketAddr) -> Option<String> {
+        if !self.is_on(Kind::Browser) || !same_code(code, &self.code.lock().ok()?) {
+            return None;
+        }
+        self.add(Kind::Browser, name, String::new(), address)
+    }
+
+    /// Pairs one of the user's own devices with the device code.
+    fn pair(&self, code: &str, name: String, platform: String, address: &SocketAddr) -> Pairing {
+        if !self.is_on(Kind::Device) {
+            return Pairing::Off;
+        }
+        let Ok(mut blocked) = self.pair_blocked_until.lock() else {
+            return Pairing::Off;
+        };
+        if blocked.is_some_and(|until| Instant::now() < until) {
+            return Pairing::Wait;
+        }
+        let right = self
+            .device_code
+            .lock()
+            .is_ok_and(|device_code| same_code(code, &device_code));
+        if !right {
+            *blocked = Some(Instant::now() + PAIR_PAUSE);
+            return Pairing::WrongCode;
+        }
+        drop(blocked);
+        match self.add(Kind::Device, name, platform, address) {
+            Some(token) => Pairing::Paired(token),
+            None => Pairing::Off,
+        }
+    }
+
+    fn remove(&self, id: u64) {
+        if let Ok(mut devices) = self.devices.lock() {
+            devices.retain(|d| d.id != id);
+        }
+        self.save();
     }
 
     fn opened(&self, id: u64, project: &str) {
@@ -234,6 +381,13 @@ impl Shared {
             }
         }
     }
+}
+
+enum Pairing {
+    Paired(String),
+    WrongCode,
+    Wait,
+    Off,
 }
 
 struct Server {
@@ -256,6 +410,7 @@ pub struct WebDevice {
     /// None when the browser has not been seen since the app started.
     seen_ms_ago: Option<u64>,
     project: Option<String>,
+    platform: String,
 }
 
 #[derive(Serialize)]
@@ -269,6 +424,23 @@ pub struct WebAccessInfo {
     devices: Vec<WebDevice>,
 }
 
+/// The PC home service as the settings show it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeServiceInfo {
+    running: bool,
+    port: u16,
+    addresses: Vec<String>,
+    /// The device code for pairing own devices.
+    code: String,
+    /// The name devices see and the network announcement carries.
+    name: String,
+    devices: Vec<WebDevice>,
+    /// Whether paired devices may send analysis jobs, and the jobs, newest first.
+    accept_jobs: bool,
+    jobs: Vec<crate::home_jobs::JobSummary>,
+}
+
 impl Server {
     fn start(app: tauri::AppHandle, port: u16) -> Result<Server, String> {
         let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| {
@@ -280,8 +452,8 @@ impl Server {
             )
         })?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-        let shared = Arc::new(Shared::load(app)?);
         let stop = Arc::new(AtomicBool::new(false));
+        let shared = Arc::new(Shared::load(app, stop.clone())?);
         {
             let (stop, shared) = (stop.clone(), shared.clone());
             thread::spawn(move || accept_loop(listener, stop, shared));
@@ -289,24 +461,32 @@ impl Server {
         Ok(Server { port, stop, shared })
     }
 
-    fn info(&self) -> WebAccessInfo {
-        let devices = self
-            .shared
+    fn devices(&self, kind: Kind) -> Vec<WebDevice> {
+        self.shared
             .devices
             .lock()
             .map(|devices| {
                 devices
                     .iter()
+                    .filter(|d| d.kind == kind)
                     .map(|d| WebDevice {
                         id: d.id,
                         name: d.name.clone(),
                         address: d.address.clone(),
                         seen_ms_ago: d.last_seen.map(|t| t.elapsed().as_millis() as u64),
                         project: d.project.clone(),
+                        platform: d.platform.clone(),
                     })
                     .collect()
             })
-            .unwrap_or_default();
+            .unwrap_or_default()
+    }
+
+    fn info(&self) -> WebAccessInfo {
+        if !self.shared.is_on(Kind::Browser) {
+            return stopped();
+        }
+        let devices = self.devices(Kind::Browser);
         WebAccessInfo {
             running: true,
             port: self.port,
@@ -319,6 +499,42 @@ impl Server {
                 .unwrap_or_default(),
             devices,
         }
+    }
+}
+
+impl Server {
+    fn home_info(&self) -> HomeServiceInfo {
+        if !self.shared.is_on(Kind::Device) {
+            return home_stopped();
+        }
+        HomeServiceInfo {
+            running: true,
+            port: self.port,
+            addresses: crate::band_sync::local_addresses(),
+            code: self
+                .shared
+                .device_code
+                .lock()
+                .map(|c| c.clone())
+                .unwrap_or_default(),
+            name: host_name(),
+            devices: self.devices(Kind::Device),
+            accept_jobs: self.shared.jobs.accept.load(Ordering::SeqCst),
+            jobs: self.shared.jobs.list(),
+        }
+    }
+}
+
+fn home_stopped() -> HomeServiceInfo {
+    HomeServiceInfo {
+        running: false,
+        port: DEFAULT_PORT,
+        addresses: vec![],
+        code: String::new(),
+        name: host_name(),
+        devices: vec![],
+        accept_jobs: false,
+        jobs: vec![],
     }
 }
 
@@ -348,17 +564,32 @@ fn accept_loop(listener: TcpListener, stop: Arc<AtomicBool>, shared: Arc<Shared>
     }
 }
 
-fn read_head(stream: &mut TcpStream) -> Result<String, String> {
+/// The request head and what was read of the body with it.
+fn read_head(stream: &mut TcpStream) -> Result<(String, Vec<u8>), String> {
     let mut head = Vec::new();
     let mut buffer = [0u8; 2048];
-    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+    loop {
+        if let Some(end) = head.windows(4).position(|w| w == b"\r\n\r\n") {
+            let rest = head.split_off(end + 4);
+            return Ok((String::from_utf8_lossy(&head).into_owned(), rest));
+        }
         let n = stream.read(&mut buffer).map_err(|e| e.to_string())?;
         if n == 0 || head.len() > MAX_HEAD {
             return Err("bad request".into());
         }
         head.extend_from_slice(&buffer[..n]);
     }
-    Ok(String::from_utf8_lossy(&head).into_owned())
+}
+
+/// Reads the rest of a body of `length` bytes; None when it is larger than `MAX_BODY`.
+fn read_body(stream: &mut TcpStream, mut body: Vec<u8>, length: usize) -> Option<Vec<u8>> {
+    if length > MAX_BODY || body.len() > length {
+        return None;
+    }
+    let start = body.len();
+    body.resize(length, 0);
+    stream.read_exact(&mut body[start..]).ok()?;
+    Some(body)
 }
 
 /// Decodes `%XX` escapes (UTF-8) and, in queries, `+` as space.
@@ -562,7 +793,7 @@ fn find_project(
 fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result<(), String> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
-    let head = read_head(&mut stream)?;
+    let (head, early_body) = read_head(&mut stream)?;
     let mut lines = head.split("\r\n");
     let mut request = lines.next().unwrap_or("").split(' ');
     let method = request.next().unwrap_or("").to_owned();
@@ -591,10 +822,80 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
         head_only: method == "HEAD",
     };
     let io = |e: std::io::Error| e.to_string();
-    if method != "GET" && method != "HEAD" {
+    // Only the user's own paired devices: pairing, analysis jobs and their recordings.
+    let device_path = path == "/api/device"
+        || path.starts_with("/api/device/")
+        || path.starts_with("/api/blobs/")
+        || path == "/api/jobs"
+        || path.starts_with("/api/jobs/");
+    if method != "GET"
+        && method != "HEAD"
+        && !(device_path && ["POST", "DELETE", "PUT"].contains(&method.as_str()))
+    {
         return reply
             .error("405 Method Not Allowed", "GET only")
             .map_err(io);
+    }
+    let length: usize = header("content-length")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    // An uploaded piece of a recording is not read into memory: it goes straight to disk.
+    let streamed = method == "PUT";
+    let mut early_body = early_body;
+    // Without a Content-Length there is no body; anything read past the head is ignored.
+    let body = if length > 0 && !streamed {
+        let early_body = std::mem::take(&mut early_body);
+        match read_body(reply.stream, early_body, length) {
+            Some(body) => body,
+            None => {
+                return reply
+                    .error("413 Content Too Large", "request too large")
+                    .map_err(io)
+            }
+        }
+    } else {
+        vec![]
+    };
+
+    if path == "/api/device/pair" && method == "POST" {
+        let request: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        let text = |key: &str| request[key].as_str().unwrap_or("").trim().to_owned();
+        let name: String = text("name")
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(40)
+            .collect();
+        let name = if name.is_empty() {
+            device_name(header("user-agent").unwrap_or(""))
+        } else {
+            name
+        };
+        let platform: String = text("platform")
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .take(16)
+            .collect();
+        return match shared.pair(&text("code"), name, platform, &address) {
+            Pairing::Paired(token) => reply.json(&json!({ "token": token, "name": host_name() })),
+            Pairing::WrongCode => {
+                reply.error("403 Forbidden", crate::tr!("Wrong code", "Falscher Code"))
+            }
+            Pairing::Wait => reply.error(
+                "429 Too Many Requests",
+                crate::tr!(
+                    "Wrong code. Please wait a moment and try again.",
+                    "Falscher Code. Bitte kurz warten und erneut versuchen."
+                ),
+            ),
+            Pairing::Off => reply.error(
+                "403 Forbidden",
+                crate::tr!(
+                    "The PC home service is switched off on this PC.",
+                    "Der PC-Heimdienst ist an diesem PC ausgeschaltet."
+                ),
+            ),
+        }
+        .map_err(io);
     }
 
     if path == "/api/login" {
@@ -614,9 +915,7 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
                 "app": "LoopStudio",
                 "version": shared.app.package_info().version.to_string(),
                 // For "Connected to …" in the browser; without a name it shows the address.
-                "name": std::env::var("COMPUTERNAME")
-                    .or_else(|_| std::env::var("HOSTNAME"))
-                    .ok(),
+                "name": host_name(),
             }))
             .map_err(io);
     }
@@ -624,7 +923,7 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
         let token = header("x-loopstudio-token")
             .map(String::from)
             .or_else(|| param("t"));
-        let Some(device) = token.and_then(|t| shared.touch(&t, &address)) else {
+        let Some((device, kind)) = token.and_then(|t| shared.touch(&t, &address)) else {
             return reply
                 .error(
                     "401 Unauthorized",
@@ -635,6 +934,34 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
                 )
                 .map_err(io);
         };
+        if device_path {
+            if kind != Kind::Device {
+                return reply
+                    .error(
+                        "403 Forbidden",
+                        crate::tr!(
+                            "Only paired devices may do this.",
+                            "Das dürfen nur gekoppelte Geräte."
+                        ),
+                    )
+                    .map_err(io);
+            }
+            let request = DeviceRequest {
+                method: &method,
+                path: &path,
+                query,
+                range: header("range"),
+                body: &body,
+                early_body: &early_body,
+                length: length as u64,
+            };
+            return device_route(shared, device, request, &mut reply).map_err(io);
+        }
+        if method != "GET" && method != "HEAD" {
+            return reply
+                .error("405 Method Not Allowed", "GET only")
+                .map_err(io);
+        }
         let result = route(shared, device, &path, header("range"), &mut reply);
         return match result {
             Ok(()) => Ok(()),
@@ -690,6 +1017,150 @@ impl From<String> for Failure {
     fn from(e: String) -> Self {
         Failure::NotFound(e)
     }
+}
+
+/// A request of one of the user's own paired devices.
+struct DeviceRequest<'a> {
+    method: &'a str,
+    path: &'a str,
+    query: &'a str,
+    range: Option<&'a str>,
+    /// The body, read into memory (not for uploads).
+    body: &'a [u8],
+    /// For uploads: what was read of the body with the head; the rest is still in the stream.
+    early_body: &'a [u8],
+    length: u64,
+}
+
+impl DeviceRequest<'_> {
+    fn param(&self, name: &str) -> Option<String> {
+        self.query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| decode(v, true))
+    }
+}
+
+/// Requests of the user's own paired devices.
+fn device_route(
+    shared: &Shared,
+    device: u64,
+    request: DeviceRequest,
+    reply: &mut Reply,
+) -> std::io::Result<()> {
+    let jobs = &shared.jobs;
+    let not_found = crate::tr!("Not found", "Nicht gefunden");
+    match (request.method, request.path) {
+        ("GET" | "HEAD", "/api/device/hello") => {
+            return reply.json(&json!({
+                "name": host_name(),
+                "version": shared.app.package_info().version.to_string(),
+                "analysisReady": crate::analysis::analysis_ready(),
+                "acceptsJobs": jobs.accept.load(Ordering::SeqCst),
+            }))
+        }
+        ("DELETE", "/api/device") => {
+            shared.remove(device);
+            return reply.json(&json!({ "ok": true }));
+        }
+        ("POST", "/api/jobs") => {
+            let body: Value = serde_json::from_slice(request.body).unwrap_or(Value::Null);
+            let title: String = body["title"]
+                .as_str()
+                .unwrap_or("")
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(80)
+                .collect();
+            let new = crate::home_jobs::NewJob {
+                recording: body["recording"].as_str().unwrap_or("").to_owned(),
+                start: body["start"].as_f64().unwrap_or(f64::NAN),
+                end: body["end"].as_f64().unwrap_or(f64::NAN),
+                instruments: body["instruments"].as_str().unwrap_or("").to_owned(),
+                title,
+            };
+            let name = shared
+                .devices
+                .lock()
+                .ok()
+                .and_then(|d| d.iter().find(|d| d.id == device).map(|d| d.name.clone()))
+                .unwrap_or_default();
+            return match jobs.add(device, name, new) {
+                Ok(job) => reply.json(&job),
+                Err(message) => reply.error("409 Conflict", &message),
+            };
+        }
+        _ => {}
+    }
+    if let Some(sha256) = request.path.strip_prefix("/api/blobs/") {
+        if !crate::home_jobs::is_sha256(sha256) {
+            return reply.error("404 Not Found", not_found);
+        }
+        if request.method == "PUT" {
+            let number = |name: &str| request.param(name).and_then(|v| v.parse::<u64>().ok());
+            let (Some(offset), Some(total)) = (number("offset"), number("total")) else {
+                return reply.error("400 Bad Request", "offset and total expected");
+            };
+            let mut stream = &*reply.stream;
+            return match jobs.write_blob(
+                sha256,
+                offset,
+                total,
+                request.early_body,
+                &mut stream,
+                request.length,
+            ) {
+                crate::home_jobs::BlobWrite::Stored { have, complete } => {
+                    reply.json(&json!({ "have": have, "complete": complete }))
+                }
+                crate::home_jobs::BlobWrite::Conflict { have } => reply.bytes(
+                    "409 Conflict",
+                    "application/json",
+                    json!({ "have": have, "complete": false, "error": "offset" })
+                        .to_string()
+                        .as_bytes(),
+                    "Cache-Control: no-store\r\n",
+                ),
+                crate::home_jobs::BlobWrite::Invalid(message) => {
+                    reply.error("422 Unprocessable Content", &message)
+                }
+                crate::home_jobs::BlobWrite::Io(e) => Err(e),
+            };
+        }
+        if request.method == "GET" || request.method == "HEAD" {
+            let (complete, have) = jobs.blob_status(sha256);
+            return reply.json(&json!({ "have": have, "complete": complete }));
+        }
+    }
+    if let Some(rest) = request.path.strip_prefix("/api/jobs/") {
+        let (id, file) = match rest.split_once("/files/") {
+            Some((id, file)) => (id, Some(file)),
+            None => (rest, None),
+        };
+        return match (request.method, file) {
+            ("GET" | "HEAD", None) => match jobs.get(device, id) {
+                Some(job) => reply.json(&job),
+                None => reply.error("404 Not Found", not_found),
+            },
+            ("DELETE", None) => {
+                jobs.cancel(Some(device), id);
+                reply.json(&json!({ "ok": true }))
+            }
+            ("GET" | "HEAD", Some(index)) => {
+                match index
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|index| jobs.file(device, id, index))
+                {
+                    Some(path) => reply.file(&path, request.range),
+                    None => reply.error("404 Not Found", not_found),
+                }
+            }
+            _ => reply.error("404 Not Found", not_found),
+        };
+    }
+    reply.error("404 Not Found", not_found)
 }
 
 fn route(
@@ -775,31 +1246,82 @@ fn route(
     Err(Failure::NotFound("not found".into()))
 }
 
+/// Switches one part (browser access or home service) on or off. The server runs while either
+/// part is on; switching the last part off stops it.
+fn switch(
+    app: &tauri::AppHandle,
+    state: &WebAccessState,
+    kind: Kind,
+    on: bool,
+) -> Result<(), String> {
+    let mut server = state.server.lock().map_err(|e| e.to_string())?;
+    if on && server.is_none() {
+        *server = Some(Server::start(app.clone(), DEFAULT_PORT)?);
+    }
+    let Some(running) = server.as_ref() else {
+        return Ok(());
+    };
+    match kind {
+        Kind::Browser => running.shared.browsers_on.store(on, Ordering::SeqCst),
+        Kind::Device => running.shared.home_on.store(on, Ordering::SeqCst),
+    }
+    if kind == Kind::Device {
+        let discovery = app.state::<crate::band_discovery::DiscoveryState>();
+        if on {
+            // Pairing by address still works when the network blocks the announcement.
+            let _ = crate::band_discovery::home_announce(&discovery, &host_name(), running.port);
+        } else {
+            crate::band_discovery::home_announce_stop(&discovery);
+        }
+    }
+    if !running.shared.is_on(Kind::Browser) && !running.shared.is_on(Kind::Device) {
+        if let Some(stopped) = server.take() {
+            stopped.stop.store(true, Ordering::SeqCst);
+            stopped.shared.jobs.halt();
+        }
+    }
+    Ok(())
+}
+
+/// The running server, or the message that `kind` is off.
+fn with_server<T>(
+    state: &WebAccessState,
+    kind: Kind,
+    action: impl FnOnce(&Server) -> T,
+) -> Result<T, String> {
+    let server = state.server.lock().map_err(|e| e.to_string())?;
+    match server.as_ref().filter(|s| s.shared.is_on(kind)) {
+        Some(server) => Ok(action(server)),
+        None => Err(match kind {
+            Kind::Browser => crate::tr!("Web access is off.", "Der Web-Zugang ist aus."),
+            Kind::Device => crate::tr!("The PC home service is off.", "Der PC-Heimdienst ist aus."),
+        }
+        .into()),
+    }
+}
+
 #[tauri::command]
 pub fn web_access_start(
     app: tauri::AppHandle,
     state: tauri::State<WebAccessState>,
-    port: Option<u16>,
 ) -> Result<WebAccessInfo, String> {
-    let mut server = state.server.lock().map_err(|e| e.to_string())?;
-    if let Some(running) = server.as_ref() {
-        return Ok(running.info());
-    }
-    let started = Server::start(app, port.unwrap_or(DEFAULT_PORT))?;
-    let info = started.info();
-    *server = Some(started);
-    Ok(info)
+    switch(&app, &state, Kind::Browser, true)?;
+    web_access_status(state)
 }
 
 #[tauri::command]
-pub fn web_access_stop(state: tauri::State<WebAccessState>) -> Result<(), String> {
-    stop(state);
-    Ok(())
+pub fn web_access_stop(
+    app: tauri::AppHandle,
+    state: tauri::State<WebAccessState>,
+) -> Result<(), String> {
+    switch(&app, &state, Kind::Browser, false)
 }
 
+/// Stops the server with both parts, when the app closes.
 pub fn stop(state: tauri::State<WebAccessState>) {
     if let Some(server) = state.server.lock().ok().and_then(|mut s| s.take()) {
         server.stop.store(true, Ordering::SeqCst);
+        server.shared.jobs.halt();
     }
 }
 
@@ -812,15 +1334,13 @@ pub fn web_access_status(state: tauri::State<WebAccessState>) -> Result<WebAcces
 /// A new code for joining; browsers that joined already stay.
 #[tauri::command]
 pub fn web_access_new_code(state: tauri::State<WebAccessState>) -> Result<WebAccessInfo, String> {
-    let server = state.server.lock().map_err(|e| e.to_string())?;
-    let server = server
-        .as_ref()
-        .ok_or(crate::tr!("Web access is off.", "Der Web-Zugang ist aus."))?;
-    if let Ok(mut code) = server.shared.code.lock() {
-        *code = new_code();
-    }
-    server.shared.save();
-    Ok(server.info())
+    with_server(&state, Kind::Browser, |server| {
+        if let Ok(mut code) = server.shared.code.lock() {
+            *code = new_code();
+        }
+        server.shared.save();
+        server.info()
+    })
 }
 
 /// Removes a browser; it has to join with the code again.
@@ -829,20 +1349,111 @@ pub fn web_access_remove(
     state: tauri::State<WebAccessState>,
     id: u64,
 ) -> Result<WebAccessInfo, String> {
+    with_server(&state, Kind::Browser, |server| {
+        server.shared.remove(id);
+        server.info()
+    })
+}
+
+#[tauri::command]
+pub fn home_service_start(
+    app: tauri::AppHandle,
+    state: tauri::State<WebAccessState>,
+) -> Result<HomeServiceInfo, String> {
+    switch(&app, &state, Kind::Device, true)?;
+    home_service_status(state)
+}
+
+#[tauri::command]
+pub fn home_service_stop(
+    app: tauri::AppHandle,
+    state: tauri::State<WebAccessState>,
+) -> Result<(), String> {
+    switch(&app, &state, Kind::Device, false)
+}
+
+#[tauri::command]
+pub fn home_service_status(state: tauri::State<WebAccessState>) -> Result<HomeServiceInfo, String> {
     let server = state.server.lock().map_err(|e| e.to_string())?;
-    let server = server
+    Ok(server
         .as_ref()
-        .ok_or(crate::tr!("Web access is off.", "Der Web-Zugang ist aus."))?;
-    if let Ok(mut devices) = server.shared.devices.lock() {
-        devices.retain(|d| d.id != id);
-    }
-    server.shared.save();
-    Ok(server.info())
+        .map(Server::home_info)
+        .unwrap_or_else(home_stopped))
+}
+
+/// A new device code; devices that paired already stay.
+#[tauri::command]
+pub fn home_service_new_code(
+    state: tauri::State<WebAccessState>,
+) -> Result<HomeServiceInfo, String> {
+    with_server(&state, Kind::Device, |server| {
+        if let Ok(mut code) = server.shared.device_code.lock() {
+            *code = new_device_code();
+        }
+        server.shared.save();
+        server.home_info()
+    })
+}
+
+/// Removes a paired device; it has to pair with the device code again.
+#[tauri::command]
+pub fn home_service_remove(
+    state: tauri::State<WebAccessState>,
+    id: u64,
+) -> Result<HomeServiceInfo, String> {
+    with_server(&state, Kind::Device, |server| {
+        server.shared.remove(id);
+        server.home_info()
+    })
+}
+
+/// Whether paired devices may send analysis jobs; jobs already sent stay.
+#[tauri::command]
+pub fn home_service_accept_jobs(
+    state: tauri::State<WebAccessState>,
+    accept: bool,
+) -> Result<HomeServiceInfo, String> {
+    with_server(&state, Kind::Device, |server| {
+        server.shared.jobs.accept.store(accept, Ordering::SeqCst);
+        server.shared.save();
+        server.home_info()
+    })
+}
+
+/// Cancels a device's job, or removes a finished one from the list.
+#[tauri::command]
+pub fn home_service_cancel_job(
+    state: tauri::State<WebAccessState>,
+    id: String,
+) -> Result<HomeServiceInfo, String> {
+    with_server(&state, Kind::Device, |server| {
+        server.shared.jobs.cancel(None, &id);
+        server.home_info()
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_codes_are_longer_than_browser_codes() {
+        let code = new_device_code();
+        let (word, number) = code.split_once('-').unwrap();
+        assert!(WORDS.contains(&word));
+        assert_eq!(number.len(), 4);
+        assert!(same_code(&code.to_lowercase().replace('-', " "), &code));
+    }
+
+    #[test]
+    fn stored_tokens_without_kind_are_browsers() {
+        let stored: Stored = serde_json::from_str(
+            r#"{"code":"FOX-27","devices":[{"token":"t","name":"iPhone · Safari"}]}"#,
+        )
+        .unwrap();
+        assert!(stored.device_code.is_empty());
+        assert_eq!(stored.devices[0].kind, Kind::Browser);
+    }
 
     #[test]
     fn codes_match_loosely() {

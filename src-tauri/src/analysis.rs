@@ -54,7 +54,7 @@ fn all_instruments() -> String {
     "all".into()
 }
 impl AnalysisOptions {
-    fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self) -> Result<(), String> {
         if ![
             "basic-pitch",
             "muscriptor-small",
@@ -136,6 +136,30 @@ pub fn analysis_ready() -> bool {
                 .is_file()
             && p.join("models/htdemucs_6s.onnx").is_file()
     })
+}
+
+/// Reports the analysis program's progress: its message and percent, as it printed them.
+pub(crate) type Progress = Arc<dyn Fn(Value, Value) + Send + Sync>;
+
+/// Takes the one analysis slot for a job of the PC home service; None while another analysis
+/// runs. The returned flag cancels the job; `release` frees the slot again.
+pub(crate) fn claim(app: &tauri::AppHandle, job_id: &str) -> Option<Arc<AtomicBool>> {
+    let state = app.state::<AnalysisState>();
+    let mut active = state.active.lock().ok()?;
+    if active.is_some() {
+        return None;
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    *active = Some((job_id.to_owned(), cancel.clone()));
+    Some(cancel)
+}
+
+pub(crate) fn release(app: &tauri::AppHandle, job_id: &str) {
+    if let Ok(mut active) = app.state::<AnalysisState>().active.lock() {
+        if active.as_ref().is_some_and(|(id, _)| id == job_id) {
+            *active = None;
+        }
+    }
 }
 
 #[tauri::command]
@@ -295,6 +319,14 @@ pub async fn analyze_passage(
     }
     let worker_app = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let event_app = worker_app.clone();
+        let id = job_id.clone();
+        let progress: Progress = Arc::new(move |message, percent| {
+            let _ = event_app.emit(
+                "analysis-progress",
+                json!({"jobId":id, "message":message, "percent":percent}),
+            );
+        });
         run_job(
             &worker_app,
             &source,
@@ -304,6 +336,7 @@ pub async fn analyze_passage(
             cancel,
             options,
             force.unwrap_or(false),
+            progress,
         )
     })
     .await
@@ -319,7 +352,7 @@ pub async fn analyze_passage(
 pub(crate) const SEPARATE_MAX_SECONDS: f64 = 600.;
 pub(crate) const DETECT_MAX_SECONDS: f64 = 180.;
 
-fn validate_range(start: f64, end: f64, max_seconds: f64) -> Result<(), String> {
+pub(crate) fn validate_range(start: f64, end: f64, max_seconds: f64) -> Result<(), String> {
     if !start.is_finite()
         || !end.is_finite()
         || start < 0.
@@ -469,7 +502,8 @@ fn publish_analysis_result(folder: &Path, result: &Value) -> Result<(), String> 
     Ok(())
 }
 
-fn run_job(
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_job(
     app: &tauri::AppHandle,
     source: &str,
     start: f64,
@@ -478,6 +512,7 @@ fn run_job(
     cancel: Arc<AtomicBool>,
     options: AnalysisOptions,
     force: bool,
+    progress: Progress,
 ) -> Result<Value, String> {
     let runtime = runtime_dir()?;
     if !runtime
@@ -574,18 +609,13 @@ fn run_job(
             "Analysis output missing",
             "Analyseausgabe fehlt"
         ))?;
-        let event_app = app.clone();
-        let id = job_id.to_owned();
         let reader = std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                 if let Ok(value) = serde_json::from_str::<Value>(&line) {
                     if value["percent"].is_null() {
                         continue;
                     }
-                    let _ = event_app.emit(
-                        "analysis-progress",
-                        json!({"jobId":id, "message":value["message"], "percent":value["percent"]}),
-                    );
+                    progress(value["message"].clone(), value["percent"].clone());
                 }
             }
         });

@@ -14,6 +14,7 @@ export function GlobalSettingsPanel({
   midi,
   audio,
   webAccess,
+  homeService,
 }: {
   settings: GlobalSettings;
   onSave: (settings: GlobalSettings) => Promise<void>;
@@ -22,6 +23,8 @@ export function GlobalSettingsPanel({
   midi?: ReactNode;
   /** Web access: practising with this device's projects in browsers. */
   webAccess?: ReactNode;
+  /** PC home service (on the PC) or the link to it (on tablets and phones). */
+  homeService?: ReactNode;
   /** Audio output (browser, native, ASIO) or recording inputs, owned by the app like MIDI. */
   audio?: (part: AudioPart) => ReactNode;
 }) {
@@ -35,7 +38,10 @@ export function GlobalSettingsPanel({
       ...group,
       // The analysis models (stems, note detection) are not part of the Android version.
       items: group.items.filter(
-        (item) => (item.id !== 'jam' || isTauri()) && (item.id !== 'models' || !mobileApp),
+        (item) =>
+          (item.id !== 'jam' || isTauri()) &&
+          (item.id !== 'home' || isTauri()) &&
+          (item.id !== 'models' || !mobileApp),
       ),
     }))
     .filter((group) => group.items.length > 0);
@@ -141,6 +147,7 @@ export function GlobalSettingsPanel({
           {current.id === 'midi' && midi}
           {current.id === 'band' && <BandSyncLab />}
           {current.id === 'web' && webAccess}
+          {current.id === 'home' && homeService}
           {current.id === 'jam' && <JamSettings />}
           {current.id === 'models' && (
             <>
@@ -278,15 +285,38 @@ export function GlobalSettingsPanel({
 }
 
 export type AudioPart = 'playback' | 'recording';
-type SectionId = 'general' | AudioPart | 'midi' | 'band' | 'web' | 'jam' | 'models';
+type SectionId = 'general' | 'home' | AudioPart | 'midi' | 'band' | 'web' | 'jam' | 'models';
 const SECTION_KEY = 'loopstudio.settings.section';
-const SECTION_IDS: SectionId[] = ['general', 'playback', 'recording', 'midi', 'band', 'web', 'jam', 'models'];
+const SECTION_IDS: SectionId[] = [
+  'general',
+  'home',
+  'playback',
+  'recording',
+  'midi',
+  'band',
+  'web',
+  'jam',
+  'models',
+];
 
 function sectionGroups(): { label: string; items: { id: SectionId; label: string; intro: string }[] }[] {
   return [
     {
       label: t('App'),
-      items: [{ id: 'general', label: t('General'), intro: t('Language of the app.') }],
+      items: [
+        { id: 'general', label: t('General'), intro: t('Language of the app.') },
+        mobileApp
+          ? {
+              id: 'home',
+              label: t('Connect to PC'),
+              intro: t('Pair this device with LoopStudio on your PC.'),
+            }
+          : {
+              id: 'home',
+              label: t('PC home service'),
+              intro: t('Own tablets and phones connect to this PC.'),
+            },
+      ],
     },
     {
       label: t('Audio'),

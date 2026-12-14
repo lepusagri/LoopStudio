@@ -212,6 +212,24 @@ pub fn load_global_settings(app: tauri::AppHandle) -> Result<GlobalSettings, Str
             .join("settings.json"),
     )
 }
+/// Analysis options from this PC's own settings, for jobs that a paired device sends: the device
+/// chooses only what is analysed, the PC how (model, device, its model files and token).
+pub(crate) fn analysis_options(
+    app: &tauri::AppHandle,
+    instruments: &str,
+) -> crate::analysis::AnalysisOptions {
+    let settings = load_global_settings(app.clone()).unwrap_or_default();
+    crate::analysis::AnalysisOptions {
+        model_path: settings.model_paths.get(&settings.transcriber).cloned(),
+        transcriber: settings.transcriber,
+        device: settings.device,
+        instruments: instruments.to_owned(),
+        hf_token: Some(settings.hf_token).filter(|t| !t.is_empty()),
+        reuse_stems: None,
+        reuse_stems_offset: None,
+    }
+}
+
 #[tauri::command]
 pub fn save_global_settings(app: tauri::AppHandle, settings: GlobalSettings) -> Result<(), String> {
     store(

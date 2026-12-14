@@ -172,6 +172,7 @@ import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
 import { WebBandPanel } from './WebBandPanel';
 import { WebAccessPanel, restoreWebAccess } from './WebAccessPanel';
+import { HomeServicePanel, restoreHomeService } from './HomeServicePanel';
 import {
   WEB_AUTH_EVENT,
   fileSrc,
@@ -2010,7 +2011,7 @@ function App() {
         }
     : undefined;
   const separateSong =
-    media && !mobileApp && !webClient && duration > 0 && duration <= SEPARATE_MAX_SECONDS
+    media && !webClient && duration > 0 && duration <= SEPARATE_MAX_SECONDS
       ? () => {
           changeRange({ a: 0, b: duration }, 'both');
           setLooping(false);
@@ -2301,7 +2302,7 @@ function App() {
         ) : undefined
       }
       mixer={
-        analysis && !mobileApp ? (
+        analysis ? (
           <>
             <StemMixer
               result={analysis}
@@ -2325,13 +2326,11 @@ function App() {
         ) : undefined
       }
       mixerHint={
-        mobileApp
-          ? undefined
-          : practiceMode
-            ? t('No separated tracks yet. Separate them while preparing, under “Pick out instruments”.')
-            : t('No separated tracks yet. Separate them under “Pick out instruments”.')
+        practiceMode
+          ? t('No separated tracks yet. Separate them while preparing, under “Pick out instruments”.')
+          : t('No separated tracks yet. Separate them under “Pick out instruments”.')
       }
-      result={mobileApp ? null : analysis}
+      result={analysis}
       levels={stemMix.levels}
       mixing={stemMix.mixing}
       onChange={stemMix.change}
@@ -2559,6 +2558,7 @@ function App() {
             settings={globalSettings}
             loadError={globalSettingsError}
             webAccess={<WebAccessPanel />}
+            homeService={<HomeServicePanel />}
             midi={
               <MidiSettings
                 prefs={midiPrefs}
@@ -3201,7 +3201,7 @@ function App() {
               )}
             </div>
           )}
-          {media && !mobileApp && (
+          {media && (
             <AnalysisPanel
               hidden={!showSection('score')}
               settings={globalSettings}
@@ -3227,6 +3227,15 @@ function App() {
               mix={stemMix}
               onResult={acceptAnalysis}
               onReviewNotes={() => setNotesReview('pending')}
+              title={project?.snapshot.name || media.name}
+              onConnectPc={() => {
+                settingsOpenAt('home');
+                showSettings();
+              }}
+              onRange={(start, end) => {
+                changeRange({ a: start, b: end }, 'both');
+                setLooping(false);
+              }}
             >
               {analysis &&
                 scoreDocument &&
@@ -3241,7 +3250,7 @@ function App() {
                 )}
             </AnalysisPanel>
           )}
-          {showSection('score') && analysis && !mobileApp && notesPending(analysis, !!scoreDocument) && (
+          {showSection('score') && analysis && notesPending(analysis, !!scoreDocument) && (
             <DetectedNotesReview
               key={`${analysis.start}:${analysis.end}`}
               analysis={analysis}
@@ -3336,5 +3345,8 @@ function WebRoot() {
   return joined ? <App /> : <WebJoin onJoined={() => setJoined(true)} />;
 }
 if (webClient) installWebPolyfills();
-else restoreWebAccess();
+else {
+  restoreWebAccess();
+  restoreHomeService();
+}
 createRoot(document.getElementById('root')!).render(webClient ? <WebRoot /> : <App />);
