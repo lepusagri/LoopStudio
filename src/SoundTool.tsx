@@ -12,6 +12,7 @@ import {
   Plus,
   Power,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
   Undo2,
   Upload,
@@ -1010,7 +1011,7 @@ function SignalPath({
   };
   const down = (event: PointerEvent<HTMLDivElement>, index: number) => {
     const element = event.target as HTMLElement;
-    if (element.closest('.fx-led')) return;
+    if (element.closest('.fx-led, .fx-params')) return;
     drag.current = {
       index,
       x: event.clientX,
@@ -1032,7 +1033,9 @@ function SignalPath({
   const up = (index: number) => {
     const d = drag.current;
     drag.current = null;
-    if (d?.moved && target) onMove(target.from, target.to);
+    // A tap on the switch or the settings button is theirs alone: no drag began.
+    if (!d) return;
+    if (d.moved && target) onMove(target.from, target.to);
     else onSelect(index);
     setTarget(null);
   };
@@ -1093,6 +1096,17 @@ function SignalPath({
               <span className="fx-grip" aria-hidden="true">
                 <GripVertical size={16} />
               </span>
+              <button
+                className="fx-params"
+                aria-label={t('Settings of {name}', { name })}
+                title={t('Settings of {name}', { name })}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSelect(index);
+                }}
+              >
+                <SlidersHorizontal size={14} />
+              </button>
               <button
                 className={on ? 'fx-led on' : 'fx-led'}
                 role="switch"

@@ -177,6 +177,26 @@
   color: var(--muted);
   cursor: pointer;
 }
+.fx-params {
+  position: absolute;
+  right: 40px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.fx-params:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .fx-led.on {
   border-color: #7bd88f;
   color: #7bd88f;
@@ -970,7 +990,7 @@
 }
 .phone .fx-block {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px 32px;
+  grid-template-columns: minmax(0, 1fr) 44px 44px 32px;
   column-gap: 6px;
   row-gap: 1px;
   align-items: center;
@@ -1009,17 +1029,21 @@
 .phone .fx-block > strong {
   font-size: 15px;
 }
+.phone .fx-params,
 .phone .fx-led {
   position: static;
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1 / span 4;
   width: 36px;
   height: 36px;
   justify-self: center;
 }
+.phone .fx-params {
+  grid-column: 2;
+}
 .phone .fx-grip {
   display: grid;
-  grid-column: 3;
+  grid-column: 4;
   grid-row: 1 / span 4;
   place-items: center;
   align-self: stretch;

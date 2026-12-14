@@ -1395,6 +1395,7 @@ export const de: Record<string, string> = {
   'Save as…': 'Speichern unter …',
   'Discard changes': 'Änderungen verwerfen',
   'Delete preset “{name}”': 'Preset „{name}“ löschen',
+  'Settings of {name}': 'Einstellungen von {name}',
   'Delete preset “{name}”?': 'Preset „{name}“ löschen?',
   'Move to place…': 'Auf anderen Platz …',
   'Move “{name}”': '„{name}“ verschieben',
