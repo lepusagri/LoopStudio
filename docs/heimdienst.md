@@ -238,7 +238,7 @@ cd src-tauri; cargo fmt; cargo check; cargo test --lib -- web_access home_link b
 - `main.tsx` hat `SEPARATE_MAX_SECONDS` und blendet Spurtrennen auf `mobileApp` aus – dort
   einhaken.
 
-## 8. Stufe 3 (Abgleich): umgesetzt, noch nicht auf Geräten getestet
+## 8. Stufe 3 (Abgleich): umgesetzt und getestet
 
 Branch `feature/home-sync` (von `main` bei `b3b4490`). Entscheidung 14.12.: „PC als private
 Cloud“ – der PC ist maßgeblich und hält alle Projekte, Geräte halten Kopien und gleichen
@@ -288,6 +288,9 @@ https://claude.ai/artifact/RtLPr5W7qvSTF2qybtu2YT
   zwei Geräten ist nur am echten Gerät prüfbar.
 
 ### Testfälle
+
+Getestet 14.12. mit Tablet SM-T870 (APK aus f013876) und PC auf `feature/home-sync`:
+Tom: „funktioniert super“.
 
 1. Am PC Heimdienst an, Tablet gekoppelt: Projektliste am Tablet öffnen → PC-Projekte stehen
    unter „Nur am PC“, Tablet-Projekte erscheinen danach am PC.
