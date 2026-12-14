@@ -12,6 +12,7 @@ import {
   Plus,
   Power,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
   Undo2,
   Upload,
@@ -70,6 +71,17 @@ import { pickAndStageMany } from './stageMedia';
 import { t } from './i18n';
 
 const empty: ChainSpec = { links: [], levelDb: 0 };
+/** In `presetId`: a new chain was asked for, so no preset is shown. */
+const NEW = '';
+/** A role's presets in the order of the list (guitar: by place). */
+const presetsOf = (all: Preset[], role: Role) =>
+  role === 'guitar' ? guitarBank(all) : all.filter((preset) => preset.role === role);
+/** The preset shown for a role: the chosen one, else (on entry, or once it is gone) the first. */
+function shownPreset(all: Preset[], role: Role, wanted: string | undefined): Preset | null {
+  if (wanted === NEW) return null;
+  const list = presetsOf(all, role);
+  return list.find((p) => p.id === wanted) ?? list[0] ?? null;
+}
 const kindOfSlot = (slot: string): LibraryKind => (slot === 'model' ? 'model' : 'ir');
 /** The unsaved state of one role before a change, for "undo". */
 type Snapshot = { draft: ChainSpec | undefined; scenes: { scenes: Scene[] | undefined } | undefined };
@@ -149,9 +161,10 @@ export function SoundTool({
   const [comparing, setComparing] = useState(false);
   const [history, setHistory] = useState<Partial<Record<Role, Snapshot[]>>>({});
   const lastChange = useRef(0);
-  const presets =
-    role === 'guitar' ? guitarBank(fx.presets) : fx.presets.filter((preset) => preset.role === role);
-  const preset = presets.find((p) => p.id === presetId[role]) ?? null;
+  const presets = presetsOf(fx.presets, role);
+  const preset = shownPreset(fx.presets, role, presetId[role]);
+  /** Asking "delete this preset?". */
+  const [deleting, setDeleting] = useState(false);
   /** The chain as the preset keeps it (scene 1), with unsaved changes. */
   const base = drafts[role] ?? preset?.chain ?? empty;
   const ownScenes = sceneDrafts[role];
@@ -165,7 +178,7 @@ export function SoundTool({
   const previews = useMemo(() => {
     const out: Partial<Record<Role, ChainSpec | null>> = {};
     for (const r of ROLES) {
-      const stored = fx.presets.find((p) => p.id === presetId[r] && p.role === r);
+      const stored = shownPreset(fx.presets, r, presetId[r]);
       const n = r === 'guitar' ? sceneNo : 1;
       if (comparing && dirty && r === role) {
         out[r] = applyScene(stored?.chain ?? empty, stored?.scenes, n);
@@ -190,6 +203,8 @@ export function SoundTool({
     const now = Date.now();
     const quick = now - lastChange.current < 400;
     lastChange.current = now;
+    // Changes belong to the preset shown now, even if the list changes before they are saved.
+    if (preset && presetId[role] !== preset.id) setPresetId((old) => ({ ...old, [role]: preset.id }));
     if (quick) return;
     const snapshot: Snapshot = { draft: drafts[role], scenes: sceneDrafts[role] };
     setHistory((old) => ({ ...old, [role]: [...(old[role] ?? []), snapshot].slice(-50) }));
@@ -285,10 +300,13 @@ export function SoundTool({
       setNewPlace(undefined);
       setNaming(null);
     });
+  /** Deletes `target` and shows the preset after it in the list (or the one before). */
   const remove = (target: Preset) =>
     run(async () => {
+      const at = presets.findIndex((p) => p.id === target.id);
+      const next = presets[at + 1] ?? presets[at - 1];
       await deletePreset(target.id);
-      forget();
+      choosePreset(next?.id ?? NEW);
     });
   /** Puts `target` on place `to`; the preset there gets its old place. */
   const place = (target: Preset, to: number) =>
@@ -364,8 +382,9 @@ export function SoundTool({
   );
 
   const presetIndex = preset ? presets.indexOf(preset) : -1;
-  const choosePreset = (id: string | undefined) => {
+  const choosePreset = (id: string) => {
     setPresetId((old) => ({ ...old, [role]: id }));
+    setDeleting(false);
     forget();
     setNaming(null);
     setSelected(0);
@@ -380,7 +399,7 @@ export function SoundTool({
   /** An empty chain; on guitar on `place`, else on the lowest free place. */
   const startNew = (place?: number) =>
     leave(() => {
-      choosePreset(undefined);
+      choosePreset(NEW);
       if (role === 'guitar') setNewPlace(place ?? freePlace(fx.presets));
     });
   /** The arrows go through the saved presets; from a new chain, on from its place. */
@@ -501,7 +520,19 @@ export function SoundTool({
     setAdding(false);
     select(at);
   };
-  const bank = role === 'guitar' && (!phone || bankOpen) && (
+  /** On a phone the place list only moves the shown preset; choosing is done in the row. */
+  const mover = role === 'guitar' && phone && bankOpen && preset && (
+    <PlaceMover
+      presets={fx.presets}
+      current={preset}
+      busy={busy}
+      onPlace={(to) => {
+        setBankOpen(false);
+        void place(preset, to);
+      }}
+    />
+  );
+  const bank = role === 'guitar' && !phone && (
     <PresetBank
       presets={fx.presets}
       current={preset}
@@ -522,12 +553,12 @@ export function SoundTool({
     <div className="sound-tool">
       <div className="sound-columns">
         {phone
-          ? bank && (
+          ? mover && (
               <div className="fx-sheet-backdrop" onClick={() => setBankOpen(false)}>
                 <div
                   className="fx-sheet"
                   role="dialog"
-                  aria-label={t('Guitar presets')}
+                  aria-label={t('Move “{name}”', { name: preset.name })}
                   onClick={(event) => event.stopPropagation()}
                 >
                   <div className="fx-sheet-head end">
@@ -540,7 +571,7 @@ export function SoundTool({
                       <X size={18} />
                     </button>
                   </div>
-                  {bank}
+                  {mover}
                 </div>
               </div>
             )
@@ -557,6 +588,7 @@ export function SoundTool({
                     className={r === role ? 'active' : ''}
                     onClick={() => {
                       setRole(r);
+                      setDeleting(false);
                       setNaming(null);
                       setSelected(0);
                       setEditorOpen(false);
@@ -626,16 +658,25 @@ export function SoundTool({
               >
                 <ChevronRight size={16} />
               </button>
-              {role === 'guitar' && phone && (
-                <button
-                  className="icon-button"
-                  aria-label={t('Places')}
-                  title={t('Places')}
-                  onClick={() => setBankOpen(true)}
-                >
-                  <ListOrdered size={16} />
-                </button>
-              )}
+              <button
+                className="icon-button fx-preset-new"
+                disabled={busy}
+                aria-label={t('New preset')}
+                title={t('New preset')}
+                onClick={() => startNew()}
+              >
+                <Plus size={16} />
+              </button>
+              <button
+                className="icon-button fx-preset-delete"
+                disabled={busy || !preset}
+                aria-label={preset ? t('Delete preset “{name}”', { name: preset.name }) : t('Delete')}
+                title={preset ? t('Delete preset “{name}”', { name: preset.name }) : t('Delete')}
+                aria-expanded={deleting}
+                onClick={() => setDeleting(!deleting)}
+              >
+                <Trash2 size={16} />
+              </button>
               <div className="fx-menu-wrap">
                 <button
                   className="icon-button"
@@ -648,16 +689,6 @@ export function SoundTool({
                 </button>
                 {menu === 'preset' && (
                   <div className="fx-menu" role="menu">
-                    <button
-                      role="menuitem"
-                      disabled={busy}
-                      onClick={() => {
-                        setMenu(null);
-                        startNew();
-                      }}
-                    >
-                      <Plus size={14} /> {t('New preset')}
-                    </button>
                     <button
                       role="menuitem"
                       disabled={busy}
@@ -679,17 +710,16 @@ export function SoundTool({
                         <RotateCcw size={14} /> {t('Discard changes')}
                       </button>
                     )}
-                    {preset && (
+                    {role === 'guitar' && phone && preset && (
                       <button
                         role="menuitem"
-                        className="danger"
                         disabled={busy}
                         onClick={() => {
                           setMenu(null);
-                          void remove(preset);
+                          setBankOpen(true);
                         }}
                       >
-                        <Trash2 size={14} /> {t('Delete preset “{name}”', { name: preset.name })}
+                        <ListOrdered size={14} /> {t('Move to place…')}
                       </button>
                     )}
                   </div>
@@ -698,6 +728,26 @@ export function SoundTool({
             </div>
           </div>
 
+          {deleting && preset && (
+            <div className="fx-leave fx-delete" role="alertdialog" aria-label={t('Delete')}>
+              <span>{t('Delete preset “{name}”?', { name: preset.name })}</span>
+              <div>
+                <button
+                  className="button danger small"
+                  disabled={busy}
+                  onClick={() => {
+                    setDeleting(false);
+                    void remove(preset);
+                  }}
+                >
+                  <Trash2 size={14} /> {t('Delete')}
+                </button>
+                <button className="button subtle small" onClick={() => setDeleting(false)}>
+                  {t('Cancel')}
+                </button>
+              </div>
+            </div>
+          )}
           {pending && (
             <div className="fx-leave" role="alertdialog" aria-label={t('Unsaved changes')}>
               <span>
@@ -961,7 +1011,7 @@ function SignalPath({
   };
   const down = (event: PointerEvent<HTMLDivElement>, index: number) => {
     const element = event.target as HTMLElement;
-    if (element.closest('.fx-led')) return;
+    if (element.closest('.fx-led, .fx-params')) return;
     drag.current = {
       index,
       x: event.clientX,
@@ -983,7 +1033,9 @@ function SignalPath({
   const up = (index: number) => {
     const d = drag.current;
     drag.current = null;
-    if (d?.moved && target) onMove(target.from, target.to);
+    // A tap on the switch or the settings button is theirs alone: no drag began.
+    if (!d) return;
+    if (d.moved && target) onMove(target.from, target.to);
     else onSelect(index);
     setTarget(null);
   };
@@ -1044,6 +1096,17 @@ function SignalPath({
               <span className="fx-grip" aria-hidden="true">
                 <GripVertical size={16} />
               </span>
+              <button
+                className="fx-params"
+                aria-label={t('Settings of {name}', { name })}
+                title={t('Settings of {name}', { name })}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSelect(index);
+                }}
+              >
+                <SlidersHorizontal size={14} />
+              </button>
               <button
                 className={on ? 'fx-led on' : 'fx-led'}
                 role="switch"
@@ -1479,13 +1542,6 @@ function PresetBank({
         <strong>{t('Guitar presets')}</strong>
         <small>{t('{count} of 99 used', { count: byPlace.size })}</small>
       </div>
-      <button
-        className="button light small fx-bank-new"
-        disabled={busy || free === undefined}
-        onClick={() => onNew(free)}
-      >
-        <Plus size={14} /> {t('New preset')}
-      </button>
       <label className="fx-bank-show">
         <small>{t('Show')}</small>
         <select value={all ? 'all' : 'used'} onChange={(event) => setAll(event.target.value === 'all')}>
@@ -1591,6 +1647,64 @@ function PresetBank({
             )}
           </form>
         ))}
+      <small className="muted">
+        {t('A MIDI program change calls up the preset on its place (Settings › MIDI).')}
+      </small>
+    </aside>
+  );
+}
+/** The 99 places for the shown guitar preset: a tap moves it there; a taken place swaps. */
+function PlaceMover({
+  presets,
+  current,
+  busy,
+  onPlace,
+}: {
+  presets: Preset[];
+  current: Preset;
+  busy: boolean;
+  onPlace: (to: number) => void;
+}) {
+  const byPlace = new Map<number, Preset>();
+  for (const p of guitarBank(presets)) if (p.number) byPlace.set(p.number, p);
+  const mine = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    mine.current?.scrollIntoView({ block: 'center' });
+  }, []);
+  return (
+    <aside className="fx-bank fx-mover" aria-label={t('Move “{name}”', { name: current.name })}>
+      <div className="fx-bank-head">
+        <strong>{t('Move “{name}”', { name: current.name })}</strong>
+      </div>
+      <small className="muted">{t('Tap the new place. A taken place swaps.')}</small>
+      <ol className="fx-bank-list">
+        {Array.from({ length: PLACES }, (_, i) => i + 1).map((n) => {
+          const p = byPlace.get(n);
+          const here = p?.id === current.id;
+          return (
+            <li key={n}>
+              <button
+                ref={here ? mine : undefined}
+                className={['fx-bank-item', here ? 'current' : '', p ? '' : 'free'].join(' ')}
+                aria-current={here ? 'true' : undefined}
+                disabled={busy || here}
+                onClick={() => onPlace(n)}
+              >
+                <span className="fx-bank-no">{String(n).padStart(2, '0')}</span>
+                <span>{p ? p.name : t('free')}</span>
+                {here ? (
+                  <small className="fx-mover-note">{t('here now')}</small>
+                ) : (
+                  p && <small className="fx-mover-note">{t('swap')}</small>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {!current.number && (
+        <small className="muted">{t('“{name}” has no place yet.', { name: current.name })}</small>
+      )}
       <small className="muted">
         {t('A MIDI program change calls up the preset on its place (Settings › MIDI).')}
       </small>

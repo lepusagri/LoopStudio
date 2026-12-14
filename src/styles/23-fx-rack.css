@@ -177,6 +177,26 @@
   color: var(--muted);
   cursor: pointer;
 }
+.fx-params {
+  position: absolute;
+  right: 40px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.fx-params:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .fx-led.on {
   border-color: #7bd88f;
   color: #7bd88f;
@@ -417,9 +437,6 @@
   border-style: dashed;
   border-color: var(--border);
 }
-.fx-bank-new {
-  justify-content: center;
-}
 .fx-bank-loose {
   display: flex;
   flex-direction: column;
@@ -471,6 +488,26 @@
   font-variant-numeric: tabular-nums;
   color: var(--accent);
   padding: 0 4px;
+}
+
+/* New preset and delete beside the preset; the move-only place list on a phone. */
+.fx-preset .fx-preset-new {
+  color: var(--accent);
+}
+.fx-preset .fx-preset-delete:not(:disabled) {
+  color: var(--danger, #ff7b72);
+}
+.fx-leave.fx-delete {
+  background: color-mix(in srgb, var(--danger, #ff7b72) 14%, var(--panel));
+}
+.fx-mover .fx-bank-item:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.fx-mover-note {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 /* "Save the changes?" before another preset is shown. */
@@ -712,6 +749,8 @@
   gap: 8px;
 }
 .fx-sheet-head.end {
+  position: relative;
+  z-index: 1;
   justify-content: flex-end;
   margin-bottom: -40px;
 }
@@ -852,7 +891,6 @@
   max-height: none;
 }
 .phone .fx-bank-item,
-.phone .fx-bank-new,
 .phone .fx-bank-row .button,
 .phone .fx-bank-place .button {
   min-height: 44px;
@@ -886,7 +924,7 @@
 }
 .phone .fx-preset .icon-button {
   flex: none;
-  width: 40px;
+  width: 36px;
   height: 44px;
 }
 /* The place is already part of the preset's name in the list. */
@@ -954,7 +992,7 @@
 }
 .phone .fx-block {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px 32px;
+  grid-template-columns: minmax(0, 1fr) 44px 44px 32px;
   column-gap: 6px;
   row-gap: 1px;
   align-items: center;
@@ -993,17 +1031,21 @@
 .phone .fx-block > strong {
   font-size: 15px;
 }
+.phone .fx-params,
 .phone .fx-led {
   position: static;
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1 / span 4;
   width: 36px;
   height: 36px;
   justify-self: center;
 }
+.phone .fx-params {
+  grid-column: 2;
+}
 .phone .fx-grip {
   display: grid;
-  grid-column: 3;
+  grid-column: 4;
   grid-row: 1 / span 4;
   place-items: center;
   align-self: stretch;
