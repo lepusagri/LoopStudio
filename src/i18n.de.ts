@@ -2002,8 +2002,37 @@ export const de: Record<string, string> = {
     'Noten aus der Aufnahme heraushören und Spuren trennen geht am Computer. Das Ergebnis kommt mit dem Projekt mit.',
   'PC home service': 'PC-Heimdienst',
   'Connect to PC': 'Mit PC verbinden',
-  'Your own tablets and phones connect to this PC. Later they will have tracks separated here and sync their projects.':
-    'Eigene Tablets und Handys verbinden sich mit diesem PC. Später lassen sie hier Spuren trennen und gleichen ihre Projekte ab.',
+  'Your own tablets and phones connect to this PC and have tracks separated and notes detected here. Syncing projects follows later.':
+    'Eigene Tablets und Handys verbinden sich mit diesem PC und lassen hier Spuren trennen und Noten erkennen. Der Abgleich der Projekte folgt später.',
+  Jobs: 'Aufträge',
+  'Accept jobs from devices': 'Aufträge von Geräten annehmen',
+  'Tracks and notes': 'Spuren und Noten',
+  'No jobs yet.': 'Noch keine Aufträge.',
+  'While this PC runs an analysis of its own, jobs from devices wait until it has finished. Results wait a week to be fetched.':
+    'Läuft an diesem PC gerade eine eigene Analyse, warten Aufträge von Geräten, bis sie fertig ist. Ergebnisse liegen eine Woche zum Abholen bereit.',
+  'waiting (place {n})': 'wartet (Platz {n})',
+  'running · {percent} %': 'läuft · {percent} %',
+  done: 'fertig',
+  cancelled: 'abgebrochen',
+  failed: 'fehlgeschlagen',
+  'failed: {reason}': 'fehlgeschlagen: {reason}',
+  Upload: 'Hochladen',
+  Queue: 'Warteschlange',
+  Compute: 'Rechnen',
+  Fetch: 'Abholen',
+  'Connect this device with LoopStudio on your PC first.':
+    'Verbinde dieses Gerät zuerst mit LoopStudio auf deinem PC.',
+  'Separate on the PC': 'Am PC trennen lassen',
+  'Detect notes on the PC': 'Am PC erkennen lassen',
+  'Model as set on the PC.': 'Modell wie am PC eingestellt.',
+  'Computed on {name}. You can keep practising; the tracks appear in the mixer when they are ready.':
+    'Gerechnet wird auf {name}. Du kannst weiter üben; die Spuren erscheinen im Mixer, sobald sie da sind.',
+  'Tracks and notes are computed on your PC. Connect this device with LoopStudio on your PC first.':
+    'Spuren und Noten werden auf deinem PC berechnet. Verbinde dieses Gerät zuerst mit LoopStudio auf deinem PC.',
+  'Sent to {name}: {passage}.': 'An {name} gesendet: {passage}.',
+  'Choose this passage and fetch the result': 'Diesen Abschnitt wählen und das Ergebnis abholen',
+  'Computed on {name}. The recording is sent there once; you can keep practising meanwhile.':
+    'Gerechnet wird auf {name}. Die Aufnahme wird einmal dorthin gesendet; du kannst währenddessen weiter üben.',
   'Pair this device with LoopStudio on your PC.': 'Dieses Gerät mit LoopStudio auf deinem PC koppeln.',
   'Device code': 'Gerätecode',
   'Enter this code only on your own devices. It is not the code for web access.':

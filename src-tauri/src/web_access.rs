@@ -144,13 +144,29 @@ enum Kind {
     Device,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Stored {
     code: String,
     #[serde(default)]
     device_code: String,
     devices: Vec<StoredDevice>,
+    /// Whether paired devices may send analysis jobs.
+    #[serde(default = "yes")]
+    accept_jobs: bool,
+}
+fn yes() -> bool {
+    true
+}
+impl Default for Stored {
+    fn default() -> Self {
+        Stored {
+            code: String::new(),
+            device_code: String::new(),
+            devices: vec![],
+            accept_jobs: true,
+        }
+    }
 }
 #[derive(Serialize, Deserialize)]
 struct StoredDevice {
@@ -187,10 +203,12 @@ struct Shared {
     home_on: AtomicBool,
     /// Pairing is refused until then after a wrong device code.
     pair_blocked_until: Mutex<Option<Instant>>,
+    /// Analysis jobs of the paired devices.
+    jobs: Arc<crate::home_jobs::Jobs>,
 }
 
 impl Shared {
-    fn load(app: tauri::AppHandle) -> Result<Shared, String> {
+    fn load(app: tauri::AppHandle, stop: Arc<AtomicBool>) -> Result<Shared, String> {
         let store = app
             .path()
             .app_data_dir()
@@ -225,6 +243,7 @@ impl Shared {
         } else {
             stored.device_code
         };
+        let jobs = crate::home_jobs::Jobs::start(app.clone(), stop, stored.accept_jobs)?;
         let shared = Shared {
             app,
             store,
@@ -235,6 +254,7 @@ impl Shared {
             browsers_on: AtomicBool::new(false),
             home_on: AtomicBool::new(false),
             pair_blocked_until: Mutex::new(None),
+            jobs,
         };
         shared.save();
         Ok(shared)
@@ -264,6 +284,7 @@ impl Shared {
                         .collect()
                 })
                 .unwrap_or_default(),
+            accept_jobs: self.jobs.accept.load(Ordering::SeqCst),
         };
         if let (Some(parent), Ok(data)) = (self.store.parent(), serde_json::to_vec_pretty(&stored))
         {
@@ -415,6 +436,9 @@ pub struct HomeServiceInfo {
     /// The name devices see and the network announcement carries.
     name: String,
     devices: Vec<WebDevice>,
+    /// Whether paired devices may send analysis jobs, and the jobs, newest first.
+    accept_jobs: bool,
+    jobs: Vec<crate::home_jobs::JobSummary>,
 }
 
 impl Server {
@@ -428,8 +452,8 @@ impl Server {
             )
         })?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-        let shared = Arc::new(Shared::load(app)?);
         let stop = Arc::new(AtomicBool::new(false));
+        let shared = Arc::new(Shared::load(app, stop.clone())?);
         {
             let (stop, shared) = (stop.clone(), shared.clone());
             thread::spawn(move || accept_loop(listener, stop, shared));
@@ -495,6 +519,8 @@ impl Server {
                 .unwrap_or_default(),
             name: host_name(),
             devices: self.devices(Kind::Device),
+            accept_jobs: self.shared.jobs.accept.load(Ordering::SeqCst),
+            jobs: self.shared.jobs.list(),
         }
     }
 }
@@ -507,6 +533,8 @@ fn home_stopped() -> HomeServiceInfo {
         code: String::new(),
         name: host_name(),
         devices: vec![],
+        accept_jobs: false,
+        jobs: vec![],
     }
 }
 
@@ -794,10 +822,15 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
         head_only: method == "HEAD",
     };
     let io = |e: std::io::Error| e.to_string();
-    let device_path = path == "/api/device" || path.starts_with("/api/device/");
+    // Only the user's own paired devices: pairing, analysis jobs and their recordings.
+    let device_path = path == "/api/device"
+        || path.starts_with("/api/device/")
+        || path.starts_with("/api/blobs/")
+        || path == "/api/jobs"
+        || path.starts_with("/api/jobs/");
     if method != "GET"
         && method != "HEAD"
-        && !(device_path && ["POST", "DELETE"].contains(&method.as_str()))
+        && !(device_path && ["POST", "DELETE", "PUT"].contains(&method.as_str()))
     {
         return reply
             .error("405 Method Not Allowed", "GET only")
@@ -806,8 +839,12 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
     let length: usize = header("content-length")
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
+    // An uploaded piece of a recording is not read into memory: it goes straight to disk.
+    let streamed = method == "PUT";
+    let mut early_body = early_body;
     // Without a Content-Length there is no body; anything read past the head is ignored.
-    let body = if length > 0 {
+    let body = if length > 0 && !streamed {
+        let early_body = std::mem::take(&mut early_body);
         match read_body(reply.stream, early_body, length) {
             Some(body) => body,
             None => {
@@ -909,7 +946,16 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
                     )
                     .map_err(io);
             }
-            return device_route(shared, device, &method, &path, &mut reply).map_err(io);
+            let request = DeviceRequest {
+                method: &method,
+                path: &path,
+                query,
+                range: header("range"),
+                body: &body,
+                early_body: &early_body,
+                length: length as u64,
+            };
+            return device_route(shared, device, request, &mut reply).map_err(io);
         }
         if method != "GET" && method != "HEAD" {
             return reply
@@ -973,26 +1019,148 @@ impl From<String> for Failure {
     }
 }
 
+/// A request of one of the user's own paired devices.
+struct DeviceRequest<'a> {
+    method: &'a str,
+    path: &'a str,
+    query: &'a str,
+    range: Option<&'a str>,
+    /// The body, read into memory (not for uploads).
+    body: &'a [u8],
+    /// For uploads: what was read of the body with the head; the rest is still in the stream.
+    early_body: &'a [u8],
+    length: u64,
+}
+
+impl DeviceRequest<'_> {
+    fn param(&self, name: &str) -> Option<String> {
+        self.query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| decode(v, true))
+    }
+}
+
 /// Requests of the user's own paired devices.
 fn device_route(
     shared: &Shared,
     device: u64,
-    method: &str,
-    path: &str,
+    request: DeviceRequest,
     reply: &mut Reply,
 ) -> std::io::Result<()> {
-    match (method, path) {
-        ("GET" | "HEAD", "/api/device/hello") => reply.json(&json!({
-            "name": host_name(),
-            "version": shared.app.package_info().version.to_string(),
-            "analysisReady": crate::analysis::analysis_ready(),
-        })),
+    let jobs = &shared.jobs;
+    let not_found = crate::tr!("Not found", "Nicht gefunden");
+    match (request.method, request.path) {
+        ("GET" | "HEAD", "/api/device/hello") => {
+            return reply.json(&json!({
+                "name": host_name(),
+                "version": shared.app.package_info().version.to_string(),
+                "analysisReady": crate::analysis::analysis_ready(),
+                "acceptsJobs": jobs.accept.load(Ordering::SeqCst),
+            }))
+        }
         ("DELETE", "/api/device") => {
             shared.remove(device);
-            reply.json(&json!({ "ok": true }))
+            return reply.json(&json!({ "ok": true }));
         }
-        _ => reply.error("404 Not Found", "not found"),
+        ("POST", "/api/jobs") => {
+            let body: Value = serde_json::from_slice(request.body).unwrap_or(Value::Null);
+            let title: String = body["title"]
+                .as_str()
+                .unwrap_or("")
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(80)
+                .collect();
+            let new = crate::home_jobs::NewJob {
+                recording: body["recording"].as_str().unwrap_or("").to_owned(),
+                start: body["start"].as_f64().unwrap_or(f64::NAN),
+                end: body["end"].as_f64().unwrap_or(f64::NAN),
+                instruments: body["instruments"].as_str().unwrap_or("").to_owned(),
+                title,
+            };
+            let name = shared
+                .devices
+                .lock()
+                .ok()
+                .and_then(|d| d.iter().find(|d| d.id == device).map(|d| d.name.clone()))
+                .unwrap_or_default();
+            return match jobs.add(device, name, new) {
+                Ok(job) => reply.json(&job),
+                Err(message) => reply.error("409 Conflict", &message),
+            };
+        }
+        _ => {}
     }
+    if let Some(sha256) = request.path.strip_prefix("/api/blobs/") {
+        if !crate::home_jobs::is_sha256(sha256) {
+            return reply.error("404 Not Found", not_found);
+        }
+        if request.method == "PUT" {
+            let number = |name: &str| request.param(name).and_then(|v| v.parse::<u64>().ok());
+            let (Some(offset), Some(total)) = (number("offset"), number("total")) else {
+                return reply.error("400 Bad Request", "offset and total expected");
+            };
+            let mut stream = &*reply.stream;
+            return match jobs.write_blob(
+                sha256,
+                offset,
+                total,
+                request.early_body,
+                &mut stream,
+                request.length,
+            ) {
+                crate::home_jobs::BlobWrite::Stored { have, complete } => {
+                    reply.json(&json!({ "have": have, "complete": complete }))
+                }
+                crate::home_jobs::BlobWrite::Conflict { have } => reply.bytes(
+                    "409 Conflict",
+                    "application/json",
+                    json!({ "have": have, "complete": false, "error": "offset" })
+                        .to_string()
+                        .as_bytes(),
+                    "Cache-Control: no-store\r\n",
+                ),
+                crate::home_jobs::BlobWrite::Invalid(message) => {
+                    reply.error("422 Unprocessable Content", &message)
+                }
+                crate::home_jobs::BlobWrite::Io(e) => Err(e),
+            };
+        }
+        if request.method == "GET" || request.method == "HEAD" {
+            let (complete, have) = jobs.blob_status(sha256);
+            return reply.json(&json!({ "have": have, "complete": complete }));
+        }
+    }
+    if let Some(rest) = request.path.strip_prefix("/api/jobs/") {
+        let (id, file) = match rest.split_once("/files/") {
+            Some((id, file)) => (id, Some(file)),
+            None => (rest, None),
+        };
+        return match (request.method, file) {
+            ("GET" | "HEAD", None) => match jobs.get(device, id) {
+                Some(job) => reply.json(&job),
+                None => reply.error("404 Not Found", not_found),
+            },
+            ("DELETE", None) => {
+                jobs.cancel(Some(device), id);
+                reply.json(&json!({ "ok": true }))
+            }
+            ("GET" | "HEAD", Some(index)) => {
+                match index
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|index| jobs.file(device, id, index))
+                {
+                    Some(path) => reply.file(&path, request.range),
+                    None => reply.error("404 Not Found", not_found),
+                }
+            }
+            _ => reply.error("404 Not Found", not_found),
+        };
+    }
+    reply.error("404 Not Found", not_found)
 }
 
 fn route(
@@ -1109,6 +1277,7 @@ fn switch(
     if !running.shared.is_on(Kind::Browser) && !running.shared.is_on(Kind::Device) {
         if let Some(stopped) = server.take() {
             stopped.stop.store(true, Ordering::SeqCst);
+            stopped.shared.jobs.halt();
         }
     }
     Ok(())
@@ -1152,6 +1321,7 @@ pub fn web_access_stop(
 pub fn stop(state: tauri::State<WebAccessState>) {
     if let Some(server) = state.server.lock().ok().and_then(|mut s| s.take()) {
         server.stop.store(true, Ordering::SeqCst);
+        server.shared.jobs.halt();
     }
 }
 
@@ -1233,6 +1403,31 @@ pub fn home_service_remove(
 ) -> Result<HomeServiceInfo, String> {
     with_server(&state, Kind::Device, |server| {
         server.shared.remove(id);
+        server.home_info()
+    })
+}
+
+/// Whether paired devices may send analysis jobs; jobs already sent stay.
+#[tauri::command]
+pub fn home_service_accept_jobs(
+    state: tauri::State<WebAccessState>,
+    accept: bool,
+) -> Result<HomeServiceInfo, String> {
+    with_server(&state, Kind::Device, |server| {
+        server.shared.jobs.accept.store(accept, Ordering::SeqCst);
+        server.shared.save();
+        server.home_info()
+    })
+}
+
+/// Cancels a device's job, or removes a finished one from the list.
+#[tauri::command]
+pub fn home_service_cancel_job(
+    state: tauri::State<WebAccessState>,
+    id: String,
+) -> Result<HomeServiceInfo, String> {
+    with_server(&state, Kind::Device, |server| {
+        server.shared.jobs.cancel(None, &id);
         server.home_info()
     })
 }

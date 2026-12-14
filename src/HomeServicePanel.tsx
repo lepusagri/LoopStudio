@@ -11,6 +11,16 @@ type HomeDevice = {
   seenMsAgo: number | null;
   platform: string;
 };
+type HomeJob = {
+  id: string;
+  title: string;
+  device: string;
+  kind: 'separate' | 'detect';
+  state: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+  percent: number;
+  position: number | null;
+  error: string | null;
+};
 type HomeServiceInfo = {
   running: boolean;
   port: number;
@@ -18,6 +28,8 @@ type HomeServiceInfo = {
   code: string;
   name: string;
   devices: HomeDevice[];
+  acceptJobs: boolean;
+  jobs: HomeJob[];
 };
 type LinkInfo = { address: string; port: number; name: string };
 type HomeHello = {
@@ -107,7 +119,7 @@ function HomeServiceCard() {
       </div>
       <p>
         {t(
-          'Your own tablets and phones connect to this PC. Later they will have tracks separated here and sync their projects.',
+          'Your own tablets and phones connect to this PC and have tracks separated and notes detected here. Syncing projects follows later.',
         )}
       </p>
       {running && info && (
@@ -148,6 +160,44 @@ function HomeServiceCard() {
             );
           })}
           {!info.devices.length && <p className="analysis-hint">{t('No device has paired yet.')}</p>}
+          <div className="instrument-toolbar home-jobs-head">
+            <h3>{t('Jobs')}</h3>
+            <label className="web-switch">
+              <input
+                type="checkbox"
+                checked={info.acceptJobs}
+                onChange={(event) => void run('home_service_accept_jobs', { accept: event.target.checked })}
+              />
+              <span>{t('Accept jobs from devices')}</span>
+            </label>
+          </div>
+          {info.jobs.map((job) => (
+            <div className={`web-device home-job ${job.state}`} key={job.id}>
+              <span>
+                <strong>
+                  {job.title || t('Recording')} ·{' '}
+                  {job.kind === 'separate' ? t('Separate tracks') : t('Tracks and notes')}
+                </strong>
+                <small>
+                  {job.device} · {jobState(job)}
+                </small>
+              </span>
+              {(job.state === 'queued' || job.state === 'running') && (
+                <button
+                  className="button subtle"
+                  onClick={() => void run('home_service_cancel_job', { id: job.id })}
+                >
+                  {t('Cancel')}
+                </button>
+              )}
+            </div>
+          ))}
+          {!info.jobs.length && <p className="analysis-hint">{t('No jobs yet.')}</p>}
+          <p className="analysis-hint">
+            {t(
+              'While this PC runs an analysis of its own, jobs from devices wait until it has finished. Results wait a week to be fetched.',
+            )}
+          </p>
           <p className="analysis-hint">
             {info.addresses.length
               ? t('Found in the network as “{name}” · {address}:{port}', {
@@ -166,6 +216,21 @@ function HomeServiceCard() {
       )}
     </section>
   );
+}
+
+function jobState(job: HomeJob): string {
+  switch (job.state) {
+    case 'queued':
+      return job.position && job.position > 1 ? t('waiting (place {n})', { n: job.position }) : t('waiting');
+    case 'running':
+      return t('running · {percent} %', { percent: Math.round(job.percent) });
+    case 'done':
+      return t('done');
+    case 'cancelled':
+      return t('cancelled');
+    default:
+      return job.error ? t('failed: {reason}', { reason: job.error }) : t('failed');
+  }
 }
 
 /** The name this device pairs under; the PC shows it in its list. */

@@ -1,7 +1,8 @@
 # PC-Heimdienst – Konzept, Stand und Übergabe
 
-Stand: 13.12.2026 · Branch `feature/heimdienst` (Arbeitsordner `.wt/heimdienst`, abgezweigt von
-`main` bei `5be490b`) · Stufe 1 committet in `0bcbda4`.
+Stand: 14.12.2026 · Branch `feature/heimdienst` (Arbeitsordner `.wt/heimdienst`, abgezweigt von
+`main` bei `5be490b`) · Stufe 1 committet in `0bcbda4`, Stufe 2 (Rechenaufträge) danach, siehe
+Abschnitt 7.
 
 Diese Datei ist die Übergabe für die Weiterarbeit (anderer Claude-Account, anderer PC). Sie fasst
 das Konzept, alle getroffenen Entscheidungen, den umgesetzten Stand, die Prüfungen und die
@@ -38,7 +39,8 @@ Beides läuft über **einen** Dienst, **eine** Kopplung und dieselbe Dateiübert
 | Übertragungsformat Stems | **Ogg Vorbis wie heute** (q6, ~190 kbit/s, ~30–35 MB für 6 Spuren à 4 min) | Die App dekodiert in Rust (Symphonia), Formate des Betriebssystems sind egal. FLAC (3–4× so groß) ist nicht nötig, Opus kann Symphonia 0.5 nicht dekodieren |
 | Safari/Web-Client | Kein Thema | Der Web-Client spielt keine Stems ab (`readStems` nutzt `invoke`); es geht nur um die Apps |
 | Git als Versionsverwaltung des Workspace | **Nein** | Große Binärdateien, Repo wächst endlos, zeilenweises Mergen zerstört JSON. Ein Verlauf lässt sich später aus Abgleichsständen + inhaltsadressierten Dateien bauen |
-| Reihenfolge | Stufe 1 (Kopplung) ist gebaut; ob danach Stufe 2 (Aufträge) oder 3 (Abgleich) kommt, ist **noch offen** | Empfehlung: Stufe 2 zuerst, weil sie die fehlende Spurtrennung auf Mobilgeräten sofort löst |
+| Reihenfolge | **Stufe 2 vor Stufe 3** (Entscheidung 14.12.) | Stufe 2 löst die fehlende Spurtrennung auf Mobilgeräten sofort |
+| Oberfläche Stufe 2 | Entwurf freigegeben (14.12.): https://claude.ai/artifact/DUrx9Wd5Tyx3BRxNBQJMa4 | Knöpfe „Am PC trennen/erkennen lassen“, Fortschritt in vier Schritten, Auftragsliste am PC, Spurmixer auf Tablet/Handy freigeschaltet |
 | Konflikte in `project.loopstudio` (für Stufe 3) | Empfehlung, noch nicht endgültig bestätigt: feldweise gegen den letzten gemeinsamen Stand zusammenführen, im Zweifel gewinnt der PC und die Gerätefassung bleibt als Kopie „Song (Tablet)“ | Materialien und Stems sind inhaltsadressiert und kommen sich nie in die Quere |
 
 ## 3. Ausbaustufen
@@ -46,7 +48,7 @@ Beides läuft über **einen** Dienst, **eine** Kopplung und dieselbe Dateiübert
 | Stufe | Inhalt | Stand |
 |---|---|---|
 | 1 | Heimdienst + Kopplung: Geräte-Token neben Lese-Token, Server nimmt POST/DELETE an, Einstellungen am PC, „Mit PC verbinden“ am Gerät | **erledigt** (`0bcbda4`), noch nicht auf echten Geräten getestet |
-| 2 | Rechenaufträge: Hochladen per SHA-256 (fortsetzbar), Warteschlange am PC, Fortschritt, Abholen | offen |
+| 2 | Rechenaufträge: Hochladen per SHA-256 (fortsetzbar), Warteschlange am PC, Fortschritt, Abholen | **gebaut** (14.12.), `cargo check`/Tests unter Linux grün, noch nicht auf Geräten getestet |
 | 3 | Abgleich von Hand: Manifest, Vergleich gegen letzten gemeinsamen Stand, Hoch-/Herunterladen, Zusammenführen der Projektdatei, Papierkorb für Gelöschtes | offen |
 | 4 | Automatik und unterwegs: Abgleich beim Öffnen/Schließen, nur im WLAN, Warnung bei fremder Adresse, Anleitung Tailscale/WireGuard, Dienst im Infobereich | offen |
 
@@ -165,7 +167,55 @@ cd src-tauri; cargo fmt; cargo check; cargo test --lib -- web_access home_link b
    `src-tauri/Info.ios.plist` ist `_loopstudio-home._tcp` jetzt neben `_loopstudio._tcp`
    eingetragen und der Hinweistext nennt auch den eigenen PC. Am iPhone noch nicht getestet.
 
-## 7. Plan für Stufe 2 (Rechenaufträge)
+## 7. Stufe 2 (Rechenaufträge): umgesetzt
+
+- **PC, `src-tauri/src/home_jobs.rs` (neu):** Aufnahmen als Blobs in `<App-Cache>/home-blobs/`
+  (`<sha256>.part` → `<sha256>.media` nach SHA-256-Prüfung), Warteschlange `Jobs` mit eigenem
+  Arbeits-Thread. Ein Auftrag läuft nur, wenn `analysis::claim` den einen Analyse-Platz bekommt
+  (sonst „Wartet, bis die Analyse am PC fertig ist“); dann `analysis::run_job` mit den
+  **Einstellungen des PCs** (`global_settings::analysis_options`: Modell, Gerät, Modelldatei,
+  Token). Aufträge leben nur im Speicher (Neustart des PCs → Gerät schickt neu), fertige und
+  Blobs werden nach 7 Tagen aufgeräumt, höchstens 20 offene Aufträge.
+- **PC, `web_access.rs`:** nur Geräte-Tokens; `PUT` ist jetzt erlaubt und wird **gestreamt**
+  (kein `read_body`):
+  - `GET /api/blobs/<sha256>` → `{have, complete}`
+  - `PUT /api/blobs/<sha256>?offset=&total=` (Stück direkt auf die Platte; 409 mit `have`, wenn
+    `offset` nicht passt; 422, wenn die fertige Datei nicht zum SHA-256 passt)
+  - `POST /api/jobs` `{recording, start, end, instruments ("none" = nur trennen), title}`
+  - `GET /api/jobs/<id>` → `{state: queued|running|done|failed|cancelled, position, message,
+    percent, error, result, files: [{sha256, size}]}`; im `result` steht bei jeder Spur statt des
+    Pfads der Index in `files`
+  - `GET /api/jobs/<id>/files/<n>` (mit Byte-Bereichen), `DELETE /api/jobs/<id>`
+  - `/api/device/hello` meldet zusätzlich `acceptsJobs`.
+  - Befehle am PC: `home_service_accept_jobs`, `home_service_cancel_job`; `home_service_status`
+    liefert `acceptJobs` und `jobs`. Schalter „Aufträge annehmen“ steht als `acceptJobs` in
+    `web-access.json` (Standard an).
+- **Gerät, `home_link.rs`:** `home_analyze(source, start, end, jobId, instruments, title)` hasht
+  die Aufnahme, lädt sie in 4-MiB-Stücken hoch (fortsetzbar), stellt den Auftrag ein, fragt alle
+  2 s nach und holt die Spuren nach `<App-Cache>/analysis/<Auftrags-ID>/` (fortsetzbar, per
+  SHA-256 geprüft). Das Ergebnis ist danach wie ein lokales (`authorize_analysis`, Speichern ins
+  Projekt wie gewohnt). Fortschritt kommt als `analysis-progress` mit `stage`
+  (`upload|queue|run|fetch|wait`). PC nicht erreichbar → alle 30 s neu versuchen.
+  Gesendete Aufträge stehen in `home-jobs.json`; `home_analysis_pending(source)` listet sie,
+  `home_analysis_cancel(jobId, keep)` bricht ab (mit `keep` nur Nachverfolgen beenden, der PC
+  rechnet weiter – so beim Schließen des Projekts).
+- **Oberfläche:** `AnalysisPanel.tsx` auf `mobileApp` im Modus „PC“ (Knöpfe „Am PC trennen
+  lassen“/„Am PC erkennen lassen“, vier Schritte, Hinweis ohne Kopplung mit Link „Mit PC
+  verbinden“, Fortsetzen offener Aufträge: passt der A–B-Abschnitt, läuft er von selbst weiter,
+  sonst Link „Diesen Abschnitt wählen und das Ergebnis abholen“). `main.tsx`: AnalysisPanel,
+  Spurmixer, Notenprüfung und „ganzen Song trennen“ nicht mehr auf `!mobileApp` beschränkt.
+  `HomeServicePanel.tsx`: Auftragsliste am PC.
+- **Abweichungen vom Entwurf:** Songtext-Sync läuft nicht über den PC – der MMS-Aligner läuft
+  schon auf dem Gerät (ONNX aus der APK), sein Lizenzhinweis erscheint dort wie bisher.
+  Noten erkennen am PC trennt den Abschnitt neu (keine Wiederverwendung der Stems vom Gerät).
+- **Testen:** wie Abschnitt 6, dann am Tablet in der Vorbereitung „Instrumente heraushören“ →
+  „Am PC trennen lassen“ (ganzer Song) und „Am PC erkennen lassen“ (Abschnitt ≤ 3 min). Fälle:
+  PC aus während des Hochladens (→ „Wartet auf …“, setzt fort), App schließen während der PC
+  rechnet und wieder öffnen (→ holt ab), Abbrechen am Tablet und am PC, „Aufträge annehmen“ aus.
+  Offen ist, ob die Spurwiedergabe im Mixer auf Android/iPhone sauber läuft (dort bisher nie
+  benutzt).
+
+### Ursprünglicher Plan für Stufe 2
 
 - **Blobs:** `HEAD /api/blobs/<sha256>` (hat der PC die Datei?), `PUT /api/blobs/<sha256>?offset=`
   stückweise und fortsetzbar, Prüfung per SHA-256, Ablage z. B. in `<App-Daten>/home-blobs/`.
@@ -204,7 +254,6 @@ cd src-tauri; cargo fmt; cargo check; cargo test --lib -- web_access home_link b
 
 ## 9. Offene Fragen an den Nutzer
 
-- Reihenfolge Stufe 2 oder 3 zuerst (Empfehlung: 2).
 - Konfliktregel für `project.loopstudio` endgültig bestätigen.
 - Soll der Dienst ohne Fenster im Infobereich laufen können?
 - Dürfen auch andere Desktops (Laptop) Aufträge schicken?

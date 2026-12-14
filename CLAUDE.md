@@ -194,7 +194,11 @@ Konzept: https://claude.ai/artifact/C32ru7YBbk7fuQRDN7MJhZ
 - Nur Geräte-Tokens dürfen `/api/device/…`: `POST /api/device/pair`, `GET /api/device/hello`,
   `DELETE /api/device`. Der PC kündigt sich per mDNS als `_loopstudio-home._tcp` an.
 - Geräteseite: `src-tauri/src/home_link.rs` (Verbindung in `home-link.json`), Oberfläche in
-  `src/HomeServicePanel.tsx`. Stufe 1 = Koppeln, Prüfen, Trennen; Rechenaufträge und Abgleich folgen.
+  `src/HomeServicePanel.tsx`. Stufe 1 = Koppeln, Prüfen, Trennen.
+- Stufe 2 = Rechenaufträge: `src-tauri/src/home_jobs.rs` (Blobs, Warteschlange am PC mit dessen
+  Analyse-Einstellungen), `/api/blobs/…` (PUT gestreamt) und `/api/jobs/…`; am Gerät
+  `home_analyze` in `home_link.rs`, Oberfläche in `AnalysisPanel.tsx` auf `mobileApp`.
+  Einzelheiten und Stand: `docs/heimdienst.md`. Abgleich (Stufe 3) folgt.
 
 ## Automatische Songtext-Synchronisation
 

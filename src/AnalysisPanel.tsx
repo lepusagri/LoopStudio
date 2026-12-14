@@ -22,6 +22,7 @@ import { correctionFor } from './bandTransport';
 import { t } from './i18n';
 import type { StemMix } from './useStemMix';
 import { stageMedia } from './stageMedia';
+import { mobileApp } from './platform';
 
 /** A paused track starts when the video is this close to its position (seconds). */
 const START_EARLY = 0.008;
@@ -60,8 +61,26 @@ type Props = {
   mix: StemMix;
   /** Detected notes that were taken over or discarded can be reviewed again. */
   onReviewNotes?: () => void;
+  /** Name of the recording, shown with a job on the PC. */
+  title?: string;
+  /** Tablets and phones: opens “Connect to PC” in the global settings. */
+  onConnectPc?: () => void;
+  /** Tablets and phones: chooses the passage of a job that waits on the PC. */
+  onRange?: (start: number, end: number) => void;
 };
 type Step = 'separate' | 'detect';
+/** Where a job on the PC is: sending the recording, waiting, computing, fetching the tracks, or waiting for the PC. */
+type RemoteStage = 'upload' | 'queue' | 'run' | 'fetch' | 'wait';
+type Progress = { message: string; percent: number; stage?: RemoteStage };
+type PendingJob = { start: number; end: number; instruments: InstrumentSelection | 'none' };
+const REMOTE_STAGES: { id: RemoteStage; label: string }[] = [
+  { id: 'upload', label: 'Upload' },
+  { id: 'queue', label: 'Queue' },
+  { id: 'run', label: 'Compute' },
+  { id: 'fetch', label: 'Fetch' },
+];
+/** Tablets and phones have the tracks separated on the user's PC (PC home service). */
+const remote = mobileApp;
 export function AnalysisPanel(props: Props) {
   const { player, result } = props;
   const [instruments, setInstruments] = useState<InstrumentSelection>(
@@ -71,8 +90,11 @@ export function AnalysisPanel(props: Props) {
   const [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
     [completed, setCompleted] = useState('');
-  const [progress, setProgress] = useState({ message: '', percent: 0 }),
+  const [progress, setProgress] = useState<Progress>({ message: '', percent: 0 }),
     [error, setError] = useState('');
+  /** The paired PC on tablets and phones (null: not paired). */
+  const [pc, setPc] = useState<{ name: string } | null>(null);
+  const [pending, setPending] = useState<PendingJob[]>([]);
   const { mixing, levels, setMixing } = props.mix;
   const { transcriber, device, modelPaths, hfToken } = props.settings;
   const modelPath = modelPaths[transcriber] ?? '';
@@ -82,7 +104,15 @@ export function AnalysisPanel(props: Props) {
   mixerState.current = { mixing, levels, volume: props.volume, onOriginalMuted: props.onOriginalMuted };
   useEffect(() => {
     disposed.current = false;
-    if (isTauri())
+    if (remote) {
+      void invoke<{ name: string } | null>('home_link_status')
+        .then((link) => {
+          if (disposed.current) return;
+          setPc(link);
+          setReady(!!link);
+        })
+        .catch(() => {});
+    } else if (isTauri())
       void invoke<boolean>('analysis_ready')
         .then((value) => {
           if (!disposed.current) setReady(value);
@@ -93,7 +123,13 @@ export function AnalysisPanel(props: Props) {
         });
     return () => {
       disposed.current = true;
-      if (job.current) void invoke('cancel_analysis', { jobId: job.current }).catch(() => {});
+      // A job on the PC keeps running there; it is fetched when the recording is open again.
+      if (job.current)
+        void (
+          remote
+            ? invoke('home_analysis_cancel', { jobId: job.current, keep: true })
+            : invoke('cancel_analysis', { jobId: job.current })
+        ).catch(() => {});
     };
   }, []);
 
@@ -245,8 +281,9 @@ export function AnalysisPanel(props: Props) {
     };
   }, [audioIdentity, player, silent, stream]);
 
-  async function analyze(mode: Step) {
+  async function analyze(mode: Step, chosen?: InstrumentSelection | 'none') {
     if (!props.valid || props.start === null || props.end === null || busy || !props.settingsReady) return;
+    if (chosen && chosen !== 'none') setInstruments(chosen);
     const id = crypto.randomUUID();
     job.current = id;
     setStep(mode);
@@ -256,12 +293,9 @@ export function AnalysisPanel(props: Props) {
     setProgress({ message: t('Preparing the analysis …'), percent: 0 });
     let unlisten: (() => void) | undefined;
     try {
-      unlisten = await listen<{ jobId: string; message: string; percent: number }>(
-        'analysis-progress',
-        (event) => {
-          if (!disposed.current && event.payload.jobId === id) setProgress(event.payload);
-        },
-      );
+      unlisten = await listen<Progress & { jobId: string }>('analysis-progress', (event) => {
+        if (!disposed.current && event.payload.jobId === id) setProgress(event.payload);
+      });
       let source = props.nativePath;
       if (!source && props.blob) {
         if (props.blob.size > 512 * 1024 * 1024)
@@ -270,25 +304,35 @@ export function AnalysisPanel(props: Props) {
       }
       if (!source) throw new Error(t('Please open a local audio or video file.'));
       if (disposed.current || job.current !== id) return;
-      const stems = mode === 'detect' ? reusableStems(result, props.start, props.end) : null;
-      const data = await invoke<AnalysisResult>('analyze_passage', {
-        source,
-        start: props.start,
-        end: props.end,
-        jobId: id,
-        // Run again only when the same step is repeated for the same passage.
-        force: mode === 'separate' ? separatedHere && !notesHere : notesHere,
-        options: {
-          transcriber,
-          device,
-          instruments: mode === 'separate' ? 'none' : instruments,
-          modelPath: modelPath || null,
-          hfToken: hfToken || null,
-          reuseStems: stems?.paths ?? null,
-          reuseStemsOffset: stems?.offset ?? null,
-        },
-      });
+      const stems = mode === 'detect' && !remote ? reusableStems(result, props.start, props.end) : null;
+      const data = remote
+        ? await invoke<AnalysisResult>('home_analyze', {
+            source,
+            start: props.start,
+            end: props.end,
+            jobId: id,
+            instruments: mode === 'separate' ? 'none' : (chosen ?? instruments),
+            title: props.title ?? null,
+          })
+        : await invoke<AnalysisResult>('analyze_passage', {
+            source,
+            start: props.start,
+            end: props.end,
+            jobId: id,
+            // Run again only when the same step is repeated for the same passage.
+            force: mode === 'separate' ? separatedHere && !notesHere : notesHere,
+            options: {
+              transcriber,
+              device,
+              instruments: mode === 'separate' ? 'none' : instruments,
+              modelPath: modelPath || null,
+              hfToken: hfToken || null,
+              reuseStems: stems?.paths ?? null,
+              reuseStemsOffset: stems?.offset ?? null,
+            },
+          });
       if (disposed.current || job.current !== id) return;
+      setPending((jobs) => jobs.filter((p) => !samePending(p, data.start, data.end)));
       props.mix.reset(data.stems.map((stem) => stem.id));
       await props.onResult(data);
       if (!disposed.current)
@@ -316,7 +360,12 @@ export function AnalysisPanel(props: Props) {
     job.current = null;
     setProgress({ message: t('Cancelling the analysis …'), percent: 0 });
     try {
-      await invoke('cancel_analysis', { jobId: id });
+      if (remote) {
+        await invoke('home_analysis_cancel', { jobId: id });
+        const { start, end } = props;
+        if (start !== null && end !== null)
+          setPending((jobs) => jobs.filter((p) => !samePending(p, start, end)));
+      } else await invoke('cancel_analysis', { jobId: id });
     } catch (e) {
       setError(String(e));
     }
@@ -340,10 +389,35 @@ export function AnalysisPanel(props: Props) {
     Math.abs(result.end - props.end) < 0.06;
   const separatedHere = samePassage;
   const notesHere = samePassage && hasDetectedNotes(result);
+  // Jobs sent to the PC before the app was closed: the one for this passage continues by itself.
+  const pendingSource = remote && pc ? props.nativePath : undefined;
+  useEffect(() => {
+    if (!pendingSource) return;
+    void invoke<PendingJob[]>('home_analysis_pending', { source: pendingSource })
+      .then((jobs) => {
+        if (!disposed.current) setPending(jobs);
+      })
+      .catch(() => {});
+  }, [pendingSource]);
+  const resumable =
+    props.start !== null && props.end !== null
+      ? pending.find((p) => samePending(p, props.start!, props.end!))
+      : undefined;
+  const resumed = useRef<PendingJob | null>(null);
+  useEffect(() => {
+    if (!resumable || resumed.current === resumable || busy || !props.settingsReady) return;
+    resumed.current = resumable;
+    void analyze(resumable.instruments === 'none' ? 'separate' : 'detect', resumable.instruments);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumable, busy, props.settingsReady]);
+  const waiting = pending.filter((p) => p !== resumable);
+  const pcName = pc?.name ?? 'PC';
   const disabledReason = !props.settingsReady
     ? t('Global settings not loaded yet. Please open the settings.')
     : !ready
-      ? t('The local analysis environment is not ready yet.')
+      ? remote
+        ? t('Connect this device with LoopStudio on your PC first.')
+        : t('The local analysis environment is not ready yet.')
       : !props.valid
         ? t('Please choose a valid passage with A and B.')
         : busy
@@ -407,7 +481,11 @@ export function AnalysisPanel(props: Props) {
                 ) : (
                   <AudioLines size={16} />
                 )}{' '}
-                {separatedHere ? t('Separate again') : t('Separate tracks')}
+                {separatedHere
+                  ? t('Separate again')
+                  : remote
+                    ? t('Separate on the PC')
+                    : t('Separate tracks')}
               </button>
             </div>
             <div className="analysis-step">
@@ -415,15 +493,19 @@ export function AnalysisPanel(props: Props) {
                 <strong>{t('2 · Detect notes (optional)')}</strong>
                 <small>
                   {t('Creates a suggestion that you check before it reaches the score.')}{' '}
-                  <button
-                    className="link-button"
-                    title={t('Change the model and device in the global settings')}
-                    onClick={props.onSettings}
-                  >
-                    {props.settingsReady
-                      ? `${t(models[transcriber])} · ${t(devices[device])}`
-                      : t('Loading global settings …')}
-                  </button>
+                  {remote ? (
+                    t('Model as set on the PC.')
+                  ) : (
+                    <button
+                      className="link-button"
+                      title={t('Change the model and device in the global settings')}
+                      onClick={props.onSettings}
+                    >
+                      {props.settingsReady
+                        ? `${t(models[transcriber])} · ${t(devices[device])}`
+                        : t('Loading global settings …')}
+                    </button>
+                  )}
                 </small>
               </div>
               <label className="analysis-instruments">
@@ -456,7 +538,11 @@ export function AnalysisPanel(props: Props) {
                 ) : (
                   <Music size={16} />
                 )}{' '}
-                {notesHere ? t('Detect notes again') : t('Detect notes')}
+                {notesHere
+                  ? t('Detect notes again')
+                  : remote
+                    ? t('Detect notes on the PC')
+                    : t('Detect notes')}
               </button>
               {notesHere && result?.notesReview !== 'pending' && props.onReviewNotes && (
                 <button className="link-button" onClick={props.onReviewNotes}>
@@ -474,8 +560,19 @@ export function AnalysisPanel(props: Props) {
                   <X size={13} /> {t('Cancel')}
                 </button>
               </div>
-              <progress max="100" value={Math.max(0, progress.percent)} />
-              <small>{t('Processed on this PC. Longer passages can take a few minutes.')}</small>
+              {progress.stage && progress.stage !== 'wait' ? (
+                <RemoteStages progress={progress} />
+              ) : progress.stage !== 'wait' ? (
+                <progress max="100" value={Math.max(0, progress.percent)} />
+              ) : null}
+              <small>
+                {remote
+                  ? t(
+                      'Computed on {name}. You can keep practising; the tracks appear in the mixer when they are ready.',
+                      { name: pcName },
+                    )
+                  : t('Processed on this PC. Longer passages can take a few minutes.')}
+              </small>
             </div>
           ) : error ? (
             <p className="analysis-error" role="alert">
@@ -484,6 +581,38 @@ export function AnalysisPanel(props: Props) {
           ) : completed ? (
             <p className="analysis-hint" role="status">
               {completed}
+            </p>
+          ) : remote && !pc ? (
+            <p className="analysis-hint" role="status">
+              {t(
+                'Tracks and notes are computed on your PC. Connect this device with LoopStudio on your PC first.',
+              )}{' '}
+              {props.onConnectPc && (
+                <button className="link-button" onClick={props.onConnectPc}>
+                  {t('Connect to PC')}
+                </button>
+              )}
+            </p>
+          ) : remote && waiting.length ? (
+            <p className="analysis-hint" role="status">
+              {t('Sent to {name}: {passage}.', {
+                name: pcName,
+                passage: `${formatTime(waiting[0].start)} – ${formatTime(waiting[0].end)}`,
+              })}{' '}
+              {props.onRange && (
+                <button
+                  className="link-button"
+                  onClick={() => props.onRange!(waiting[0].start, waiting[0].end)}
+                >
+                  {t('Choose this passage and fetch the result')}
+                </button>
+              )}
+            </p>
+          ) : remote ? (
+            <p className="analysis-hint">
+              {t('Computed on {name}. The recording is sent there once; you can keep practising meanwhile.', {
+                name: pcName,
+              })}
             </p>
           ) : !ready ? (
             <p className="analysis-hint" role="status">
@@ -520,6 +649,35 @@ export function AnalysisPanel(props: Props) {
         </div>
       </section>
     </>
+  );
+}
+
+/** The same passage as a job sent to the PC. */
+function samePending(job: PendingJob, start: number, end: number) {
+  return Math.abs(job.start - start) < 0.01 && Math.abs(job.end - end) < 0.06;
+}
+
+/** A job on the PC in four steps: sending, waiting, computing, fetching. */
+function RemoteStages({ progress }: { progress: Progress }) {
+  const current = REMOTE_STAGES.findIndex((stage) => stage.id === progress.stage);
+  const percent = Math.max(0, Math.min(100, progress.percent));
+  return (
+    <ol className="remote-stages">
+      {REMOTE_STAGES.map((stage, index) => {
+        const fill = index < current ? 100 : index === current ? percent : 0;
+        return (
+          <li key={stage.id} className={index === current ? 'current' : ''}>
+            <span className="remote-bar">
+              <span style={{ width: `${fill}%` }} />
+            </span>
+            <small>
+              {t(stage.label)}
+              {index === current && stage.id !== 'queue' ? ` · ${Math.round(percent)} %` : ''}
+            </small>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

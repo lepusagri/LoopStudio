@@ -478,3 +478,45 @@
   background: rgba(255, 140, 120, 0.12);
   color: #ff8c78;
 }
+
+/* PC home service: a job on the PC in four steps, and the job list on the PC. */
+.remote-stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  list-style: none;
+  margin: 14px 0 8px;
+  padding: 0;
+}
+.remote-stages li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.remote-stages li.current small {
+  color: var(--text);
+  font-weight: 600;
+}
+.remote-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+.remote-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.home-jobs-head {
+  margin-top: 14px;
+}
+.home-job.done,
+.home-job.cancelled {
+  opacity: 0.7;
+}
+.home-job.failed small {
+  color: #ff8c78;
+}
