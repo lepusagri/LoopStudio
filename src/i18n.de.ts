@@ -1395,6 +1395,13 @@ export const de: Record<string, string> = {
   'Save as…': 'Speichern unter …',
   'Discard changes': 'Änderungen verwerfen',
   'Delete preset “{name}”': 'Preset „{name}“ löschen',
+  'Delete preset “{name}”?': 'Preset „{name}“ löschen?',
+  'Move to place…': 'Auf anderen Platz …',
+  'Move “{name}”': '„{name}“ verschieben',
+  'Tap the new place. A taken place swaps.': 'Neuen Platz antippen. Ist er belegt, tauschen die beiden.',
+  'here now': 'jetzt hier',
+  swap: 'tauschen',
+  '“{name}” has no place yet.': '„{name}“ hat noch keinen Platz.',
   'Preset name': 'Name des Presets',
   'Unsaved: the practice room hears this chain while the page is open.':
     'Nicht gespeichert: Der Übungsraum hört diese Kette, solange die Seite offen ist.',
@@ -1700,7 +1707,6 @@ export const de: Record<string, string> = {
   free: 'frei',
   'off here': 'hier aus',
   'on here': 'hier an',
-  Places: 'Plätze',
   Changed: 'Geändert',
   'Hold to hear the saved version': 'Gedrückt halten: gespeicherten Stand hören',
   'Move blocks with the handle. Switched-off blocks cost no processing time.':

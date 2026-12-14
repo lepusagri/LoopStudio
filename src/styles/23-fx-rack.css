@@ -417,9 +417,6 @@
   border-style: dashed;
   border-color: var(--border);
 }
-.fx-bank-new {
-  justify-content: center;
-}
 .fx-bank-loose {
   display: flex;
   flex-direction: column;
@@ -471,6 +468,26 @@
   font-variant-numeric: tabular-nums;
   color: var(--accent);
   padding: 0 4px;
+}
+
+/* New preset and delete beside the preset; the move-only place list on a phone. */
+.fx-preset .fx-preset-new {
+  color: var(--accent);
+}
+.fx-preset .fx-preset-delete:not(:disabled) {
+  color: var(--danger, #ff7b72);
+}
+.fx-leave.fx-delete {
+  background: color-mix(in srgb, var(--danger, #ff7b72) 14%, var(--panel));
+}
+.fx-mover .fx-bank-item:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.fx-mover-note {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 /* "Save the changes?" before another preset is shown. */
@@ -852,7 +869,6 @@
   max-height: none;
 }
 .phone .fx-bank-item,
-.phone .fx-bank-new,
 .phone .fx-bank-row .button,
 .phone .fx-bank-place .button {
   min-height: 44px;
