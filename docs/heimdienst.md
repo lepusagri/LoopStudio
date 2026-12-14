@@ -48,7 +48,7 @@ Beides läuft über **einen** Dienst, **eine** Kopplung und dieselbe Dateiübert
 | Stufe | Inhalt | Stand |
 |---|---|---|
 | 1 | Heimdienst + Kopplung: Geräte-Token neben Lese-Token, Server nimmt POST/DELETE an, Einstellungen am PC, „Mit PC verbinden“ am Gerät | **erledigt** (`0bcbda4`), noch nicht auf echten Geräten getestet |
-| 2 | Rechenaufträge: Hochladen per SHA-256 (fortsetzbar), Warteschlange am PC, Fortschritt, Abholen | **gebaut** (14.12.), `cargo check`/Tests unter Linux grün, noch nicht auf Geräten getestet |
+| 2 | Rechenaufträge: Hochladen per SHA-256 (fortsetzbar), Warteschlange am PC, Fortschritt, Abholen | **gebaut** (14.12.), `cargo check`/Tests unter Linux grün; am Gerät getestet: Spuren trennen am PC funktioniert (14.12.), Rest offen |
 | 3 | Abgleich von Hand: Manifest, Vergleich gegen letzten gemeinsamen Stand, Hoch-/Herunterladen, Zusammenführen der Projektdatei, Papierkorb für Gelöschtes | offen |
 | 4 | Automatik und unterwegs: Abgleich beim Öffnen/Schließen, nur im WLAN, Warnung bei fremder Adresse, Anleitung Tailscale/WireGuard, Dienst im Infobereich | offen |
 
