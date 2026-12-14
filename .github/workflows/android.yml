@@ -3,7 +3,19 @@ name: Build Android preview
 # and uploads it as a workflow artifact.
 on:
   workflow_dispatch:
+    inputs:
+      require_shared_key:
+        description: Fail unless the APK carries the developer's signing key (no pre-release)
+        type: boolean
+        default: false
   # No push trigger: builds start only by hand.
+  # Also called by release.yml, which needs the APK signed with the shared key.
+  workflow_call:
+    inputs:
+      require_shared_key:
+        description: Fail unless the APK carries the developer's signing key
+        type: boolean
+        default: false
 jobs:
   apk:
     runs-on: ubuntu-24.04
@@ -18,6 +30,10 @@ jobs:
       PDFIUM_ARM64_SHA256: e74f8d3deb968dcf7e09a15152f19393df932ffc4e519149e61e8e0ee15c9753
       # Optional: the developer's debug keystore (base64), so APKs from here install over local builds.
       ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+      # Certificate of that key (SHA-256), the one 0.8.1 and the local builds are signed with.
+      # An APK with another key cannot be installed over the app without losing its data.
+      SHARED_KEY_SHA256: 3b6ad9c5e75f6323d4fdf392beee431764cee9c4a66c589a5ff83a12588577e9
+      REQUIRE_SHARED_KEY: ${{ inputs.require_shared_key || false }}
     steps:
       # The runner's disk runs full (Rust target for Android, Gradle, a 470 MB APK), and the
       # Rust cache then cannot be saved. Remove preinstalled tools this build does not use.
@@ -95,8 +111,13 @@ jobs:
       - name: Shared debug key
         if: env.ANDROID_DEBUG_KEYSTORE != ''
         run: |
-          mkdir -p ~/.android
-          echo "$ANDROID_DEBUG_KEYSTORE" | base64 -d > ~/.android/debug.keystore
+          # Gradle looks for debug.keystore in ANDROID_USER_HOME first; writing only ~/.android
+          # was not enough on the runner (every build got a fresh key).
+          user_home="$RUNNER_TEMP/android-user"
+          mkdir -p "$user_home"
+          echo "$ANDROID_DEBUG_KEYSTORE" | base64 -d > "$user_home/debug.keystore"
+          echo "ANDROID_USER_HOME=$user_home" >> "$GITHUB_ENV"
+          keytool -list -v -keystore "$user_home/debug.keystore" -storepass android | grep -i 'SHA256:' || true
       - name: Build APK
         run: |
           # Maven Central sometimes answers runner downloads with 429 Too Many Requests; retry before giving up.
@@ -106,6 +127,20 @@ jobs:
             sleep 60
           done
           exit 1
+      # Like scripts/build-android-preview.ps1: without debug symbols the APK shrinks from about
+      # 470 MB to about 75 MB. Gradle packs the stripped library again, without a new Rust build.
+      - name: Strip debug symbols and repack
+        run: |
+          jni=src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a
+          lib="$jni/libloopstudio_lib.so"
+          test -e "$lib"
+          cp -L "$lib" stripped.so
+          "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug stripped.so
+          rm -f "$lib" && mv stripped.so "$lib"
+          ls -la "$jni"
+          find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -delete
+          (cd src-tauri/gen/android && ./gradlew --no-daemon :app:assembleArm64Debug -x rustBuildArm64Debug \
+            -PtargetList=aarch64 -ParchList=arm64 -PabiList=arm64-v8a)
       - name: Check and collect APK
         run: |
           apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
@@ -113,6 +148,17 @@ jobs:
           for lib in libloopstudio_lib.so libonnxruntime.so libpdfium.so; do
             unzip -l "$apk" | grep -q "lib/arm64-v8a/$lib" || { echo "APK is missing $lib"; exit 1; }
           done
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner
+          cert=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          echo "Signing certificate SHA-256: $cert"
+          if [ "$cert" = "$SHARED_KEY_SHA256" ]; then
+            echo "Signed with the shared key"
+          elif [ "$REQUIRE_SHARED_KEY" = true ]; then
+            echo "::error::APK is not signed with the shared key (expected $SHARED_KEY_SHA256). Set the ANDROID_DEBUG_KEYSTORE secret to the base64 of .installer/android/user/debug.keystore."
+            exit 1
+          else
+            echo "::warning::APK is not signed with the shared key; it cannot replace an installed LoopStudio."
+          fi
           version=$(node -p "require('./src-tauri/tauri.android.conf.json').version")
           mkdir -p installers/android-preview
           cp "$apk" "installers/android-preview/LoopStudio-$version-Android-aarch64.apk"
@@ -128,7 +174,7 @@ jobs:
       # Feature branches: the APK as a pre-release (releases do not count against the artifact
       # quota), replaced by every new build of the branch.
       - name: Pre-release for a feature branch
-        if: github.ref_name != 'main'
+        if: github.ref_name != 'main' && !inputs.require_shared_key
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

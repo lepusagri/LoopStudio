@@ -5,7 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       windows:
-        description: Windows Setup (light and offline)
+        description: Windows Setup (light)
+        type: boolean
+        default: true
+      windows_offline:
+        description: Also the offline Windows Setup (with standard models)
         type: boolean
         default: true
       linux:
@@ -20,6 +24,24 @@ on:
         description: Publish the installers as a GitHub release (tag v<version> from package.json)
         type: choice
         options: [none, prerelease, release]
+        default: none
+  # release.yml builds only the light Windows Setup through this workflow and publishes itself.
+  workflow_call:
+    inputs:
+      windows:
+        type: boolean
+        default: true
+      windows_offline:
+        type: boolean
+        default: true
+      linux:
+        type: boolean
+        default: false
+      linux_arm64:
+        type: boolean
+        default: false
+      release:
+        type: string
         default: none
 jobs:
   windows:
@@ -75,8 +97,10 @@ jobs:
           Copy-Item $setup.FullName "installers/light/LoopStudio-$version-Windows-x64-Light-Setup.exe"
           Remove-Item src-tauri/target/release/bundle/nsis/*.exe
       - name: Add standard models
+        if: ${{ inputs.windows_offline }}
         run: python scripts/prepare-installer.py --models
       - name: Build offline Setup.exe
+        if: ${{ inputs.windows_offline }}
         run: |
           npm run tauri build -- --verbose --config .installer/tauri-offline.json --features python-tab-tools,asio -- --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

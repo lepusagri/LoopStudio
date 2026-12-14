@@ -1,0 +1,100 @@
+name: Release
+# One GitHub release with exactly three files: the Android APK (signed with the shared key, so it
+# installs over the existing app), the unsigned iPhone IPA and the light Windows Setup.
+# Started by hand only. The tag is v<version> from package.json and must not exist yet.
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Release type
+        type: choice
+        options: [release, prerelease]
+        default: release
+permissions:
+  contents: read
+jobs:
+  check-tag:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          for file in src-tauri/tauri.conf.json; do
+            other="$(node -p "require('./$file').version")"
+            [ "$other" = "$version" ] || { echo "::error::$file has version $other, package.json $version"; exit 1; }
+          done
+          grep -q "^version = \"$version\"" src-tauri/Cargo.toml || { echo "::error::src-tauri/Cargo.toml is not at $version"; exit 1; }
+          if gh release view "v$version" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::Release v$version already exists. Raise the version first."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+  ci:
+    needs: check-tag
+    uses: ./.github/workflows/ci.yml
+  android:
+    needs: check-tag
+    uses: ./.github/workflows/android.yml
+    permissions:
+      contents: write
+    secrets: inherit
+    with:
+      require_shared_key: true
+  ios:
+    needs: check-tag
+    uses: ./.github/workflows/ios-device.yml
+  windows:
+    needs: check-tag
+    uses: ./.github/workflows/installers.yml
+    # The called workflow's own release job asks for write access (skipped here).
+    permissions:
+      contents: write
+    with:
+      windows: true
+      windows_offline: false
+      linux: false
+      linux_arm64: false
+      release: none
+  publish:
+    needs: [check-tag, ci, android, ios, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Pick the three files
+        env:
+          VERSION: ${{ needs.check-tag.outputs.version }}
+        run: |
+          find dist -type f | sort
+          mkdir upload
+          pick() {
+            found=$(find dist -type f -name "$1")
+            [ "$(printf '%s\n' "$found" | grep -c .)" = 1 ] || { echo "::error::Expected exactly one $1, found: $found"; exit 1; }
+            cp "$found" "upload/$2"
+          }
+          pick '*-Android-aarch64.apk' "LoopStudio-$VERSION-Android-aarch64.apk"
+          pick '*-iOS-unsigned.ipa' "LoopStudio-$VERSION-iOS-unsigned.ipa"
+          pick '*-Windows-x64-Light-Setup.exe' "LoopStudio-$VERSION-Windows-x64-Setup.exe"
+          (cd upload && sha256sum * && ls -la)
+          [ "$(ls upload | wc -l)" = 3 ]
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check-tag.outputs.version }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          flags=()
+          [ "$KIND" = prerelease ] && flags+=(--prerelease)
+          notes="Android: LoopStudio-$VERSION-Android-aarch64.apk (installs over the existing app, data is kept).
+          iPhone/iPad: LoopStudio-$VERSION-iOS-unsigned.ipa (install with Sideloadly or AltStore, see IOS.md).
+          Windows: LoopStudio-$VERSION-Windows-x64-Setup.exe."
+          gh release create "v$VERSION" upload/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "LoopStudio $VERSION" --notes "$notes" --generate-notes "${flags[@]}"

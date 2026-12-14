@@ -2,6 +2,8 @@ name: CI
 on:
   # Only started by hand (no push or pull-request trigger).
   workflow_dispatch:
+  # Also called by release.yml before anything is published.
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}

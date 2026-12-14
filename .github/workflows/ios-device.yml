@@ -5,6 +5,8 @@ name: Build iOS device app (unsigned IPA)
 on:
   workflow_dispatch:
   # No push trigger: builds start only by hand.
+  # Also called by release.yml.
+  workflow_call:
 jobs:
   ipa:
     # Intel Macs: the Apple Silicon runners were often unavailable for 15 minutes and more.
