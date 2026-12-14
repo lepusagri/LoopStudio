@@ -14,7 +14,7 @@ use std::{
 use tauri::{Emitter, Manager};
 
 const FORMAT: &str = "loopstudio-project";
-const MANIFEST: &str = "project.loopstudio";
+pub(crate) const MANIFEST: &str = "project.loopstudio";
 const MAX_JSON: u64 = 64 * 1024 * 1024;
 /// Files younger than this are never removed by the cleanup, so writes that are still
 /// in flight (e.g. a second app instance) cannot lose data.
@@ -215,6 +215,13 @@ fn validate(project: &Project) -> Result<(), String> {
         .into());
     }
     Ok(())
+}
+/// A project file's content, checked like one read from disk (for the PC home service's sync).
+pub(crate) fn parse_project(bytes: &[u8]) -> Result<Project, String> {
+    let project: Project = serde_json::from_slice(bytes)
+        .map_err(|e| crate::trf!("Damaged project file: {e}", "Beschädigte Projektdatei: {e}"))?;
+    validate(&project)?;
+    Ok(project)
 }
 pub(crate) fn project_at(path: &Path) -> Result<(PathBuf, Project), String> {
     let path = fs::canonicalize(path).map_err(|e| {
@@ -907,29 +914,34 @@ fn remove(parts: &[PathBuf]) -> Result<(), String> {
 /// Deletes a project (to the recycle bin where there is one) and removes it from the list.
 #[tauri::command]
 pub async fn delete_project(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let index = recent(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<ProjectsState>();
-        let _guard = state.0.lock().map_err(|e| e.to_string())?;
-        let (manifest, project) = project_at(Path::new(&path))?;
-        let (root, parts) = project_parts(&manifest, &project)?;
-        remove(&parts)?;
-        // The folders go too once nothing of the user's is left in them.
-        for folder in [root.join("media"), root] {
-            if fs::read_dir(&folder)
-                .map(|mut e| e.next().is_none())
-                .unwrap_or(false)
-            {
-                let _ = fs::remove_dir(&folder);
-            }
-        }
-        let mut paths = vec![path];
-        paths.push(manifest.to_string_lossy().into_owned());
-        forget(&index, &paths)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || delete_project_files(&app, &path))
+        .await
+        .map_err(|e| e.to_string())?
 }
+/// What `delete_project` does, also for the PC home service's sync.
+pub(crate) fn delete_project_files(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
+    let index = recent(app)?;
+    let state = app.state::<ProjectsState>();
+    let _guard = state.0.lock().map_err(|e| e.to_string())?;
+    let (manifest, project) = project_at(Path::new(path))?;
+    let (root, parts) = project_parts(&manifest, &project)?;
+    remove(&parts)?;
+    // The sync's mark of the project goes with it; a restored project is a new one there.
+    crate::home_sync::note_deleted(app, &root);
+    let _ = fs::remove_file(root.join(crate::home_sync::SIDECAR));
+    // The folders go too once nothing of the user's is left in them.
+    for folder in [root.join("media"), root] {
+        if fs::read_dir(&folder)
+            .map(|mut e| e.next().is_none())
+            .unwrap_or(false)
+        {
+            let _ = fs::remove_dir(&folder);
+        }
+    }
+    let paths = vec![path.to_owned(), manifest.to_string_lossy().into_owned()];
+    forget(&index, &paths)
+}
+
 #[tauri::command]
 pub fn default_project_dir(app: tauri::AppHandle) -> Result<String, String> {
     // Android offers no freely writable shared folder; projects live in the app's own storage there.

@@ -520,3 +520,82 @@
 .home-job.failed small {
   color: #ff8c78;
 }
+
+/* PC home service: the project list's sync with the PC on tablets and phones. */
+.home-sync {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.home-sync-bar,
+.home-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.home-sync-text,
+.home-sync-row > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.home-sync-text small,
+.home-sync-row small {
+  color: var(--muted);
+}
+.home-sync-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.home-sync-dot.ok {
+  background: var(--accent);
+}
+.home-sync-dot.running {
+  background: var(--accent);
+  animation: home-sync-pulse 1.2s ease-in-out infinite;
+}
+.home-sync-dot.error {
+  background: #ff8c78;
+}
+@keyframes home-sync-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.home-sync-changes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.home-sync-changes.errors {
+  color: #ff8c78;
+}
+.home-sync-remote h3 {
+  margin: 4px 0 8px;
+  font-size: 13px;
+}
+.home-sync-row {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.home-sync-row svg {
+  flex: none;
+  color: var(--muted);
+}
+.home-sync-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.home-sync-log small {
+  color: var(--muted);
+}

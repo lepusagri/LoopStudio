@@ -205,7 +205,10 @@ Konzept: https://claude.ai/artifact/C32ru7YBbk7fuQRDN7MJhZ
 - Stufe 2 = Rechenaufträge: `src-tauri/src/home_jobs.rs` (Blobs, Warteschlange am PC mit dessen
   Analyse-Einstellungen), `/api/blobs/…` (PUT gestreamt) und `/api/jobs/…`; am Gerät
   `home_analyze` in `home_link.rs`, Oberfläche in `AnalysisPanel.tsx` auf `mobileApp`.
-  Einzelheiten und Stand: `docs/heimdienst.md`. Abgleich (Stufe 3) folgt.
+  Einzelheiten und Stand: `docs/heimdienst.md`.
+- Stufe 3 = Abgleich („PC als private Cloud“, PC maßgeblich): `src-tauri/src/home_sync.rs`,
+  `/api/sync…`, Kennung je Projekt in `.loopstudio-sync-id`, Stand am Gerät in `home-sync.json`;
+  Oberfläche `src/HomeSyncBar.tsx` (Projektliste am Gerät) und `src/homeSync.ts`.
 
 ## Automatische Songtext-Synchronisation
 

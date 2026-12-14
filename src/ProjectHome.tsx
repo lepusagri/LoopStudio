@@ -11,6 +11,7 @@ import { SetlistPanel } from './SetlistPanel';
 import type { WizardOpen } from './ProjectWizard';
 import { MasterButton } from './MasterButton';
 import { ExportPanel, ImportPanel, choosePack, discardPack, type ChosenPack } from './ExchangePanels';
+import { HomeSyncBar } from './HomeSyncBar';
 
 /**
  * A recording opened in the studio: every recording becomes a project, so it opens the
@@ -74,6 +75,8 @@ export function ProjectHome({
   const [localError, setLocalError] = useState('');
   /** Default folder for imported projects. */
   const [parent, setParent] = useState('');
+  /** Projects that are synced with the paired PC (tablets and phones). */
+  const [linked, setLinked] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
     if (isTauri())
@@ -194,6 +197,9 @@ export function ProjectHome({
             {error || localError}
           </p>
         )}
+        {mobileApp && (
+          <HomeSyncBar busy={!!busy} openPath={openPath} onChanged={onRefresh} onLinked={setLinked} />
+        )}
         <SetlistPanel projects={projects} busy={!!busy} onOpen={onOpen} />
         <div className="project-list-heading">
           <h2>{t('Recently used')}</h2>
@@ -235,6 +241,11 @@ export function ProjectHome({
                     <strong>
                       {item.name}
                       {item.missing && <span className="project-tag">{t('Folder missing')}</span>}
+                      {!item.missing && linked.includes(item.path) && (
+                        <span className="project-tag synced" title={t('Synced with the PC')}>
+                          {t('PC')}
+                        </span>
+                      )}
                     </strong>
                   </span>
                   <time>{new Date(item.updatedAt * 1000).toLocaleDateString(locale())}</time>

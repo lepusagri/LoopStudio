@@ -193,6 +193,12 @@ impl Jobs {
         self.blobs.join(format!("{sha256}.part"))
     }
 
+    /// A completely uploaded file, for the project sync.
+    pub(crate) fn blob_file(&self, sha256: &str) -> Option<PathBuf> {
+        let path = self.blob_path(sha256);
+        (is_sha256(sha256) && path.is_file()).then_some(path)
+    }
+
     /// `(complete, bytes there)` of an upload.
     pub(crate) fn blob_status(&self, sha256: &str) -> (bool, u64) {
         if let Ok(meta) = fs::metadata(self.blob_path(sha256)) {

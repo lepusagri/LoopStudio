@@ -44,7 +44,7 @@ use crate::projects;
 pub const DEFAULT_PORT: u16 = 47810;
 const MAX_HEAD: usize = 16 * 1024;
 /// Largest request body read into memory (pairing and other JSON requests).
-const MAX_BODY: usize = 64 * 1024;
+const MAX_BODY: usize = 1024 * 1024;
 /// After a wrong device code, pairing is refused for this long, for every device: guessing the
 /// code takes days instead of minutes.
 const PAIR_PAUSE: Duration = Duration::from_secs(1);
@@ -85,7 +85,7 @@ fn host_name() -> String {
         .unwrap_or_else(|| "LoopStudio".into())
 }
 
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     (0..4).map(|_| format!("{:016x}", random())).collect()
 }
 
@@ -154,6 +154,9 @@ struct Stored {
     /// Whether paired devices may send analysis jobs.
     #[serde(default = "yes")]
     accept_jobs: bool,
+    /// Whether paired devices may sync projects with this PC.
+    #[serde(default = "yes")]
+    allow_sync: bool,
 }
 fn yes() -> bool {
     true
@@ -165,6 +168,7 @@ impl Default for Stored {
             device_code: String::new(),
             devices: vec![],
             accept_jobs: true,
+            allow_sync: true,
         }
     }
 }
@@ -205,6 +209,8 @@ struct Shared {
     pair_blocked_until: Mutex<Option<Instant>>,
     /// Analysis jobs of the paired devices.
     jobs: Arc<crate::home_jobs::Jobs>,
+    /// The paired devices' project sync.
+    sync: crate::home_sync::PcSync,
 }
 
 impl Shared {
@@ -244,6 +250,7 @@ impl Shared {
             stored.device_code
         };
         let jobs = crate::home_jobs::Jobs::start(app.clone(), stop, stored.accept_jobs)?;
+        let sync = crate::home_sync::PcSync::new(app.clone(), stored.allow_sync);
         let shared = Shared {
             app,
             store,
@@ -255,6 +262,7 @@ impl Shared {
             home_on: AtomicBool::new(false),
             pair_blocked_until: Mutex::new(None),
             jobs,
+            sync,
         };
         shared.save();
         Ok(shared)
@@ -285,6 +293,7 @@ impl Shared {
                 })
                 .unwrap_or_default(),
             accept_jobs: self.jobs.accept.load(Ordering::SeqCst),
+            allow_sync: self.sync.allow.load(Ordering::SeqCst),
         };
         if let (Some(parent), Ok(data)) = (self.store.parent(), serde_json::to_vec_pretty(&stored))
         {
@@ -439,6 +448,9 @@ pub struct HomeServiceInfo {
     /// Whether paired devices may send analysis jobs, and the jobs, newest first.
     accept_jobs: bool,
     jobs: Vec<crate::home_jobs::JobSummary>,
+    /// Whether paired devices may sync projects, and what they changed lately, newest first.
+    allow_sync: bool,
+    sync_log: Vec<crate::home_sync::SyncLogEntry>,
 }
 
 impl Server {
@@ -521,6 +533,8 @@ impl Server {
             devices: self.devices(Kind::Device),
             accept_jobs: self.shared.jobs.accept.load(Ordering::SeqCst),
             jobs: self.shared.jobs.list(),
+            allow_sync: self.shared.sync.allow.load(Ordering::SeqCst),
+            sync_log: self.shared.sync.log(),
         }
     }
 }
@@ -535,6 +549,8 @@ fn home_stopped() -> HomeServiceInfo {
         devices: vec![],
         accept_jobs: false,
         jobs: vec![],
+        allow_sync: false,
+        sync_log: vec![],
     }
 }
 
@@ -827,7 +843,9 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
         || path.starts_with("/api/device/")
         || path.starts_with("/api/blobs/")
         || path == "/api/jobs"
-        || path.starts_with("/api/jobs/");
+        || path.starts_with("/api/jobs/")
+        || path == "/api/sync"
+        || path.starts_with("/api/sync/");
     if method != "GET"
         && method != "HEAD"
         && !(device_path && ["POST", "DELETE", "PUT"].contains(&method.as_str()))
@@ -1058,7 +1076,15 @@ fn device_route(
                 "version": shared.app.package_info().version.to_string(),
                 "analysisReady": crate::analysis::analysis_ready(),
                 "acceptsJobs": jobs.accept.load(Ordering::SeqCst),
+                "syncs": shared.sync.allow.load(Ordering::SeqCst),
             }))
+        }
+        ("GET" | "HEAD", "/api/sync") => {
+            let takes = request.param("takes").as_deref() == Some("1");
+            return match shared.sync.list(takes) {
+                Ok(value) => reply.json(&value),
+                Err((status, message)) => reply.error(status, &message),
+            };
         }
         ("DELETE", "/api/device") => {
             shared.remove(device);
@@ -1132,6 +1158,40 @@ fn device_route(
             let (complete, have) = jobs.blob_status(sha256);
             return reply.json(&json!({ "have": have, "complete": complete }));
         }
+    }
+    if let Some(rest) = request.path.strip_prefix("/api/sync/") {
+        let name = shared
+            .devices
+            .lock()
+            .ok()
+            .and_then(|d| d.iter().find(|d| d.id == device).map(|d| d.name.clone()))
+            .unwrap_or_default();
+        let sync = &shared.sync;
+        let refused = |reply: &mut Reply, (status, message): crate::home_sync::Refusal| {
+            reply.error(status, &message)
+        };
+        return match (request.method, rest.split_once('/')) {
+            ("GET" | "HEAD", Some((id, "file"))) => {
+                match request.param("path").and_then(|path| sync.file(id, &path)) {
+                    Some(path) => reply.file(&path, request.range),
+                    None => reply.error("404 Not Found", not_found),
+                }
+            }
+            ("POST", None) => {
+                let body: Value = serde_json::from_slice(request.body).unwrap_or(Value::Null);
+                match sync.commit(rest, &name, &body, jobs) {
+                    Ok(value) => reply.json(&value),
+                    Err(refusal) => refused(reply, refusal),
+                }
+            }
+            ("DELETE", None) => {
+                match sync.delete(rest, &request.param("rev").unwrap_or_default(), &name) {
+                    Ok(()) => reply.json(&json!({ "ok": true })),
+                    Err(refusal) => refused(reply, refusal),
+                }
+            }
+            _ => reply.error("404 Not Found", not_found),
+        };
     }
     if let Some(rest) = request.path.strip_prefix("/api/jobs/") {
         let (id, file) = match rest.split_once("/files/") {
@@ -1420,6 +1480,18 @@ pub fn home_service_accept_jobs(
     })
 }
 
+/// Lets paired devices sync projects with this PC, or not.
+#[tauri::command]
+pub fn home_service_allow_sync(
+    state: tauri::State<WebAccessState>,
+    allow: bool,
+) -> Result<HomeServiceInfo, String> {
+    with_server(&state, Kind::Device, |server| {
+        server.shared.sync.allow.store(allow, Ordering::SeqCst);
+        server.shared.save();
+        server.home_info()
+    })
+}
 /// Cancels a device's job, or removes a finished one from the list.
 #[tauri::command]
 pub fn home_service_cancel_job(

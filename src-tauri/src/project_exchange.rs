@@ -849,7 +849,7 @@ fn safe_folder(name: &str) -> String {
 }
 
 /// A folder `name`, `name (2)`, … that does not exist yet below `parent`.
-fn free_folder(parent: &Path, name: &str) -> PathBuf {
+pub(crate) fn free_folder(parent: &Path, name: &str) -> PathBuf {
     let base = safe_folder(name);
     let mut n = 1;
     loop {

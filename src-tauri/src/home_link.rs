@@ -67,6 +67,8 @@ pub struct HomeHello {
     name: Option<String>,
     version: Option<String>,
     analysis_ready: bool,
+    /// Whether the PC lets devices sync projects (older PCs: no).
+    syncs: bool,
     message: Option<String>,
 }
 
@@ -81,6 +83,11 @@ fn store(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 fn load(app: &tauri::AppHandle) -> Option<Link> {
     let bytes = fs::read(store(app).ok()?).ok()?;
     serde_json::from_slice(&bytes).ok()
+}
+
+/// The paired PC for the project sync: base URL, token and name.
+pub(crate) fn paired(app: &tauri::AppHandle) -> Option<(String, String, String)> {
+    load(app).map(|l| (base_url(&l.address, l.port), l.token, l.name))
 }
 
 fn save(app: &tauri::AppHandle, link: &Link) -> Result<(), String> {
@@ -253,6 +260,7 @@ pub async fn home_link_check(app: tauri::AppHandle) -> Result<HomeHello, String>
                     name: None,
                     version: None,
                     analysis_ready: false,
+                    syncs: false,
                     message: Some(unreachable(e)),
                 })
             }
@@ -264,6 +272,7 @@ pub async fn home_link_check(app: tauri::AppHandle) -> Result<HomeHello, String>
                 name: None,
                 version: None,
                 analysis_ready: false,
+                syncs: false,
                 message: Some(error_of(response)),
             });
         }
@@ -276,6 +285,7 @@ pub async fn home_link_check(app: tauri::AppHandle) -> Result<HomeHello, String>
             name: reply["name"].as_str().map(str::to_owned),
             version: reply["version"].as_str().map(str::to_owned),
             analysis_ready: reply["analysisReady"].as_bool().unwrap_or(false),
+            syncs: reply["syncs"].as_bool().unwrap_or(false),
             message: None,
         })
     })
@@ -297,6 +307,8 @@ pub async fn home_link_unpair(app: tauri::AppHandle) -> Result<(), String> {
         })
         .await;
     }
+    // What was synced with this PC says nothing about the next one.
+    crate::home_sync::forget(&app);
     match fs::remove_file(store(&app)?) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
         _ => Ok(()),

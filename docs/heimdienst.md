@@ -2,7 +2,7 @@
 
 Stand: 14.12.2026 · Branch `feature/heimdienst` (Arbeitsordner `.wt/heimdienst`, abgezweigt von
 `main` bei `5be490b`) · Stufe 1 committet in `0bcbda4`, Stufe 2 (Rechenaufträge) danach, siehe
-Abschnitt 7.
+Abschnitt 7. Stufe 3 (Abgleich) auf `feature/home-sync`, siehe Abschnitt 8.
 
 Diese Datei ist die Übergabe für die Weiterarbeit (anderer Claude-Account, anderer PC). Sie fasst
 das Konzept, alle getroffenen Entscheidungen, den umgesetzten Stand, die Prüfungen und die
@@ -238,23 +238,66 @@ cd src-tauri; cargo fmt; cargo check; cargo test --lib -- web_access home_link b
 - `main.tsx` hat `SEPARATE_MAX_SECONDS` und blendet Spurtrennen auf `mobileApp` aus – dort
   einhaken.
 
-## 8. Plan für Stufe 3 (Abgleich)
+## 8. Stufe 3 (Abgleich): umgesetzt, noch nicht auf Geräten getestet
 
-- Umfang wie `projects::export_parts`: Projektdatei, Aufnahme, referenzierte `materials/`, Stems,
-  Rest von `assets/`; Takes optional pro Gerät; eigene und versteckte Dateien nie; Setlists dazu.
-- `GET /api/sync/manifest` (alle Projekte, Pfad + SHA-256 je Datei, Versionsnummer pro Projekt),
-  Vergleich gegen den letzten gemeinsamen Stand des Geräts (`.sync/base.json`), fehlende Dateien
-  per Blob-Endpunkten, `POST /api/sync/commit` mit Basisversion (bei Konflikt ablehnen, Gerät
-  beginnt neu).
-- Konfliktregeln: Materialien/Stems konfliktfrei; Aufnahme: PC gewinnt; `project.loopstudio`
-  feldweise (Loops per ID vereinigen, Felder übernehmen, die nur eine Seite geändert hat; sonst PC
-  gewinnt + Kopie „Song (Tablet)“); Gelöschtes 30 Tage als Papierkorb am PC; Setlists wie beim
-  Import (gleicher Name = aktualisieren).
-- Offen: Übungsstand je Loop pro Gerät getrennt oder zusammenführen?
+Branch `feature/home-sync` (von `main` bei `b3b4490`). Entscheidung 14.12.: „PC als private
+Cloud“ – der PC ist maßgeblich und hält alle Projekte, Geräte halten Kopien und gleichen
+automatisch ab. Verworfen: Band-Session mit Übernehmen, fremde Cloud. Entwurf:
+https://claude.ai/artifact/RtLPr5W7qvSTF2qybtu2YT
+
+- `src-tauri/src/home_sync.rs` (neu), PC-Teil `PcSync` im Server des Heimdienstes, Geräteteil
+  `home_sync` / `home_sync_status`.
+- Umfang je Projekt wie `projects::export_parts` (Takes nur mit Einstellung). Revision = SHA-256
+  über Name, Aufnahme, Session ohne `speed` (Schlüssel sortiert) und Pfad→SHA-256 aller Dateien
+  außer der Projektdatei. Arbeitsstand (`workspace`) und `updatedAt` zählen nicht.
+- Kennung pro Projekt in der versteckten Datei `.loopstudio-sync-id` im Projektordner (beide
+  Seiten). Kopierte Ordner bekommen beim nächsten Abgleich eine eigene. Ungekoppelte Geräte-
+  projekte mit gleichem Namen und gleicher Aufnahme (SHA-256) wie ein PC-Projekt werden mit
+  diesem verbunden.
+- PC: `GET /api/sync?takes=0|1` (Projekte mit Dateien, dazu `deleted` = Kennungen gelöschter
+  Projekte aus `home-sync-deleted.json`), `GET /api/sync/<id>/file?path=…` (mit Range),
+  `POST /api/sync/<id>` (`baseRev`, `manifest`, `folder`, `takes`, `files`; Dateien vorher über
+  `/api/blobs/…`; 409 bei anderer Revision am PC), `DELETE /api/sync/<id>?rev=…` (in den
+  Papierkorb von Windows über `projects::delete_project_files`). Neue Projekte landen im
+  Standard-Projektordner. `home-sync-pc.json` merkt Kennung → Projektdatei, damit Projekte nicht
+  verschwinden, wenn sie aus der Liste genommen werden. Schalter „Geräte dürfen Projekte
+  abgleichen“ (`allowSync` in `web-access.json`), Verlauf der letzten 30 Änderungen.
+- Gerät: `home-sync.json` hält pro Kennung den Stand des letzten Abgleichs (Revision, Songdaten,
+  Dateien). Nur hier geändert → senden; nur am PC → holen; beide → zusammenführen
+  (`merge_song`: Loops per ID, sonst Feld für Feld; `merge_files`: pro Pfad). Wo beide dasselbe
+  geändert haben, gewinnt der PC und das Gerät behält seine Fassung als neues Projekt
+  „Song (Tablet)“. Hier gelöscht und am PC unverändert → am PC löschen; am PC gelöscht (steht in
+  `deleted`) und hier unverändert → hier löschen. Fehlt ein früher abgeglichenes Projekt am PC
+  ohne Löschvermerk (z. B. Laufwerk weg), bleibt es unangetastet. Projekte, die gerade nicht
+  lesbar sind, und das im Übungsraum geöffnete werden übersprungen. Band-Cache-Projekte nie.
+- Hash-Zwischenspeicher `home-sync-hashes.json` (Pfad, Größe, Änderungszeit) im App-Cache: große
+  Dateien werden nur einmal gelesen.
+- Oberfläche: Projektliste am Gerät mit Abgleichleiste (`HomeSyncBar.tsx`, automatisch beim
+  Öffnen der Liste, höchstens einmal pro Minute), Liste „Nur am PC“ mit „Auf dieses Gerät holen“,
+  Kennzeichen „PC“ an abgeglichenen Projekten. Einstellungen am Gerät (`homeSync.ts`,
+  localStorage): automatisch, alle Projekte halten, Takes, nur im WLAN (über
+  `navigator.connection.type`). Am PC: Schalter und Verlauf in der Heimdienst-Karte.
+- Abweichungen vom Entwurf: kein eigener Papierkorb mit Wiederherstellen in LoopStudio, sondern
+  der Papierkorb von Windows (ein wiederhergestellter Ordner wird als neues Projekt erkannt);
+  Effekt-Presets der Loops und Setlists werden (noch) nicht abgeglichen.
+- Bekannte Grenzen: Ändert ein Gerät ein Projekt, das am PC gerade offen ist, überschreibt das
+  nächste Speichern am PC die Änderung (das Ereignis `home-sync-changed` wird gesendet, aber
+  noch nicht ausgewertet). Trennen am Gerät vergisst den Abgleichstand; nach neuem Koppeln wird
+  ohne Kopien zusammengeführt.
+- Tests: `cargo test home_sync` (Zusammenführen, Revision, Pfadkodierung). Der Ablauf zwischen
+  zwei Geräten ist nur am echten Gerät prüfbar.
+
+### Testfälle
+
+1. Am PC Heimdienst an, Tablet gekoppelt: Projektliste am Tablet öffnen → PC-Projekte stehen
+   unter „Nur am PC“, Tablet-Projekte erscheinen danach am PC.
+2. Ein Projekt aufs Tablet holen, dort einen Loop anlegen → nach dem nächsten Abgleich am PC.
+3. Am PC einen Loop ändern, am Tablet einen anderen anlegen → beide Änderungen auf beiden Seiten.
+4. Denselben Loop auf beiden Seiten ändern → PC-Fassung, Tablet behält „Song (Tablet)“.
+5. Am Tablet löschen → am PC im Windows-Papierkorb; am PC löschen → am Tablet weg.
 
 ## 9. Offene Fragen an den Nutzer
 
-- Konfliktregel für `project.loopstudio` endgültig bestätigen.
 - Soll der Dienst ohne Fenster im Infobereich laufen können?
 - Dürfen auch andere Desktops (Laptop) Aufträge schicken?
 - Mehrere PCs: immer einer maßgeblich?

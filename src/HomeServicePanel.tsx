@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { t } from './i18n';
+import { locale, t } from './i18n';
 import { iosApp, mobileApp } from './platform';
 import { bandState, masterAddress, setMulticast, type FoundMaster } from './bandSession';
+import { homeSyncSettings, setHomeSyncSettings, type HomeSyncSettings } from './homeSync';
 
 type HomeDevice = {
   id: number;
@@ -30,13 +31,17 @@ type HomeServiceInfo = {
   devices: HomeDevice[];
   acceptJobs: boolean;
   jobs: HomeJob[];
+  allowSync: boolean;
+  syncLog: SyncLogEntry[];
 };
+type SyncLogEntry = { at: number; device: string; name: string; what: 'created' | 'changed' | 'deleted' };
 type LinkInfo = { address: string; port: number; name: string };
 type HomeHello = {
   state: 'ok' | 'unreachable' | 'unknown';
   name: string | null;
   version: string | null;
   analysisReady: boolean;
+  syncs: boolean;
   message: string | null;
 };
 
@@ -119,7 +124,7 @@ function HomeServiceCard() {
       </div>
       <p>
         {t(
-          'Your own tablets and phones connect to this PC and have tracks separated and notes detected here. Syncing projects follows later.',
+          'Your own tablets and phones connect to this PC, have tracks separated and notes detected here and keep their projects in sync with it.',
         )}
       </p>
       {running && info && (
@@ -198,6 +203,42 @@ function HomeServiceCard() {
               'While this PC runs an analysis of its own, jobs from devices wait until it has finished. Results wait a week to be fetched.',
             )}
           </p>
+          <div className="instrument-toolbar home-jobs-head">
+            <h3>{t('Project sync')}</h3>
+            <label className="web-switch">
+              <input
+                type="checkbox"
+                checked={info.allowSync}
+                onChange={(event) => void run('home_service_allow_sync', { allow: event.target.checked })}
+              />
+              <span>{t('Devices may sync projects')}</span>
+            </label>
+          </div>
+          <p className="analysis-hint">
+            {t(
+              'This PC keeps the projects of your devices. What a device deletes goes to the recycle bin here.',
+            )}
+          </p>
+          {info.syncLog.map((entry, index) => (
+            <div className="web-device home-sync-log" key={`${entry.at}-${index}`}>
+              <span>
+                <strong>{entry.name}</strong>
+                <small>
+                  {entry.device} ·{' '}
+                  {entry.what === 'created'
+                    ? t('new from the device')
+                    : entry.what === 'changed'
+                      ? t('changed on the device')
+                      : t('deleted on the device, in the recycle bin')}{' '}
+                  ·{' '}
+                  {new Date(entry.at * 1000).toLocaleTimeString(locale(), {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </small>
+              </span>
+            </div>
+          ))}
           <p className="analysis-hint">
             {info.addresses.length
               ? t('Found in the network as “{name}” · {address}:{port}', {
@@ -261,7 +302,14 @@ function HomeLinkCard() {
     try {
       setHello(await invoke<HomeHello>('home_link_check'));
     } catch (e) {
-      setHello({ state: 'unreachable', name: null, version: null, analysisReady: false, message: String(e) });
+      setHello({
+        state: 'unreachable',
+        name: null,
+        version: null,
+        analysisReady: false,
+        syncs: false,
+        message: String(e),
+      });
     } finally {
       setChecking(false);
     }
@@ -363,6 +411,7 @@ function HomeLinkCard() {
           </span>
         </div>
         {hello?.message && hello.state !== 'ok' && <p className="analysis-hint">{hello.message}</p>}
+        <SyncSettings off={hello?.state === 'ok' && !hello.syncs} />
         <div className="home-actions">
           <button className="button subtle" disabled={checking} onClick={() => void check()}>
             {t('Check connection')}
@@ -457,5 +506,40 @@ function HomeLinkCard() {
         </p>
       )}
     </section>
+  );
+}
+
+/** Tablet or phone: how projects are synced with the PC. */
+function SyncSettings({ off }: { off: boolean }) {
+  const [settings, setSettings] = useState<HomeSyncSettings>(homeSyncSettings);
+  const change = (key: keyof HomeSyncSettings, value: boolean) => {
+    const next = { ...settings, [key]: value };
+    setSettings(next);
+    setHomeSyncSettings(next);
+  };
+  const option = (key: keyof HomeSyncSettings, label: string) => (
+    <label className="web-switch">
+      <input
+        type="checkbox"
+        checked={settings[key]}
+        onChange={(event) => change(key, event.target.checked)}
+      />
+      <span>{label}</span>
+    </label>
+  );
+  return (
+    <div className="home-sync-settings">
+      <h3>{t('Sync projects')}</h3>
+      <p className="analysis-hint">
+        {t(
+          'The PC keeps all projects. Changes on both sides are merged; where both changed the same thing, the PC’s version wins and this device keeps its own as a copy.',
+        )}
+      </p>
+      {off && <p className="analysis-hint">{t('Syncing projects is switched off on the PC.')}</p>}
+      {option('auto', t('Sync automatically (at start and in the project list)'))}
+      {option('keepAll', t('Keep all projects of the PC on this device'))}
+      {option('takes', t('Sync recorded takes too'))}
+      {option('wifiOnly', t('Sync automatically only in Wi-Fi'))}
+    </div>
   );
 }
