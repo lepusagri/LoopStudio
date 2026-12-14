@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
+import { invokeBinary } from './stageMedia';
 import { listen } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { parseGuitarPro } from './guitarPro';
@@ -117,7 +118,10 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
     setError('');
     try {
       if (file.size > 40 * 1024 * 1024) throw new Error(t('At most 40 MB per file.'));
-      const data = await invoke<{ path: string; kind: string }>('stage_tab_input', await file.arrayBuffer());
+      const data = await invokeBinary<{ path: string; kind: string }>(
+        'stage_tab_input',
+        await file.arrayBuffer(),
+      );
       if (engine === 'pdf') setClips([]);
       setWork((old) => ({ ...old, [engine]: { ...data, name: file.name } }));
     } catch (e) {

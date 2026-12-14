@@ -419,10 +419,12 @@ pub async fn lyrics_align(
     app: tauri::AppHandle,
     request: tauri::ipc::Request<'_>,
 ) -> Result<Vec<Option<WordTime>>, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(crate::tr!("Binary audio expected", "Binäre Audiodaten erwartet").into());
-    };
-    let (words, samples) = parse_body(bytes)?;
+    let bytes = crate::binary_body::read(
+        &app,
+        &request,
+        crate::tr!("Binary audio expected", "Binäre Audiodaten erwartet"),
+    )?;
+    let (words, samples) = parse_body(&bytes)?;
     let model = model_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = JOB.lock().map_err(|e| e.to_string())?;

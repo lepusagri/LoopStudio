@@ -3,6 +3,7 @@
  * part (`lyrics_align`) and turns the word times it finds into LRC sync markers.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { invokeBinary } from './stageMedia';
 import { type LyricLine } from './lyrics';
 
 export type WordTime = { start: number; end: number; score: number };
@@ -145,5 +146,5 @@ export async function downloadModel(): Promise<void> {
   return invoke('lyrics_model_download');
 }
 export async function alignAudio(words: string[], samples: Float32Array): Promise<(WordTime | null)[]> {
-  return invoke('lyrics_align', alignBody(words, samples));
+  return invokeBinary('lyrics_align', alignBody(words, samples));
 }

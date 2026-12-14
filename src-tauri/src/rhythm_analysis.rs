@@ -113,10 +113,15 @@ pub const SAMPLE_RATE: usize = 22050;
 /// Rhythm estimate from mono f32 little-endian samples at 22050 Hz, decoded by the caller.
 /// Used where ffmpeg cannot run (Android): the WebView decodes the loop itself.
 #[tauri::command]
-pub fn estimate_rhythm_samples(request: tauri::ipc::Request<'_>) -> Result<RhythmResult, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(crate::tr!("Binary audio data expected", "Binäre Audiodaten erwartet").into());
-    };
+pub fn estimate_rhythm_samples(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<RhythmResult, String> {
+    let bytes = crate::binary_body::read(
+        &app,
+        &request,
+        crate::tr!("Binary audio data expected", "Binäre Audiodaten erwartet"),
+    )?;
     let seconds = bytes.len() as f64 / 4.0 / SAMPLE_RATE as f64;
     if bytes.len() % 4 != 0 || !(3.9..=180.5).contains(&seconds) {
         return Err(crate::tr!(

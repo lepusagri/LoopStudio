@@ -39,11 +39,16 @@ fn parse_body(bytes: &[u8]) -> Result<(ScoreInput, Vec<f32>, Vec<f32>), String> 
 
 /// Finds one anchor per bar between the score and the recording.
 #[tauri::command]
-pub async fn score_align(request: tauri::ipc::Request<'_>) -> Result<AlignResult, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(crate::tr!("Binary audio expected", "Binäre Audiodaten erwartet").into());
-    };
-    let (score, tonal, rhythm) = parse_body(bytes)?;
+pub async fn score_align(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<AlignResult, String> {
+    let bytes = crate::binary_body::read(
+        &app,
+        &request,
+        crate::tr!("Binary audio expected", "Binäre Audiodaten erwartet"),
+    )?;
+    let (score, tonal, rhythm) = parse_body(&bytes)?;
     tauri::async_runtime::spawn_blocking(move || score_align::align(&score, &tonal, &rhythm))
         .await
         .map_err(|e| e.to_string())?

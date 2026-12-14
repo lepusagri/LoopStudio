@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { fileAccept, mobileApp } from './platform';
+import { androidPreview, fileAccept, mobileApp } from './platform';
 
 /** Size of one piece on Android (before base64). */
 const PIECE = 2 * 1024 * 1024;
@@ -33,6 +33,16 @@ export async function stageMedia(blob: Blob): Promise<string> {
       return path;
     }
   }
+}
+
+/**
+ * Calls a command that takes binary data (`binary_body.rs`). Android's web view sends every
+ * call as JSON, so raw bytes never arrive there: the body is staged into the cache first and
+ * the command reads it from there.
+ */
+export async function invokeBinary<T>(cmd: string, body: ArrayBuffer): Promise<T> {
+  if (!androidPreview) return invoke<T>(cmd, body);
+  return invoke<T>(cmd, { staged: await stageMedia(new Blob([body])) });
 }
 
 /**

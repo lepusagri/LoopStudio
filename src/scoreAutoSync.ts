@@ -6,6 +6,7 @@
  * console of the web view as `autoSync` (see `installAutoSyncConsole`), for measuring.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { invokeBinary } from './stageMedia';
 import type { AnalysisResult, Stem } from './analysis';
 import { stemKind, trackKind, type StemKind } from './analysisTrack';
 import { decodeMono } from './lyricsAlign';
@@ -157,11 +158,21 @@ export function autoSyncBody(
   return body;
 }
 
-/** Several files decoded and summed into one signal. */
+/**
+ * Several files decoded and summed into one signal. One after the other: a phone's web view
+ * holds each file and its decoded audio at once, and several stems together exceed its memory.
+ */
 async function decodeSum(urls: string[]): Promise<Float32Array> {
-  const parts = await Promise.all(urls.map((url) => decodeMono(url, AUTOSYNC_RATE)));
-  const sum = new Float32Array(Math.max(0, ...parts.map((p) => p.length)));
-  for (const part of parts) for (let i = 0; i < part.length; i++) sum[i] += part[i];
+  let sum = new Float32Array(0);
+  for (const url of urls) {
+    const part = await decodeMono(url, AUTOSYNC_RATE);
+    if (part.length > sum.length) {
+      const longer = new Float32Array(part.length);
+      longer.set(sum);
+      sum = longer;
+    }
+    for (let i = 0; i < part.length; i++) sum[i] += part[i];
+  }
   return sum;
 }
 
@@ -178,11 +189,12 @@ export async function runAutoSync(
   onStage?: (stage: AutoSyncStage) => void,
 ): Promise<AutoSyncResult> {
   onStage?.('reading');
-  const [tonal, rhythm] = await Promise.all([decodeSum(source.tonal), decodeSum(source.rhythm)]);
+  const tonal = await decodeSum(source.tonal);
+  const rhythm = await decodeSum(source.rhythm);
   onStage?.('comparing');
   const inSignal = fixed.map((a) => ({ score: a.score, media: a.media - source.offset }));
   const score = autoSyncScore(doc, rhythm.length > 0, inSignal);
-  return invoke('score_align', autoSyncBody(score, tonal, rhythm));
+  return invokeBinary('score_align', autoSyncBody(score, tonal, rhythm));
 }
 
 /** Why a bar is worth a look, from how it was placed. */

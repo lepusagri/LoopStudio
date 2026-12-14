@@ -13,7 +13,7 @@ import {
   type SongTempo,
 } from './tempo';
 import { t } from './i18n';
-import { stageMedia } from './stageMedia';
+import { invokeBinary, stageMedia } from './stageMedia';
 
 const METERS = [2, 3, 4, 5, 6, 7, 8, 9, 12];
 const UNITS = [2, 4, 8, 16];
@@ -161,7 +161,7 @@ export function TempoPanel(props: Props) {
     try {
       let result: Proposal;
       if (mobileApp) {
-        result = await invoke<Proposal>('estimate_rhythm_samples', await loopSamples(props.a, props.b));
+        result = await invokeBinary<Proposal>('estimate_rhythm_samples', await loopSamples(props.a, props.b));
       } else {
         const path = props.source ?? (props.blob ? await stageMedia(props.blob) : null);
         if (!path) throw new Error(t('The local recording is missing.'));

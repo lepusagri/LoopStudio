@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
+import { invokeBinary } from './stageMedia';
 import { listen } from '@tauri-apps/api/event';
 import { save } from '@tauri-apps/plugin-dialog';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
@@ -119,7 +120,7 @@ export function SheetMusicTool({
       const staged: Page[] = [];
       for (const file of Array.from(files)) {
         if (file.size > 40 * 1024 * 1024) throw new Error(`${file.name}: ${t('at most 40 MB per file.')}`);
-        const data = await invoke<{ path: string; kind: string }>(
+        const data = await invokeBinary<{ path: string; kind: string }>(
           'stage_tab_input',
           await file.arrayBuffer(),
         );

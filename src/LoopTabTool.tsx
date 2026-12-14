@@ -13,7 +13,7 @@ import { appendScoreBars, loopScoreFit, replaceScoreTrack, type TabDraft } from 
 import type { Loop } from './music';
 import type { ScoreDocument } from './ScoreStudio';
 import { t } from './i18n';
-import { stageMedia } from './stageMedia';
+import { invokeBinary, stageMedia } from './stageMedia';
 type Crop = { x: number; y: number; width: number; height: number };
 const full: Crop = { x: 0, y: 0, width: 1, height: 1 };
 async function imageData(path: string) {
@@ -177,7 +177,7 @@ export function LoopTabTool({
   async function compose(destination: string | null = null) {
     const sources = [];
     for (const clip of draft.clips) {
-      const staged = await invoke<{ path: string }>('stage_tab_input', buffer(clip.image));
+      const staged = await invokeBinary<{ path: string }>('stage_tab_input', buffer(clip.image));
       sources.push(staged.path);
     }
     return invoke<string>('compose_tab_pdf', { sources, destination });
@@ -202,7 +202,7 @@ export function LoopTabTool({
   async function recognizeClip(clip: TabDraft['clips'][number]) {
     const id = crypto.randomUUID();
     job.current = id;
-    const staged = await invoke<{ path: string }>('stage_tab_input', buffer(clip.image));
+    const staged = await invokeBinary<{ path: string }>('stage_tab_input', buffer(clip.image));
     const result = await invoke<{ gp5: string; report: { warnings?: string[] } }>('run_tab_tool', {
       source: staged.path,
       engine: 'pdf',

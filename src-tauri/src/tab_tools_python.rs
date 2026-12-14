@@ -209,9 +209,11 @@ pub fn stage_tab_input(
     app: tauri::AppHandle,
     request: tauri::ipc::Request<'_>,
 ) -> Result<Value, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(crate::tr!("File expected", "Datei erwartet").into());
-    };
+    let bytes = crate::binary_body::read(
+        &app,
+        &request,
+        crate::tr!("File expected", "Datei erwartet"),
+    )?;
     if bytes.len() > 40 * 1024 * 1024 {
         return Err(crate::tr!("At most 40 MB per file", "Maximal 40 MB pro Datei").into());
     }
@@ -236,8 +238,8 @@ pub fn stage_tab_input(
         .map_err(|e| e.to_string())?
         .join("tab-tools/inputs");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(format!("{:x}.{ext}", Sha256::digest(bytes)));
-    fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("{:x}.{ext}", Sha256::digest(&bytes)));
+    fs::write(&path, &bytes).map_err(|e| e.to_string())?;
     app.asset_protocol_scope()
         .allow_file(&path)
         .map_err(|e| e.to_string())?;

@@ -7,6 +7,7 @@ mod analysis;
 mod band_discovery;
 mod band_fetch;
 mod band_sync;
+mod binary_body;
 mod dev_paths;
 mod external_editor;
 mod fingering;
