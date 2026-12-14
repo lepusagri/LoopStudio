@@ -1,6 +1,6 @@
 name: Release
-# One GitHub release with exactly three files: the Android APK (signed with the shared key, so it
-# installs over the existing app), the unsigned iPhone IPA and the light Windows Setup.
+# One GitHub release with the Android APK (signed with the shared key, so it
+# installs over the existing app), the unsigned iPhone IPA and, if ticked, the light Windows Setup.
 # Started by hand only. The tag is v<version> from package.json and must not exist yet.
 on:
   workflow_dispatch:
@@ -10,6 +10,10 @@ on:
         type: choice
         options: [release, prerelease]
         default: release
+      windows:
+        description: Include the Windows Setup
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -50,6 +54,7 @@ jobs:
     uses: ./.github/workflows/ios-device.yml
   windows:
     needs: check-tag
+    if: ${{ inputs.windows }}
     uses: ./.github/workflows/installers.yml
     # The called workflow's own release job asks for write access (skipped here).
     permissions:
@@ -62,6 +67,8 @@ jobs:
       release: none
   publish:
     needs: [check-tag, ci, android, ios, windows]
+    # Runs when the Windows build was left out (skipped), not when anything failed.
+    if: ${{ always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && needs.android.result == 'success' && needs.ios.result == 'success' && needs.ci.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -69,9 +76,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-      - name: Pick the three files
+      - name: Pick the files
         env:
           VERSION: ${{ needs.check-tag.outputs.version }}
+          WINDOWS: ${{ inputs.windows }}
         run: |
           find dist -type f | sort
           mkdir upload
@@ -82,19 +90,25 @@ jobs:
           }
           pick '*-Android-aarch64.apk' "LoopStudio-$VERSION-Android-aarch64.apk"
           pick '*-iOS-unsigned.ipa' "LoopStudio-$VERSION-iOS-unsigned.ipa"
-          pick '*-Windows-x64-Light-Setup.exe' "LoopStudio-$VERSION-Windows-x64-Setup.exe"
+          expected=2
+          if [ "$WINDOWS" = true ]; then
+            pick '*-Windows-x64-Light-Setup.exe' "LoopStudio-$VERSION-Windows-x64-Setup.exe"
+            expected=3
+          fi
           (cd upload && sha256sum * && ls -la)
-          [ "$(ls upload | wc -l)" = 3 ]
+          [ "$(ls upload | wc -l)" = "$expected" ]
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.check-tag.outputs.version }}
           KIND: ${{ inputs.kind }}
+          WINDOWS: ${{ inputs.windows }}
         run: |
           flags=()
           [ "$KIND" = prerelease ] && flags+=(--prerelease)
           notes="Android: LoopStudio-$VERSION-Android-aarch64.apk (installs over the existing app, data is kept).
           iPhone/iPad: LoopStudio-$VERSION-iOS-unsigned.ipa (install with Sideloadly or AltStore, see IOS.md).
-          Windows: LoopStudio-$VERSION-Windows-x64-Setup.exe."
+          "
+          [ "$WINDOWS" = true ] && notes="${notes}Windows: LoopStudio-$VERSION-Windows-x64-Setup.exe."
           gh release create "v$VERSION" upload/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "LoopStudio $VERSION" --notes "$notes" --generate-notes "${flags[@]}"
