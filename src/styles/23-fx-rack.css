@@ -749,6 +749,8 @@
   gap: 8px;
 }
 .fx-sheet-head.end {
+  position: relative;
+  z-index: 1;
   justify-content: flex-end;
   margin-bottom: -40px;
 }
@@ -922,7 +924,7 @@
 }
 .phone .fx-preset .icon-button {
   flex: none;
-  width: 40px;
+  width: 36px;
   height: 44px;
 }
 /* The place is already part of the preset's name in the list. */

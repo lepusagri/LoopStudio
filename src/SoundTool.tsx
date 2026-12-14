@@ -1668,7 +1668,9 @@ function PlaceMover({
   const byPlace = new Map<number, Preset>();
   for (const p of guitarBank(presets)) if (p.number) byPlace.set(p.number, p);
   const mine = useRef<HTMLButtonElement>(null);
-  useEffect(() => mine.current?.scrollIntoView({ block: 'center' }), []);
+  useEffect(() => {
+    mine.current?.scrollIntoView({ block: 'center' });
+  }, []);
   return (
     <aside className="fx-bank fx-mover" aria-label={t('Move “{name}”', { name: current.name })}>
       <div className="fx-bank-head">
