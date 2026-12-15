@@ -209,6 +209,8 @@ Konzept: https://claude.ai/artifact/C32ru7YBbk7fuQRDN7MJhZ
 - Stufe 3 = Abgleich („PC als private Cloud“, PC maßgeblich): `src-tauri/src/home_sync.rs`,
   `/api/sync…`, Kennung je Projekt in `.loopstudio-sync-id`, Stand am Gerät in `home-sync.json`;
   Oberfläche `src/HomeSyncBar.tsx` (Projektliste am Gerät) und `src/homeSync.ts`.
+  Effekt-Presets und Bibliothek gleichen sich mit ab (`src-tauri/src/home_sync/sound.rs`):
+  gleiche Preset-IDs auf allen Geräten, MIDI-Plätze folgen dem PC.
 
 ## Automatische Songtext-Synchronisation
 

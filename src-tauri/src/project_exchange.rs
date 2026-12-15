@@ -178,7 +178,7 @@ pub struct SoundSummary {
 }
 
 /// The library file name in `path` (`<sha256>.nam` or `<sha256>.wav`), if it is one.
-fn library_file_name(path: &str) -> Option<String> {
+pub(crate) fn library_file_name(path: &str) -> Option<String> {
     let name = path.rsplit(['/', '\\']).next()?.to_ascii_lowercase();
     let (stem, extension) = name.rsplit_once('.')?;
     (stem.len() == 64
@@ -188,7 +188,7 @@ fn library_file_name(path: &str) -> Option<String> {
 }
 
 /// The preset as a pack carries it: library files by file name, not by this device's path.
-fn portable(preset: &Preset) -> Preset {
+pub(crate) fn portable(preset: &Preset) -> Preset {
     let mut preset = preset.clone();
     for link in &mut preset.chain.links {
         for path in link.files.values_mut() {

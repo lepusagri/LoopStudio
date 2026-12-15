@@ -277,9 +277,24 @@ https://claude.ai/artifact/RtLPr5W7qvSTF2qybtu2YT
   Kennzeichen „PC“ an abgeglichenen Projekten. Einstellungen am Gerät (`homeSync.ts`,
   localStorage): automatisch, alle Projekte halten, Takes, nur im WLAN (über
   `navigator.connection.type`). Am PC: Schalter und Verlauf in der Heimdienst-Karte.
-- Abweichungen vom Entwurf: kein eigener Papierkorb mit Wiederherstellen in LoopStudio, sondern
-  der Papierkorb von Windows (ein wiederhergestellter Ordner wird als neues Projekt erkannt);
-  Effekt-Presets der Loops und Setlists werden (noch) nicht abgeglichen.
+- Abweichung vom Entwurf: kein eigener Papierkorb mit Wiederherstellen in LoopStudio, sondern
+  der Papierkorb von Windows (ein wiederhergestellter Ordner wird als neues Projekt erkannt).
+  Setlists werden (noch) nicht abgeglichen.
+- Effekt-Presets (15.12., Branch `feature/home-presets`, `src-tauri/src/home_sync/sound.rs`):
+  Bei jedem Abgleich (nicht beim Holen eines einzelnen Projekts) gleicht das Gerät zuerst alle
+  Presets und die Bibliothek (Amp-Modelle, Impulsantworten) ab. Presets behalten auf allen
+  Geräten ihre ID, damit Projekte und Loops sie finden. Version = Hash des Presets mit
+  Bibliotheksdateien nur über den Dateinamen (`project_exchange::portable`), Stand am Gerät in
+  `home-sync.json` (`presets`). Regeln wie bei Projekten (`sound::step`): einseitig geändert →
+  rüber, beidseitig → PC gewinnt, Gerät behält Kopie „Name (Tablet)“ ohne MIDI-Platz;
+  einseitig gelöscht und anderswo unverändert → löschen. MIDI-Plätze folgen dem PC: Ist der
+  Platz am PC belegt, speichert der PC das Preset ohne Platz; holt das Gerät ein Preset mit
+  Platz, gibt ein anderes Geräte-Preset diesen Platz ab. Bibliotheksdateien kommen nur dazu,
+  gelöscht wird dort nichts. Endpunkte: `GET /api/sync/sound`, `GET /api/sync/library/<datei>`,
+  `POST /api/sync/library` (nach Upload über `/api/blobs/…`), `PUT /api/sync/presets/<id>`
+  (`base`, `preset`; 409, wenn sich das Preset am PC inzwischen geändert hat),
+  `DELETE /api/sync/presets/<id>?hash=…`. Keine Änderung an der Oberfläche: Die Änderungen
+  erscheinen in der Abgleichleiste als „Preset „Name““.
 - Bekannte Grenzen: Ändert ein Gerät ein Projekt, das am PC gerade offen ist, überschreibt das
   nächste Speichern am PC die Änderung (das Ereignis `home-sync-changed` wird gesendet, aber
   noch nicht ausgewertet). Trennen am Gerät vergisst den Abgleichstand; nach neuem Koppeln wird
@@ -298,6 +313,10 @@ Tom: „funktioniert super“.
 3. Am PC einen Loop ändern, am Tablet einen anderen anlegen → beide Änderungen auf beiden Seiten.
 4. Denselben Loop auf beiden Seiten ändern → PC-Fassung, Tablet behält „Song (Tablet)“.
 5. Am Tablet löschen → am PC im Windows-Papierkorb; am PC löschen → am Tablet weg.
+6. Presets: am PC ein Preset mit NAM-Modell und IR auf MIDI-Platz anlegen → nach dem Abgleich am
+   Tablet, Modell und IR in dessen Bibliothek; am Tablet ändern → am PC; dasselbe Preset auf
+   beiden Seiten ändern → PC-Fassung, Tablet behält „Name (Tablet)“; ein Loop mit Preset
+   klingt am Tablet wie am PC.
 
 ## 9. Offene Fragen an den Nutzer
 

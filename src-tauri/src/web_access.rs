@@ -858,7 +858,7 @@ fn handle(mut stream: TcpStream, address: SocketAddr, shared: &Shared) -> Result
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
     // An uploaded piece of a recording is not read into memory: it goes straight to disk.
-    let streamed = method == "PUT";
+    let streamed = method == "PUT" && path.starts_with("/api/blobs/");
     let mut early_body = early_body;
     // Without a Content-Length there is no body; anything read past the head is ignored.
     let body = if length > 0 && !streamed {
@@ -1171,6 +1171,34 @@ fn device_route(
             reply.error(status, &message)
         };
         return match (request.method, rest.split_once('/')) {
+            ("GET" | "HEAD", None) if rest == "sound" => match sync.sound() {
+                Ok(value) => reply.json(&value),
+                Err(refusal) => refused(reply, refusal),
+            },
+            ("POST", None) if rest == "library" => {
+                let body: Value = serde_json::from_slice(request.body).unwrap_or(Value::Null);
+                match sync.add_library(&body, jobs) {
+                    Ok(()) => reply.json(&json!({ "ok": true })),
+                    Err(refusal) => refused(reply, refusal),
+                }
+            }
+            ("GET" | "HEAD", Some(("library", file))) => match sync.library_file(file) {
+                Some(path) => reply.file(&path, request.range),
+                None => reply.error("404 Not Found", not_found),
+            },
+            ("PUT", Some(("presets", id))) => {
+                let body: Value = serde_json::from_slice(request.body).unwrap_or(Value::Null);
+                match sync.put_preset(id, &body, &name) {
+                    Ok(value) => reply.json(&value),
+                    Err(refusal) => refused(reply, refusal),
+                }
+            }
+            ("DELETE", Some(("presets", id))) => {
+                match sync.delete_preset(id, &request.param("hash").unwrap_or_default(), &name) {
+                    Ok(()) => reply.json(&json!({ "ok": true })),
+                    Err(refusal) => refused(reply, refusal),
+                }
+            }
             ("GET" | "HEAD", Some((id, "file"))) => {
                 match request.param("path").and_then(|path| sync.file(id, &path)) {
                     Some(path) => reply.file(&path, request.range),
