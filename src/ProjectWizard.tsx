@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Check, FileAudio, FileMusic, FileText, Search, Server, X } from 'lucide-react';
+import {
+  Check,
+  CircleCheck,
+  FileAudio,
+  FileMusic,
+  FileText,
+  LoaderCircle,
+  Monitor,
+  Search,
+  Server,
+  X,
+} from 'lucide-react';
 import type { NewProject } from './projects';
 import { mediaFileName } from './projects';
 import type { CreateFrom } from './ProjectHome';
@@ -12,6 +23,9 @@ import { readLyricsFile } from './lyricsFile';
 import { stageMedia } from './stageMedia';
 import { fileAccept, mobileApp } from './platform';
 import { t } from './i18n';
+import { HomePairForm, type LinkInfo } from './HomeServicePanel';
+import type { WizardWork } from './wizardWork';
+import { mediaTimeAt, type ScoreBar, type ScoreSync } from './scoreSync';
 
 /** Why the wizard opened: a fresh project, a recording to turn into one, or the current session. */
 export type WizardOpen = {
@@ -21,8 +35,9 @@ export type WizardOpen = {
   current?: { path: string; name: string };
 };
 
-export type ScoreChoice = 'file' | 'detect' | 'later';
-export type WizardFinish = { lyricsSync: boolean; score: ScoreChoice; scoreLoaded: boolean };
+export type WizardFinish = { lyricsSync: boolean };
+/** The loaded score, for the bar strip after the sync. */
+export type WizardScore = { bars: ScoreBar[]; duration: number };
 
 type Props = {
   start: WizardOpen;
@@ -38,8 +53,15 @@ type Props = {
   recordingLength: number;
   /** The automatic lyrics and score sync need the desktop or mobile app. */
   canAutoSync: boolean;
-  /** Separating the whole song is offered on the desktop only. */
-  canDetect: boolean;
+  /** Separating the whole song is possible (songs up to 10 minutes). */
+  canSeparate: boolean;
+  /** The last step, run by the studio so it goes on when the wizard closes. */
+  work: WizardWork;
+  /** Separates the tracks (or not) and then syncs the loaded score. */
+  onWork: (withTracks: boolean) => void;
+  /** Stops separating, or gives up after a failure, and syncs with the whole recording. */
+  onWithoutTracks: () => void;
+  score: WizardScore | null;
   /** Loads a Guitar Pro or MIDI file into the project; false when it could not be read. */
   onScoreFile: (file: File) => Promise<boolean>;
   onFinish: (choice: WizardFinish) => void;
@@ -61,6 +83,8 @@ const MEDIA_EXTENSIONS = [
   'm4v',
 ];
 const withoutExtension = (name: string) => name.replace(/\.[^.]+$/, '');
+/** The six tracks of the separation, as the mixer names them. */
+const STEM_NAMES = ['Vocals', 'Guitar', 'Bass', 'Drums', 'Piano', 'Other instruments'];
 
 /**
  * Creating a project step by step: name, recording (the project is created here), lyrics and
@@ -76,7 +100,11 @@ export function ProjectWizard({
   recordingName,
   recordingLength,
   canAutoSync,
-  canDetect,
+  canSeparate,
+  work,
+  onWork,
+  onWithoutTracks,
+  score,
   onScoreFile,
   onFinish,
   onClose,
@@ -109,11 +137,13 @@ export function ProjectWizard({
   const lyricsInput = useRef<HTMLInputElement>(null);
   const summary = useMemo(() => summarizeLyrics(parseLyrics(draft)), [draft]);
 
-  const [score, setScore] = useState<ScoreChoice>('file');
   const [scoreFile, setScoreFile] = useState<{ name: string; state: 'loading' | 'ready' | 'failed' } | null>(
     null,
   );
   const scoreInput = useRef<HTMLInputElement>(null);
+  /** Step 5: can the tracks be separated here (desktop), or which PC does it (tablets, phones)? */
+  const [helper, setHelper] = useState<{ ready: boolean; pc: string | null } | null>(null);
+  const [pairing, setPairing] = useState(false);
 
   // Also on phones: there the folder is not shown, but the project needs it (an empty parent
   // would be a relative path, which iOS answers with "No such file or directory").
@@ -132,6 +162,26 @@ export function ProjectWizard({
     };
   }, []);
   const created = step >= 3;
+  useEffect(() => {
+    if (step !== 5 || !isTauri()) return;
+    let active = true;
+    const check = mobileApp
+      ? invoke<LinkInfo | null>('home_link_status').then((link) => ({
+          ready: !!link,
+          pc: link?.name ?? null,
+        }))
+      : invoke<boolean>('analysis_ready').then((ready) => ({ ready, pc: null }));
+    void check
+      .then((value) => {
+        if (active) setHelper(value);
+      })
+      .catch(() => {
+        if (active) setHelper({ ready: false, pc: null });
+      });
+    return () => {
+      active = false;
+    };
+  }, [step]);
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy && !jellyfinOpen && !lrclib) onClose();
@@ -229,21 +279,17 @@ export function ProjectWizard({
   }
   const offerSync = canAutoSync && summary.lines > 0 && !summary.synced;
   const wantLyricsSync = offerSync && lyricsSync;
-  const scoreLoaded = score === 'file' && scoreFile?.state === 'ready';
+  const scoreLoaded = scoreFile?.state === 'ready';
+  /** A loaded score is synced in step 5, after the tracks (or without them). */
+  const syncScore = scoreLoaded && canAutoSync;
   function finish() {
-    onFinish({ lyricsSync: wantLyricsSync, score, scoreLoaded });
+    onFinish({ lyricsSync: wantLyricsSync });
   }
-  /** Where finishing leads: straight to practising, or first to the page where work runs. */
-  const practiceNext = score !== 'detect' && !(scoreLoaded && canAutoSync) && !wantLyricsSync;
-  const finishLabel =
-    score === 'detect'
-      ? t('Finish: work out the instruments')
-      : scoreLoaded && canAutoSync
-        ? t('Finish: sync the notes')
-        : wantLyricsSync
-          ? t('Finish: sync the lyrics')
-          : t('Finish: start practising');
-  const working = !!busy || staging;
+  const phase = work.phase;
+  const running = phase === 'separating' || phase === 'syncing';
+  const canStartTracks = canSeparate && !!helper?.ready;
+  const finishLabel = wantLyricsSync ? t('Finish: sync the lyrics') : t('Finish: start practising');
+  const working = !!busy || staging || (step === 5 && running);
   const fileLabel =
     start.current?.name ?? jellyfin?.name ?? localFile ?? (source ? source.split(/[\\/]/).pop() : '');
   const steps = [
@@ -251,6 +297,7 @@ export function ProjectWizard({
     [t('Recording'), t('Audio or video')],
     [t('Lyrics'), t('optional')],
     [t('Notes'), t('optional')],
+    [t('Instruments'), t('optional')],
   ];
   const canNext =
     step === 1
@@ -258,44 +305,72 @@ export function ProjectWizard({
       : step === 2
         ? !!source && !working && isTauri()
         : step === 4
-          ? score !== 'file' || scoreFile?.state !== 'loading'
-          : true;
+          ? scoreLoaded
+          : step === 5
+            ? phase === 'idle'
+              ? canStartTracks
+              : phase === 'failed' || phase === 'done' || mobileApp
+            : true;
   const next = () => {
     if (step === 1) setStep(2);
     else if (step === 2) void create();
     else if (step === 3) {
       keepLyrics();
       setStep(4);
-    } else finish();
+    } else if (step === 4) setStep(5);
+    else if (phase === 'idle' || phase === 'failed') onWork(true);
+    // On tablets and phones the PC may take a while: practising can start, the rest goes on.
+    else finish();
   };
   const skip = () => {
     if (step === 3) setStep(4);
-    else onFinish({ lyricsSync: wantLyricsSync, score: 'later', scoreLoaded: false });
+    else if (step === 4) setStep(5);
+    else if (phase === 'separating' || phase === 'failed') onWithoutTracks();
+    else if (syncScore) onWork(false);
+    else finish();
   };
-  const nextLabel = step === 2 ? t('Create project') : step === 4 ? finishLabel : t('Next');
-  const scoreOptions: [ScoreChoice, string, string, string][] = [
-    [
-      'file',
-      t('Import Guitar Pro or MIDI'),
-      canAutoSync
-        ? t('Choose a file; the notes are then synced with the recording automatically.')
-        : t('Choose a file; sync it with the recording on the Notes page.'),
-      '',
-    ],
-    ...(canDetect
-      ? [
-          [
-            'detect',
-            t('Work out the instruments'),
-            t(
-              'Separates the whole song into tracks for the mixer and suggests notes for you to check. Starts on the Notes page.',
-            ),
-            t('desktop only'),
-          ] as [ScoreChoice, string, string, string],
-        ]
-      : []),
-    ['later', t('Later'), t('Go on without notes. Loops and lyrics work without them too.'), ''],
-  ];
+  const showSkip =
+    created && (step !== 5 || phase === 'idle' || phase === 'separating' || phase === 'failed');
+  const skipLabel =
+    step === 5 && (phase === 'separating' || phase === 'failed') ? t('Continue without tracks') : t('Skip');
+  const nextLabel =
+    step === 2
+      ? t('Create project')
+      : step === 5
+        ? phase === 'idle'
+          ? mobileApp
+            ? syncScore
+              ? t('Send to the PC and sync')
+              : t('Send to the PC')
+            : syncScore
+              ? t('Separate tracks and sync')
+              : t('Separate tracks')
+          : phase === 'failed'
+            ? t('Try again')
+            : running && !mobileApp
+              ? t('Working …')
+              : finishLabel
+        : t('Next');
+  const note =
+    step === 2
+      ? t('The project is created with this step.')
+      : step === 3
+        ? t('Project created. Lyrics can also be added later.')
+        : step === 4
+          ? scoreLoaded
+            ? ''
+            : t('Without a score file: Skip.')
+          : step === 5
+            ? running
+              ? mobileApp
+                ? t('You can start practising already; the rest goes on in the background.')
+                : t('This takes a few minutes.')
+              : phase === 'done'
+                ? wantLyricsSync
+                  ? t('Then the Lyrics page opens.')
+                  : t('Then the practice view opens.')
+                : ''
+            : '';
 
   return (
     <div className="modal-backdrop wizard-backdrop">
@@ -303,7 +378,7 @@ export function ProjectWizard({
         <header className="wizard-head">
           <div className="wizard-title">
             <h2>{inherit ? t('Take over the current practice session') : t('New project')}</h2>
-            <span className="wizard-count">{t('Step {n} of 4', { n: step })}</span>
+            <span className="wizard-count">{t('Step {n} of 5', { n: step })}</span>
             <button
               className="button subtle wizard-close"
               aria-label={created ? t('Close') : t('Cancel')}
@@ -537,46 +612,157 @@ export function ProjectWizard({
                 {t('Add notes')} <small>{t('optional')}</small>
               </h3>
               <p className="wizard-lead">
-                {t('Notes belong to the whole song. You can change them on the Notes page at any time.')}
+                {canAutoSync
+                  ? t(
+                      'Guitar Pro or MIDI. It is synced after working out the instruments; with separated tracks that is most precise.',
+                    )
+                  : t('Guitar Pro or MIDI. Sync it with the recording on the Notes page.')}
               </p>
-              <div className="wizard-options" role="radiogroup" aria-label={t('Notes')}>
-                {scoreOptions.map(([id, title, text, tag]) => (
+              {scoreFile && scoreFile.state !== 'failed' ? (
+                <div className="wizard-file">
+                  <span className={`wizard-file-icon ${scoreFile.state}`} aria-hidden="true">
+                    {scoreFile.state === 'loading' ? (
+                      <LoaderCircle size={18} className="spinner" />
+                    ) : (
+                      <Check size={18} />
+                    )}
+                  </span>
+                  <span className="wizard-file-text">
+                    <strong>{scoreFile.name}</strong>
+                    <small>
+                      {scoreFile.state === 'loading' ? t('Loading the score file …') : t('loaded')}
+                    </small>
+                  </span>
                   <button
-                    key={id}
-                    role="radio"
-                    aria-checked={score === id}
-                    className={score === id ? 'wizard-option selected' : 'wizard-option'}
-                    onClick={() => setScore(id)}
-                  >
-                    <span className="wizard-radio" aria-hidden="true" />
-                    <span className="wizard-option-text">
-                      <strong>{title}</strong>
-                      <small>{text}</small>
-                    </span>
-                    {tag && <small className="wizard-tag">{tag}</small>}
-                  </button>
-                ))}
-              </div>
-              {score === 'file' && (
-                <div className="wizard-row wizard-score-file">
-                  <button
-                    className="button subtle small"
-                    disabled={scoreFile?.state === 'loading'}
+                    className="button subtle"
+                    disabled={scoreFile.state === 'loading'}
                     onClick={() => scoreInput.current?.click()}
                   >
-                    <FileMusic size={14} /> {scoreFile ? t('Choose another file') : t('Choose score file')}
+                    {t('Choose another file')}
                   </button>
-                  {scoreFile && (
-                    <span className={scoreFile.state === 'failed' ? 'wizard-error' : 'wizard-hint'}>
-                      {scoreFile.name} ·{' '}
-                      {scoreFile.state === 'loading'
-                        ? t('Loading the score file …')
-                        : scoreFile.state === 'ready'
-                          ? t('loaded')
-                          : t('The score file could not be read.')}
-                    </span>
-                  )}
                 </div>
+              ) : (
+                <button className="wizard-drop" onClick={() => scoreInput.current?.click()}>
+                  <FileMusic size={34} aria-hidden="true" />
+                  <strong>{t('Choose score file')}</strong>
+                  <small>.gp · .gp5 · .gpx · .mid</small>
+                </button>
+              )}
+              {scoreFile?.state === 'failed' && (
+                <p className="wizard-error">
+                  {scoreFile.name} · {t('The score file could not be read.')}
+                </p>
+              )}
+              <p className="wizard-hint">
+                {t('No score file? Just skip. In the next step LoopStudio can work out the instruments.')}
+              </p>
+            </>
+          )}
+
+          {step === 5 && (
+            <>
+              <h3>
+                {t('Work out the instruments')} <small>{t('optional')}</small>
+              </h3>
+              <p className="wizard-lead">
+                {t(
+                  'Separates the whole song into tracks for the mixer, so that while practising you can turn single instruments down or listen to them alone.',
+                )}
+              </p>
+              <div className="wizard-stems" aria-hidden="true">
+                {STEM_NAMES.map((stem) => (
+                  <span key={stem}>{t(stem)}</span>
+                ))}
+              </div>
+              {phase === 'idle' && (
+                <>
+                  {!canSeparate ? (
+                    <p className="wizard-hint">
+                      {t('Tracks can be separated for songs of up to 10 minutes.')}
+                    </p>
+                  ) : mobileApp ? (
+                    helper &&
+                    (helper.ready ? (
+                      <div className="wizard-pc">
+                        <Monitor size={22} aria-hidden="true" />
+                        <span>
+                          <strong>{helper.pc}</strong>
+                          <small>{t('connected')}</small>
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="wizard-pc-card web-access">
+                        <strong>{t('No PC connected yet')}</strong>
+                        {pairing ? (
+                          <HomePairForm
+                            onPaired={(link) => {
+                              setPairing(false);
+                              setHelper({ ready: true, pc: link.name });
+                            }}
+                          />
+                        ) : (
+                          <>
+                            <small>
+                              {t(
+                                'The tracks are separated by LoopStudio on your PC. Connect this device with it once.',
+                              )}
+                            </small>
+                            <button className="button light" onClick={() => setPairing(true)}>
+                              {t('Connect to PC')}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    helper &&
+                    !helper.ready && (
+                      <p className="wizard-hint">{t('The local analysis environment is not ready yet.')}</p>
+                    )
+                  )}
+                  {canStartTracks && mobileApp && (
+                    <p className="wizard-hint">
+                      {t(
+                        'You can close the app meanwhile. If the PC is off, the job waits until it can be reached.',
+                      )}
+                    </p>
+                  )}
+                  {syncScore && (
+                    <p className="wizard-hint">
+                      {t(
+                        'Then your score file is synced with the separated tracks. If you skip, it is synced with the whole recording, which is less precise.',
+                      )}
+                    </p>
+                  )}
+                </>
+              )}
+              {running && <WorkSteps work={work} remote={mobileApp} withSync={syncScore} />}
+              {phase === 'failed' && (
+                <div className="wizard-failed" role="alert">
+                  <strong>{t('Separating the tracks failed')}</strong>
+                  <span>{work.error}</span>
+                  <small>
+                    {syncScore
+                      ? t(
+                          'Try again, or continue without tracks: the notes are then synced with the whole recording.',
+                        )
+                      : t('Try again, or continue without tracks.')}
+                  </small>
+                </div>
+              )}
+              {phase === 'done' && (
+                <>
+                  {work.separated && (
+                    <p className="wizard-done">
+                      <CircleCheck size={18} aria-hidden="true" />{' '}
+                      {t('Six tracks separated, ready in the mixer.')}
+                    </p>
+                  )}
+                  {work.sync && score && (
+                    <SyncStrip sync={work.sync} score={score} songDuration={recordingLength} />
+                  )}
+                  {work.syncError && <p className="wizard-error">{work.syncError}</p>}
+                </>
               )}
             </>
           )}
@@ -594,25 +780,15 @@ export function ProjectWizard({
               {t('Back')}
             </button>
           )}
-          {step === 4 && (
-            <button className="button subtle" onClick={() => setStep(3)}>
+          {(step === 4 || (step === 5 && (phase === 'idle' || phase === 'failed'))) && (
+            <button className="button subtle" onClick={() => setStep(step - 1)}>
               {t('Back')}
             </button>
           )}
-          <span className="wizard-note">
-            {step === 2
-              ? t('The project is created with this step.')
-              : step === 3
-                ? t('Project created. Lyrics can also be added later.')
-                : step === 4
-                  ? practiceNext
-                    ? t('Then the practice view opens.')
-                    : t('The editor opens where it runs, then you go on to the practice view.')
-                  : ''}
-          </span>
-          {created && (
+          <span className="wizard-note">{note}</span>
+          {showSkip && (
             <button className="button subtle" onClick={skip}>
-              {t('Skip')}
+              {skipLabel}
             </button>
           )}
           <button className="button light" disabled={!canNext} onClick={next}>
@@ -670,6 +846,128 @@ export function ProjectWizard({
           onClose={() => setJellyfinOpen(false)}
         />
       )}
+    </div>
+  );
+}
+
+/** What runs in step 5: on tablets and phones the stages of the job on the PC, then the sync here. */
+function WorkSteps({ work, remote, withSync }: { work: WizardWork; remote: boolean; withSync: boolean }) {
+  const separating = work.phase === 'separating';
+  const stage = work.progress.stage;
+  const tasks = [
+    ...(work.separate
+      ? remote
+        ? [
+            t('Send the recording to the PC'),
+            t('Waiting on the PC'),
+            t('The PC separates the tracks'),
+            t('Fetch the tracks'),
+          ]
+        : [t('Separate the tracks')]
+      : []),
+    ...(withSync
+      ? [work.separate ? t('Sync the notes with the tracks') : t('Sync the notes with the recording')]
+      : []),
+  ];
+  const separateCount = work.separate ? (remote ? 4 : 1) : 0;
+  const current = !separating
+    ? separateCount
+    : remote
+      ? Math.max(
+          0,
+          ['upload', 'queue', 'run', 'fetch'].indexOf(stage === 'wait' || !stage ? 'upload' : stage),
+        )
+      : 0;
+  return (
+    <div className="wizard-work" role="status">
+      <ol>
+        {tasks.map((label, i) => {
+          const state = i < current ? 'done' : i === current ? 'current' : '';
+          return (
+            <li key={label} className={state}>
+              <span className="wizard-work-dot" aria-hidden="true">
+                {i < current ? <Check size={13} /> : i + 1}
+              </span>
+              <span className="wizard-work-label">{label}</span>
+              {i === current && separating && !remote && (
+                <span className="wizard-work-meta">{Math.round(work.progress.percent)} %</span>
+              )}
+              {i === current && (!separating || remote) && (
+                <LoaderCircle size={15} className="spinner wizard-work-meta" aria-hidden="true" />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {work.progress.message && <small>{work.progress.message}</small>}
+    </div>
+  );
+}
+
+/** The result of the sync: one strip with a mark per bar, like on the Notes page. */
+function SyncStrip({
+  sync,
+  score,
+  songDuration,
+}: {
+  sync: ScoreSync;
+  score: WizardScore;
+  songDuration: number;
+}) {
+  const checks = new Set((sync.auto?.check ?? []).map((c) => Math.round(c.score * 1000)));
+  const bars = score.bars;
+  const marked = bars.filter((bar) => checks.has(Math.round(bar.time * 1000))).length;
+  const notesEnd = mediaTimeAt(sync, score.duration);
+  const firstMedia = bars.length ? mediaTimeAt(sync, bars[0].time) : 0;
+  const barLength = bars.length > 1 ? (notesEnd - firstMedia) / bars.length : 2;
+  const tail = songDuration > notesEnd + 1 ? songDuration - notesEnd : 0;
+  const stems = sync.auto?.stems.length ?? 0;
+  return (
+    <div className="autosync wizard-sync">
+      <div className="wizard-sync-head">
+        <strong>{t('{count} bars placed', { count: sync.anchors.length })}</strong>
+        <small>
+          {stems ? t('Compared with the separated tracks') : t('Compared with the whole recording')}
+        </small>
+      </div>
+      <div
+        className="autosync-strip wizard-strip"
+        role="img"
+        aria-label={t('{sure} bars sure, {check} to check', { sure: bars.length - marked, check: marked })}
+      >
+        {bars.map((bar, index) => (
+          <span
+            key={index}
+            className={`autosync-bar ${checks.has(Math.round(bar.time * 1000)) ? 'check' : 'sure'}`}
+          />
+        ))}
+        {tail > 0 && (
+          <span className="autosync-bar gap" style={{ flexGrow: tail / Math.max(0.5, barLength) }} />
+        )}
+      </div>
+      <div className="autosync-legend">
+        <span>
+          <i className="sure" />
+          {t('sure')}
+        </span>
+        <span>
+          <i className="check" />
+          {t('please check')}
+        </span>
+        {tail > 0 && (
+          <span>
+            <i className="gap" />
+            {t('no counterpart')}
+          </span>
+        )}
+      </div>
+      <small className="wizard-hint">
+        {marked
+          ? t('{count} bars to check. You can do that later on the Notes page: tap a bar, listen, move it.', {
+              count: marked,
+            })
+          : t('All bars were placed with confidence.')}
+      </small>
     </div>
   );
 }
