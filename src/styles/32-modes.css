@@ -1,0 +1,233 @@
+/* Practice view and preparing look like two rooms: a dark stage with warm light from above, and a
+   lighter, cooler workbench with its tools in a rail (PC: left, phone: at the bottom). */
+:root {
+  --prep: #4cc9f0;
+  --prep-soft: rgba(76, 201, 240, 0.13);
+  --prep-line: rgba(76, 201, 240, 0.38);
+}
+.mode-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-left: 8px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.mode-tag.practice {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.mode-tag.prepare {
+  background: var(--prep-soft);
+  color: var(--prep);
+}
+
+/* --- the stage: practising ------------------------------------------------------------------ */
+.app.focus-mode {
+  --bg: #06080b;
+  --panel: #0d1116;
+  --border: #1a2029;
+  background: var(--bg);
+}
+.app.focus-mode .studio-header {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+.app.focus-mode .workspace.practice-session {
+  background: radial-gradient(ellipse 70% 420px at 50% 0, rgba(245, 165, 36, 0.11), transparent 72%);
+}
+.app.focus-mode .media-stage.video-mode {
+  box-shadow: 0 24px 64px rgba(245, 165, 36, 0.08);
+}
+/* The player sits at the bottom edge, like a stage's monitor line. */
+.app.focus-mode:not(.phone) .player-card > .transport {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--panel);
+  border-top: 2px solid var(--accent);
+}
+.app.phone.focus-mode .phone-dock {
+  border-top: 2px solid var(--accent);
+}
+
+/* --- the workbench: preparing ---------------------------------------------------------------- */
+.app.editor-mode {
+  --bg: #1a2029;
+  --panel: #222935;
+  --raised: #2a3240;
+  --hover: #2e3746;
+  --border: #323c4b;
+  --border-strong: #3d4859;
+  background: var(--bg);
+}
+.tool-rail-wrap {
+  display: none;
+}
+@media (min-width: 901px) {
+  .app.editor-mode:not(.phone) .studio-main > .workspace {
+    position: relative;
+    padding-left: 108px;
+  }
+  .app.editor-mode:not(.phone) .tool-rail-wrap {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 18px;
+    width: 74px;
+  }
+  .app.editor-mode .editor-nav {
+    display: none;
+  }
+}
+.tool-rail {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.tool-rail button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 60px;
+  padding: 8px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.tool-rail button span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool-rail button:hover {
+  background: var(--hover);
+}
+.tool-rail button[aria-selected='true'] {
+  background: var(--prep-soft);
+  color: var(--prep);
+  box-shadow: inset 0 0 0 1px var(--prep-line);
+}
+
+/* Phone: the pages as a tool rail at the bottom, the playback bars just above it. */
+.app.phone.phone-prepare {
+  --tool-rail-h: calc(66px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--tool-rail-h) + 170px);
+}
+.phone-prepare .editor-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 31;
+  margin: 0;
+  padding: 6px 6px calc(env(safe-area-inset-bottom, 0px) + 6px);
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--panel);
+}
+.phone-prepare .editor-tabs button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 54px;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+.phone-prepare .editor-tabs button span:not(.tab-badge) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone-prepare .editor-tabs button[aria-selected='true'] {
+  background: var(--prep-soft);
+  color: var(--prep);
+  box-shadow: inset 0 0 0 1px var(--prep-line);
+}
+.phone-prepare .editor-tabs .tab-badge {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  margin: 0;
+  font-size: 10px;
+}
+.phone-prepare .phone-dock,
+.phone-prepare .phone-bottom,
+.phone-prepare .phone-lyrics-bottom {
+  bottom: var(--tool-rail-h);
+  padding-bottom: 10px;
+}
+
+/* --- Sound page opened with a song --------------------------------------------------------- */
+.song-sound-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.song-sound-note.same {
+  background: rgba(123, 216, 143, 0.08);
+  border: 1px solid rgba(123, 216, 143, 0.28);
+}
+.song-sound-note.other {
+  background: var(--accent-soft);
+  border: 1px solid rgba(245, 165, 36, 0.35);
+}
+.song-sound-note > span {
+  flex: 1 1 240px;
+}
+.topbar .back-to-song {
+  max-width: 55%;
+  margin-right: 10px;
+}
+.topbar .back-to-song span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* On a phone the page's top bar is hidden; opened out of the song it carries the way back. */
+.phone .topbar:has(.back-to-song) {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px;
+  background: var(--panel);
+}
+.phone .topbar:has(.back-to-song) .breadcrumb {
+  display: none;
+}
+.phone .topbar .back-to-song {
+  max-width: 70%;
+}

@@ -820,6 +820,22 @@ function App() {
     setSeenPhoneEntry(phoneEntry);
     if (phoneEntry) setPracticeMode(true);
   }
+  /** Sound or settings opened out of the song (phone menu): where "back" returns to. */
+  const [returnTo, setReturnTo] = useState<{ practice: boolean } | null>(null);
+  if (returnTo && area !== 'sound' && area !== 'settings') setReturnTo(null);
+  function openFromSong(target: 'sound' | 'settings') {
+    setReturnTo({ practice: practiceMode });
+    if (target === 'settings') showSettings();
+    else setArea('sound');
+  }
+  function backToSong() {
+    const practice = returnTo?.practice ?? true;
+    setReturnTo(null);
+    // Back in the mode it was left in, not in the practice view a newly entered song opens in.
+    if (media) setSeenPhoneEntry(media.url);
+    setArea('studio');
+    setPracticeMode(practice);
+  }
 
   function setSource(source: Media, projectSession?: Session) {
     restoreGeneration.current++;
@@ -2200,6 +2216,20 @@ function App() {
   const phonePractice = phone && practiceMode && !!media;
   /** Preparing on a phone: its own header, the pages as a bar, playback at the bottom. */
   const phonePrepare = phone && !practiceMode && !!media && area === 'studio';
+  /** Preparing a song: the editor's own look (workbench) and its tool rail. */
+  const editorMode = area === 'studio' && !!media && !practiceMode && !webClient;
+  const sectionIcon = (id: EditorSection) =>
+    id === 'loops' ? (
+      <Repeat2 size={20} aria-hidden="true" />
+    ) : id === 'lyrics' ? (
+      <ScrollText size={20} aria-hidden="true" />
+    ) : id === 'score' ? (
+      <Music size={20} aria-hidden="true" />
+    ) : (
+      <SlidersHorizontal size={20} aria-hidden="true" />
+    );
+  const backToSongLink =
+    returnTo && media ? { label: project?.snapshot.name || media.name, onBack: backToSong } : undefined;
   const phoneMiniBar = (extra?: React.ReactNode) => (
     <PhoneMiniBar
       playing={playing}
@@ -2339,7 +2369,7 @@ function App() {
   ) : null;
   return (
     <div
-      className={`app ${mobileApp ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''} ${phone ? 'phone' : ''} ${phonePrepare ? 'phone-prepare' : ''} ${landscape ? 'phone-landscape' : ''} ${iosDevice ? 'ios' : ''}`}
+      className={`app ${mobileApp ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''} ${editorMode ? 'editor-mode' : ''} ${phone ? 'phone' : ''} ${phonePrepare ? 'phone-prepare' : ''} ${landscape ? 'phone-landscape' : ''} ${iosDevice ? 'ios' : ''}`}
       onDragOver={(event) => {
         event.preventDefault();
         if (area !== 'studio') return;
@@ -2560,6 +2590,7 @@ function App() {
             loadError={globalSettingsError}
             webAccess={<WebAccessPanel />}
             homeService={<HomeServicePanel />}
+            back={backToSongLink}
             midi={
               <MidiSettings
                 prefs={midiPrefs}
@@ -2633,16 +2664,39 @@ function App() {
               ? [{ title: t('Full screen'), items: phoneFullScreen }]
               : [
                   {
-                    items: tunerAvailable
-                      ? [
-                          {
-                            icon: <TuningForkIcon size={22} />,
-                            label: t('Tuner'),
-                            hint: t('Tune your guitar; the input is heard dry, before the effect chain.'),
-                            onClick: () => setTunerOpen(true),
-                          },
-                        ]
-                      : [],
+                    items: [
+                      ...(tunerAvailable
+                        ? [
+                            {
+                              icon: <TuningForkIcon size={22} />,
+                              label: t('Tuner'),
+                              hint: t('Tune your guitar; the input is heard dry, before the effect chain.'),
+                              onClick: () => setTunerOpen(true),
+                            },
+                          ]
+                        : []),
+                      // Sound and settings out of the song; their page leads back to it.
+                      ...(!webClient && isTauri()
+                        ? [
+                            {
+                              icon: <SlidersHorizontal size={22} />,
+                              label: t('Sound'),
+                              hint: t('Edit the effect chain of this loop'),
+                              onClick: () => openFromSong('sound'),
+                            },
+                          ]
+                        : []),
+                      ...(!webClient
+                        ? [
+                            {
+                              icon: <Settings size={22} />,
+                              label: t('Settings'),
+                              hint: t('Audio, MIDI, analysis, home service'),
+                              onClick: () => openFromSong('settings'),
+                            },
+                          ]
+                        : []),
+                    ],
                   },
                   {
                     // A browser only practises: preparing and opening files happen on the master.
@@ -2696,6 +2750,11 @@ function App() {
                 .filter(Boolean)
                 .join(' · ')}
             </span>
+            {media && !webClient && (
+              <span className={`mode-tag ${practiceMode ? 'practice' : 'prepare'}`}>
+                {practiceMode ? t('Practice view') : t('Preparing')}
+              </span>
+            )}
             {media && !practiceMode && (
               <TempoBadge
                 rhythm={rhythm}
@@ -2801,6 +2860,24 @@ function App() {
           </div>
         </header>
         <div className={`workspace ${practiceMode ? 'practice-session' : ''}`}>
+          {editorMode && !phone && editorSections.length > 1 && (
+            <div className="tool-rail-wrap">
+              <nav className="tool-rail" role="tablist" aria-label={t('Editor sections')}>
+                {editorSections.map((item) => (
+                  <button
+                    key={item.id}
+                    role="tab"
+                    aria-selected={item.id === editorSection}
+                    title={item.label}
+                    onClick={() => chooseEditorSection(item.id)}
+                  >
+                    {sectionIcon(item.id)}
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </nav>
+            </div>
+          )}
           {tempoOpen && media && !practiceMode && (
             <TempoPanel
               song={songTempo}
@@ -2836,7 +2913,8 @@ function App() {
                   aria-selected={item.id === editorSection}
                   onClick={() => chooseEditorSection(item.id)}
                 >
-                  {item.label}
+                  {phone && sectionIcon(item.id)}
+                  <span>{item.label}</span>
                   {phone && item.badge && item.badge.length <= 2 && (
                     <span className="tab-badge">{item.badge}</span>
                   )}
@@ -3317,6 +3395,18 @@ function App() {
             settingsOpenAt('recording');
             showSettings();
           }}
+          song={
+            media
+              ? {
+                  start: sound.chosen,
+                  label: selectedLoop
+                    ? t('Loop “{name}”', { name: selectedLoop.name })
+                    : t('Song “{name}”', { name: project?.snapshot.name || media.name }),
+                  onUse: chooseSound,
+                }
+              : undefined
+          }
+          back={backToSongLink}
         />
       )}
       {tunerOpen && tunerAvailable && (

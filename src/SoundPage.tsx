@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
-import { SoundTool } from './SoundTool';
+import { SoundTool, type SongSound } from './SoundTool';
+import { BackToSongButton, type BackToSong } from './BackToSong';
 import { t } from './i18n';
 import { TuningForkIcon } from './TunerPage';
 import type { Role } from './sound';
@@ -19,11 +20,17 @@ export function SoundPage({
   monitor,
   onMonitor,
   onInputs,
+  song,
+  back,
 }: {
   onTuner?: () => void;
   monitor?: Partial<Record<Role, boolean>>;
   onMonitor?: (role: Role) => void;
   onInputs?: () => void;
+  /** With a song open: start on its presets and offer to assign the one shown. */
+  song?: SongSound;
+  /** Opened out of the song: the way back to it. */
+  back?: BackToSong;
 }) {
   const [view, setView] = useState<View>(() => rememberedArea(VIEW_KEY, VIEWS));
   const items = [
@@ -42,6 +49,7 @@ export function SoundPage({
   return (
     <main className="sound-page">
       <header className="topbar">
+        <BackToSongButton back={back} />
         <div className="breadcrumb">
           {t('Sound')} <span>/</span> <strong>{current.label}</strong>
         </div>
@@ -71,7 +79,14 @@ export function SoundPage({
               <p>{current.intro}</p>
             </div>
           </section>
-          <SoundTool active view={current.id} monitor={monitor} onMonitor={onMonitor} onInputs={onInputs} />
+          <SoundTool
+            active
+            view={current.id}
+            monitor={monitor}
+            onMonitor={onMonitor}
+            onInputs={onInputs}
+            song={song}
+          />
         </SectionLayout>
       </div>
     </main>

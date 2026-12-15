@@ -39,6 +39,7 @@ import {
   type LibraryItem,
   type LibraryKind,
   type LinkSpec,
+  type LoopSound,
   type ParamInfo,
   type Preset,
   type Role,
@@ -120,6 +121,13 @@ function category(kind: string): { label: string; color: string } {
   }
 }
 
+/** The open song as the Sound page sees it: its presets now, its name, and assigning a preset. */
+export type SongSound = {
+  start: LoopSound;
+  label: string;
+  onUse: (role: Role, id: string) => void;
+};
+
 /**
  * The Sound page: builds the chains for guitar and vocals as a signal path and saves them as
  * presets. While it is open, the chain shown is what the practice room hears for that role.
@@ -131,6 +139,7 @@ export function SoundTool({
   monitor,
   onMonitor,
   onInputs,
+  song,
 }: {
   active: boolean;
   view: 'chains' | 'library';
@@ -139,10 +148,15 @@ export function SoundTool({
   onMonitor?: (role: Role) => void;
   /** Opens the settings where the inputs are chosen. */
   onInputs?: () => void;
+  /** With a song open: the presets its loop uses now, shown first, and assigning one to it. */
+  song?: SongSound;
 }) {
   const fx = useFx();
   const [role, setRole] = useState<Role>('guitar');
-  const [presetId, setPresetId] = useState<Partial<Record<Role, string>>>({});
+  const [presetId, setPresetId] = useState<Partial<Record<Role, string>>>(() => ({
+    guitar: song?.start.guitar,
+    vocals: song?.start.vocals,
+  }));
   const [drafts, setDrafts] = useState<Partial<Record<Role, ChainSpec>>>({});
   const [naming, setNaming] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -555,8 +569,36 @@ export function SoundTool({
       onPlace={(target, to) => void place(target, to)}
     />
   );
+  const songPreset = song && presets.find((p) => p.id === song.start[role]);
+  const songNote =
+    song && preset ? (
+      preset.id === song.start[role] ? (
+        <div className="song-sound-note same" role="status">
+          {t('This is the sound {name} uses now. You hear changes right away.', { name: song.label })}
+        </div>
+      ) : (
+        <div className="song-sound-note other" role="status">
+          <span>
+            {songPreset
+              ? t('You are trying {preset}. {name} keeps {current} when you go back.', {
+                  preset: presetLabel(preset),
+                  name: song.label,
+                  current: presetLabel(songPreset),
+                })
+              : t('You are trying {preset}. {name} does not use it when you go back.', {
+                  preset: presetLabel(preset),
+                  name: song.label,
+                })}
+          </span>
+          <button className="button light" onClick={() => song.onUse(role, preset.id)}>
+            {t('Use for {name}', { name: song.label })}
+          </button>
+        </div>
+      )
+    ) : null;
   return (
     <div className="sound-tool">
+      {songNote}
       <div className="sound-columns">
         {phone
           ? mover && (

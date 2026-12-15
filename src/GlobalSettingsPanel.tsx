@@ -6,6 +6,7 @@ import { LANGUAGES, setLanguage, t, useLanguage } from './i18n';
 import { mobileApp } from './platform';
 import { BandSyncLab } from './BandSyncLab';
 import { JamSettings } from './JamSettings';
+import { BackToSongButton, type BackToSong } from './BackToSong';
 import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
 export function GlobalSettingsPanel({
   settings,
@@ -15,6 +16,7 @@ export function GlobalSettingsPanel({
   audio,
   webAccess,
   homeService,
+  back,
 }: {
   settings: GlobalSettings;
   onSave: (settings: GlobalSettings) => Promise<void>;
@@ -27,6 +29,8 @@ export function GlobalSettingsPanel({
   homeService?: ReactNode;
   /** Audio output (browser, native, ASIO) or recording inputs, owned by the app like MIDI. */
   audio?: (part: AudioPart) => ReactNode;
+  /** Opened out of the song: the way back to it. */
+  back?: BackToSong;
 }) {
   const [section, setSection] = useState<SectionId>(() => rememberedArea(SECTION_KEY, SECTION_IDS));
   function choose(id: SectionId) {
@@ -98,6 +102,7 @@ export function GlobalSettingsPanel({
   return (
     <main>
       <header className="topbar">
+        <BackToSongButton back={back} />
         <div className="breadcrumb">
           LoopStudio <span>/</span> <strong>{t('Global settings')}</strong>
         </div>

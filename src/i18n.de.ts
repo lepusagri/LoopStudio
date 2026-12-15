@@ -2115,4 +2115,14 @@ export const de: Record<string, string> = {
   'Fetch to this device': 'Auf dieses Gerät holen',
   'Synced with the PC': 'Mit dem PC abgeglichen',
   PC: 'PC',
+  'Edit the effect chain of this loop': 'Effektkette dieses Loops bearbeiten',
+  'Audio, MIDI, analysis, home service': 'Audio, MIDI, Analyse, Heimdienst',
+  'Song “{name}”': 'Song „{name}“',
+  'This is the sound {name} uses now. You hear changes right away.':
+    'Das ist der Klang, den {name} gerade benutzt. Änderungen hörst du sofort.',
+  'You are trying {preset}. {name} keeps {current} when you go back.':
+    'Du probierst gerade {preset}. {name} behält {current}, wenn du zurückgehst.',
+  'You are trying {preset}. {name} does not use it when you go back.':
+    'Du probierst gerade {preset}. {name} benutzt es nicht, wenn du zurückgehst.',
+  'Use for {name}': 'Für {name} verwenden',
 };
