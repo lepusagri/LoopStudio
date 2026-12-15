@@ -1,10 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   GripVertical,
   Hand,
   Headphones,
@@ -158,8 +172,10 @@ export function SoundTool({
   /** A change of preset waiting for the answer to "save the changes?". */
   const [pending, setPending] = useState<(() => void) | null>(null);
   const { phone } = usePhoneLayout();
+  /** Phones and upright tablets: the chain runs downwards and a block opens in place. */
+  const fold = useFoldLayout(phone);
   const [menu, setMenu] = useState<'preset' | 'scene' | null>(null);
-  /** On a phone the place list and a block's settings open as sheets. */
+  /** On a phone the place list opens as a sheet; where blocks fold, whether the chosen one is open. */
   const [bankOpen, setBankOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [renamingScene, setRenamingScene] = useState(false);
@@ -517,6 +533,11 @@ export function SoundTool({
     setSelected(index);
     setEditorOpen(true);
   };
+  /** A tap on a block: where blocks fold, a second tap closes it again (nothing is saved). */
+  const tapBlock = (index: number) => {
+    if (fold && editorOpen && index === chosen) setEditorOpen(false);
+    else select(index);
+  };
   const addEffect = (info: BuiltinInfo) => {
     const at = Math.min(insertAt, base.links.length);
     const links = [...base.links];
@@ -526,6 +547,31 @@ export function SoundTool({
     setAdding(false);
     select(at);
   };
+  /** The chosen block's settings: under the chain, or where blocks fold, inside the opened block. */
+  const editor = link && (
+    <LinkEditor
+      key={`${role}-${chosen}`}
+      index={chosen}
+      link={link}
+      info={fx.infos.find((i) => i.kind === link.kind)}
+      last={chosen === chain.links.length - 1}
+      library={byKind}
+      busy={busy}
+      slider={fold}
+      compact={fold}
+      onChange={(patch) => changeLink(chosen, patch)}
+      own={sceneChanges(scenes, scene, chosen).params}
+      onReset={(id) => setScenes(resetInScene(scenes, scene, chosen, id))}
+      onMove={(by) => move(chosen, by)}
+      onRemove={() => {
+        change({ ...base, links: base.links.filter((_, i) => i !== chosen) });
+        if (scenes) setScenes(removeFromScenes(scenes, chosen));
+        setSelected(Math.max(0, chosen - 1));
+        setEditorOpen(false);
+      }}
+      onChooseFile={(slot) => void chooseFile(chosen, slot, kindOfSlot(slot))}
+    />
+  );
   /** On a phone the place list only moves the shown preset; choosing is done in the row. */
   const mover = role === 'guitar' && phone && bankOpen && preset && (
     <PlaceMover
@@ -556,7 +602,7 @@ export function SoundTool({
     />
   );
   return (
-    <div className="sound-tool">
+    <div className={fold ? 'sound-tool fx-fold' : 'sound-tool'}>
       <div className="sound-columns">
         {phone
           ? mover && (
@@ -802,7 +848,12 @@ export function SoundTool({
             detail={libraryName}
             inputText={input === null ? t('No input') : inputLabel(input)}
             onInputs={onInputs}
-            onSelect={select}
+            onSelect={tapBlock}
+            fold={
+              fold
+                ? { open: link && editorOpen ? chosen : null, editor, onClose: () => setEditorOpen(false) }
+                : undefined
+            }
             onToggle={(index) => changeLink(index, { bypass: !chain.links[index].bypass })}
             onMove={moveTo}
             adding={adding}
@@ -831,38 +882,7 @@ export function SoundTool({
           )}
 
           {link ? (
-            (!phone || editorOpen) && (
-              <div className={phone ? 'fx-editor-sheet' : 'fx-editor-wrap'}>
-                {phone && (
-                  <div className="fx-sheet-head">
-                    <button className="button subtle" onClick={() => setEditorOpen(false)}>
-                      <ChevronLeft size={16} /> {t('Back')}
-                    </button>
-                  </div>
-                )}
-                <LinkEditor
-                  key={`${role}-${chosen}`}
-                  index={chosen}
-                  link={link}
-                  info={fx.infos.find((i) => i.kind === link.kind)}
-                  last={chosen === chain.links.length - 1}
-                  library={byKind}
-                  busy={busy}
-                  slider={phone}
-                  onChange={(patch) => changeLink(chosen, patch)}
-                  own={sceneChanges(scenes, scene, chosen).params}
-                  onReset={(id) => setScenes(resetInScene(scenes, scene, chosen, id))}
-                  onMove={(by) => move(chosen, by)}
-                  onRemove={() => {
-                    change({ ...base, links: base.links.filter((_, i) => i !== chosen) });
-                    if (scenes) setScenes(removeFromScenes(scenes, chosen));
-                    setSelected(Math.max(0, chosen - 1));
-                    setEditorOpen(false);
-                  }}
-                  onChooseFile={(slot) => void chooseFile(chosen, slot, kindOfSlot(slot))}
-                />
-              </div>
-            )
+            !fold && <div className="fx-editor-wrap">{editor}</div>
           ) : (
             <p className="fx-empty">{t('Add effects with “+”, then save the chain as a preset.')}</p>
           )}
@@ -970,6 +990,7 @@ function SignalPath({
   inputText,
   onInputs,
   onSelect,
+  fold,
   onToggle,
   onMove,
   adding,
@@ -989,6 +1010,8 @@ function SignalPath({
   inputText: string;
   onInputs?: () => void;
   onSelect: (index: number) => void;
+  /** Phones and upright tablets: the block `open` unfolds downwards and shows `editor`. */
+  fold?: { open: number | null; editor: ReactNode; onClose: () => void };
   onToggle: (index: number) => void;
   onMove: (from: number, to: number) => void;
   adding: boolean;
@@ -999,6 +1022,15 @@ function SignalPath({
   const path = useRef<HTMLDivElement | null>(null);
   const blocks = useRef<(HTMLDivElement | null)[]>([]);
   const drag = useRef<{ index: number; x: number; y: number; grip: boolean; moved: boolean } | null>(null);
+  /** The opened parts below the blocks, and a swipe on the head of an open block. */
+  const folds = useRef<(FoldDrag | null)[]>([]);
+  const swipe = useRef<number | null>(null);
+  /** A tap on a block; where blocks fold, the tapped block stays put while one above it closes. */
+  const choose = (index: number) => {
+    const block = blocks.current[index];
+    if (fold && block) holdInPlace(block, fold.open !== null && fold.open < index);
+    onSelect(index);
+  };
   const [target, setTarget] = useState<{ from: number; to: number } | null>(null);
   /** On a phone the path runs downwards; there only the handle moves a block, so the page scrolls. */
   const vertical = () => !!path.current && getComputedStyle(path.current).flexDirection === 'column';
@@ -1018,6 +1050,12 @@ function SignalPath({
   const down = (event: PointerEvent<HTMLDivElement>, index: number) => {
     const element = event.target as HTMLElement;
     if (element.closest('.fx-led, .fx-params')) return;
+    if (fold?.open === index && !element.closest('.fx-grip')) {
+      swipe.current = index;
+      folds.current[index]?.grab(event.clientY);
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
     drag.current = {
       index,
       x: event.clientX,
@@ -1028,6 +1066,10 @@ function SignalPath({
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const moveDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (swipe.current !== null) {
+      folds.current[swipe.current]?.follow(event.clientY);
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     if (!d.grip && vertical()) return;
@@ -1036,13 +1078,19 @@ function SignalPath({
     const slot = slotAt(event.clientX, event.clientY);
     setTarget({ from: d.index, to: slot > d.index ? slot - 1 : slot });
   };
-  const up = (index: number) => {
+  const up = (index: number, y: number) => {
+    if (swipe.current !== null) {
+      const swiped = folds.current[swipe.current]?.release(y);
+      swipe.current = null;
+      if (!swiped) choose(index);
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     // A tap on the switch or the settings button is theirs alone: no drag began.
     if (!d) return;
     if (d.moved && target) onMove(target.from, target.to);
-    else onSelect(index);
+    else choose(index);
     setTarget(null);
   };
   return (
@@ -1066,8 +1114,9 @@ function SignalPath({
         if (marked(index)) classes.push('scene-own');
         if (target?.from === index) classes.push('dragging');
         if (target && target.to === index && target.from !== index) classes.push('drop-here');
+        const open = fold?.open === index;
         return (
-          <div key={index} className="fx-slot">
+          <div key={index} className={open ? 'fx-slot open' : 'fx-slot'}>
             <span className="fx-wire" />
             <div
               ref={(element) => {
@@ -1076,20 +1125,23 @@ function SignalPath({
               className={classes.join(' ')}
               role="button"
               tabIndex={0}
-              aria-pressed={index === selected}
+              aria-pressed={fold ? undefined : index === selected}
+              aria-expanded={fold ? open : undefined}
               aria-label={`${index + 1}. ${name}${on ? '' : ` (${t('off')})`}`}
               style={{ ['--fx-color' as string]: cat.color }}
               onPointerDown={(event) => down(event, index)}
               onPointerMove={moveDrag}
-              onPointerUp={() => up(index)}
-              onPointerCancel={() => {
+              onPointerUp={(event) => up(index, event.clientY)}
+              onPointerCancel={(event) => {
+                if (swipe.current !== null) folds.current[swipe.current]?.release(event.clientY);
+                swipe.current = null;
                 drag.current = null;
                 setTarget(null);
               }}
               onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
-                  onSelect(index);
+                  choose(index);
                 }
               }}
             >
@@ -1106,9 +1158,10 @@ function SignalPath({
                 className="fx-params"
                 aria-label={t('Settings of {name}', { name })}
                 title={t('Settings of {name}', { name })}
+                aria-expanded={fold ? open : undefined}
                 onClick={(event) => {
                   event.stopPropagation();
-                  onSelect(index);
+                  choose(index);
                 }}
               >
                 <SlidersHorizontal size={14} />
@@ -1127,6 +1180,18 @@ function SignalPath({
                 <Power size={12} />
               </button>
             </div>
+            {fold && (
+              <FoldBody
+                ref={(handle) => {
+                  folds.current[index] = handle;
+                }}
+                open={open}
+                color={cat.color}
+                onClose={fold.onClose}
+              >
+                {open ? fold.editor : null}
+              </FoldBody>
+            )}
           </div>
         );
       })}
@@ -1157,6 +1222,189 @@ function SignalPath({
     </div>
   );
 }
+
+/** Where the chain runs downwards and a block opens in place: phones, and touch tablets held upright. */
+const UPRIGHT_TOUCH = '(orientation: portrait) and (pointer: coarse)';
+function useFoldLayout(phone: boolean) {
+  const [upright, setUpright] = useState(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.(UPRIGHT_TOUCH).matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.(UPRIGHT_TOUCH);
+    if (!query) return;
+    const update = () => setUpright(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return phone || upright;
+}
+
+/** The element that scrolls `element`: the nearest scrolling parent, else the page. */
+function scrollerOf(element: HTMLElement): Element {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    const overflow = getComputedStyle(parent).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll') && parent.scrollHeight > parent.clientHeight)
+      return parent;
+  }
+  return document.scrollingElement ?? document.documentElement;
+}
+
+/**
+ * Keeps a tapped block where the finger is while a block above it closes, then scrolls just
+ * far enough that the opened part is in view (above the save bar).
+ */
+function holdInPlace(block: HTMLElement, above: boolean) {
+  const scroller = scrollerOf(block);
+  const top = block.getBoundingClientRect().top;
+  const start = performance.now();
+  const step = () => {
+    const shift = block.getBoundingClientRect().top - top;
+    if (above && Math.abs(shift) > 0.5) scroller.scrollBy(0, shift);
+    if (performance.now() - start < FOLD_MS + 60) requestAnimationFrame(step);
+    else {
+      const slot = block.parentElement?.getBoundingClientRect();
+      const box = block.getBoundingClientRect();
+      const room = window.innerHeight - 140;
+      if (slot && slot.bottom > room)
+        scroller.scrollBy({ top: Math.min(slot.bottom - room, box.top - 80), behavior: 'smooth' });
+    }
+  };
+  requestAnimationFrame(step);
+}
+
+const FOLD_MS = 320;
+
+/** What a block's head passes on to its opened part while it is swiped. */
+type FoldDrag = {
+  grab: (y: number) => void;
+  follow: (y: number) => void;
+  /** Ends the swipe; false when the finger hardly moved (a tap). */
+  release: (y: number) => boolean;
+};
+
+/**
+ * The opened part of a block: unfolds downwards in the block's width, and folds up again with
+ * a swipe up on the handle at its foot or on the block's head (it follows the finger and
+ * closes once pushed far or fast enough, otherwise it springs back). Folding saves nothing.
+ */
+const FoldBody = forwardRef<
+  FoldDrag,
+  { open: boolean; color: string; onClose: () => void; children: ReactNode }
+>(function FoldBody({ open, color, onClose, children }, ref) {
+  const body = useRef<HTMLDivElement | null>(null);
+  const [shown, setShown] = useState(open);
+  const [kept, setKept] = useState<ReactNode>(children);
+  if (open && !shown) setShown(true);
+  if (open && kept !== children) setKept(children);
+  const drag = useRef<{ y: number; height: number; lastY: number; lastT: number; speed: number } | null>(
+    null,
+  );
+
+  const settle = () => {
+    const element = body.current;
+    if (!element) return;
+    if (open) element.style.height = 'auto';
+    else setShown(false);
+  };
+  const animate = (from: number, to: number) => {
+    const element = body.current;
+    if (!element) return;
+    element.style.height = `${from}px`;
+    void element.offsetHeight;
+    element.style.height = `${to}px`;
+    // Without motion (reduced motion, or a test) no transition ends.
+    if (
+      getComputedStyle(element)
+        .transitionDuration.split(',')
+        .every((d) => parseFloat(d) === 0)
+    )
+      settle();
+  };
+  useLayoutEffect(() => {
+    const element = body.current;
+    if (!element) return;
+    const now = element.getBoundingClientRect().height;
+    animate(now, open ? element.scrollHeight : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, shown]);
+
+  const grab = (y: number) => {
+    const element = body.current;
+    if (!open || !element) return;
+    const height = element.getBoundingClientRect().height;
+    drag.current = { y, height, lastY: y, lastT: performance.now(), speed: 0 };
+    element.classList.add('dragging');
+    element.style.height = `${height}px`;
+  };
+  const follow = (y: number) => {
+    const d = drag.current;
+    const element = body.current;
+    if (!d || !element) return;
+    const now = performance.now();
+    d.speed = (d.lastY - y) / Math.max(1, now - d.lastT);
+    d.lastY = y;
+    d.lastT = now;
+    const up = d.y - y;
+    // Pushed up it shrinks with the finger; pulled down it gives only a little.
+    const height = up > 0 ? Math.max(0, d.height - up) : d.height + Math.sqrt(-up) * 3;
+    element.style.height = `${height}px`;
+  };
+  const release = (y: number) => {
+    const d = drag.current;
+    const element = body.current;
+    drag.current = null;
+    if (!d || !element) return false;
+    element.classList.remove('dragging');
+    const up = d.y - y;
+    if (Math.abs(up) < 6) {
+      element.style.height = 'auto';
+      return false;
+    }
+    if (up > Math.min(90, d.height * 0.3) || d.speed > 0.45) onClose();
+    else animate(element.getBoundingClientRect().height, d.height);
+    return true;
+  };
+  useImperativeHandle(ref, () => ({ grab, follow, release }));
+
+  if (!shown) return null;
+  return (
+    <div
+      ref={body}
+      className="fx-fold-body"
+      inert={!open}
+      style={{ ['--fx-color' as string]: color }}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === 'height') settle();
+      }}
+    >
+      {open ? children : kept}
+      <div
+        className="fx-fold-tab"
+        role="button"
+        tabIndex={0}
+        aria-label={t('Close settings')}
+        onPointerDown={(event) => {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          grab(event.clientY);
+        }}
+        onPointerMove={(event) => follow(event.clientY)}
+        onPointerUp={(event) => {
+          if (!release(event.clientY)) onClose();
+        }}
+        onPointerCancel={(event) => release(event.clientY)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onClose();
+          }
+        }}
+      >
+        <ChevronUp size={16} aria-hidden="true" />
+        <span>{t('Swipe up to close')}</span>
+      </div>
+    </div>
+  );
+});
 
 /** A rotary control: drag up/down or use the wheel, double-click for the default. */
 function Knob({
@@ -1292,6 +1540,7 @@ function LinkEditor({
   library,
   busy,
   slider,
+  compact,
   onChange,
   own,
   onReset,
@@ -1300,6 +1549,8 @@ function LinkEditor({
   onChooseFile,
 }: {
   slider?: boolean;
+  /** Inside the opened block: the block's head already shows name and switch; moves go up/down. */
+  compact?: boolean;
   index: number;
   link: LinkSpec;
   info: BuiltinInfo | undefined;
@@ -1327,19 +1578,23 @@ function LinkEditor({
   );
   return (
     <section
-      className={on ? 'fx-editor' : 'fx-editor off'}
+      className={['fx-editor', on ? '' : 'off', compact ? 'compact' : ''].filter(Boolean).join(' ')}
       aria-label={name}
       style={{ ['--fx-color' as string]: cat.color }}
     >
       <div className="fx-editor-head">
-        <span className="fx-swatch" />
-        <strong>{name}</strong>
-        <small>
-          {index + 1} · {cat.label}
-        </small>
-        <button className="button subtle" onClick={() => onChange({ bypass: on })}>
-          <Power size={14} /> {on ? t('Switch off') : t('Switch on')}
-        </button>
+        {!compact && (
+          <>
+            <span className="fx-swatch" />
+            <strong>{name}</strong>
+            <small>
+              {index + 1} · {cat.label}
+            </small>
+            <button className="button subtle" onClick={() => onChange({ bypass: on })}>
+              <Power size={14} /> {on ? t('Switch off') : t('Switch on')}
+            </button>
+          </>
+        )}
         <button
           className="icon-button"
           disabled={index === 0}
@@ -1347,7 +1602,7 @@ function LinkEditor({
           title={t('Move earlier')}
           onClick={() => onMove(-1)}
         >
-          <ArrowLeft size={14} />
+          {compact ? <ArrowUp size={14} /> : <ArrowLeft size={14} />}
         </button>
         <button
           className="icon-button"
@@ -1356,10 +1611,10 @@ function LinkEditor({
           title={t('Move later')}
           onClick={() => onMove(1)}
         >
-          <ArrowRight size={14} />
+          {compact ? <ArrowDown size={14} /> : <ArrowRight size={14} />}
         </button>
         <button
-          className="icon-button"
+          className="icon-button fx-editor-remove"
           aria-label={t('Remove {name}', { name })}
           title={t('Remove {name}', { name })}
           onClick={onRemove}

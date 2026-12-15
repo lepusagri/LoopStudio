@@ -962,35 +962,35 @@
   width: 44px;
   height: 40px;
 }
-.phone .fx-path {
+.fx-fold .fx-path {
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: stretch;
   row-gap: 0;
   padding: 12px;
 }
-.phone .fx-slot {
+.fx-fold .fx-slot {
   flex-direction: column;
   align-items: stretch;
 }
-.phone .fx-wire {
+.fx-fold .fx-wire {
   width: 2px;
   height: 8px;
   margin-left: 24px;
 }
-.phone .fx-node {
+.fx-fold .fx-node {
   flex-direction: row;
   justify-content: space-between;
   min-height: 44px;
   padding: 6px 12px;
 }
-.phone .fx-in small {
+.fx-fold .fx-in small {
   max-width: none;
 }
-.phone .fx-add {
+.fx-fold .fx-add {
   width: 100%;
 }
-.phone .fx-block {
+.fx-fold .fx-block {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px 44px 32px;
   column-gap: 6px;
@@ -1004,17 +1004,17 @@
   cursor: pointer;
   touch-action: pan-y;
 }
-.phone .fx-block.selected {
+.fx-fold .fx-block.selected {
   border-color: var(--border);
   background: var(--raised);
 }
-.phone .fx-block.scene-own {
+.fx-fold .fx-block.scene-own {
   border-color: var(--scene-color);
 }
-.phone .fx-block.drop-here {
+.fx-fold .fx-block.drop-here {
   box-shadow: 0 -4px 0 -1px var(--accent-2);
 }
-.phone .fx-stripe {
+.fx-fold .fx-stripe {
   position: absolute;
   top: 8px;
   bottom: 8px;
@@ -1022,17 +1022,17 @@
   width: 4px;
   height: auto;
 }
-.phone .fx-block > small,
-.phone .fx-block > strong,
-.phone .fx-detail,
-.phone .fx-scene-note {
+.fx-fold .fx-block > small,
+.fx-fold .fx-block > strong,
+.fx-fold .fx-detail,
+.fx-fold .fx-scene-note {
   grid-column: 1;
 }
-.phone .fx-block > strong {
+.fx-fold .fx-block > strong {
   font-size: 15px;
 }
-.phone .fx-params,
-.phone .fx-led {
+.fx-fold .fx-params,
+.fx-fold .fx-led {
   position: static;
   grid-column: 3;
   grid-row: 1 / span 4;
@@ -1040,10 +1040,10 @@
   height: 36px;
   justify-self: center;
 }
-.phone .fx-params {
+.fx-fold .fx-params {
   grid-column: 2;
 }
-.phone .fx-grip {
+.fx-fold .fx-grip {
   display: grid;
   grid-column: 4;
   grid-row: 1 / span 4;
@@ -1053,35 +1053,87 @@
   cursor: grab;
   touch-action: none;
 }
-.phone .fx-scene-dot {
+.fx-fold .fx-scene-dot {
   display: none;
 }
-.phone .fx-out input[type='number'] {
+.fx-fold .fx-out input[type='number'] {
   height: 40px;
 }
-.phone .fx-editor-sheet {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
-  z-index: 40;
-  overflow-y: auto;
-  padding: calc(env(safe-area-inset-top, 0px) + 8px) 0 80px;
-  background: var(--panel);
+/* Phones and upright tablets: the chosen block unfolds downwards with its settings. */
+.fx-fold .fx-slot.open .fx-block {
+  border-color: color-mix(in srgb, var(--fx-color) 70%, var(--border-strong));
+  background: var(--hover);
+  touch-action: none;
 }
-.phone .fx-editor-sheet > .fx-sheet-head {
-  padding: 0 12px;
+.fx-fold .fx-block:has(+ .fx-fold-body) {
+  border-bottom-color: transparent;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
-.phone .fx-editor-sheet .fx-editor {
-  padding: 12px 14px;
+.fx-fold .fx-slot.open .fx-params {
+  border-color: var(--fx-color);
+  background: color-mix(in srgb, var(--fx-color) 14%, var(--panel));
+  color: var(--fx-color);
+}
+.fx-fold-body {
+  height: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--fx-color) 70%, var(--border-strong));
   border-top: 0;
+  border-radius: 0 0 12px 12px;
+  background: var(--hover);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+  transition: height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.phone .fx-editor-head .button,
-.phone .fx-editor-head .icon-button {
+.fx-fold-body.dragging {
+  transition: none;
+}
+.fx-fold-body .fx-editor {
+  gap: 10px;
+  padding: 10px 12px 0 16px;
+  border-top: 1px solid var(--border);
+}
+.fx-editor.compact .fx-editor-remove {
+  margin-left: auto;
+}
+.fx-fold-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 8px 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fx-fold-tab::before {
+  content: '';
+  width: 44px;
+  height: 5px;
+  margin-bottom: 2px;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+.fx-fold-body.dragging .fx-fold-tab::before {
+  background: var(--fx-color);
+}
+.fx-fold-tab:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-fold-body {
+    transition: none;
+  }
+}
+.fx-fold .fx-editor-head .button,
+.fx-fold .fx-editor-head .icon-button {
   min-height: 44px;
 }
-.phone .fx-editor-head .icon-button {
+.fx-fold .fx-editor-head .icon-button {
   width: 44px;
 }
 .phone .fx-savebar {
