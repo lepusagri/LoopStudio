@@ -1,7 +1,9 @@
 //! The plugins built into LoopStudio. They run the same on every device.
 
 mod cabinet;
+mod chorus;
 mod compressor;
+mod delay;
 mod eq;
 mod gate;
 mod nam;
@@ -31,6 +33,8 @@ pub fn create(kind: &str) -> Option<Box<dyn Plugin>> {
         cabinet::KIND => Box::new(cabinet::Cabinet::default()),
         eq::KIND => Box::new(eq::Eq::default()),
         compressor::KIND => Box::new(compressor::Compressor::default()),
+        chorus::KIND => Box::new(chorus::Chorus::default()),
+        delay::KIND => Box::new(delay::Delay::default()),
         reverb::KIND => Box::new(reverb::Reverb::default()),
         _ => return None,
     })
@@ -87,6 +91,20 @@ pub fn list() -> Vec<BuiltinInfo> {
             name: "Compressor",
             stereo: false,
             params: compressor::PARAMS,
+            files: &[],
+        },
+        BuiltinInfo {
+            kind: chorus::KIND,
+            name: "Chorus",
+            stereo: true,
+            params: chorus::PARAMS,
+            files: &[],
+        },
+        BuiltinInfo {
+            kind: delay::KIND,
+            name: "Delay",
+            stereo: true,
+            params: delay::PARAMS,
             files: &[],
         },
         BuiltinInfo {

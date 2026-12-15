@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GripVertical,
+  Hand,
   Headphones,
   ListOrdered,
   MoreHorizontal,
@@ -43,6 +44,7 @@ import {
   type Role,
 } from './sound';
 import { inputName } from './nativeAudio';
+import { createTapper } from './tapTempo';
 import {
   applyScene,
   clearScene,
@@ -105,6 +107,10 @@ function category(kind: string): { label: string; color: string } {
       return { label: t('Cabinet'), color: '#c9a46b' };
     case 'eq':
       return { label: t('EQ'), color: '#2dd4bf' };
+    case 'chorus':
+      return { label: t('Modulation'), color: '#60a5fa' };
+    case 'delay':
+      return { label: t('Delay'), color: '#34d399' };
     case 'reverb':
       return { label: t('Reverb'), color: '#a78bfa' };
     case 'pitch':
@@ -1421,6 +1427,8 @@ function LinkEditor({
                 ))}
               </div>
             );
+          if (link.kind === 'delay' && param.id === 'time')
+            return <TapButton key={param.id} onTime={(ms) => setParam(param.id, ms)} />;
           if (link.kind === 'pitch' && param.id === 'mode')
             return (
               <div key={param.id} className="sound-segments" role="radiogroup" aria-label={t('Mode')}>
@@ -1494,6 +1502,23 @@ function LinkEditor({
         </div>
       )}
     </section>
+  );
+}
+
+/** Tap tempo for a delay: from the second tap on, sets the time to the beat tapped. */
+function TapButton({ onTime }: { onTime: (ms: number) => void }) {
+  const tapper = useRef(createTapper());
+  return (
+    <button
+      className="button subtle small"
+      title={t('Tap the beat at least twice: sets the delay time')}
+      onClick={() => {
+        const ms = tapper.current();
+        if (ms) onTime(ms);
+      }}
+    >
+      <Hand size={13} /> {t('Tap')}
+    </button>
   );
 }
 
