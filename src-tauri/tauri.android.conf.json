@@ -1,6 +1,6 @@
 {
   "productName": "LoopStudio Android Preview",
   "identifier": "local.loopstudio.preview",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "bundle": { "active": false }
 }
