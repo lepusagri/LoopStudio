@@ -2720,11 +2720,6 @@ function App() {
                                   onClick: () => setPracticeMode(false),
                                 },
                               ]),
-                          {
-                            icon: <Plus size={22} />,
-                            label: project ? t('Switch project') : t('Open file'),
-                            onClick: () => void chooseMedia(),
-                          },
                         ],
                   },
                 ]
