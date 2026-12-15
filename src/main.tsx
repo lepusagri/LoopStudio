@@ -1026,6 +1026,7 @@ function App() {
     if (action === 'nextScene' || action === 'previousScene')
       return sound.stepScene(action === 'nextScene' ? 1 : -1);
     if (action === 'guitarEffects') return sound.toggleBypass('guitar');
+    if (action === 'tapDelay') return sound.tapDelay();
     if (action === 'previousSong' || action === 'nextSong') {
       // A device following the master moves with the master's songs.
       if (band.role === 'slave') return;

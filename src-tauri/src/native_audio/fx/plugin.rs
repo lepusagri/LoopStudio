@@ -72,3 +72,11 @@ pub trait Plugin: Send {
 pub fn db_to_gain(db: f64) -> f64 {
     10f64.powf(db / 20.0)
 }
+
+/// Gentle saturation like a tape or bucket-brigade stage: about linear for small signals,
+/// rounding off towards ±1 (a rational fit of tanh, without allocation or table).
+#[inline]
+pub fn soft_clip(x: f32) -> f32 {
+    let x = x.clamp(-3.0, 3.0);
+    x * (27.0 + x * x) / (27.0 + 9.0 * x * x)
+}

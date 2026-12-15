@@ -1460,6 +1460,17 @@ export const de: Record<string, string> = {
   Mix: 'Mischung',
   'Room size': 'Raumgröße',
   Damping: 'Dämpfung',
+  Chorus: 'Chorus',
+  Delay: 'Delay',
+  Modulation: 'Modulation',
+  Rate: 'Geschwindigkeit',
+  Depth: 'Tiefe',
+  Time: 'Zeit',
+  Feedback: 'Wiederholungen',
+  Tone: 'Klang',
+  'Ping-pong': 'Ping-Pong',
+  'Tap the beat at least twice: sets the delay time':
+    'Mindestens zweimal im Takt tippen: setzt die Delay-Zeit',
   Off: 'Aus',
   'Hear this input live through its chain': 'Diesen Eingang live durch seine Kette hören',
   'Switch off direct monitoring on the interface, or you hear yourself twice.':
@@ -1750,6 +1761,7 @@ export const de: Record<string, string> = {
   'Next scene': 'Nächste Szene',
   'Previous scene': 'Vorige Szene',
   'Guitar effects on / off': 'Gitarren-Effekte an / aus',
+  'Tap tempo (delay)': 'Tap-Tempo (Delay)',
   // Export and import of projects and setlists
   'Checking the file …': 'Datei wird geprüft …',
   Export: 'Export',

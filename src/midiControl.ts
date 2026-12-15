@@ -29,7 +29,8 @@ export type MidiAction =
   | 'nextPreset'
   | 'previousScene'
   | 'nextScene'
-  | 'guitarEffects';
+  | 'guitarEffects'
+  | 'tapDelay';
 
 /** Labels are English source texts for t(). */
 export const MIDI_ACTIONS: { id: MidiAction; label: string }[] = [
@@ -55,6 +56,7 @@ export const MIDI_ACTIONS: { id: MidiAction; label: string }[] = [
   { id: 'nextScene', label: 'Next scene' },
   { id: 'previousScene', label: 'Previous scene' },
   { id: 'guitarEffects', label: 'Guitar effects on / off' },
+  { id: 'tapDelay', label: 'Tap tempo (delay)' },
 ];
 
 /** A note, a controller (CC) or a program change, on a channel from 1 to 16. */

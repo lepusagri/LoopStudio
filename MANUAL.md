@@ -403,6 +403,13 @@ Der Bereich **Klang** in der Seitenleiste zeigt Effektketten als **Signalweg** v
 - **Amp**: Amp-Modelle im NAM-Format (`.nam`, A1 und A2), Full oder Lite
 - **Cabinet**: Impulsantworten (`.wav`)
 - **EQ** und **Hall**
+- **Modulation**: Chorus (Geschwindigkeit, Tiefe, Mischung), etwas dunkler und leicht gesättigt
+  wie ein Eimerketten-Pedal
+- **Delay**: Zeit 20–2000 ms, Wiederholungen, Mischung, Klang (wie dunkel die Wiederholungen
+  werden), Modulation (leichtes Leiern wie beim Bandecho) und Ping-Pong. Mit **Tippen** gibst du
+  die Zeit im Takt vor (mindestens zweimal tippen). Per MIDI geht das mit der Aktion
+  **Tap-Tempo (Delay)**: Sie setzt alle Delays der Gitarrenkette für den aktuellen Song, ohne das
+  Preset zu ändern.
 
 Mit **+** fügst du Blöcke hinzu, ziehst sie in die gewünschte Reihenfolge und schaltest sie an oder
 aus. Ausgeschaltete Blöcke kosten keine Rechenzeit. **Speichern** bzw. **Speichern unter …** legt
