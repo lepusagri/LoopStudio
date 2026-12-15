@@ -194,7 +194,8 @@ export function SoundTool({
   const chain = applyScene(base, scenes, scene);
   const dirty = !!drafts[role] || !!ownScenes;
 
-  // The practice room hears the chain being edited, or a scene chosen, while this page is open.
+  // While this page is open the practice room hears the chain shown here (saved or not); the
+  // preset of the song or loop holds again only when the page is left. Saving keeps it.
   const previews = useMemo(() => {
     const out: Partial<Record<Role, ChainSpec | null>> = {};
     for (const r of ROLES) {
@@ -205,10 +206,7 @@ export function SoundTool({
         continue;
       }
       const own = sceneDrafts[r];
-      const edited = !!drafts[r] || !!own || (!!stored && n > 1);
-      out[r] = edited
-        ? applyScene(drafts[r] ?? stored?.chain ?? empty, own ? own.scenes : stored?.scenes, n)
-        : null;
+      out[r] = applyScene(drafts[r] ?? stored?.chain ?? empty, own ? own.scenes : stored?.scenes, n);
     }
     return out;
   }, [fx.presets, presetId, drafts, sceneDrafts, sceneNo, comparing, dirty, role]);

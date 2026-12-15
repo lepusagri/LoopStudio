@@ -694,8 +694,11 @@ function App() {
     [midiLearn, setMidiLearn] = useState<MidiAction | null>(null),
     [midiLast, setMidiLast] = useState<MidiTrigger | null>(null);
   const loopSounds = useMemo(() => loops.map((loop) => loop.sound), [loops]);
+  // Without a song the Sound page opens an engine of its own once monitoring is switched on.
+  const idleEngineAllowed = audioSettings.mode !== 'browser' && isTauri() && !webClient && !media;
   const sound = useSound({
     engine: nativeEngine,
+    idleEngine: idleEngineAllowed && area === 'sound',
     loopSound: selectedLoop?.sound,
     loopSounds,
     projectSound,
@@ -3446,7 +3449,7 @@ function App() {
         <SoundPage
           onTuner={tunerAvailable ? () => setTunerOpen(true) : undefined}
           monitor={sound.monitor}
-          onMonitor={nativeEngine ? sound.toggleMonitor : undefined}
+          onMonitor={nativeEngine || idleEngineAllowed ? sound.toggleMonitor : undefined}
           onInputs={() => {
             settingsOpenAt('recording');
             showSettings();

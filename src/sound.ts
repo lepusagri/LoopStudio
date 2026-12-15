@@ -14,6 +14,7 @@ import {
   type Scene,
 } from './presetBank';
 import { createTapper, withDelayTime } from './tapTempo';
+import { useIdleEngine } from './useIdleEngine';
 
 /**
  * Effects: presets and the library of amp models and impulse responses (Rust:
@@ -387,7 +388,8 @@ export function useFx() {
  * to the native engine (takes run through the chain of their input).
  */
 export function useSound({
-  engine,
+  engine: songEngine,
+  idleEngine = false,
   loopSound,
   loopSounds,
   projectSound,
@@ -396,7 +398,10 @@ export function useSound({
   keepAcrossLoops,
   onError,
 }: {
+  /** The open song's native engine. */
   engine: NativeEngine | null;
+  /** Without a song's engine: whether monitoring may open an engine of its own (no song). */
+  idleEngine?: boolean;
   loopSound: LoopSound | undefined;
   /** The sounds of all the song's loops, to have their chains ready. */
   loopSounds: (LoopSound | undefined)[];
@@ -409,6 +414,11 @@ export function useSound({
   onError: (message: string) => void;
 }) {
   const fx = useFx();
+  // Monitoring starts off with every song: hearing yourself is switched on deliberately.
+  const [monitor, setMonitor] = useState<Partial<Record<Role, boolean>>>({});
+  const monitorWanted = ROLES.some((role) => monitor[role]);
+  const idle = useIdleEngine(!songEngine && idleEngine && monitorWanted, onError);
+  const engine = songEngine ?? idle;
   const [bypass, setBypass] = useState<Partial<Record<Role, boolean>>>({});
   const [preview, setPreview] = useState<Partial<Record<Role, ChainSpec | null>>>({});
   useEffect(() => {
@@ -492,8 +502,6 @@ export function useSound({
     engine?.prepareFx(ready).catch(() => undefined);
   }, [engine, ready]);
   const toggleBypass = useCallback((role: Role) => setBypass((old) => ({ ...old, [role]: !old[role] })), []);
-  // Monitoring starts off with every song: hearing yourself is switched on deliberately.
-  const [monitor, setMonitor] = useState<Partial<Record<Role, boolean>>>({});
   const monitored = useMemo(() => monitorInputs(monitor, fx.inputs), [monitor, fx.inputs]);
   useEffect(() => {
     if (!engine) return;
