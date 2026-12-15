@@ -98,12 +98,7 @@ export const de: Record<string, string> = {
   Recording: 'Aufnahme',
   'Inputs for takes and live monitoring.': 'Eingänge für Takes und Live-Mithören.',
   'Assign foot switches and controllers.': 'Fußschalter und Controller zuweisen.',
-  'Playing together': 'Zusammenspielen',
-  'Pair tablets in the WLAN as master and slaves.': 'Tablets im WLAN als Master und Slaves koppeln.',
-  'Practise in a browser with the projects of this device.':
-    'Mit den Projekten dieses Geräts im Browser üben.',
   'Jam over the network': 'Jam über das Netz',
-  'Rehearsals and lessons over JackTrip.': 'Proben und Unterricht über JackTrip.',
   Analysis: 'Analyse',
   'Models and detection': 'Modelle und Erkennung',
   'Models for note detection and stem separation.': 'Modelle für Notenerkennung und Spurtrennung.',
@@ -469,7 +464,6 @@ export const de: Record<string, string> = {
   'Guitar practice studio': 'Gitarren-Übungsstudio',
   'Practice sessions could not be saved. Please check disk space and permissions.':
     'Übungen konnten nicht gespeichert werden. Bitte Speicherplatz und Berechtigungen prüfen.',
-  'Practice view': 'Übungsansicht',
   Prepare: 'Vorbereiten',
   'Preparing recognition …': 'Erkennung wird vorbereitet …',
   'Preparing the analysis …': 'Analyse vorbereiten …',
@@ -610,7 +604,6 @@ export const de: Record<string, string> = {
   'String / fret': 'Saite / Bund',
   'String, fret and pitch do not match.': 'Saite, Bund und Tonhöhe passen nicht zusammen.',
   'Suggestion: {bpm} BPM': 'Vorschlag: {bpm} BPM',
-  'Switch project': 'Projekt wechseln',
   'Tab and notation tools': 'Tab- und Notenwerkzeuge',
   'Tab clip {n}': 'Tab-Ausschnitt {n}',
   Tablature: 'Tabulatur',
@@ -1478,8 +1471,8 @@ export const de: Record<string, string> = {
   'Recording and monitoring need the microphone. Please allow it for LoopStudio in the Android settings (Apps → LoopStudio → Permissions).':
     'Aufnehmen und Mithören brauchen das Mikrofon. Bitte erlaube es für LoopStudio in den Android-Einstellungen (Apps → LoopStudio → Berechtigungen).',
   'Practise with LoopStudio': 'Mit LoopStudio üben',
-  'Enter the code shown on the master under Global settings → Web access, or scan its QR code.':
-    'Gib den Code ein, den der Master unter Globale Einstellungen → Web-Zugang zeigt, oder scanne dort den QR-Code.',
+  'Enter the code shown on the master under Connect → Practise in a browser, or scan its QR code.':
+    'Gib den Code ein, den der Master unter Verbinden → Im Browser üben zeigt, oder scanne seinen QR-Code.',
   Code: 'Code',
   'Joining …': 'Trete bei …',
   Master: 'Master',
@@ -1493,8 +1486,8 @@ export const de: Record<string, string> = {
   'Browsers: {count}': 'Browser: {count}',
   'Web access is not running.': 'Der Web-Zugang läuft nicht.',
   'Web access could not be started: {reason}': 'Der Web-Zugang konnte nicht starten: {reason}',
-  'Tablets with LoopStudio join under Band session in the settings or find the master by themselves.':
-    'Tablets mit LoopStudio treten unter Band-Session in den Einstellungen bei oder finden den Master von selbst.',
+  'Tablets with LoopStudio join under Connect → Band session or find the master by themselves.':
+    'Tablets mit LoopStudio treten unter Verbinden → Band-Session bei oder finden den Master von selbst.',
   'PRACTICE SETTINGS STAY IN THIS BROWSER': 'ÜBUNGSEINSTELLUNGEN BLEIBEN IN DIESEM BROWSER',
   'FROM THE MASTER': 'VOM MASTER',
   'Choose a song to practise.': 'Wähle einen Song zum Üben.',
@@ -2050,7 +2043,6 @@ export const de: Record<string, string> = {
   'Choose this passage and fetch the result': 'Diesen Abschnitt wählen und das Ergebnis abholen',
   'Computed on {name}. The recording is sent there once; you can keep practising meanwhile.':
     'Gerechnet wird auf {name}. Die Aufnahme wird einmal dorthin gesendet; du kannst währenddessen weiter üben.',
-  'Pair this device with LoopStudio on your PC.': 'Dieses Gerät mit LoopStudio auf deinem PC koppeln.',
   'Device code': 'Gerätecode',
   'Enter this code only on your own devices. It is not the code for web access.':
     'Diesen Code nur auf eigenen Geräten eingeben. Er ist ein anderer als der Code für den Web-Zugang.',
@@ -2077,7 +2069,6 @@ export const de: Record<string, string> = {
   'PC not in the list? Enter its address': 'PC nicht in der Liste? Adresse eingeben',
   'Choose a PC or enter its address.': 'Bitte einen PC wählen oder seine Adresse eingeben.',
   'Enter the device code shown on the PC.': 'Bitte den Gerätecode eingeben, den der PC anzeigt.',
-  'Own tablets and phones connect to this PC.': 'Eigene Tablets und Handys verbinden sich mit diesem PC.',
   'Your own tablets and phones connect to this PC, have tracks separated and notes detected here and keep their projects in sync with it.':
     'Deine eigenen Tablets und Handys verbinden sich mit diesem PC, lassen hier Spuren trennen und Noten erkennen und gleichen ihre Projekte mit ihm ab.',
   'Project sync': 'Projektabgleich',
@@ -2116,7 +2107,7 @@ export const de: Record<string, string> = {
   'Synced with the PC': 'Mit dem PC abgeglichen',
   PC: 'PC',
   'Edit the effect chain of this loop': 'Effektkette dieses Loops bearbeiten',
-  'Audio, MIDI, analysis, home service': 'Audio, MIDI, Analyse, Heimdienst',
+  'Audio, MIDI and analysis': 'Audio, MIDI und Analyse',
   'Song “{name}”': 'Song „{name}“',
   'This is the sound {name} uses now. You hear changes right away.':
     'Das ist der Klang, den {name} gerade benutzt. Änderungen hörst du sofort.',
@@ -2125,4 +2116,36 @@ export const de: Record<string, string> = {
   'You are trying {preset}. {name} does not use it when you go back.':
     'Du probierst gerade {preset}. {name} benutzt es nicht, wenn du zurückgehst.',
   'Use for {name}': 'Für {name} verwenden',
+  'Running as master · {count} devices': 'Läuft als Master · {count} Geräte',
+  'Following a master': 'Folgt einem Master',
+  'Rehearse with your band, or let your own devices work together.':
+    'Probe mit deiner Band oder lass deine eigenen Geräte zusammenarbeiten.',
+  'With the band': 'Mit der Band',
+  'Rehearse together, in the same room or over the internet.':
+    'Gemeinsam proben, im selben Raum oder übers Internet.',
+  'All tablets in the rehearsal room play along. This device sets song, tempo and loop.':
+    'Alle Tablets im Proberaum spielen mit. Dieses Gerät bestimmt Song, Tempo und Loop.',
+  'Join a master and more': 'Einem Master beitreten und mehr',
+  'Play together with band mates or your teacher over the internet (JackTrip).':
+    'Mit Bandkollegen oder deinem Lehrer übers Internet zusammenspielen (JackTrip).',
+  'With your devices': 'Mit deinen Geräten',
+  'PC, tablet, phone and browser work together.': 'PC, Tablet, Handy und Browser arbeiten zusammen.',
+  'Your PC does the heavy work (separating tracks, detecting notes) and keeps your projects in sync.':
+    'Dein PC übernimmt die schwere Arbeit (Spuren trennen, Noten erkennen) und hält deine Projekte abgeglichen.',
+  'Your own tablets and phones send heavy work to this PC and keep their projects in sync with it.':
+    'Deine eigenen Tablets und Handys geben schwere Arbeit an diesen PC ab und gleichen ihre Projekte mit ihm ab.',
+  'Practise in a browser': 'Im Browser üben',
+  'Other devices practise with your projects in a browser, without the app: scan the QR code.':
+    'Andere Geräte üben mit deinen Projekten im Browser, ohne App: QR-Code scannen.',
+  Hide: 'Ausblenden',
+  Open: 'Öffnen',
+  '{count} running': '{count} aktiv',
+  'Band session, jam, PC and browsers': 'Band-Session, Jam, PC und Browser',
+  'Running as master': 'Läuft als Master',
+  'All tablets in the rehearsal room play along': 'Alle Tablets im Proberaum spielen mit',
+  Running: 'Läuft',
+  'Play together over the internet': 'Übers Internet zusammenspielen',
+  'Heavy work on the PC, projects in sync': 'Schwere Arbeit am PC, Projekte abgeglichen',
+  'Other devices practise without the app': 'Andere Geräte üben ohne App',
+  Practise: 'Üben',
 };

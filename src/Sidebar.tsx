@@ -3,11 +3,13 @@ import {
   AudioWaveform,
   FolderOpen,
   HelpCircle,
+  Link2,
   Music2,
   Repeat2,
   Settings,
   SlidersHorizontal,
   Trash2,
+  Wrench,
 } from 'lucide-react';
 import { formatTime, type Loop } from './music';
 import { practiceSummary } from './loopPractice';
@@ -16,7 +18,7 @@ import { LANGUAGES, setLanguage, t, useLanguage, type Language } from './i18n';
 import { webClient } from './platform';
 import { BrandLogo } from './BrandLogo';
 
-export type Area = 'projects' | 'studio' | 'tools' | 'sound' | 'settings';
+export type Area = 'projects' | 'studio' | 'tools' | 'sound' | 'connect' | 'settings';
 /** A section of the editor, chosen as a sub-item of "Editor". */
 export type EditorSectionItem<T extends string = string> = { id: T; label: string; badge?: string };
 type Props = {
@@ -29,6 +31,12 @@ type Props = {
   /** Absent where the native audio engine is missing: then there is no Sound page. */
   onSound?: () => void;
   onSettings: () => void;
+  /** Band session, jam, PC and browsers; absent in a browser. */
+  onConnect?: () => void;
+  /** How many connections run now, shown as a dot with the number. */
+  connected?: number;
+  /** A song is open on a PC: only a narrow bar of symbols, the settings at the bottom. */
+  slim?: boolean;
   onChooseLoop: (loop: Loop) => void;
   onDeleteLoop: (id: string) => void;
   /** False for loops that cannot be deleted here (in a browser: the master's loops). */
@@ -49,6 +57,9 @@ export function Sidebar({
   onTools,
   onSound,
   onSettings,
+  onConnect,
+  connected = 0,
+  slim = false,
   onChooseLoop,
   onDeleteLoop,
   canDelete = () => true,
@@ -58,6 +69,55 @@ export function Sidebar({
   onSection,
 }: Props) {
   const language = useLanguage();
+  const connectBadge = connected > 0 && (
+    <span className="nav-live" aria-label={t('{count} running', { count: connected })}>
+      {connected}
+    </span>
+  );
+  if (slim) {
+    const item = (
+      here: boolean,
+      label: string,
+      icon: React.ReactNode,
+      onClick: () => void,
+      extra?: React.ReactNode,
+      short = label,
+    ) => (
+      <button
+        className={`slim-item ${here ? 'here' : ''}`}
+        title={label}
+        aria-label={label}
+        onClick={onClick}
+      >
+        {icon}
+        <span>{short}</span>
+        {extra}
+      </button>
+    );
+    return (
+      <aside className="sidebar slim">
+        <span className="brand-icon">
+          <BrandLogo />
+        </span>
+        {item(area === 'projects', t('Projects'), <FolderOpen size={20} />, onProjects)}
+        {item(area === 'studio', t('Song'), <Music2 size={20} />, onStudio)}
+        {!webClient && item(area === 'tools', t('Tools'), <Wrench size={20} />, onTools)}
+        {!webClient && onSound && item(area === 'sound', t('Sound'), <AudioWaveform size={20} />, onSound)}
+        {onConnect && item(area === 'connect', t('Connect'), <Link2 size={20} />, onConnect, connectBadge)}
+        <span className="slim-gap" />
+        {item(false, t('Help & shortcuts'), <HelpCircle size={20} />, onHelp, undefined, t('Help'))}
+        {!webClient &&
+          item(
+            area === 'settings',
+            t('Global settings'),
+            <Settings size={20} />,
+            onSettings,
+            undefined,
+            t('Settings'),
+          )}
+      </aside>
+    );
+  }
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -116,6 +176,16 @@ export function Sidebar({
               onClick={onSound}
             >
               <AudioWaveform size={18} /> {t('Sound')} {area === 'sound' && <span className="nav-dot" />}
+            </button>
+          )}
+          {onConnect && (
+            <button
+              className={area === 'connect' ? 'nav-active' : 'nav-button'}
+              title={t('Band session, jam, PC and browsers')}
+              onClick={onConnect}
+            >
+              <Link2 size={18} /> {t('Connect')} {connectBadge}
+              {area === 'connect' && <span className="nav-dot" />}
             </button>
           )}
           <button

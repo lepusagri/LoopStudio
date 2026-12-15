@@ -7,21 +7,18 @@ import { webClient } from './platform';
 import { t } from './i18n';
 
 /**
- * Makes this device the master in one tap, without the global settings: starts the band session
- * hub and web access for browsers. While it runs, the button shows how many devices follow and
- * opens a window with the join code and "Stop master".
+ * The master of a band session: starts the band hub and web access for browsers together, and
+ * keeps the join details (code, QR, addresses) up to date while it runs.
  */
-export function MasterButton({ onError }: { onError: (message: string) => void }) {
+export function useMaster(onError: (message: string) => void) {
   const band = useBandSession();
   const [web, setWeb] = useState<WebAccessInfo | null>(null);
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [address, setAddress] = useState('');
   const master = band.role === 'master';
   const previous = useRef(band.role);
 
   // Web access follows the master, unless it is switched on in the settings anyway. This also
-  // covers a master stopped in the settings.
+  // covers a master stopped elsewhere.
   useEffect(() => {
     if (previous.current === 'master' && band.role !== 'master' && !webAccessWanted())
       void invoke('web_access_stop').catch(() => {});
@@ -43,8 +40,6 @@ export function MasterButton({ onError }: { onError: (message: string) => void }
     };
   }, [master]);
 
-  if (webClient || !isTauri() || band.role === 'slave') return null;
-
   async function start() {
     setBusy(true);
     try {
@@ -65,14 +60,80 @@ export function MasterButton({ onError }: { onError: (message: string) => void }
   }
   async function stop() {
     setBusy(true);
-    setOpen(false);
     await stopMaster();
     setBusy(false);
   }
-
   const devices = band.host?.peers.filter((p) => p.address !== '127.0.0.1').length ?? 0;
   const browsers = activeBrowsers(web).length;
+  return { band, master, web, busy, start, stop, devices, browsers };
+}
+export type MasterState = ReturnType<typeof useMaster>;
+
+/** While this device is the master: who follows, the QR code and code to join, and "Stop master". */
+export function MasterJoin({ state, onStop }: { state: MasterState; onStop?: () => void }) {
+  const [address, setAddress] = useState('');
+  const { web, devices, browsers, busy } = state;
   const shownAddress = web?.addresses.includes(address) ? address : (web?.addresses[0] ?? '');
+  return (
+    <div className="master-join">
+      <p>
+        {t('Tablets with LoopStudio: {count}', { count: devices })} ·{' '}
+        {t('Browsers: {count}', { count: browsers })}
+      </p>
+      {web?.running && shownAddress ? (
+        <div className="web-join-box">
+          <QrCode text={joinUrl(web, shownAddress)} />
+          <div>
+            <p className="analysis-hint">{t('Scan to open LoopStudio in a browser')}</p>
+            <strong className="web-address">
+              {shownAddress}:{web.port}
+            </strong>
+            {web.addresses.length > 1 && (
+              <select
+                aria-label={t('Network address')}
+                value={shownAddress}
+                onChange={(event) => setAddress(event.target.value)}
+              >
+                {web.addresses.map((item) => (
+                  <option key={item}>{item}</option>
+                ))}
+              </select>
+            )}
+            <p className="web-code">
+              {t('Code')} <strong>{web.code}</strong>
+            </p>
+          </div>
+        </div>
+      ) : (
+        <p className="analysis-hint">{t('Web access is not running.')}</p>
+      )}
+      <p className="analysis-hint">
+        {t('Tablets with LoopStudio join under Connect → Band session or find the master by themselves.')}
+      </p>
+      <button
+        className="button subtle"
+        disabled={busy}
+        onClick={() => {
+          onStop?.();
+          void state.stop();
+        }}
+      >
+        {t('Stop master')}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Makes this device the master in one tap: starts the band session hub and web access for
+ * browsers. While it runs, the button shows how many devices follow and opens a window with the
+ * join code and "Stop master".
+ */
+export function MasterButton({ onError }: { onError: (message: string) => void }) {
+  const state = useMaster(onError);
+  const [open, setOpen] = useState(false);
+  const { band, master, busy, devices, browsers } = state;
+  if (webClient || !isTauri() || band.role === 'slave') return null;
   return (
     <>
       <button
@@ -85,7 +146,7 @@ export function MasterButton({ onError }: { onError: (message: string) => void }
             : t('Make this device the master: tablets and browsers in the WLAN can follow it.')
         }
         aria-label={master ? t('Master · {count} devices', { count: devices + browsers }) : t('Master')}
-        onClick={() => (master ? setOpen(true) : void start())}
+        onClick={() => (master ? setOpen(true) : void state.start())}
       >
         <RadioTower size={16} />{' '}
         <span className="master-label">
@@ -109,45 +170,7 @@ export function MasterButton({ onError }: { onError: (message: string) => void }
               <X size={18} />
             </button>
             <h2>{t('This device is the master')}</h2>
-            <p>
-              {t('Tablets with LoopStudio: {count}', { count: devices })} ·{' '}
-              {t('Browsers: {count}', { count: browsers })}
-            </p>
-            {web?.running && shownAddress ? (
-              <div className="web-join-box">
-                <QrCode text={joinUrl(web, shownAddress)} />
-                <div>
-                  <p className="analysis-hint">{t('Scan to open LoopStudio in a browser')}</p>
-                  <strong className="web-address">
-                    {shownAddress}:{web.port}
-                  </strong>
-                  {web.addresses.length > 1 && (
-                    <select
-                      aria-label={t('Network address')}
-                      value={shownAddress}
-                      onChange={(event) => setAddress(event.target.value)}
-                    >
-                      {web.addresses.map((item) => (
-                        <option key={item}>{item}</option>
-                      ))}
-                    </select>
-                  )}
-                  <p className="web-code">
-                    {t('Code')} <strong>{web.code}</strong>
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <p className="analysis-hint">{t('Web access is not running.')}</p>
-            )}
-            <p className="analysis-hint">
-              {t(
-                'Tablets with LoopStudio join under Band session in the settings or find the master by themselves.',
-              )}
-            </p>
-            <button className="button subtle" disabled={busy} onClick={() => void stop()}>
-              {t('Stop master')}
-            </button>
+            <MasterJoin state={state} onStop={() => setOpen(false)} />
           </div>
         </div>
       )}

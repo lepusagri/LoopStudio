@@ -52,7 +52,9 @@ export function WebJoin({ onJoined }: { onJoined: () => void }) {
         </span>
         <h1>{t('Practise with LoopStudio')}</h1>
         <p>
-          {t('Enter the code shown on the master under Global settings → Web access, or scan its QR code.')}
+          {t(
+            'Enter the code shown on the master under Connect → Practise in a browser, or scan its QR code.',
+          )}
         </p>
         <label>
           <span>{t('Code')}</span>

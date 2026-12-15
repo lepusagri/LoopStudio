@@ -4,8 +4,6 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { defaultSettings, models, devices, type GlobalSettings } from './globalSettings';
 import { LANGUAGES, setLanguage, t, useLanguage } from './i18n';
 import { mobileApp } from './platform';
-import { BandSyncLab } from './BandSyncLab';
-import { JamSettings } from './JamSettings';
 import { BackToSongButton, type BackToSong } from './BackToSong';
 import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
 export function GlobalSettingsPanel({
@@ -14,8 +12,6 @@ export function GlobalSettingsPanel({
   loadError,
   midi,
   audio,
-  webAccess,
-  homeService,
   back,
 }: {
   settings: GlobalSettings;
@@ -23,10 +19,6 @@ export function GlobalSettingsPanel({
   loadError: string;
   /** MIDI control section, owned by the app because the inputs stay connected everywhere. */
   midi?: ReactNode;
-  /** Web access: practising with this device's projects in browsers. */
-  webAccess?: ReactNode;
-  /** PC home service (on the PC) or the link to it (on tablets and phones). */
-  homeService?: ReactNode;
   /** Audio output (browser, native, ASIO) or recording inputs, owned by the app like MIDI. */
   audio?: (part: AudioPart) => ReactNode;
   /** Opened out of the song: the way back to it. */
@@ -41,12 +33,7 @@ export function GlobalSettingsPanel({
     .map((group) => ({
       ...group,
       // The analysis models (stems, note detection) are not part of the Android version.
-      items: group.items.filter(
-        (item) =>
-          (item.id !== 'jam' || isTauri()) &&
-          (item.id !== 'home' || isTauri()) &&
-          (item.id !== 'models' || !mobileApp),
-      ),
+      items: group.items.filter((item) => item.id !== 'models' || !mobileApp),
     }))
     .filter((group) => group.items.length > 0);
   const current =
@@ -150,10 +137,6 @@ export function GlobalSettingsPanel({
           {current.id === 'playback' && audio?.('playback')}
           {current.id === 'recording' && audio?.('recording')}
           {current.id === 'midi' && midi}
-          {current.id === 'band' && <BandSyncLab />}
-          {current.id === 'web' && webAccess}
-          {current.id === 'home' && homeService}
-          {current.id === 'jam' && <JamSettings />}
           {current.id === 'models' && (
             <>
               <section className="instrument-card">
@@ -290,38 +273,15 @@ export function GlobalSettingsPanel({
 }
 
 export type AudioPart = 'playback' | 'recording';
-type SectionId = 'general' | 'home' | AudioPart | 'midi' | 'band' | 'web' | 'jam' | 'models';
+type SectionId = 'general' | AudioPart | 'midi' | 'models';
 const SECTION_KEY = 'loopstudio.settings.section';
-const SECTION_IDS: SectionId[] = [
-  'general',
-  'home',
-  'playback',
-  'recording',
-  'midi',
-  'band',
-  'web',
-  'jam',
-  'models',
-];
+const SECTION_IDS: SectionId[] = ['general', 'playback', 'recording', 'midi', 'models'];
 
 function sectionGroups(): { label: string; items: { id: SectionId; label: string; intro: string }[] }[] {
   return [
     {
       label: t('App'),
-      items: [
-        { id: 'general', label: t('General'), intro: t('Language of the app.') },
-        mobileApp
-          ? {
-              id: 'home',
-              label: t('Connect to PC'),
-              intro: t('Pair this device with LoopStudio on your PC.'),
-            }
-          : {
-              id: 'home',
-              label: t('PC home service'),
-              intro: t('Own tablets and phones connect to this PC.'),
-            },
-      ],
+      items: [{ id: 'general', label: t('General'), intro: t('Language of the app.') }],
     },
     {
       label: t('Audio'),
@@ -333,18 +293,6 @@ function sectionGroups(): { label: string; items: { id: SectionId; label: string
         },
         { id: 'recording', label: t('Recording'), intro: t('Inputs for takes and live monitoring.') },
         { id: 'midi', label: t('MIDI control'), intro: t('Assign foot switches and controllers.') },
-      ],
-    },
-    {
-      label: t('Playing together'),
-      items: [
-        { id: 'band', label: t('Band session'), intro: t('Pair tablets in the WLAN as master and slaves.') },
-        {
-          id: 'web',
-          label: t('Web access'),
-          intro: t('Practise in a browser with the projects of this device.'),
-        },
-        { id: 'jam', label: t('Jam over the network'), intro: t('Rehearsals and lessons over JackTrip.') },
       ],
     },
     {

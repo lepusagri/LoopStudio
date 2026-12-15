@@ -231,3 +231,200 @@
 .phone .topbar .back-to-song {
   max-width: 70%;
 }
+
+/* PC with a song open: a slim symbol bar instead of the full sidebar, in both modes. */
+@media (min-width: 601px) {
+  .app.slim-nav main,
+  .app.slim-nav.focus-mode main {
+    margin-left: 78px;
+  }
+  .app.slim-nav.focus-mode .sidebar.slim {
+    display: flex;
+  }
+}
+.sidebar.slim {
+  width: 78px;
+  flex-basis: 78px;
+  padding: 16px 4px 12px;
+  align-items: center;
+  gap: 4px;
+  z-index: 30;
+}
+.sidebar.slim .brand-icon {
+  margin: 0 0 14px;
+}
+.slim-item {
+  position: relative;
+  width: 70px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 2px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.slim-item span:not(.nav-live) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slim-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.slim-item.here {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.slim-gap {
+  flex: 1;
+}
+.nav-live {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #3ccf7a;
+  color: #06210f;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+.slim-item .nav-live {
+  position: absolute;
+  top: 3px;
+  right: 8px;
+}
+
+/* Fixed place, top right: Practise | Prepare. */
+.mode-switch {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--raised);
+}
+.mode-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+.mode-switch button:hover:not(.on) {
+  color: var(--text);
+}
+.mode-switch .practice.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.mode-switch .prepare.on {
+  background: var(--accent-2);
+  color: #04202b;
+}
+
+/* Connect: band session, jam, PC and browsers on one page. */
+.connect-page .workspace {
+  max-width: 980px;
+}
+.connect-group {
+  margin-top: 22px;
+}
+.connect-group h2 {
+  margin: 0 0 4px;
+  font-family: var(--font-head);
+  font-size: 18px;
+}
+.connect-group > p {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+.connect-card + .connect-card {
+  margin-top: 12px;
+}
+.connect-card:not(.live) .connect-title small {
+  color: var(--muted);
+}
+.connect-card:not(.live) .connect-dot {
+  background: var(--border-strong);
+}
+.connect-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  padding: 16px 18px;
+}
+.connect-card.live {
+  border-color: rgba(60, 207, 122, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(60, 207, 122, 0.18);
+}
+.connect-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.connect-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--accent);
+}
+.connect-title {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+}
+.connect-title small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #3ccf7a;
+  font-weight: 500;
+}
+.connect-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3ccf7a;
+}
+.connect-text {
+  margin: 10px 0;
+  color: var(--text-2);
+}
+.connect-main {
+  margin-bottom: 8px;
+}
+.connect-more {
+  border: 0;
+  background: transparent;
+  color: var(--accent-2);
+  padding: 4px 0;
+  cursor: pointer;
+}
+.connect-body {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.master-join {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
