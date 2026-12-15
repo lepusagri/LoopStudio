@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   Circle,
   Expand,
+  House,
   MoreHorizontal,
   Pause,
   Play,
@@ -165,8 +166,13 @@ export function PhoneHeader(props: {
           {props.backLabel}
         </button>
       ) : (
-        <button className="phone-icon" aria-label={t('Back to the projects')} onClick={props.onBack}>
-          <ChevronLeft size={22} />
+        <button
+          className="phone-icon"
+          aria-label={t('Back to the projects')}
+          title={t('Back to the projects')}
+          onClick={props.onBack}
+        >
+          <House size={21} />
         </button>
       )}
       <div className="phone-title">
