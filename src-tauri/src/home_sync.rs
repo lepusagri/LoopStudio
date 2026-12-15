@@ -31,6 +31,8 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 
+mod sound;
+
 /// The hidden file in a project folder that holds its sync ID.
 pub(crate) const SIDECAR: &str = ".loopstudio-sync-id";
 const STATE: &str = "home-sync.json";
@@ -851,6 +853,9 @@ struct DeviceState {
     last_sync: Option<u64>,
     pc: String,
     remote_only: Vec<RemoteOnly>,
+    /// Effect presets: version (hash) at the last sync, by ID.
+    #[serde(default)]
+    presets: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -1014,6 +1019,15 @@ impl Pc<'_> {
 
     /// Fetches one file of a PC project to `target`, continuing an interrupted download.
     fn fetch(&self, id: &str, file: &SyncFile, target: &Path) -> Result<(), String> {
+        self.fetch_url(
+            &format!("/api/sync/{id}/file?path={}", encode(&file.path)),
+            file,
+            target,
+        )
+    }
+
+    /// Fetches `url` (a file of the PC) to `target`, continuing an interrupted download.
+    fn fetch_url(&self, url: &str, file: &SyncFile, target: &Path) -> Result<(), String> {
         let part = target.with_file_name(format!(
             ".{}.sync-part",
             target
@@ -1027,10 +1041,7 @@ impl Pc<'_> {
             have = 0;
         }
         if have < file.size {
-            let mut request = self.request(
-                reqwest::Method::GET,
-                &format!("/api/sync/{id}/file?path={}", encode(&file.path)),
-            );
+            let mut request = self.request(reqwest::Method::GET, url);
             if have > 0 {
                 request = request.header("Range", format!("bytes={have}-"));
             }
@@ -1678,6 +1689,9 @@ fn run_sync(
     };
     run.state.pc = name;
     let skip = skip.and_then(|s| fs::canonicalize(s).ok());
+    if only.is_none() {
+        run.sync_sound();
+    }
     let (locals, unreadable) = run.locals(&remote, skip.as_deref());
     let skipped_id = skip.as_deref().and_then(Path::parent).and_then(read_id);
     let mut ids: Vec<String> = remote.iter().map(|r| r.id.clone()).collect();
