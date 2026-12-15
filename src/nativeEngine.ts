@@ -67,10 +67,11 @@ export class NativeEngine implements PlaybackEngine {
     return this.opened;
   }
 
-  static async create(path: string, signal: AbortSignal): Promise<NativeEngine> {
+  /** Opens the song at `path`; null: no song, only the inputs (heard live through their chains). */
+  static async create(path: string | null, signal: AbortSignal): Promise<NativeEngine> {
     // USB direct: the engine plays through the app's own driver on the interface opened here.
     if (usbAudioAvailable() && (await loadAudioSettings()).mode === 'usb') await attachUsbAudio();
-    debugLog('native open', { path: path.slice(-60) });
+    debugLog('native open', { path: path?.slice(-60) ?? null });
     const opened = await invoke<Opened>('native_engine_open', { path });
     debugLog('native opened', { ...opened });
     const engine = new NativeEngine(opened);

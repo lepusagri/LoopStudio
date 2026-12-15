@@ -881,11 +881,21 @@ fn build<T: SizedSample + FromSample<f32>>(
         .map_err(stream_error)
 }
 
-/// Opens the recording at `path` on the device from the audio settings.
+/// The rate of the silence an engine without a song plays (one second, stereo).
+const SILENCE_RATE: u32 = 48_000;
+
+/// Opens the recording at `path` on the device from the audio settings. Without a path the
+/// engine plays a second of silence: the Sound page hears the inputs through their chains
+/// before any song is open.
 #[tauri::command]
-pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<Opened, String> {
-    if !app.asset_protocol_scope().is_allowed(&path) {
-        return Err(stream_error("not allowed"));
+pub async fn native_engine_open(
+    app: tauri::AppHandle,
+    path: Option<String>,
+) -> Result<Opened, String> {
+    if let Some(path) = &path {
+        if !app.asset_protocol_scope().is_allowed(path) {
+            return Err(stream_error("not allowed"));
+        }
     }
     let settings = devices::load(&app);
     let stream_settings = settings.clone();
@@ -899,14 +909,22 @@ pub async fn native_engine_open(app: tauri::AppHandle, path: String) -> Result<O
             .and_then(|mut engine| engine.take());
         drop(old);
     }
-    let decoded = tauri::async_runtime::spawn_blocking(move || {
-        super::decode::decode_file(&PathBuf::from(path))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    let original = Original {
-        rate: decoded.rate,
-        data: Arc::new(decoded.data),
+    let original = match path {
+        Some(path) => {
+            let decoded = tauri::async_runtime::spawn_blocking(move || {
+                super::decode::decode_file(&PathBuf::from(path))
+            })
+            .await
+            .map_err(|e| e.to_string())??;
+            Original {
+                rate: decoded.rate,
+                data: Arc::new(decoded.data),
+            }
+        }
+        None => Original {
+            rate: SILENCE_RATE,
+            data: Arc::new(vec![0.0; SILENCE_RATE as usize * 2]),
+        },
     };
     let control = Arc::new(Control {
         commands: Mutex::new(Vec::new()),

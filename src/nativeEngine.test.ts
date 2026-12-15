@@ -26,6 +26,16 @@ afterEach(() => {
 });
 
 describe('native engine', () => {
+  it('opens without a song, for the Sound page to hear the inputs', async () => {
+    const engine = await NativeEngine.create(null, new AbortController().signal);
+    await engine.setFx([{ input: 0, chain: { links: [{ kind: 'gate' }] } }]);
+    engine.dispose();
+    expect(calls.filter(([command]) => command.startsWith('native_'))).toEqual([
+      ['native_engine_open', { path: null }],
+      ['native_engine_fx', { chains: [{ input: 0, chain: { links: [{ kind: 'gate' }] } }] }],
+      ['native_engine_close', { id: 7 }],
+    ]);
+  });
   it('sends the browser engine methods as commands', async () => {
     const engine = await NativeEngine.create('C:/song/media/song.mp3', new AbortController().signal);
     expect(engine.duration).toBe(180);
