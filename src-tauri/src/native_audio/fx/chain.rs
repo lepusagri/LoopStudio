@@ -282,7 +282,13 @@ mod tests {
         let mut off = link("reverb", &[]);
         off.bypass = true;
         let spec = ChainSpec {
-            links: vec![link("gate", &[]), link("eq", &[]), off, link("reverb", &[])],
+            // A flat EQ returns at once and can measure 0 s on Windows: give it work to time.
+            links: vec![
+                link("gate", &[]),
+                link("eq", &[("bass", 6.0)]),
+                off,
+                link("reverb", &[]),
+            ],
             level_db: -3.0,
         };
         let mut plain = Chain::build(&spec, 48_000).unwrap();
