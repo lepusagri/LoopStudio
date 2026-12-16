@@ -52,6 +52,9 @@ jobs:
   ios:
     needs: check-tag
     uses: ./.github/workflows/ios-device.yml
+    # The called workflow's own pre-release job asks for write access (skipped here).
+    permissions:
+      contents: write
   windows:
     needs: check-tag
     if: ${{ inputs.windows }}
