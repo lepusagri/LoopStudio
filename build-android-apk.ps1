@@ -90,7 +90,8 @@ try {
     foreach ($apk in $apks) { Write-Host ("  {0}  ({1:N0} MB)" -f (Join-Path $output $apk.Name), ($apk.Length / 1MB)) }
 
     if ($Install) {
-        $apk = Get-ChildItem $output -Filter '*-aarch64-*.apk' | Select-Object -First 1
+        # The output folder keeps older versions too: install the one built just now.
+        $apk = $apks | Where-Object Name -like '*-aarch64-*' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (-not $apk) { throw 'Keine aarch64-APK zum Installieren gefunden.' }
         Invoke-Step 'Auf dem Tablet installieren' { & $adb install -r $apk.FullName }
         # Android 17 blocks the local network (band session) until this is granted.
