@@ -25,7 +25,7 @@ on:
         type: choice
         options: [none, prerelease, release]
         default: none
-  # release.yml builds only the light Windows Setup through this workflow and publishes itself.
+  # release.yml builds the Windows Setup through this workflow and publishes the offline one itself.
   workflow_call:
     inputs:
       windows:

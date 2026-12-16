@@ -1,6 +1,6 @@
 name: Release
 # One GitHub release with the Android APK (signed with the shared key, so it
-# installs over the existing app), the unsigned iPhone IPA and, if ticked, the light Windows Setup.
+# installs over the existing app), the unsigned iPhone IPA and, if ticked, the offline Windows Setup (with the standard models).
 # Started by hand only. The tag is v<version> from package.json and must not exist yet.
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ on:
         options: [release, prerelease]
         default: release
       windows:
-        description: Include the Windows Setup
+        description: Include the Windows Setup (offline, with the standard models)
         type: boolean
         default: true
 permissions:
@@ -64,7 +64,8 @@ jobs:
       contents: write
     with:
       windows: true
-      windows_offline: false
+      # The offline Setup: separating stems works right after installing, no model download.
+      windows_offline: true
       linux: false
       linux_arm64: false
       release: none
@@ -95,7 +96,7 @@ jobs:
           pick '*-iOS-unsigned.ipa' "LoopStudio-$VERSION-iOS-unsigned.ipa"
           expected=2
           if [ "$WINDOWS" = true ]; then
-            pick '*-Windows-x64-Light-Setup.exe' "LoopStudio-$VERSION-Windows-x64-Setup.exe"
+            pick '*-Windows-x64-Offline-Setup.exe' "LoopStudio-$VERSION-Windows-x64-Setup.exe"
             expected=3
           fi
           (cd upload && sha256sum * && ls -la)
