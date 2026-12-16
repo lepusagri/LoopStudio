@@ -7,12 +7,12 @@ Tablets und Browser einem Master-Gerät synchron.
 
 LoopStudio läuft lokal. Aufnahmen, Analysen und Projekte bleiben auf dem eigenen Rechner.
 
-![LoopStudio-Editor mit Loop, Akkorden und Übungseinstellungen](docs/manual/img/02-editor-loop.jpg)
+![LoopStudio beim Vorbereiten: Loops, Wellenform und Übungseinstellungen](docs/manual/img/02-vorbereiten.jpg)
 
 | | |
 | --- | --- |
 | **Version** | 0.9.3 |
-| **Plattformen** | Windows x64, Linux x64 (DEB, AppImage), Android (Tablet-Vorschau), Browser (über einen Master) |
+| **Plattformen** | Windows x64, Linux x64 (DEB, AppImage), Android und iPhone (Vorschau), Browser (über einen Master) |
 | **Technik** | Tauri 2 mit Rust-Kern, React/TypeScript, alphaTab |
 | **Sprache** | Englisch und Deutsch, umschaltbar unten in der Seitenleiste |
 | **Handbuch** | [MANUAL.md](MANUAL.md) · [PDF](docs/manual/LoopStudio-Handbuch.pdf) |
@@ -23,13 +23,14 @@ LoopStudio läuft lokal. Aufnahmen, Analysen und Projekte bleiben auf dem eigene
 - A/B-Loops setzen, ziehen und auf ganze Takte einrasten lassen; beliebig viele Loops pro Song speichern
 - Tempo 25–200 % ohne Tonhöhenänderung, Tonhöhe ±12 Halbtöne, Feinstimmung in Cent
 - Speed-Trainer (Tempo steigt mit jedem Durchlauf), Einzähler, Einstellungen pro Loop gespeichert
-- Übungsansicht (Taste F) nur mit dem, was man beim Spielen braucht; Vorbereitung getrennt davon
+- Zwei klar getrennte Modi: Üben (dunkle Bühne, Taste F) und Vorbereiten (Werkbank mit den Seiten Loops, Songtext, Noten, Klang)
+- Solo übernehmen: Soloabschnitte markieren, beim Üben als Wechsel, untereinander oder als Tab-Block mitten in Akkorde + Text
 
 **Heraushören und Noten**
 - Spurtrennung in sechs Spuren (Gesang, Gitarre, Bass, Schlagzeug, Piano, Rest) für ganze Songs bis 10 Minuten, mit Spurmixer
 - Notenerkennung mit Basic Pitch oder MuScriptor als prüfbarer Vorschlag; Griffberechnung für Gitarre
-- Guitar Pro (GP, GP5) und MIDI laden, mit der Aufnahme synchronisieren (Startpunkt, Tempo, Taktanker)
-- Noten & Tabulatur, Griffbrett, Piano-Waterfall, Akkordleiste mit Kapo, eingebauter Noteneditor (Fretwork), Bearbeitung in Guitar Pro
+- Guitar Pro (GP, GP5) und MIDI laden, automatisch mit der Aufnahme synchronisieren (Takt für Takt, mit Prüfstellen) oder von Hand
+- Noten & Tabulatur, Griffbrett, Piano-Waterfall, Taktansicht mit Akkorden, eingebauter Noteneditor (Fretwork), Bearbeitung in Guitar Pro
 - Werkzeuge: Tabs aus PDF/Bild, Tab-Zeile (OMR), Tabs aus Video, Noten aus Foto (homr in Rust)
 
 **Songtext**
@@ -40,12 +41,15 @@ LoopStudio läuft lokal. Aufnahmen, Analysen und Projekte bleiben auf dem eigene
 **Klang und Aufnahme**
 - Native Audio-Engine mit ASIO (Windows) bzw. AAudio (Android)
 - Takes pro Loop-Durchgang aufnehmen, mit Vorzähler; Takes folgen Tempo und Tonhöhe
-- Effektketten als Signalweg: Gate, Kompressor, Amp (NAM A1/A2), Cabinet (Impulsantwort), EQ, Hall; Presets pro Loop; Live-Mithören für Gitarre und Gesang
+- Effektketten als Signalweg: Gate, Kompressor, Amp (NAM A1/A2), Cabinet (Impulsantwort), EQ, Hall, Chorus, Delay, Tonhöhe (virtuelles Kapo); Presets auf Plätzen 1–99 mit Szenen, pro Loop zugeordnet; Live-Mithören für Gitarre und Gesang
+- Stimmgerät (Gitarre, 7-Saiter, Bass), hört den Eingang vor der Effektkette
 
 **Zusammenspielen**
 - Band-Session im WLAN: Master wählt Song, Setlist, Tempo und Loop; Tablets folgen synchron, jeder wählt seine Notenspur
 - Web-Zugang: weitere Musiker üben oder spielen im Browser mit, ohne Installation (QR-Code)
 - Jam übers Netz: Bandprobe oder Unterricht über JackTrip-kompatibles Plugin
+- Eigener Bereich „Verbinden“ für Band-Session, Jam, Browser und PC-Heimdienst (Tablets und Handys lassen am PC rechnen und gleichen Projekte ab)
+- Projekte und Setlists als eine `.lspack`-Datei exportieren und importieren; Assistent für neue Projekte
 - MIDI-Steuerung (Fußschalter, Pads), Jellyfin als Quelle für Songs und Videos
 
 ## Installation

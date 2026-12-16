@@ -1,33 +1,32 @@
 # LoopStudio – Handbuch
 
-Version 0.9.3 · Stand Dezember 2026
+Version 0.9.3 · Stand 16. Dezember 2026
 
 LoopStudio ist ein Übungsstudio für Gitarre und Band. Du öffnest einen Song oder ein Video,
 markierst eine schwierige Stelle als Loop und übst sie, bis sie sitzt: langsamer, in anderer
 Tonart, mit Noten, Tabs und Songtext, ohne die Gitarre im Original oder mit deinem eigenen Sound.
 In der Bandprobe folgen alle Tablets und Browser einem Master-Gerät.
 
-Alles läuft lokal auf deinem Gerät. Nur wenn du es ausdrücklich auslöst, lädt LoopStudio etwas aus
-dem Netz: Analysemodelle, bessere Instrumentenklänge, Songtexte aus LRCLIB oder Songs von deinem
-Jellyfin-Server.
+Alles läuft lokal auf deinen Geräten. Nur wenn du es ausdrücklich auslöst, lädt LoopStudio etwas
+aus dem Netz: Analysemodelle, bessere Instrumentenklänge, Songtexte aus LRCLIB oder Songs von
+deinem Jellyfin-Server.
 
 ## Inhalt
 
 1. [Installation und erster Start](#1-installation-und-erster-start)
-2. [Die Oberfläche](#2-die-oberfläche)
+2. [Die Oberfläche: Üben und Vorbereiten](#2-die-oberfläche-üben-und-vorbereiten)
 3. [Projekte](#3-projekte)
-4. [Player und Loops](#4-player-und-loops)
+4. [Loops](#4-loops)
 5. [Üben & Mix](#5-üben--mix)
-6. [Instrumente heraushören](#6-instrumente-heraushören)
+6. [Songtext und Karaoke](#6-songtext-und-karaoke)
 7. [Noten und Tabs](#7-noten-und-tabs)
-8. [Songtext und Karaoke](#8-songtext-und-karaoke)
-9. [Übungsansicht und Vollbilder](#9-übungsansicht-und-vollbilder)
-10. [Audio, Aufnahme und Sound](#10-audio-aufnahme-und-sound)
-11. [Werkzeuge](#11-werkzeuge)
-12. [Zusammenspielen](#12-zusammenspielen)
-13. [MIDI-Steuerung](#13-midi-steuerung)
-14. [Tastenkürzel](#14-tastenkürzel)
-15. [Probleme lösen](#15-probleme-lösen)
+8. [Übungsansicht und Vollbilder](#8-übungsansicht-und-vollbilder)
+9. [Audio, Aufnahme und Klang](#9-audio-aufnahme-und-klang)
+10. [Werkzeuge](#10-werkzeuge)
+11. [Verbinden](#11-verbinden)
+12. [MIDI-Steuerung](#12-midi-steuerung)
+13. [Tastenkürzel](#13-tastenkürzel)
+14. [Probleme lösen](#14-probleme-lösen)
 
 ---
 
@@ -37,9 +36,9 @@ Jellyfin-Server.
 
 Es gibt zwei Setups:
 
-- **Light**: die App selbst. Die großen Modelle für Spurtrennung und Notenerkennung lädst du bei
-  Bedarf nach.
-- **Offline**: enthält diese Modelle bereits, ist entsprechend größer.
+- **Offline**: enthält die Modelle für Spurtrennung und Tab-Erkennung bereits. Das ist das Setup,
+  das auf der Release-Seite liegt; Spuren trennen geht damit sofort, ohne Download.
+- **Light**: nur die App. Die großen Modelle lädst du bei Bedarf nach.
 
 Setup starten; installiert wird für den aktuellen Benutzer. Die Setups sind nicht mit einem
 Herausgeberzertifikat signiert, Windows warnt deshalb beim ersten Start. Prüfsummen liegen in
@@ -57,61 +56,138 @@ herunterladen / prüfen** (etwa 450 MB), danach LoopStudio neu starten.
 
 ### Android
 
-Die APK ist eine Vorschau für Tablets (ARM64). Üben, Noten, Songtext und Band-Session funktionieren; Spurtrennung, Notenerkennung, Werkzeuge und Effektketten
-gibt es bisher nur am PC. Ab Android 17 braucht die App die Berechtigung für das lokale Netzwerk,
-sonst findet sie keinen Master.
+Die APK ist eine Vorschau für Tablets und Handys (ARM64). Üben, Loops, Noten, Songtext, Karaoke,
+Band-Session, Stimmgerät und Effektketten (mit eigener Audio-Engine, auf Wunsch **USB direkt** über
+ein Audio-Interface) funktionieren. Spuren trennen und Noten erkennen schafft das Gerät selbst
+nicht: Das übernimmt dein PC, sobald du das Gerät unter **Verbinden → Mit PC verbinden** gekoppelt
+hast ([Abschnitt 11](#pc-heimdienst-und-mit-pc-verbinden)). Von den Werkzeugen gibt es auf dem
+Gerät **Noten aus Foto**.
+
+Ab Android 17 braucht die App die Berechtigung für das lokale Netzwerk, sonst findet sie weder
+Master noch PC.
+
+### iPhone und iPad
+
+Die App gibt es als unsignierte IPA. Installiert wird sie unter Windows mit Sideloadly und einer
+kostenlosen Apple-ID; Einzelheiten stehen in `IOS.md`. Der Funktionsumfang entspricht Android.
+Exporte landen in der Dateien-App unter **Auf meinem iPhone › LoopStudio**.
 
 ### Sprache
 
-Die Oberfläche startet auf Englisch. Unten in der Seitenleiste unter **Language** auf **Deutsch**
-umstellen; die Wahl gilt sofort, auch für Meldungen der Analyse.
+Die Oberfläche startet auf Englisch. Unter **Globale Einstellungen → Allgemein** (oder unten in der
+breiten Seitenleiste unter **Language**) auf **Deutsch** umstellen; die Wahl gilt sofort, auch für
+Meldungen der Analyse.
 
 ---
 
-## 2. Die Oberfläche
+## 2. Die Oberfläche: Üben und Vorbereiten
 
-![Projektübersicht](docs/manual/img/01-projekte.jpg)
+LoopStudio kennt zwei Arbeitsweisen, und man sieht sofort, in welcher man ist:
 
-Die **Seitenleiste** links führt zu den Bereichen:
+| Modus | Aussehen | Wofür |
+| --- | --- | --- |
+| **Üben** (Bühne) | dunkle Bühne mit warmem Licht | spielen: Video, Noten, Songtext, Wiedergabe, Üben & Mix |
+| **Vorbereiten** (Werkbank) | hellere Werkbank mit Werkzeugleiste | Loops anlegen, Songtext synchronisieren, Noten laden und abgleichen, Klang zuordnen |
+
+Der Umschalter **Üben | Vorbereiten** steht immer ganz rechts oben an derselben Stelle. Taste **F**
+wechselt zum Üben, **Esc** zurück zum Vorbereiten.
+
+> **Grundidee:** Vorbereiten ist zum *Einrichten*, Üben zum *Spielen*. Alles, was mit Bearbeiten
+> zu tun hat (Analyse, Songtext synchronisieren, Noten einpassen, Taktraster, Tempo), bleibt in der
+> Vorbereitung.
+
+![Vorbereiten am PC: schmale Leiste links, Werkzeugleiste mit den vier Seiten](docs/manual/img/02-vorbereiten.jpg)
+
+### Am PC
+
+Ohne offenen Song zeigt die **Seitenleiste** links die Bereiche mit Namen:
 
 | Bereich | Wofür |
 | --- | --- |
-| **Projekte** | Übungsprojekte anlegen, öffnen, Setlists verwalten |
-| **Editor** | Der Übungsraum: Player, Loops und die Vorbereitung in vier Abschnitten |
-| ↳ Instrumente heraushören | Spuren trennen, Noten erkennen |
-| ↳ Songtext | Text laden, synchronisieren, Karaoke |
-| ↳ Noten | Guitar Pro / MIDI laden, synchronisieren, bearbeiten |
-| ↳ Klang | Sound-Presets pro Loop |
+| **Projekte** | Projekte anlegen, öffnen, exportieren und importieren; Setlists |
+| **Editor** | der Song: Üben und Vorbereiten |
 | **Werkzeuge** | Tabs aus PDF, Bild oder Video; Noten aus Fotos |
-| **Klang** | Effektketten und Bibliothek (Amp-Modelle, Impulsantworten) |
-| **Globale Einstellungen** | Sprache, Audio, MIDI, Band-Session, Web-Zugang, Jam, Modelle |
+| **Klang** | Effektketten, Bibliothek (Amp-Modelle, Impulsantworten), Stimmgerät |
+| **Verbinden** | Band-Session, Jam übers Netz, PC-Heimdienst, Im Browser üben |
+| **Globale Einstellungen** | Sprache, Wiedergabe, Aufnahme, MIDI, Modelle |
 
-Darunter stehen die **gespeicherten Loops** des offenen Projekts, **Hilfe & Tastenkürzel** und die
-Sprachwahl.
+Darunter stehen die **gespeicherten Loops** des offenen Songs, **Hilfe & Tastenkürzel** und die
+Sprachwahl. Läuft eine Verbindung (Band-Session oder Jam), zeigt **Verbinden** einen Punkt mit der
+Anzahl.
 
-Rechts im Editor liegt das Panel **Üben & Mix** (Taste **P** blendet es ein und aus). Oben rechts
-schaltet **Übungsansicht** (Taste **F**) in den reinen Spielmodus.
+Ist ein Song offen, schrumpft die Seitenleiste zu einer **schmalen Symbolleiste** (Projekte, Song,
+Werkzeuge, Klang, Verbinden, unten Hilfe und Einstellungen), beim Üben wie beim Vorbereiten. So
+bleibt mehr Platz für Noten und Video.
 
-> **Grundidee:** Der Editor ist zum *Vorbereiten*, die Übungsansicht zum *Spielen*. Alles, was mit
-> Bearbeiten zu tun hat (Analyse, Songtext synchronisieren, Noten einpassen, Taktraster), bleibt in
-> der Vorbereitung.
+Oben rechts im Song liegen außerdem **Master** (startet die Band-Session mit einem Tipp, siehe
+[Abschnitt 11](#11-verbinden)) und die **Stimmgabel** für das Stimmgerät.
+
+Beim Vorbereiten führt die **Werkzeugleiste** links zu den vier Seiten:
+
+| Seite | Inhalt |
+| --- | --- |
+| **Loops** | der große Player, A/B-Loops, Zoom, Taktraster, Tempo |
+| **Songtext** | Text holen, synchronisieren, Anzeige und Karaoke |
+| **Noten** | Noten laden, mit der Aufnahme abgleichen, Instrumente heraushören, Soloabschnitte |
+| **Klang** | welches Preset und welche Szene jeder Loop für Gitarre und Gesang benutzt |
+
+Auf den Seiten Songtext und Noten wird der Player zu einer schmalen Leiste, auf der Seite Klang
+verschwindet er ganz. Rechts liegt das Panel **Üben & Mix** (Taste **P** blendet es ein und aus).
+
+### Am Handy
+
+- Unten führt eine Leiste zu **Projekte**, **Üben**, **Klang**, **Werkzeuge**, **Verbinden** und
+  **Einstellungen**.
+- In der Übungsansicht führt das **Haus-Symbol** oben links zur Projektliste. Daneben öffnet der
+  **Vollbild-Knopf** die Vollbilder (Noten, Karaoke, Songtext).
+- Das **⋯-Menü** enthält Stimmgerät, **Klang** (die Effektkette des Loops) und **Einstellungen**,
+  darunter die Gruppe **Verbinden** (Band-Session, Jam, Mit PC verbinden, Im Browser üben) und
+  ganz unten **Vorbereiten**.
+- Beim Vorbereiten stehen die vier Seiten als Reiter oben, die Wiedergabe unten; **Üben** in der
+  Kopfzeile führt zurück.
+- Ein Blatt von unten (zum Schließen nach unten wischen) enthält Üben & Mix.
+
+![Das ⋯-Menü am Handy mit der Gruppe Verbinden](docs/manual/img/19-handy-menue.jpg)
+
+Während der Song läuft und bis zehn Minuten nach dem Anhalten bleibt der Bildschirm an, damit du
+eine Stelle ausprobieren kannst, ohne dass das Gerät sperrt.
 
 ---
 
 ## 3. Projekte
 
-Ein Projekt fasst eine Aufnahme mit allen Loops, Noten, Songtexten und getrennten Spuren zusammen.
+Ein Projekt fasst eine Aufnahme mit allen Loops, Noten, Songtext und getrennten Spuren zusammen.
+Jede Aufnahme wird zum Projekt: Öffnest oder ziehst du eine Datei hinein, startet gleich der
+Assistent für ein neues Projekt.
 
-### Neues Projekt
+![Projektübersicht](docs/manual/img/01-projekte.jpg)
 
-1. **Projekte → Neues Projekt**.
-2. Projektname eingeben.
-3. Quelle wählen: **Audio-/Videodatei** von deinem Rechner oder **Von Jellyfin**.
-4. Übergeordneten Ordner wählen (Vorgabe `Dokumente/LoopStudio/Projekte`).
-5. **Projekt anlegen**. Die Aufnahme wird in den Projektordner kopiert.
+### Neues Projekt (Assistent)
+
+**Projekte → Neues Projekt** führt in fünf Schritten durch alles, was ein Song zum Üben braucht.
+Die Schritte 3 bis 5 sind optional und lassen sich überspringen.
+
+1. **Name** – meist der Songtitel; er steht in der Projektliste und in Setlists. Am PC wählst du
+   dazu den übergeordneten Ordner (Vorgabe `Dokumente/LoopStudio/Projekte`); auf Handy und Tablet
+   liegen Projekte im Speicher der App.
+2. **Aufnahme** – Audio oder Video von deinem Gerät oder **Von Jellyfin**. Die Datei wird ins
+   Projekt kopiert, das Original bleibt unverändert. Mit diesem Schritt wird das Projekt angelegt.
+3. **Songtext** – einfügen, Datei laden (Text, LRC, UltraStar) oder in LRCLIB suchen. Fehlen die
+   Zeitmarken, setzt **Danach automatisch synchronisieren** sie selbst.
+4. **Noten** – eine Guitar-Pro- oder MIDI-Datei wählen. Keine Notendatei? Einfach überspringen.
+5. **Instrumente heraushören** – trennt den ganzen Song in Spuren für den Mixer (Songs bis
+   10 Minuten). Hast du Noten geladen, werden sie danach automatisch mit den getrennten Spuren
+   synchronisiert; das ist am genauesten. Auf Handy und Tablet schickt **An PC senden** die
+   Aufnahme an deinen PC; du kannst die App solange schließen.
+
+**Fertig** sagt, wohin es geht: in die Übungsansicht oder, wenn eine Songtext-Synchronisation
+läuft, auf die Seite Songtext. Was noch rechnet, läuft im Hintergrund weiter; üben kannst du schon.
+
+### Projekte öffnen und verwalten
 
 **Projekt öffnen** öffnet eine `.loopstudio`-Datei, **Zuletzt verwendet** listet bekannte
-Projekte. Über **Weitere Aktionen** (⋯) lässt sich ein Projekt aus der Liste entfernen oder ganz
+Projekte, eine Zeile pro Projekt (Aufnahme, Loops und Ordner beim Darüberfahren). Über
+**Weitere Aktionen** (⋯) lässt sich ein Projekt exportieren, aus der Liste entfernen oder ganz
 löschen. Einträge, deren Ordner fehlt, werden markiert.
 
 ### Jellyfin
@@ -123,7 +199,7 @@ Player nicht abspielt, sind markiert. Unterstützt wird Jellyfin ab 10.9.
 
 ### Speichern, sichern, umziehen
 
-Änderungen werden automatisch gespeichert; der Status steht über dem Player. Schlägt das Speichern
+Änderungen werden automatisch gespeichert; der Status steht oben im Song. Schlägt das Speichern
 fehl, wiederholt **Jetzt speichern** den Versuch. Beim Schließen wartet die App, bis alles
 geschrieben ist.
 
@@ -134,46 +210,69 @@ Zum Sichern oder Umziehen kopierst du den **ganzen Projektordner** und öffnest 
 Mein Song/
   project.loopstudio   Projektdatei
   media/               die Aufnahme
-  materials/           Noten und Loop-Daten
+  materials/           Noten und Songdaten
   assets/audio/        getrennte Spuren
   assets/notation/     Partituren
 ```
 
+### Exportieren und importieren
+
+**⋯ → Exportieren …** packt ein Projekt in **eine `.lspack`-Datei**: Aufnahme, Loops, Noten,
+Songtext und getrennte Spuren. Auf Wunsch kommen deine Takes und der **Klang** (die benutzten
+Presets mit Amp-Modellen und Impulsantworten) mit. Gekaufte Amp-Modelle und Impulsantworten dürfen
+oft nicht weitergegeben werden.
+
+**Importieren …** zeigt vor dem Einlesen, was die Datei enthält und was schon da ist: Gleiche
+Stände werden wiederverwendet; gibt es ein Projekt gleichen Namens in anderer Fassung, wählst du
+Kopie, Ersetzen, Behalten oder Überspringen. Ein abgebrochener Import hinterlässt kein halbes
+Projekt. Das geht auch auf iPhone und Android.
+
 ### Setlists
 
 Unter **Projekte → Setlists → Neue Setlist** legst du die Songreihenfolge einer Probe fest:
-Songs hinzufügen, mit den Pfeilen sortieren, **Setlist starten**. **Nächster Song** öffnet dann ein
-Projekt nach dem anderen. In einer Band-Session laden alle Tablets die Songs der Setlist vorab.
+Songs hinzufügen, mit den Pfeilen sortieren, starten. **Nächster Song** öffnet dann ein Projekt
+nach dem anderen; öffnest du ein Projekt außerhalb der Setlist, endet sie. **Setlist exportieren …**
+packt die Setlist mit allen Projekten in eine Datei. In einer Band-Session laden alle Tablets die
+Songs der Setlist vorab.
+
+### Abgleich mit dem PC
+
+Ist ein Handy oder Tablet mit deinem PC gekoppelt, zeigt die Projektliste oben den **Abgleich mit
+dem PC**: wann zuletzt abgeglichen wurde, **Jetzt abgleichen**, und Projekte, die **Nur am PC**
+liegen, holst du mit **Auf dieses Gerät holen**. Einzelheiten in
+[Abschnitt 11](#pc-heimdienst-und-mit-pc-verbinden).
 
 ---
 
-## 4. Player und Loops
+## 4. Loops
 
-![Editor mit gespeichertem Loop](docs/manual/img/02-editor-loop.jpg)
-
-Oben im Editor stehen Projektname, Länge und das **Song-Tempo** (BPM und Taktart). Ein Klick auf
-das Tempo öffnet Eingabe, Tippen, Taktart und eine Schätzung aus dem Bereich A–B. Halbes oder
-doppeltes Tempo kommt vor; mit ½ / ×2 und dem Metronom prüfst du nach.
-
-Darunter: **Akkordleiste** (aus den Noten, mit **Kapo**-Auswahl, die die Griffbilder umrechnet),
-die **Wellenform** und der Transport.
+Die Seite **Loops** beim Vorbereiten hat den großen Player. Oben im Song stehen Projektname,
+Länge und das **Song-Tempo** (BPM und Taktart). Ein Klick auf das Tempo öffnet Eingabe, Tippen,
+Taktart und eine Schätzung aus dem Bereich A–B. Halbes oder doppeltes Tempo kommt vor; mit
+½ / ×2 und dem Metronom prüfst du nach.
 
 ### Loop setzen
 
 - Beim Hören **A** drücken (Loop-Anfang), später **B** (Loop-Ende). Oder die Knöpfe
   **Start setzen** / **Ende setzen**.
 - **L** schaltet die Wiederholung ein und aus, **Leertaste** spielt und pausiert, **← / →** springen
-  5 Sekunden.
+  5 Sekunden, **Pos1** (oder **|<** im Player) springt zum Songanfang.
 - A und B lassen sich an ihren Griffen in der Wellenform ziehen. Bei bekanntem Tempo rasten sie auf
   ganze Takte ein; mit gedrückter **Alt**-Taste frei.
 - Den ganzen Loop verschiebst du am Griff ⟷ über der Wellenform oder mit **‹‹ ‹ › ››**
   (ein Schlag bzw. 10 ms). Die Länge bleibt gleich.
 
+A, B, L, Z und Aufnehmen wirken auf der Seite Loops und in der Übungsansicht.
+
 ### Loop speichern
 
 Namen eingeben (z. B. „Refrain“) und **Speichern**. Gespeicherte Loops erscheinen farbig über der
 Wellenform und links in der Seitenleiste; ein Klick wählt sie. Änderungen an einem gewählten Loop
-werden automatisch übernommen, **Als neuen Loop speichern** legt eine Kopie an.
+werden automatisch übernommen, **Als neuen Loop speichern** legt eine Kopie an. Am Handy stehen die
+Loops als Liste mit **Umbenennen** und **Löschen**.
+
+Ein Loop ist eine Passage des Songs: Noten, Songtext, Synchronisation und getrennte Spuren gehören
+zum ganzen Song und gelten in jedem Loop.
 
 ### Zoom und Taktraster
 
@@ -181,6 +280,8 @@ werden automatisch übernommen, **Als neuen Loop speichern** legt eine Kopie an.
   davor und danach. **Ganzer Song** bzw. erneut **Z** zurück.
 - **Strg + Mausrad** zoomt an der Mausposition, das Mausrad verschiebt den Ausschnitt.
 - **Taktraster** blendet Takt- und Schlagstriche ab A ein.
+- Soloabschnitte (siehe [Abschnitt 7](#soloabschnitte)) haben eine eigene Spur über der
+  Wellenform: Ein Tipp springt hin, ein Doppelklick setzt A und B.
 
 ---
 
@@ -188,7 +289,8 @@ werden automatisch übernommen, **Als neuen Loop speichern** legt eine Kopie an.
 
 ![Üben & Mix](docs/manual/img/03-ueben-mix.jpg)
 
-Das Panel rechts hat zwei Reiter.
+Das Panel rechts (am Handy ein Blatt von unten) hat die Reiter **Üben** und **Mischung**; während
+einer Aufnahme kommt **Aufnahme** dazu.
 
 ### Üben
 
@@ -205,7 +307,7 @@ später wieder, ist alles wie zuvor. Die Loop-Liste zeigt die Einstellungen kurz
 (z. B. „75 % · −2 HT“).
 
 Für Tonhöhe und lückenlose Loops muss die **Audio-Engine** an sein (siehe
-[Abschnitt 10](#10-audio-aufnahme-und-sound)). Der Einzähler braucht ein bekanntes Loop-Tempo.
+[Abschnitt 9](#9-audio-aufnahme-und-klang)). Der Einzähler braucht ein bekanntes Loop-Tempo.
 
 ### Mischung
 
@@ -216,49 +318,51 @@ unbearbeitete Aufnahme.
 
 ---
 
-## 6. Instrumente heraushören
+## 6. Songtext und Karaoke
 
-![Instrumente heraushören](docs/manual/img/04-instrumente.jpg)
+![Songtext-Seite](docs/manual/img/09-songtext.jpg)
 
-Unter **Editor → Instrumente heraushören** arbeitest du in zwei getrennten Schritten:
+### Text holen
 
-**1 · Spuren trennen** zerlegt die Aufnahme in sechs Spuren (Demucs). Das ändert keine Noten.
-Am besten den **ganzen Song wählen**: Danach haben alle Loops ihre Spuren, ohne neu zu rechnen. Die
-Grenze liegt bei 10 Minuten; bei längeren Aufnahmen wählst du einen A–B-Abschnitt.
+Auf der Seite **Songtext** beim Vorbereiten:
 
-**2 · Noten erkennen (optional)** nutzt die getrennten Spuren und erzeugt einen **Vorschlag**. Den
-prüfst und bearbeitest du unter „Erkannte Noten“, dann übernimmst du ihn ganz, nur für eine Spur,
-mit A/B verknüpft – oder verwirfst ihn. Die vorherigen Noten lassen sich wiederherstellen.
+- **Text einfügen oder tippen**, eine gesungene Zeile pro Zeile. Reiner Text oder LRC mit Zeitmarken.
+- **Datei laden**: Text, LRC oder UltraStar. UltraStar-Duette und Melodiebalken werden übernommen.
+- **In LRCLIB suchen** findet Songtexte, oft schon mit Zeiten, in der freien LRCLIB-Datenbank.
 
-Die Instrumentauswahl (alle, nur Gitarre, nur Piano) begrenzt die Erkennung. Modell und Gerät
-stellst du in den **Globalen Einstellungen → Modelle und Erkennung** ein:
+### Synchronisieren
 
-![Modelle und Erkennung](docs/manual/img/16-modelle.jpg)
+**Per Tippen:** **Zeile** oder **Wort** wählen, **Zeiten per Tippen setzen**, Aufnahme abspielen und
+bei jedem Einsatz tippen bzw. **Marker setzen** drücken (oder Taste **M**). **Zeile zu Ende**
+markiert das Ende einer Zeile vor einer längeren Pause. **Einen Schritt zurück** korrigiert.
 
+**Automatisch:** **Automatisch synchronisieren** hört den getrennten Gesang ab und setzt die Marker
+selbst. Beim ersten Mal lädt LoopStudio dafür ein Modell (356 MB, CC BY-NC). Unsichere Zeilen
+werden zum Nachprüfen angezeigt. Vorher die Spuren des ganzen Songs trennen.
 
-- **Basic Pitch**: schnell, läuft auf der CPU.
-- **MuScriptor Small / Medium / Large**: genauer, braucht OpenVINO; Download nach Freischaltung bei
-  Hugging Face. Die Gewichte stehen unter CC BY-NC 4.0 (nicht kommerziell).
-- **Berechnung**: CPU oder Intel-GPU (OpenVINO); Automatik bevorzugt die GPU.
+### Anzeigen
 
-Erkannte Noten sind Schätzungen. Leise Instrumente und Piano sind oft unvollständig, Schlagzeug
-bekommt keine Noten.
+- **Lyrics über dem Video anzeigen**: als **Eine Zeile** oder **Laufschrift**, Größe wählbar.
+- **Karaoke-Vollbild** und **Songtext-Vollbild** siehe
+  [Abschnitt 8](#8-übungsansicht-und-vollbilder).
 
 ---
 
 ## 7. Noten und Tabs
 
-![Noten-Abschnitt](docs/manual/img/05-noten.jpg)
+![Noten-Seite](docs/manual/img/05-noten.jpg)
+
+Auf der Seite **Noten** beim Vorbereiten liegt alles rund um die Partitur. Es gibt eine
+Notenfassung pro Song; sie gilt in allen Loops.
 
 ### Noten laden
 
-**MIDI / Guitar Pro laden** liest MIDI, GP und GP5. Die Originaldatei bleibt im Projekt erhalten,
-gearbeitet wird mit einer GP7-Fassung. Alternativ kommen Noten aus der Erkennung, aus den
-Werkzeugen oder als **leeres Notenblatt** (eine Gitarrenspur passend zu Länge, Takt und Tempo des
-Loops).
+**MIDI / Guitar Pro laden** (oder **Andere Noten laden**) liest MIDI, GP, GP5 und MusicXML. Die
+Originaldatei bleibt im Projekt erhalten, gearbeitet wird mit einer GP7-Fassung. Alternativ kommen
+Noten aus der Erkennung, aus den Werkzeugen oder als **leeres Notenblatt**.
 
-Pro Loop gibt es genau eine Notenfassung. **Noten entfernen** löscht sie nach Rückfrage; sie lässt
-sich wiederherstellen.
+**Noten entfernen** löscht die Partitur nach Rückfrage; **Vorherige Partitur wiederherstellen**
+holt sie zurück.
 
 ### Ansichten
 
@@ -275,21 +379,32 @@ sich wiederherstellen.
 Konzertgitarre oder E-Bass. **Bessere Klänge laden (51 MB)** holt einmalig eine größere
 Klangbibliothek.
 
-### Mit dem ganzen Song synchronisieren
+### Mit der Aufnahme abgleichen
 
-Guitar-Pro-Dateien laufen selten genau mit der Aufnahme. Der Bereich **Mit dem ganzen Song
-synchronisieren** zeigt Notenlänge, Songlänge und die Abweichung an und bietet:
+Guitar-Pro-Dateien laufen selten genau mit der Aufnahme. **Mit dem ganzen Song synchronisieren**
+bringt sie zusammen; danach **folgen die Noten der Aufnahme**, die Notendatei bleibt unverändert.
 
-1. **Erster Takt beginnt bei** – Zeit eintragen oder während der Wiedergabe **Hier setzen** drücken,
-   genau wenn Takt 1 beginnt.
-2. **Tempo** – direkt eingeben, **Songtempo übernehmen** oder **An Songlänge anpassen** (Noten
-   enden mit der Aufnahme; Intro und Ausklang machen das ungenau).
+**Automatisch synchronisieren** hört die getrennten Spuren des ganzen Songs (oder die Aufnahme) ab
+und setzt jeden Takt selbst, auf die Schläge des Schlagzeugs. Das dauert ein paar Sekunden. Danach
+zeigt LoopStudio:
+
+- die gefundene **Stimmung der Aufnahme** (z. B. „+12 Cent“),
+- eine **Taktleiste** mit einem Feld pro Takt: *sicher*, *bitte prüfen*, *von Hand* oder
+  *Aufnahme ohne Noten*. Ein Tipp auf einen Takt springt in der Aufnahme dorthin,
+- **Stellen zum Prüfen** mit **Anhören**,
+- zum Korrigieren eines Takts: Aufnahme genau am Taktbeginn anhalten, **Takt N beginnt hier**,
+  oder **Einen Schlag früher / später**. Ein so gesetzter Anker bleibt fest, die Takte drumherum
+  folgen ihm.
+
+Ohne getrennte Spuren ist das Ergebnis ungenauer; **Ganzen Song trennen** holt das nach.
+
+**Von Hand** (unter **Startpunkt und Tempo**):
+
+1. **Erster Takt beginnt bei** – Zeit eintragen oder während der Wiedergabe **Hier setzen**
+   drücken, genau wenn Takt 1 beginnt.
+2. **Tempo** – direkt eingeben, **Songtempo übernehmen** oder **An Songlänge anpassen**.
 3. **Anker** – für Songs mit Tempo-Schwankungen: Aufnahme an den Beginn eines Takts stellen, Takt
    wählen, **Anker an der Aufnahmeposition setzen**. Zwischen den Ankern wird das Tempo berechnet.
-4. **Aufnahme folgen** – die Noten laufen mit der Aufnahme. Die Notendatei bleibt unverändert.
-
-**Abschnitt verknüpfen (A/B)** verbindet stattdessen nur eine Notenpassage mit dem Loop. Dann
-startet der große Play-Button Aufnahme und Noten gemeinsam.
 
 ### Notenspuren und getrennte Spuren
 
@@ -297,13 +412,60 @@ Hat die GP-Datei mehrere Spuren (etwa zwei Gitarren), ordnest du unter **Notensp
 Spuren** jeder Notenspur eine getrennte Audiospur zu. **Automatisch** sucht anhand des
 Instruments. So hört man beim Wechsel der Notenspur das passende Instrument.
 
+### Instrumente heraushören
+
+![Instrumente heraushören](docs/manual/img/04-instrumente.jpg)
+
+Ebenfalls auf der Seite Noten arbeitest du in zwei getrennten Schritten:
+
+**1 · Spuren trennen** zerlegt die Aufnahme in sechs Spuren (Demucs). Das ändert keine Noten.
+Am besten **Ganzen Song wählen**: Danach haben alle Loops ihre Spuren, ohne neu zu rechnen. Die
+Grenze liegt bei 10 Minuten.
+
+**2 · Noten erkennen (optional)** nutzt die getrennten Spuren und erzeugt einen **Vorschlag**
+(Passagen bis 3 Minuten). Den prüfst und bearbeitest du unter „Erkannte Noten“, dann übernimmst du
+ihn ganz oder nur für eine Spur – oder verwirfst ihn. Die vorherigen Noten lassen sich
+wiederherstellen.
+
+Auf Handy und Tablet heißen die Knöpfe **Am PC trennen lassen** und **Am PC erkennen lassen**: Die
+Aufnahme geht einmal an deinen PC, du übst weiter, und die Spuren erscheinen im Mixer, sobald sie da
+sind.
+
+Modell und Gerät stellst du in den **Globalen Einstellungen → Modelle und Erkennung** ein:
+
+![Modelle und Erkennung](docs/manual/img/16-modelle.jpg)
+
+- **Basic Pitch**: schnell, läuft auf der CPU.
+- **MuScriptor Small / Medium / Large**: genauer, braucht OpenVINO; Download nach Freischaltung bei
+  Hugging Face. Die Gewichte stehen unter CC BY-NC 4.0 (nicht kommerziell).
+- **Berechnung**: CPU oder Intel-GPU (OpenVINO); Automatik bevorzugt die GPU.
+
+Erkannte Noten sind Schätzungen. Leise Instrumente und Piano sind oft unvollständig, Schlagzeug
+bekommt keine Noten.
+
+### Soloabschnitte
+
+Für den Fall, dass ein Gitarrist in der Probe ein Solo übernimmt, das im Original jemand anderes
+spielt. Unter **Soloabschnitte** (nur bei Partituren mit mehreren Spuren):
+
+1. **Solospur** wählen, z. B. „Lead Guitar“.
+2. **Solos finden** sucht die Takte, in denen diese Spur spielt; kurze Pausen werden überbrückt,
+   einzelne Licks bleiben draußen (einstellbar: *Pausen überbrücken bis*, *Kürzestes Solo*,
+   *Vor dem Solo zeigen*, *Hinweis … Takte vorher*).
+3. Abschnitte an den Griffen verschieben (oder mit den Pfeiltasten), umbenennen, entfernen, oder
+   mit **Abschnitt markieren** selbst setzen. **Als Loop speichern** macht aus einem Solo einen
+   Loop.
+
+Die Soloabschnitte werden mit den Noten gespeichert; in der Band-Session bekommen sie alle Tablets.
+Wie sie beim Üben erscheinen, steht in [Abschnitt 8](#solo-übernehmen).
+
 ### Noten bearbeiten
 
 ![Noteneditor](docs/manual/img/06-noteneditor.jpg)
 
 **Noten bearbeiten** öffnet den eingebauten Editor: Note anklicken, Bund/Saite oder Tonhöhe und
-Notenwert ändern, anhören, rückgängig machen (Strg+Z). **Übernehmen & schließen** speichert in den
-Loop, **Schließen** verlässt den Editor ohne Übernahme.
+Notenwert ändern, anhören, rückgängig machen (Strg+Z). **Übernehmen & schließen** speichert,
+**Schließen** verlässt den Editor ohne Übernahme.
 
 **In Guitar Pro bearbeiten** exportiert die Partitur und öffnet sie in Guitar Pro (falls
 installiert). Dort mit **Strg+S in derselben Datei** speichern und in LoopStudio **Änderungen aus
@@ -311,57 +473,67 @@ Guitar Pro übernehmen**. Frühere Fassungen werden gesichert.
 
 ---
 
-## 8. Songtext und Karaoke
+## 8. Übungsansicht und Vollbilder
 
-![Songtext-Abschnitt](docs/manual/img/09-songtext.jpg)
+![Übungsansicht am PC](docs/manual/img/11-uebungsansicht.jpg)
 
-### Text holen
+**Üben** (Taste **F**) blendet alles Bearbeiten aus und zeigt auf der dunklen Bühne nur, was du
+beim Spielen brauchst: Video, Noten mit Spurwahl, eine flache Wellenform mit Transport und das Panel
+Üben & Mix. **Vorbereiten** oder **Esc** führt zurück.
 
-- Text einfügen, eine gesungene Zeile pro Zeile. Reiner Text oder LRC mit Zeitmarken.
-- **Text-, LRC- oder UltraStar-Datei laden**. UltraStar-Duette und Melodiebalken werden übernommen.
-- **In LRCLIB suchen** findet Songtexte mit fertigen Zeitmarken in der freien LRCLIB-Datenbank.
+Oben rechts öffnen sich die Vollbilder:
 
-### Synchronisieren
+### Noten im Vollbild
 
-**Von Hand:** **Zeile** oder **Wort** wählen, **Sync starten**, Aufnahme abspielen und bei jedem
-Einsatz **Marker setzen** drücken (oder Taste **M**). **Zeile zu Ende** markiert das Ende einer
-Zeile vor einer längeren Pause. **Einen Schritt zurück** korrigiert.
+Die eigene Spur bildschirmfüllend, Seite für Seite, für die Instrumentalisten. Oben wechselst du
+das Instrument und die Darstellung:
 
-**Automatisch:** **Automatisch synchronisieren** hört den getrennten Gesang ab und setzt die Marker
-selbst. Beim ersten Mal lädt LoopStudio dafür ein Modell (356 MB, CC BY-NC). Unsichere Zeilen
-werden zum Nachprüfen angezeigt. Vorher die Spuren des ganzen Songs trennen.
+- **Tab**, **Noten** oder **Beides**,
+- **Takte**: die Akkorde Takt für Takt, groß, mit dem gesungenen Text klein darüber
+  (2, 4 oder 8 Takte pro Zeile; am Handy 2). Ein Tipp auf einen Takt spielt ab dort.
 
-### Anzeigen
+Dazu Größe von Noten und Text und die **Songtextzeile** ein- oder ausblenden. Ein Tipp auf die
+Noten blendet die Wiedergabe (±5 s, Play, Loop) und rechts das Panel Üben & Mix (**P**) für zwei
+Sekunden ein.
 
-- **Lyrics über dem Video anzeigen**: als **Eine Zeile** oder **Laufschrift**, Größe wählbar.
-- **Karaoke-Vollbild**: der Text bildschirmfüllend für den Gesang, Wort für Wort eingefärbt, mit
-  Countdown vor jedem Einsatz. Größer/kleiner und heller/dunkler Hintergrund unten rechts.
-- **Songtext-Vollbild**: der ganze Text mit Akkorden, läuft mit der Wiedergabe mit.
+### Solo übernehmen
+
+Sind in den Noten Soloabschnitte markiert, steht in der Übungsansicht und im Noten-Vollbild der
+Knopf **Solo übernehmen** (Gitarren-Symbol). Dort schaltest du ein, welche Solos du auf diesem Gerät
+spielst, und wählst die **Anzeige im Vollbild**:
+
+| Anzeige | Was du siehst |
+| --- | --- |
+| **Wechseln** | eine Zeile: während des Solos zeigt sie die Solospur |
+| **Untereinander** | die Solospur läuft unter deiner eigenen mit; außerhalb deiner Solos blass |
+| **Akkorde + Text** | Songtext mit Akkorden; **nur das Solo als Noten**, an seiner Stelle zwischen den Textzeilen |
+
+**Akkorde + Text** ist ideal für Rhythmusgitarristen, die nur das Solo ausnotiert brauchen: Der
+Songtext mit den Akkorden läuft weiter, und wenn das Solo kommt, steht seine Tabulatur genau dort im
+Text, mit Name, Fortschritt („Takt 2 von 4“) und einem Hinweis ein paar Takte vorher. Während es
+läuft, bleibt der Solo-Block im Blick und folgt dem Cursor Zeile für Zeile. Text und Noten haben
+eigene Größenknöpfe. In der Darstellung **Takte** stehen übernommene Solos ebenso als Tab-Block an
+ihrer Stelle.
+
+Die Wahl gilt für dieses Gerät; in der Probe wählt jeder Musiker an seinem Tablet selbst.
+
+### Karaoke-Vollbild
+
+Der Text bildschirmfüllend für den Gesang, Wort für Wort eingefärbt, mit Countdown vor jedem
+Einsatz. Größer/kleiner und heller/dunkler Hintergrund unten rechts.
 
 ![Karaoke-Vollbild](docs/manual/img/10-karaoke.jpg)
 
----
+### Songtext-Vollbild
 
-## 9. Übungsansicht und Vollbilder
-
-![Übungsansicht](docs/manual/img/11-uebungsansicht.jpg)
-
-**Übungsansicht** (Taste **F**) blendet alles Bearbeiten aus und zeigt nur, was du beim Spielen
-brauchst: Video, Songtext, Akkorde, Noten mit Spurwahl, eine flache Wellenform mit Transport und das
-Panel Üben & Mix. **Vorbereiten** oder **Esc** führt zurück.
-
-Oben rechts:
-
-- **Karaoke-Vollbild** – für den Gesang.
-- **Songtext-Vollbild** – ganzer Text mit Akkorden.
-- **Noten im Vollbild** – die eigene Spur bildschirmfüllend, Seite für Seite, für die
-  Instrumentalisten.
-  Oben wechselst du das Instrument. Ein Tipp auf die Noten blendet die Wiedergabe (±5 s, Play,
-  Loop) und rechts das Panel Üben & Mix (**P** klappt es ein und aus) für zwei Sekunden ein.
+Der ganze Text, über jeder Zeile die Akkorde; die aktuelle Zeile ist hervorgehoben und scrollt mit.
+Unter **Anzeigen als** wechselst du zwischen **Songtext** und **Takte** (die Akkorde in Takten,
+Wiederholungen als %, Taktnummer am Zeilenanfang). **Akkorde an/aus**, **Text an/aus** und die
+Textgröße stellst du oben ein; ein Tipp auf eine Zeile oder einen Takt spielt ab dort.
 
 ---
 
-## 10. Audio, Aufnahme und Sound
+## 9. Audio, Aufnahme und Klang
 
 ### Wiedergabe
 
@@ -372,8 +544,9 @@ Oben rechts:
 | Weg | Eigenschaften |
 | --- | --- |
 | **Browser** | einfacher Weg über den Player. Mit **Audio-Engine (Beta)** lückenlose Loops und Tonhöhe |
-| **Nativ** | eigene Audio-Engine über das System-Audio; Voraussetzung für Takes und Effekte |
-| **ASIO** | wie Nativ, über den ASIO-Treiber des Audio-Interfaces. Niedrigste Latenz – zum Mitspielen mit Effekten empfohlen |
+| **Nativ** | eigene Audio-Engine über das System-Audio; Voraussetzung für Takes, Effekte und Stimmgerät |
+| **ASIO** | wie Nativ, über den ASIO-Treiber des Audio-Interfaces (Windows). Niedrigste Latenz – zum Mitspielen mit Effekten empfohlen |
+| **USB direkt** | Android mit angeschlossenem USB-Interface: die Engine spielt über einen eigenen USB-Treiber, sehr geringe Latenz. Takes gehen damit noch nicht |
 
 Bei Nativ und ASIO wählst du **Treiber**, **Gerät**, **Samplerate** und **Puffer**. Kleiner Puffer
 heißt weniger Verzögerung, aber mehr Risiko für Aussetzer. Geht das Gerät verloren, wechselt die
@@ -384,8 +557,9 @@ Wiedergabe zurück auf den Player und meldet das.
 Unter **Globale Einstellungen → Aufnahme** den **Eingang** wählen (z. B. Gitarre oder Gesang am
 Audio-Interface).
 
-Im Editor nimmt **●** (oder Taste **R**) auf – nach einem Vorzähler. Läuft der Loop mehrmals, wird
-**jeder Durchgang ein eigener Take**. Die Take-Leiste zeigt die Takes des Loops:
+Auf der Seite Loops oder in der Übungsansicht nimmt **●** (oder Taste **R**) auf – nach einem
+Vorzähler. Läuft der Loop mehrmals, wird **jeder Durchgang ein eigener Take**. Die Take-Leiste
+zeigt die Takes des Loops:
 
 - **Gut** markiert einen Take; gute Takes bleiben immer, von den übrigen die letzten zehn pro Loop.
 - **Take allein** spielt nur den Take, ohne Song.
@@ -397,7 +571,8 @@ ein.
 
 ### Effektketten (Bereich Klang)
 
-Der Bereich **Klang** in der Seitenleiste zeigt Effektketten als **Signalweg** von links nach rechts:
+Der Bereich **Klang** zeigt die Effektkette als **Signalweg** von links nach rechts (am Handy und
+am Tablet hochkant von oben nach unten). Für Gitarre und Gesang gibt es eigene Ketten. Blöcke:
 
 - **Dynamik**: Noise Gate, Kompressor
 - **Amp**: Amp-Modelle im NAM-Format (`.nam`, A1 und A2), Full oder Lite
@@ -410,30 +585,68 @@ Der Bereich **Klang** in der Seitenleiste zeigt Effektketten als **Signalweg** v
   die Zeit im Takt vor (mindestens zweimal tippen). Per MIDI geht das mit der Aktion
   **Tap-Tempo (Delay)**: Sie setzt alle Delays der Gitarrenkette für den aktuellen Song, ohne das
   Preset zu ändern.
+- **Tonhöhe** (virtuelles Kapo): verschiebt bis zu einer Oktave, mit Anzeige, wie das klingt
+  („Es-Standard“, „Wie ein Kapodaster im 2. Bund“), Feinstimmung und Mischung. **Einzeltöne**
+  erkennt zuerst den Ton und hat sehr wenig Latenz; **Akkorde** verschiebt jede Frequenz (etwa
+  20 ms Latenz).
 
-Mit **+** fügst du Blöcke hinzu, ziehst sie in die gewünschte Reihenfolge und schaltest sie an oder
-aus. Ausgeschaltete Blöcke kosten keine Rechenzeit. **Speichern** bzw. **Speichern unter …** legt
-die Kette als **Preset** ab. Unter **Bibliothek** importierst du Amp-Modelle und Impulsantworten;
-Presets verweisen darauf.
+**Bedienen:** Mit **+** fügst du Blöcke ein (am Anfang, nach einem Block oder am Ende), am Griff
+verschiebst du sie. Der **Power-Knopf** eines Blocks schaltet ihn direkt an oder aus;
+ausgeschaltete Blöcke kosten keine Rechenzeit. Der Einstellungen-Knopf öffnet die Regler: am PC und
+am Tablet quer unter der Kette, am Handy und am Tablet hochkant **klappt der Block an seiner Stelle
+auf**. Zugeklappt wird mit einem Wisch nach oben an der Lasche oder einem Tipp auf den Block.
 
-### Sound pro Loop
+Du hörst jede Änderung sofort, auch ohne Song: **Mithören** schaltet den Eingang live durch die
+Kette. **Gedrückt halten: gespeicherten Stand hören** vergleicht mit dem gespeicherten Preset.
+**Speichern** bzw. **Speichern unter …** legt die Kette als **Preset** ab.
 
 ![Klang pro Loop](docs/manual/img/08-klang-pro-loop.jpg)
 
-**Editor → Klang** ordnet jedem Loop ein Preset für **Gitarre** und eines für **Gesang** zu, dazu
-gibt es einen Projekt-Standard. So klingt die Strophe clean und der Refrain verzerrt. Takes klingen
-immer mit dem Sound ihres Loops.
+**Plätze und Szenen** (Gitarre):
+
+- Jedes Gitarren-Preset hat einen **Platz von 1 bis 99**. Mit **Platz ändern …** verschiebst du
+  es; ist der neue Platz belegt, tauschen die beiden. Per MIDI ruft ein Program Change das Preset
+  auf seinem Platz auf.
+- Jedes Preset hat bis zu **8 Szenen**. Szene 1 ist die Grundeinstellung, die anderen bauen darauf
+  auf und merken sich nur, was sie ändern (z. B. Szene 2 = mit Delay, Szene 3 = Lead mit mehr
+  Gain). Umschalten zwischen Szenen geht lückenlos.
+
+Unter **Bibliothek** importierst du Amp-Modelle und Impulsantworten (auch mehrere auf einmal);
+Presets verweisen darauf. Ist ein PC-Heimdienst gekoppelt, gleichen sich Presets und Bibliothek mit
+dem PC ab.
+
+### Klang pro Loop
+
+Auf der Seite **Klang** beim Vorbereiten ordnest du jedem Loop ein Preset und eine Szene zu,
+umschaltbar **Klang für** Gitarre oder Gesang; dazu gibt es einen **Standard des Projekts**. So
+klingt die Strophe clean und der Refrain verzerrt. Takes klingen immer mit dem Sound ihres Loops.
+
+Öffnest du den Bereich Klang aus einem Song heraus (am Handy über ⋯ → Klang), startet er mit dem
+Preset des Loops. Probierst du ein anderes, sagt LoopStudio das, und **Für {Song} verwenden**
+übernimmt es.
 
 ### Live mithören
 
 Im Panel Üben & Mix schaltest du **Mithören** pro Eingang ein: Du hörst Gitarre bzw. Gesang live
 durch ihre Kette. Schalte dabei das Direct Monitoring am Interface aus, sonst hörst du dich doppelt.
 
+### Stimmgerät
+
+Die **Stimmgabel** oben rechts im Song (am Handy im ⋯-Menü, im Bereich Klang als Knopf, per MIDI
+mit **Stimmgerät an / aus**) öffnet das Stimmgerät im Vollbild. Es hört einen Eingang trocken, vor
+der Effektkette, und braucht die native Audio-Engine und einen offenen Song.
+
+- **Stimmung**: Gitarre, 7-Saiter, Bass; **Kammerton A4** 430–450 Hz.
+- Eine Saite antippen stimmt nur diese; nochmal antippen schaltet zurück auf automatisch.
+- **Beim Stimmen stummschalten** schaltet den Ausgang leise.
+
+Das Stimmgerät läuft nur, solange die Seite offen ist.
+
 ---
 
-## 11. Werkzeuge
+## 10. Werkzeuge
 
-Die Werkzeuge arbeiten unabhängig vom Übungsraum. Ergebnisse prüfst du im eigenen Notenplayer und
+Die Werkzeuge arbeiten unabhängig vom Song. Ergebnisse prüfst du im eigenen Notenplayer und
 übernimmst sie mit **Bearbeitete Fassung im Übungsraum öffnen**, oder speicherst sie als GP5.
 
 | Werkzeug | Eingabe | Ergebnis |
@@ -442,6 +655,8 @@ Die Werkzeuge arbeiten unabhängig vom Übungsraum. Ergebnisse prüfst du im eig
 | **Tab-Zeile (OMR)** *Beta* | eine sauber ausgeschnittene Tab-Zeile | erkannte Noten, Prüfbericht |
 | **Tabs aus Video** | eigenes Video mit eingeblendeten Tabs | Ausschnitte → Noten |
 | **Noten aus Foto** | Fotos, Scans oder PDFs gedruckter Noten (bis acht Seiten) | spielbare Partitur, MusicXML |
+
+Auf Handy und Tablet gibt es **Noten aus Foto**; die übrigen Werkzeuge laufen am PC.
 
 ![Tabs aus Video](docs/manual/img/12-tabs-video.jpg)
 
@@ -462,21 +677,36 @@ Setup-Skript.
 
 ---
 
-## 12. Zusammenspielen
+## 11. Verbinden
+
+Alles, was du mit anderen Geräten machst, hat einen eigenen Bereich: **Verbinden**. Am PC steht er
+in der Seitenleiste, am Handy in der Leiste unten und als Gruppe im ⋯-Menü (dort öffnet jeder
+Eintrag direkt seine Karte). Läuft etwas, zeigt **Verbinden** einen Punkt mit der Anzahl; die
+Statusleiste einer laufenden Band-Session oder Jam führt ebenfalls hierher.
+
+Die Seite ist danach geordnet, was du vorhast. Jede Karte sagt in einem Satz, wofür sie ist, und
+zeigt, was gerade läuft:
+
+| Gruppe | Karte | Wofür |
+| --- | --- | --- |
+| **Mit der Band** | **Band-Session** | alle Tablets im Proberaum spielen mit; dieses Gerät bestimmt Song, Tempo und Loop |
+| | **Jam über das Netz** | mit Bandkollegen oder dem Lehrer übers Internet zusammenspielen (JackTrip) |
+| **Mit deinen Geräten** | **PC-Heimdienst** (am PC) / **Mit PC verbinden** (Handy, Tablet) | der PC übernimmt die schwere Arbeit und hält deine Projekte abgeglichen |
+| | **Im Browser üben** | andere Geräte üben mit deinen Projekten im Browser, ohne App |
+
+Früher lag das unter Globale Einstellungen; dort ist es nicht mehr.
 
 ### Band-Session
 
-![Band-Session](docs/manual/img/15-band-session.jpg)
-
 Alle Geräte einer Band im selben WLAN: ein **Master** steuert, die anderen folgen.
 
-1. Am Master oben auf **Master** tippen (im Editor, in der Übungsansicht und bei den Projekten).
-   Das startet die Band-Session und gleich den Web-Zugang für Browser. Der Knopf wird grün und
-   zeigt, wie viele Geräte folgen; ein Tipp darauf zeigt den QR-Code und **Master beenden**.
-   Den Gerätenamen legst du unter **Globale Einstellungen → Band-Session** fest, dort lässt sich
-   der Master ebenfalls starten.
-2. An den anderen Geräten: Der Master erscheint unter **Master im WLAN**, antippen und
-   **Beitreten**. Notfalls die Adresse von Hand eintragen.
+1. Am Master **Als Master starten** auf der Karte Band-Session tippen, oder oben im Song auf
+   **Master** (im Editor, in der Übungsansicht und bei den Projekten). Das startet die
+   Band-Session und gleich den Web-Zugang für Browser. Code und QR-Code stehen sofort auf der
+   Karte; der Knopf oben wird grün und zeigt, wie viele Geräte folgen. **Master beenden** hört auf.
+2. An den anderen Geräten: **Einem Master beitreten und mehr** aufklappen. Der Master erscheint
+   unter **Master im WLAN**, antippen und **Beitreten**. Notfalls die Adresse von Hand eintragen.
+   Dort legst du auch den **Gerätenamen** fest (z. B. „Gitarren-Tablet“).
 3. Am Master ein Projekt öffnen: Alle Geräte holen es sich (falls nicht vorhanden) und öffnen es.
 
 Ab dann **steuert nur der Master**: Song, Wiedergabe, Tempo und A/B-Loop. Die Geräte laufen
@@ -486,34 +716,20 @@ synchron mit (Abweichung im WLAN wenige Millisekunden). Jeder Musiker wählt sel
   „Spurname enthält“, z. B. „Lead“).
 - **Ton auch auf diesem Gerät** – sonst spielt nur der Master Ton, und die getrennten Spuren werden
   gar nicht übertragen. Mit eigenem Ton kann jeder seine Spuren selbst mischen.
+- **Solo übernehmen** – welche Solos er auf seinem Tablet spielt und wie sie erscheinen
+  ([Abschnitt 8](#solo-übernehmen)).
 
-Das Sänger-Tablet zeigt das Karaoke-Vollbild, die Instrumentalisten **Noten im Vollbild**. Der
-Master sieht alle verbundenen Geräte und kann einzelne **Neu laden** lassen oder
-**Entfernen**. Bricht die Verbindung ab, verbinden sich die Geräte selbst wieder.
+Das Sänger-Tablet zeigt das Karaoke-Vollbild, die Instrumentalisten **Noten im Vollbild** oder
+**Akkorde + Text**. Der Master sieht alle verbundenen Geräte und kann einzelne **Neu laden** lassen
+oder **Entfernen**. Bricht die Verbindung ab, verbinden sich die Geräte selbst wieder.
 
 Mit einer **Setlist** öffnet „Nächster Song“ am Master den nächsten Song auf allen Geräten.
 
-### Web-Zugang
+### Jam über das Netz
 
-Wer LoopStudio nicht installiert hat, macht im Browser mit.
-
-1. Am Master: **Master** oben tippen, oder ohne Band-Session **Globale Einstellungen →
-   Web-Zugang → Server an**. Ist der Web-Zugang dort eingeschaltet, bleibt er auch nach
-   **Master beenden** an.
-2. Der Master zeigt Adresse, **Code** und einen QR-Code. QR-Code scannen oder Adresse öffnen, Code
-   eingeben.
-3. Im Browser stehen die Projekte des Masters zum Üben bereit. Eigene Loops und Übungsstand
-   speichert der Browser auf dem jeweiligen Gerät. Läuft am Master eine Band-Session, folgt der
-   Browser ihr mit Noten und Songtext.
-
-Im Browser gibt es nur die Übungsansicht – keine Analyse, keine Aufnahme, kein MIDI. **Neuer Code**
-sperrt alle bisherigen Browser aus, einzelne lassen sich **Entfernen**.
-
-### Jam übers Netz
-
-Für Proben mit Leuten an anderen Orten und für Fernunterricht: **Globale Einstellungen → Jam übers
-Netz**. Das Plugin `loopstudio-jam` läuft nur während einer Session und spricht das
-JackTrip-Protokoll – die Gegenseite kann LoopStudio oder ein normales JackTrip sein.
+Für Proben mit Leuten an anderen Orten und für Fernunterricht. Das Plugin `loopstudio-jam` läuft nur
+während einer Session und spricht das JackTrip-Protokoll – die Gegenseite kann LoopStudio oder ein
+normales JackTrip sein.
 
 - **Was gesendet wird:** *Bandprobe – jeder hat den Song selbst* (nur dein Spiel) oder
   *Unterricht – der Lehrer braucht das Projekt nicht* (Song und dein Spiel).
@@ -526,23 +742,79 @@ JackTrip-Protokoll – die Gegenseite kann LoopStudio oder ein normales JackTrip
 Während der Session zeigt eine Statusanzeige Verbindung und Aussetzer; im Mixer gibt es eine eigene
 Zeile für die Gegenseite.
 
+### PC-Heimdienst und Mit PC verbinden
+
+Deine eigenen Tablets und Handys arbeiten mit LoopStudio auf deinem PC zusammen: Der PC trennt
+Spuren und erkennt Noten für sie, und er hält ihre Projekte abgeglichen („PC als private Cloud“).
+
+**Am PC** (Karte **PC-Heimdienst**):
+
+1. Einschalten. Der PC zeigt einen **Gerätecode** (Wort und vier Ziffern). Diesen Code nur auf
+   eigenen Geräten eingeben; er ist ein anderer als der Code für den Browser.
+2. **Aufträge von Geräten annehmen**: Spuren trennen und Noten erkennen für die Geräte, mit den
+   Analyse-Einstellungen des PCs. Läuft am PC gerade eine eigene Analyse, warten die Aufträge.
+   Ergebnisse liegen eine Woche zum Abholen bereit.
+3. **Geräte dürfen Projekte abgleichen**: Der PC hält die Projekte deiner Geräte. Was ein Gerät
+   löscht, landet am PC im Papierkorb.
+
+Unter **Gekoppelte Geräte** siehst du, wer verbunden ist, und kannst Geräte entfernen.
+
+**Am Handy oder Tablet** (Karte **Mit PC verbinden**):
+
+1. Der PC erscheint von selbst in der Liste (sonst seine Adresse eingeben). Wählen, Gerätecode
+   eingeben, fertig. **Verbindung prüfen** zeigt, ob der PC erreichbar und die Analyse bereit ist.
+2. Danach heißen die Knöpfe beim Heraushören **Am PC trennen lassen** und **Am PC erkennen lassen**;
+   im Assistenten für neue Projekte **An PC senden**. Ist der PC gerade aus, wartet der Auftrag.
+3. **Projekte abgleichen**: wahlweise **Automatisch abgleichen (beim Start und in der
+   Projektliste)**, **Alle Projekte des PCs auf diesem Gerät halten**, **Aufgenommene Takes mit
+   abgleichen** und **Automatisch nur im WLAN abgleichen**. Änderungen auf beiden Seiten werden
+   zusammengeführt; wo beide dasselbe geändert haben, gilt die Fassung des PCs und das Gerät behält
+   seine als Kopie.
+
+Effekt-Presets und die Klang-Bibliothek gleichen sich mit ab; die MIDI-Plätze folgen dem PC.
+
+### Im Browser üben
+
+Wer LoopStudio nicht installiert hat, macht im Browser mit.
+
+1. Am Master: **Master** tippen, oder ohne Band-Session **Verbinden → Im Browser üben → Server an**.
+   Ist der Server dort eingeschaltet, bleibt er auch nach **Master beenden** an.
+2. Der Master zeigt Adresse, **Code** und einen QR-Code. QR-Code scannen oder Adresse öffnen, Code
+   eingeben.
+3. Im Browser stehen die Projekte des Masters zum Üben bereit. Eigene Loops und Übungsstand
+   speichert der Browser auf dem jeweiligen Gerät. Läuft am Master eine Band-Session, folgt der
+   Browser ihr mit Noten und Songtext.
+
+Im Browser gibt es nur die Übungsansicht – keine Analyse, keine Aufnahme, kein MIDI. **Neuer Code**
+sperrt alle bisherigen Browser aus, einzelne lassen sich **Entfernen**.
+
 ---
 
-## 13. MIDI-Steuerung
+## 12. MIDI-Steuerung
 
 **Globale Einstellungen → MIDI-Steuerung**, Haken bei **LoopStudio mit einem MIDI-Gerät steuern**.
 Angeschlossene Geräte werden automatisch erkannt. Für jede Aktion **Zuweisen** drücken und dann den
 Taster am Gerät betätigen (Note, CC oder Program Change).
 
-Zuweisbar: Abspielen/Pause, Loop-Anfang (A), Loop-Ende (B), Loop an/aus, zurück zum Loop-Anfang,
-5 Sekunden zurück/vor, vorheriger/nächster gespeicherter Loop, langsamer/schneller (±5 %),
-Übungsansicht an/aus, Songtext-Marker setzen, vorheriger/nächster Song der Setlist.
+Zuweisbar: Abspielen/Pause, Loop-Start (A), Loop-Ende (B), Loop an/aus, zurück zum Loop-Start,
+zurück zum Songanfang, 5 Sekunden zurück/vor, vorheriger/nächster gespeicherter Loop,
+langsamer/schneller (±5 %), Übungsansicht an/aus, Stimmgerät an/aus, Songtext-Marker setzen,
+voriger/nächster Song der Setlist, voriges/nächstes Gitarren-Preset, vorige/nächste Szene,
+Gitarren-Effekte an/aus und Tap-Tempo (Delay).
 
-Ideal mit einem Fußschalter: Hände an der Gitarre, Loops per Fuß.
+**Presets und Szenen per MIDI** (standardmäßig aus):
+
+- **Gitarren-Presets 1–99 per Program Change aufrufen**, mit Kanal und Zählweise des Geräts
+  („Program 1 = Preset 1“ wie im Display, oder roh).
+- **Szenen per Controller aufrufen**: ein CC, Wert 0 = Szene 1 … 7 = Szene 8.
+- Ein per MIDI gewähltes Preset gilt, bis der nächste Loop kommt; oder, mit **Per MIDI gewähltes
+  Preset behalten, bis der Song wechselt**, für den ganzen Song.
+
+Ideal mit einem Fußschalter: Hände an der Gitarre, Loops und Sounds per Fuß.
 
 ---
 
-## 14. Tastenkürzel
+## 13. Tastenkürzel
 
 | Taste | Aktion |
 | --- | --- |
@@ -550,8 +822,9 @@ Ideal mit einem Fußschalter: Hände an der Gitarre, Loops per Fuß.
 | A / B | Loop-Anfang / Loop-Ende setzen |
 | L | Loop an / aus |
 | ← / → | 5 Sekunden zurück / vor |
+| Pos1 | Zum Songanfang |
 | R | Take aufnehmen |
-| F / Esc | Übungsansicht an / aus |
+| F / Esc | Üben / Vorbereiten |
 | P | Panel Üben & Mix ein / aus |
 | M | Songtext-Marker setzen |
 | Z | Auf Loop zoomen / ganzer Song |
@@ -559,28 +832,37 @@ Ideal mit einem Fußschalter: Hände an der Gitarre, Loops per Fuß.
 | Alt beim Ziehen | A/B frei, ohne Einrasten |
 | Pfeiltasten am A/B-Griff | 0,1 s verschieben, mit Umschalt 1 s |
 
+A, B, L, Z und R wirken auf der Seite Loops und in der Übungsansicht.
+
 ![Hilfe & Tastenkürzel](docs/manual/img/17-hilfe.jpg)
 
 ---
 
-## 15. Probleme lösen
+## 14. Probleme lösen
 
 **„Native Analyse noch nicht bereit“** – Die Analyse-Laufzeit fehlt. Bei der Light-Installation
 unter **Modelle und Erkennung** die Standardmodelle einrichten und neu starten.
 
-**Spürbare Verzögerung beim Mitspielen** – Unter Wiedergabe **ASIO** wählen und den Puffer
-verkleinern. Über den Browser-Weg ist die Latenz deutlich höher.
+**Spürbare Verzögerung beim Mitspielen** – Unter Wiedergabe **ASIO** (Windows) bzw. **USB direkt**
+(Android) wählen und den Puffer verkleinern. Über den Browser-Weg ist die Latenz deutlich höher.
 
 **Ich höre mich doppelt** – Direct Monitoring am Audio-Interface ausschalten, wenn du in LoopStudio
 mithörst.
 
 **Takes liegen zu spät** – Unter Aufnahme einen Take-Versatz in Millisekunden eintragen.
 
-**Noten laufen der Aufnahme davon** – Unter Noten → Mit dem ganzen Song synchronisieren Startpunkt
-setzen, Tempo anpassen und bei Tempo-Schwankungen Anker setzen.
+**Noten laufen der Aufnahme davon** – Auf der Seite Noten **Automatisch synchronisieren**, am
+besten nach dem Spurtrennen. Einzelne Takte unter **Stellen zum Prüfen** korrigieren oder von Hand
+Startpunkt, Tempo und Anker setzen.
 
-**Tablet findet den Master nicht** – Beide Geräte im selben WLAN? Unter Android 17 der App die
-Berechtigung für das lokale Netzwerk geben. Notfalls die Adresse des Masters von Hand eintragen.
+**Das Stimmgerät fehlt** – Es braucht die native Audio-Engine (Wiedergabe **Nativ**, **ASIO** oder
+**USB direkt**) und einen offenen Song.
+
+**Tablet findet den Master oder den PC nicht** – Beide Geräte im selben WLAN? Unter Android 17 der
+App die Berechtigung für das lokale Netzwerk geben. Notfalls die Adresse von Hand eintragen.
+
+**Wo ist die Band-Session / der Web-Zugang?** – Nicht mehr in den Globalen Einstellungen, sondern
+im Bereich **Verbinden**.
 
 **Safari zeigt die Notenzeile nicht** – Einmal ins Vollbild und zurück wechseln.
 
