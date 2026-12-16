@@ -4,6 +4,11 @@ name: Build iOS device app (unsigned IPA)
 # (the app then runs for 7 days). See IOS.md.
 on:
   workflow_dispatch:
+    inputs:
+      prerelease:
+        description: Also publish the IPA as a GitHub pre-release (tag ios-<commit>)
+        type: boolean
+        default: false
   # No push trigger: builds start only by hand.
   # Also called by release.yml.
   workflow_call:
@@ -91,3 +96,26 @@ jobs:
           name: LoopStudio-ios-device-ipa
           path: installers/ios/
           retention-days: 14
+  # Only the IPA as a pre-release, without raising the version (the artifact host is not
+  # reachable from everywhere, a release is).
+  prerelease:
+    if: ${{ inputs.prerelease }}
+    needs: ipa
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: LoopStudio-ios-device-ipa
+          path: ipa
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la ipa
+          tag="ios-${GITHUB_SHA::7}"
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$tag" ipa/*.ipa -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+            --title "LoopStudio iPhone build ($GITHUB_REF_NAME, ${GITHUB_SHA::7})" \
+            --notes "Unsigned IPA of $GITHUB_REF_NAME at ${GITHUB_SHA::7}. Install with Sideloadly or AltStore (see IOS.md)."
