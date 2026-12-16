@@ -73,6 +73,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { closeAfterSaving } from './windowClose';
 import { ProjectHome, type CreateFrom } from './ProjectHome';
 import { ProjectWizard, type WizardFinish, type WizardOpen } from './ProjectWizard';
+import { useWizardWork } from './wizardWork';
 import { clearStarts, requestStart } from './wizardStart';
 import { createProjectSaver } from './projectSaver';
 import { restoreMaterial, type RestoredMaterial } from './materialRestore';
@@ -1662,6 +1663,7 @@ function App() {
   }
   function openWizard(start: Omit<WizardOpen, 'id'>) {
     setProjectError('');
+    wizardWork.reset();
     setWizard({ ...start, id: Date.now() });
   }
   async function applyProject(loaded: OpenProject) {
@@ -2008,27 +2010,21 @@ function App() {
     !project && media
       ? { path: media.nativePath || t('(current recording in the studio)'), name: media.name }
       : undefined;
-  /** The wizard is done: the editor opens on the page that still has work. */
+  /** The wizard is done: straight to practising, or first to the lyrics if their sync waits. */
   function finishWizard(choice: WizardFinish) {
     setWizard(null);
     if (!projectRef.current) return;
     clearStarts();
     setArea('studio');
-    if (choice.lyricsSync) requestStart('lyrics');
-    const scoreSync = choice.score === 'file' && choice.scoreLoaded && isTauri();
-    // Nothing left to run: straight to practising.
-    if (!scoreSync && choice.score !== 'detect' && !choice.lyricsSync) {
+    if (!choice.lyricsSync) {
       chooseEditorSection('loops');
       setPracticeMode(true);
       return;
     }
+    requestStart('lyrics');
     setPracticeMode(false);
-    setAfterWizard({ lyrics: choice.lyricsSync });
-    if (choice.score === 'detect' && separateSong) separateSong();
-    else if (scoreSync) {
-      requestStart('score');
-      chooseEditorSection('score');
-    } else chooseEditorSection('lyrics');
+    setAfterWizard({ lyrics: false });
+    chooseEditorSection('lyrics');
   }
   /** The button after a sync the wizard started: on to the lyrics if they still wait, else practise. */
   const wizardNext = afterWizard
@@ -2050,6 +2046,50 @@ function App() {
           chooseEditorSection('score');
         }
       : undefined;
+  // The wizard's last step: tracks for the mixer, then the score synced to them. It runs here, so
+  // it goes on when the wizard is closed (tablets and phones wait for the PC).
+  const wizardWork = useWizardWork(() =>
+    media && project && !webClient
+      ? {
+          key: project.path,
+          source: async () => {
+            if (media.nativePath) return media.nativePath;
+            if (media.blob) return stageMedia(media.blob);
+            throw new Error(t('Please open a local audio or video file.'));
+          },
+          recordingUrl: media.url,
+          duration,
+          title: project.snapshot.name || media.name,
+          remote: mobileApp,
+          settings: globalSettings,
+          doc: scoreDocument,
+          canSync: isTauri(),
+          wholeSong: () => {
+            changeRange({ a: 0, b: duration }, 'both');
+            setLooping(false);
+          },
+          onStems: (result) => {
+            // The tracks belong to the song even when another passage is chosen meanwhile.
+            if (isSongStems(result, duration)) {
+              materialEditable.current = true;
+              setSongStems(result);
+            }
+            stemMix.reset(result.stems.map((stem) => stem.id));
+            acceptAnalysis(result);
+          },
+          onSync: changeRecordingSync,
+          // Done while the wizard was already closed: say so.
+          onEnd: (work) => {
+            if (wizard) return;
+            if (work.phase === 'failed') setMessage(work.error);
+            else if (work.separated)
+              setMessage(
+                work.sync ? t('The tracks are here and the notes are synced.') : t('The tracks are here.'),
+              );
+          },
+        }
+      : null,
+  );
   // The automatic score sync can also be measured in the console of the web view
   // (`await autoSync.run()`, see scoreAutoSync.ts).
   const autoSyncContext = useRef<AutoSyncContext | null>(null);
@@ -2440,7 +2480,11 @@ function App() {
           recordingName={media?.name ?? ''}
           recordingLength={duration}
           canAutoSync={isTauri()}
-          canDetect={!!separateSong}
+          canSeparate={!!separateSong}
+          work={wizardWork.work}
+          onWork={(withTracks) => void wizardWork.start(withTracks)}
+          onWithoutTracks={wizardWork.withoutTracks}
+          score={scoreDocument ? { bars: scoreBars(scoreDocument), duration: scoreDocument.duration } : null}
           onScoreFile={loadMidi}
           onFinish={finishWizard}
           onClose={() => {

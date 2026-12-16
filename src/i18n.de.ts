@@ -1931,25 +1931,11 @@ export const de: Record<string, string> = {
   Project: 'Projekt',
   'Audio or video': 'Audio oder Video',
   optional: 'optional',
-  'Finish: work out the instruments': 'Fertig: Instrumente heraushören',
-  'Finish: sync the notes': 'Fertig: Noten synchronisieren',
   'Finish: sync the lyrics': 'Fertig: Songtext synchronisieren',
   'Finish: start practising': 'Fertig: jetzt üben',
   'Next: sync the lyrics': 'Weiter: Songtext synchronisieren',
   'To the practice view': 'Zur Übungsansicht',
-  'Import Guitar Pro or MIDI': 'Guitar Pro oder MIDI importieren',
-  'Choose a file; the notes are then synced with the recording automatically.':
-    'Datei wählen; die Noten werden danach automatisch mit der Aufnahme synchronisiert.',
-  'Choose a file; sync it with the recording on the Notes page.':
-    'Datei wählen; synchronisiert wird sie auf der Seite „Noten“.',
   'Work out the instruments': 'Instrumente heraushören',
-  'Separates the whole song into tracks for the mixer and suggests notes for you to check. Starts on the Notes page.':
-    'Trennt den ganzen Song in Spuren für den Mixer und schlägt Noten vor, die du prüfst. Startet auf der Seite „Noten“.',
-  'desktop only': 'nur PC',
-  Later: 'Später',
-  'Go on without notes. Loops and lyrics work without them too.':
-    'Ohne Noten weiter. Loops und Songtext funktionieren auch so.',
-  'Step {n} of 4': 'Schritt {n} von 4',
   Steps: 'Schritte',
   'What should the project be called?': 'Wie soll das Projekt heißen?',
   'Usually the song title. It shows in the project list and in setlists.':
@@ -1971,16 +1957,12 @@ export const de: Record<string, string> = {
   'The lyrics already have time markers; no sync needed.':
     'Der Songtext hat schon Zeitmarken; synchronisieren ist nicht nötig.',
   'Add notes': 'Noten hinzufügen',
-  'Notes belong to the whole song. You can change them on the Notes page at any time.':
-    'Noten gelten für den ganzen Song. Auf der Seite „Noten“ kannst du sie jederzeit ändern.',
   'Choose another file': 'Andere Datei wählen',
   'Choose score file': 'Notendatei wählen',
   loaded: 'geladen',
   'The project is created with this step.': 'Mit diesem Schritt wird das Projekt angelegt.',
   'Project created. Lyrics can also be added later.': 'Projekt angelegt. Songtext geht auch später.',
   'Then the practice view opens.': 'Danach öffnet sich die Übungsansicht.',
-  'The editor opens where it runs, then you go on to the practice view.':
-    'Der Editor öffnet sich dort, wo es läuft; danach geht es weiter zur Übungsansicht.',
   Done: 'Fertig',
   'Bring the lyrics into the project. Then set the times by tapping or let the app set them.':
     'Hol den Text ins Projekt. Danach setzt du die Zeiten per Tippen oder lässt sie automatisch setzen.',
@@ -2150,4 +2132,51 @@ export const de: Record<string, string> = {
   'Heavy work on the PC, projects in sync': 'Schwere Arbeit am PC, Projekte abgeglichen',
   'Other devices practise without the app': 'Andere Geräte üben ohne App',
   Practise: 'Üben',
+  'All bars were placed with confidence.': 'Alle Takte sicher platziert.',
+  'Compared with the separated tracks': 'Mit den getrennten Spuren verglichen',
+  'Continue without tracks': 'Ohne Spuren weiter',
+  'Fetch the tracks': 'Spuren abholen',
+  'Guitar Pro or MIDI. It is synced after working out the instruments; with separated tracks that is most precise.':
+    'Guitar Pro oder MIDI. Synchronisiert wird nach dem Heraushören, mit getrennten Spuren klappt das am genauesten.',
+  'Guitar Pro or MIDI. Sync it with the recording on the Notes page.':
+    'Guitar Pro oder MIDI. Mit der Aufnahme synchronisierst du sie auf der Seite „Noten“.',
+  'No PC connected yet': 'Noch kein PC verbunden',
+  'No score file? Just skip. In the next step LoopStudio can work out the instruments.':
+    'Keine Notendatei? Einfach überspringen. Im nächsten Schritt kann LoopStudio die Instrumente heraushören.',
+  'Send the recording to the PC': 'Aufnahme an den PC schicken',
+  'Send to the PC': 'An PC senden',
+  'Send to the PC and sync': 'An PC senden und synchronisieren',
+  'Separate the tracks': 'Spuren trennen',
+  'Separate tracks and sync': 'Spuren trennen und synchronisieren',
+  'Separates the whole song into tracks for the mixer, so that while practising you can turn single instruments down or listen to them alone.':
+    'Trennt den ganzen Song in Spuren für den Mixer. So kannst du beim Üben einzelne Instrumente leiser stellen oder solo hören.',
+  'Separating the tracks failed': 'Spuren trennen ist fehlgeschlagen',
+  'Six tracks separated, ready in the mixer.': '6 Spuren getrennt, im Mixer bereit.',
+  'Step {n} of 5': 'Schritt {n} von 5',
+  'Sync the notes with the recording': 'Noten mit der Aufnahme synchronisieren',
+  'Sync the notes with the tracks': 'Noten mit den Spuren synchronisieren',
+  'The PC separates the tracks': 'PC trennt die Spuren',
+  'The tracks are here and the notes are synced.': 'Die Spuren sind da und die Noten synchronisiert.',
+  'The tracks are here.': 'Die Spuren sind da.',
+  'The tracks are separated by LoopStudio on your PC. Connect this device with it once.':
+    'Die Spuren trennt LoopStudio auf deinem PC. Verbinde dieses Gerät einmal damit.',
+  'Then the Lyrics page opens.': 'Danach öffnet sich die Seite „Songtext“.',
+  'Then your score file is synced with the separated tracks. If you skip, it is synced with the whole recording, which is less precise.':
+    'Danach wird deine Notendatei mit den getrennten Spuren synchronisiert. Überspringst du, wird sie mit der ganzen Aufnahme synchronisiert, das ist ungenauer.',
+  'This takes a few minutes.': 'Das dauert ein paar Minuten.',
+  'Tracks can be separated for songs of up to 10 minutes.':
+    'Spuren lassen sich für Songs bis 10 Minuten trennen.',
+  'Try again, or continue without tracks.': 'Versuch es nochmal oder mach ohne Spuren weiter.',
+  'Try again, or continue without tracks: the notes are then synced with the whole recording.':
+    'Versuch es nochmal oder mach ohne Spuren weiter: Die Noten werden dann mit der ganzen Aufnahme synchronisiert.',
+  'Waiting on the PC': 'Wartet am PC',
+  'Without a score file: Skip.': 'Ohne Notendatei: Überspringen.',
+  'Working …': 'Läuft …',
+  'You can close the app meanwhile. If the PC is off, the job waits until it can be reached.':
+    'Du kannst die App solange schließen. Ist der PC gerade aus, wartet der Auftrag, bis er erreichbar ist.',
+  'You can start practising already; the rest goes on in the background.':
+    'Du kannst schon üben, der Rest läuft im Hintergrund weiter.',
+  '{count} bars to check. You can do that later on the Notes page: tap a bar, listen, move it.':
+    '{count} Takte bitte prüfen. Das geht danach auf der Seite „Noten“: Takt antippen, anhören, verschieben.',
+  '{sure} bars sure, {check} to check': '{sure} Takte sicher, {check} bitte prüfen',
 };

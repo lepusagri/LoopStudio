@@ -35,7 +35,7 @@ type HomeServiceInfo = {
   syncLog: SyncLogEntry[];
 };
 type SyncLogEntry = { at: number; device: string; name: string; what: 'created' | 'changed' | 'deleted' };
-type LinkInfo = { address: string; port: number; name: string };
+export type LinkInfo = { address: string; port: number; name: string };
 type HomeHello = {
   state: 'ok' | 'unreachable' | 'unknown';
   name: string | null;
@@ -283,11 +283,8 @@ function deviceName(): string {
     : 'iPhone';
 }
 
-/** Tablet or phone: pairs with LoopStudio on the user's PC. */
-function HomeLinkCard() {
-  const [link, setLink] = useState<LinkInfo | null | undefined>(undefined);
-  const [hello, setHello] = useState<HomeHello | null>(null);
-  const [checking, setChecking] = useState(false);
+/** Tablet or phone: finds LoopStudio on the user's PC and pairs with it by its device code. */
+export function HomePairForm({ onPaired }: { onPaired: (link: LinkInfo) => void }) {
   const [found, setFound] = useState<FoundMaster[]>([]);
   const [searching, setSearching] = useState(false);
   const [chosen, setChosen] = useState('');
@@ -297,23 +294,6 @@ function HomeLinkCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  async function check() {
-    setChecking(true);
-    try {
-      setHello(await invoke<HomeHello>('home_link_check'));
-    } catch (e) {
-      setHello({
-        state: 'unreachable',
-        name: null,
-        version: null,
-        analysisReady: false,
-        syncs: false,
-        message: String(e),
-      });
-    } finally {
-      setChecking(false);
-    }
-  }
   async function search() {
     setSearching(true);
     setMulticast(true);
@@ -329,11 +309,8 @@ function HomeLinkCard() {
     }
   }
   useEffect(() => {
-    void invoke<LinkInfo | null>('home_link_status').then((value) => {
-      setLink(value);
-      if (value) void check();
-      else void search();
-    });
+    const timer = setTimeout(() => void search());
+    return () => clearTimeout(timer);
   }, []);
 
   async function pair() {
@@ -357,22 +334,135 @@ function HomeLinkCard() {
         name: deviceName(),
         platform: iosApp ? 'ios' : 'android',
       });
-      setLink(next);
       setCode('');
-      void check();
+      onPaired(next);
     } catch (e) {
       setError(String(e));
     } finally {
       setBusy(false);
     }
   }
+
+  return (
+    <>
+      <p>
+        {t(
+          'Switch on the PC home service in LoopStudio on your PC (Global settings) and enter the device code shown there.',
+        )}
+      </p>
+      {!manual &&
+        found.map((pc) => {
+          const value = masterAddress(pc);
+          return (
+            <label className={`web-device ${chosen === value ? 'active' : ''}`} key={`${pc.name}-${value}`}>
+              <input
+                type="radio"
+                name="home-pc"
+                checked={chosen === value}
+                onChange={() => setChosen(value)}
+              />
+              <span>
+                <strong>{pc.name}</strong>
+                <small>{value}</small>
+              </span>
+            </label>
+          );
+        })}
+      {!manual && !found.length && (
+        <p className="analysis-hint">{searching ? t('Searching …') : t('No PC found in this network.')}</p>
+      )}
+      {manual && (
+        <input
+          className="home-input"
+          type="text"
+          inputMode="url"
+          autoCapitalize="off"
+          autoCorrect="off"
+          aria-label={t('Address of the PC')}
+          placeholder="192.168.1.20"
+          value={address}
+          onChange={(event) => {
+            setAddress(event.target.value);
+            setError('');
+          }}
+        />
+      )}
+      <div className="home-actions">
+        <input
+          className="home-input"
+          type="text"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          aria-label={t('Device code')}
+          placeholder="OWL-6342"
+          value={code}
+          onChange={(event) => {
+            setCode(event.target.value);
+            setError('');
+          }}
+          onKeyDown={(event) => event.key === 'Enter' && void pair()}
+        />
+        <button className="button" disabled={busy} onClick={() => void pair()}>
+          {busy ? t('Connecting …') : t('Connect')}
+        </button>
+      </div>
+      <div className="home-actions">
+        <button className="link-button" onClick={() => setManual(!manual)}>
+          {manual ? t('Choose a found PC') : t('PC not in the list? Enter its address')}
+        </button>
+        {!manual && (
+          <button className="link-button" disabled={searching} onClick={() => void search()}>
+            {searching ? t('Searching …') : t('Search again')}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="analysis-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Tablet or phone: pairs with LoopStudio on the user's PC. */
+function HomeLinkCard() {
+  const [link, setLink] = useState<LinkInfo | null | undefined>(undefined);
+  const [hello, setHello] = useState<HomeHello | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function check() {
+    setChecking(true);
+    try {
+      setHello(await invoke<HomeHello>('home_link_check'));
+    } catch (e) {
+      setHello({
+        state: 'unreachable',
+        name: null,
+        version: null,
+        analysisReady: false,
+        syncs: false,
+        message: String(e),
+      });
+    } finally {
+      setChecking(false);
+    }
+  }
+  useEffect(() => {
+    void invoke<LinkInfo | null>('home_link_status').then((value) => {
+      setLink(value);
+      if (value) void check();
+    });
+  }, []);
+
   async function unpair() {
     setBusy(true);
     try {
       await invoke('home_link_unpair');
       setLink(null);
       setHello(null);
-      void search();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -432,79 +522,13 @@ function HomeLinkCard() {
     <section className="instrument-card web-access home-service">
       <div className="instrument-toolbar">
         <h2>{t('Connect to PC')}</h2>
-        <button className="button subtle" disabled={searching} onClick={() => void search()}>
-          {searching ? t('Searching …') : t('Search again')}
-        </button>
       </div>
-      <p>
-        {t(
-          'Switch on the PC home service in LoopStudio on your PC (Global settings) and enter the device code shown there.',
-        )}
-      </p>
-      {!manual &&
-        found.map((pc) => {
-          const value = masterAddress(pc);
-          return (
-            <label className={`web-device ${chosen === value ? 'active' : ''}`} key={`${pc.name}-${value}`}>
-              <input
-                type="radio"
-                name="home-pc"
-                checked={chosen === value}
-                onChange={() => setChosen(value)}
-              />
-              <span>
-                <strong>{pc.name}</strong>
-                <small>{value}</small>
-              </span>
-            </label>
-          );
-        })}
-      {!manual && !found.length && !searching && (
-        <p className="analysis-hint">{t('No PC found in this network.')}</p>
-      )}
-      {manual && (
-        <input
-          className="home-input"
-          type="text"
-          inputMode="url"
-          autoCapitalize="off"
-          autoCorrect="off"
-          aria-label={t('Address of the PC')}
-          placeholder="192.168.1.20"
-          value={address}
-          onChange={(event) => {
-            setAddress(event.target.value);
-            setError('');
-          }}
-        />
-      )}
-      <div className="home-actions">
-        <input
-          className="home-input"
-          type="text"
-          autoCapitalize="characters"
-          autoCorrect="off"
-          aria-label={t('Device code')}
-          placeholder="OWL-6342"
-          value={code}
-          onChange={(event) => {
-            setCode(event.target.value);
-            setError('');
-          }}
-          onKeyDown={(event) => event.key === 'Enter' && void pair()}
-        />
-        <button className="button" disabled={busy} onClick={() => void pair()}>
-          {busy ? t('Connecting …') : t('Connect')}
-        </button>
-      </div>
-      <button className="link-button" onClick={() => setManual(!manual)}>
-        {manual ? t('Choose a found PC') : t('PC not in the list? Enter its address')}
-      </button>
-      {error && (
-        <p className="analysis-error" role="alert">
-          {error}
-        </p>
-      )}
+      <HomePairForm
+        onPaired={(next) => {
+          setLink(next);
+          void check();
+        }}
+      />
     </section>
   );
 }
