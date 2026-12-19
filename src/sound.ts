@@ -87,7 +87,19 @@ export type LinkSpec = {
   params?: Record<string, number>;
   /** Library files by slot ("model", "ir"): absolute paths. */
   files?: Record<string, string>;
+  /** A plugin installed on the PC (kind "vst3") instead of a built-in effect. */
+  external?: PluginRef;
+  /** The plugin's own settings (Base64), changed in its own window. */
+  state?: string;
+  /** Names the link while it runs, so that its plugin window can be opened. */
+  id?: string;
 };
+/** A VST3 effect on the PC (Rust: `fx/external`). */
+export type PluginRef = { format: string; path: string; classId: string; name: string; vendor: string };
+export type FoundPlugin = { plugin: PluginRef; categories: string };
+/** One plugin file as last looked at; `error` says why it could not be read. */
+export type ScannedFile = { path: string; modified: number; found: FoundPlugin[]; error: string };
+export type PluginList = { supported: boolean; files: ScannedFile[]; folders: string[] };
 export type ChainSpec = { links: LinkSpec[]; levelDb?: number };
 export type Preset = {
   id: string;
@@ -272,8 +284,14 @@ export function chainSummary(chain: ChainSpec | undefined, infos: BuiltinInfo[])
   if (!chain) return '';
   return chain.links
     .filter((link) => !link.bypass)
-    .map((link) => nativeText(infos.find((info) => info.kind === link.kind)?.name ?? link.kind))
+    .map((link) => linkName(link, infos))
     .join(' › ');
+}
+
+/** A link's name: the plugin's, or the built-in effect's in the interface language. */
+export function linkName(link: LinkSpec, infos: BuiltinInfo[]): string {
+  if (link.external) return link.external.name;
+  return nativeText(infos.find((info) => info.kind === link.kind)?.name ?? link.kind);
 }
 
 /** The pitch block's shift in semitones, as shown: "−1 st". */
@@ -301,6 +319,67 @@ export function capoHint(semitones: number): string {
 export function pitchSummary(params: Record<string, number> | undefined): string {
   const mode = (params?.mode ?? 1) >= 0.5 ? t('Chords') : t('Single notes');
   return `${shiftLabel(params?.semitones ?? 0)} · ${mode}`;
+}
+
+const PLUGIN_FOLDERS_KEY = 'loopstudio.fx.pluginFolders';
+/** Folders to look in besides the usual VST3 folders. */
+export function pluginFolders(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(PLUGIN_FOLDERS_KEY) ?? '[]');
+    return Array.isArray(stored) ? stored.filter((f): f is string => typeof f === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+export function setPluginFolders(folders: string[]) {
+  try {
+    localStorage.setItem(PLUGIN_FOLDERS_KEY, JSON.stringify(folders));
+  } catch {
+    // Without storage the folder is only searched this time.
+  }
+}
+const NO_PLUGINS: PluginList = { supported: false, files: [], folders: [] };
+/** The plugins found when last looked for (without looking again). */
+export async function loadPlugins(): Promise<PluginList> {
+  if (!isTauri()) return NO_PLUGINS;
+  return invoke<PluginList>('fx_plugins').catch(() => NO_PLUGINS);
+}
+/** Looks for plugins; `again` opens unchanged files again too. Each file in a process of its own. */
+export function scanPlugins(again = false): Promise<PluginList> {
+  return invoke<PluginList>('fx_plugins_scan', { folders: pluginFolders(), again });
+}
+/** Every effect found, by name. */
+export function foundPlugins(list: PluginList): FoundPlugin[] {
+  return list.files.flatMap((file) => file.found).sort((a, b) => a.plugin.name.localeCompare(b.plugin.name));
+}
+/** The plugin's kind for the list ("Reverb"), from its own categories ("Fx|Reverb"). */
+export function pluginKind(categories: string): string {
+  const parts = categories.split('|').filter((c) => c && c !== 'Fx');
+  return parts[0] ?? t('Effect');
+}
+/** Whether `plugin` was found on this PC (by its class; the path may differ between PCs). */
+export function pluginInstalled(list: PluginList, plugin: PluginRef): boolean {
+  return list.files.some((file) => file.found.some((f) => f.plugin.classId === plugin.classId));
+}
+/** A new link for a plugin from the PC. */
+export function newPluginLink(plugin: PluginRef): LinkSpec {
+  return { kind: 'vst3', external: plugin, id: crypto.randomUUID() };
+}
+/**
+ * Opens the plugin's own window; answers when it closes, with the new state when something
+ * was changed there.
+ */
+export function openPluginWindow(link: LinkSpec): Promise<string | null> {
+  return invoke<string | null>('fx_plugin_window', {
+    id: link.id ?? '',
+    plugin: link.external,
+    state: link.state ?? null,
+  });
+}
+
+/** The settings of a running plugin as they are now (Base64); null when it is not running. */
+export function pluginState(id: string): Promise<string | null> {
+  return invoke<string | null>('fx_plugin_state', { id });
 }
 
 /** A new link of `info` with its defaults. */

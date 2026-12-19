@@ -1,6 +1,7 @@
 //! A row of plugins and how it is stored.
 
 use super::builtin;
+use super::external::{self, PluginRef};
 use super::plugin::{db_to_gain, Plugin};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -15,6 +16,15 @@ pub struct LinkSpec {
     pub params: BTreeMap<String, f64>,
     /// Files by slot ("model", "ir"): absolute paths.
     pub files: BTreeMap<String, String>,
+    /// A plugin from outside (`kind` "vst3"); see `external/`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external: Option<PluginRef>,
+    /// The outside plugin's own state, Base64 (empty: its defaults).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub state: String,
+    /// Names the link while it runs, so that the plugin's window can be opened.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
 }
 
 /// A chain as presets store it.
@@ -81,11 +91,13 @@ impl ChainSpec {
     /// becomes the other by switches and values alone, without loading anything.
     pub fn same_structure(&self, other: &ChainSpec) -> bool {
         self.links.len() == other.links.len()
-            && self
-                .links
-                .iter()
-                .zip(&other.links)
-                .all(|(a, b)| a.kind == b.kind && a.files == b.files)
+            && self.links.iter().zip(&other.links).all(|(a, b)| {
+                a.kind == b.kind
+                    && a.files == b.files
+                    && a.external == b.external
+                    && a.state == b.state
+                    && a.id == b.id
+            })
     }
 
     /// The switches and values a chain built from this spec has.
@@ -94,6 +106,13 @@ impl ChainSpec {
             .links
             .iter()
             .map(|link| {
+                if link.external.is_some() {
+                    // Outside plugins keep their settings in their state.
+                    return Ok(LinkState {
+                        bypass: link.bypass,
+                        values: Vec::new(),
+                    });
+                }
                 let params = builtin::params(&link.kind).ok_or_else(|| unknown(&link.kind))?;
                 Ok(LinkState {
                     bypass: link.bypass,
@@ -122,6 +141,19 @@ impl Chain {
     pub fn build(spec: &ChainSpec, rate: u32) -> Result<Self, String> {
         let mut links = Vec::with_capacity(spec.links.len());
         for link in &spec.links {
+            if let Some(outside) = &link.external {
+                let mut plugin = external::create(outside, &link.state, &link.id);
+                if let Err(error) = plugin.activate(rate) {
+                    eprintln!("[fx] plugin {} skipped: {error}", outside.name);
+                    plugin = Box::new(external::Missing);
+                }
+                links.push(Link {
+                    plugin,
+                    bypass: link.bypass,
+                    ramp: None,
+                });
+                continue;
+            }
             let mut plugin = builtin::create(&link.kind).ok_or_else(|| unknown(&link.kind))?;
             debug_assert_eq!(plugin.kind(), link.kind);
             for info in plugin.params() {
@@ -274,6 +306,7 @@ mod tests {
             bypass: false,
             params: params.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
             files: BTreeMap::new(),
+            ..Default::default()
         }
     }
 

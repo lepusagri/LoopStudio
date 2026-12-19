@@ -1,0 +1,14 @@
+[package]
+name = "loopstudio-vst3-test-plugin"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "A tiny VST3 gain effect for testing LoopStudio's plugin host (from the vst3 crate's example)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+vst3 = "0.3"
+
+[workspace]

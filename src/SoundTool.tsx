@@ -19,6 +19,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  ExternalLink,
   GripVertical,
   Hand,
   Headphones,
@@ -36,7 +37,18 @@ import {
 import {
   ROLES,
   deletePreset,
+  foundPlugins,
   importToLibrary,
+  linkName,
+  loadPlugins,
+  newPluginLink,
+  openPluginWindow,
+  pluginFolders,
+  pluginInstalled,
+  pluginKind,
+  pluginState,
+  scanPlugins,
+  setPluginFolders,
   capoHint,
   isLibraryFile,
   nativeText,
@@ -55,6 +67,8 @@ import {
   type LinkSpec,
   type LoopSound,
   type ParamInfo,
+  type PluginList,
+  type PluginRef,
   type Preset,
   type Role,
 } from './sound';
@@ -130,9 +144,29 @@ function category(kind: string): { label: string; color: string } {
       return { label: t('Reverb'), color: '#a78bfa' };
     case 'pitch':
       return { label: t('Pitch'), color: '#f472b6' };
+    case 'vst3':
+      return { label: t('Plugin · VST3'), color: '#4cc9f0' };
     default:
       return { label: t('Effect'), color: '#8c96a6' };
   }
+}
+
+/**
+ * The time for grouping quick changes. Only event handlers call it; as a function of its own the
+ * React compiler does not take `remember` for something that runs while rendering.
+ */
+function clock(): number {
+  return Date.now();
+}
+
+/** Why the plugin of `link` is not heard here, or '' when it is (or is no plugin). */
+function skipReason(link: LinkSpec, plugins: PluginList | null): string {
+  if (!link.external) return '';
+  if (mobileApp || (plugins && !plugins.supported))
+    return t('Only on the PC. Skipped here, the rest of the chain sounds as usual.');
+  if (plugins && !pluginInstalled(plugins, link.external))
+    return t('Not found on this PC. Skipped until it is installed.');
+  return '';
 }
 
 /** The open song as the Sound page sees it: its presets now, its name, and assigning a preset. */
@@ -179,6 +213,11 @@ export function SoundTool({
   const [selected, setSelected] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Plugins on this PC (none on phones and tablets); null until read. */
+  const [plugins, setPlugins] = useState<PluginList | null>(null);
+  const [scanning, setScanning] = useState(false);
+  /** Links whose plugin window is open. */
+  const [windows, setWindows] = useState<string[]>([]);
   const [sceneNo, setSceneNo] = useState(1);
   const [sceneDrafts, setSceneDrafts] = useState<Partial<Record<Role, { scenes: Scene[] | undefined }>>>({});
   /** The place a new guitar chain gets when it is saved (chosen in the bank). */
@@ -188,6 +227,14 @@ export function SoundTool({
   const { phone } = usePhoneLayout();
   /** Phones and upright tablets: the chain runs downwards and a block opens in place. */
   const fold = useFoldLayout(phone);
+  useEffect(() => {
+    if (mobileApp) return;
+    let alive = true;
+    void loadPlugins().then((list) => alive && setPlugins(list));
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [menu, setMenu] = useState<'preset' | 'scene' | null>(null);
   /** On a phone the place list opens as a sheet; where blocks fold, whether the chosen one is open. */
   const [bankOpen, setBankOpen] = useState(false);
@@ -234,7 +281,7 @@ export function SoundTool({
 
   /** Keeps the state before a change for "undo"; quick changes in a row (a knob turned) are one. */
   const remember = () => {
-    const now = Date.now();
+    const now = clock();
     const quick = now - lastChange.current < 400;
     lastChange.current = now;
     // Changes belong to the preset shown now, even if the list changes before they are saved.
@@ -282,7 +329,7 @@ export function SoundTool({
     );
   /** In scenes 2 to 8 a switch or value changes the scene; files and all else the preset. */
   const changeLink = (index: number, patch: Partial<LinkSpec>) => {
-    if (scene > 1 && !patch.files && !patch.kind) {
+    if (scene > 1 && !patch.files && !patch.kind && patch.state === undefined) {
       setScenes(
         editScene(
           base,
@@ -328,7 +375,15 @@ export function SoundTool({
       const same = !!preset && id === preset.id;
       const number =
         role !== 'guitar' ? undefined : same ? preset?.number : (newPlace ?? freePlace(fx.presets));
-      const saved = await savePreset({ id, name, role, chain: base, number, scenes });
+      // A plugin whose window is still open gives its settings as they are now.
+      const links = await Promise.all(
+        base.links.map(async (link) => {
+          if (!link.id || !windows.includes(link.id)) return link;
+          const state = await pluginState(link.id);
+          return state === null ? link : { ...link, state };
+        }),
+      );
+      const saved = await savePreset({ id, name, role, chain: { ...base, links }, number, scenes });
       setPresetId((old) => ({ ...old, [role]: saved.id }));
       forget();
       setNewPlace(undefined);
@@ -464,6 +519,7 @@ export function SoundTool({
     }
   };
   const libraryName = (link: LinkSpec) => {
+    if (link.external) return [link.external.vendor, 'VST3'].filter(Boolean).join(' · ');
     if (link.kind === 'pitch') return pitchSummary(link.params);
     const path = link.files?.model ?? link.files?.ir;
     return path ? (fx.library.find((item) => isLibraryFile(item, path))?.name ?? t('Missing file')) : '';
@@ -550,6 +606,62 @@ export function SoundTool({
     if (fold && editorOpen && index === chosen) setEditorOpen(false);
     else select(index);
   };
+  const pluginsHere = !mobileApp && !!plugins?.supported;
+  const pluginWarning = (link: LinkSpec) => skipReason(link, plugins);
+  const scan = async (again: boolean) => {
+    setScanning(true);
+    setError('');
+    try {
+      setPlugins(await scanPlugins(again));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setScanning(false);
+    }
+  };
+  const addFolder = async () => {
+    const folder = await open({ directory: true });
+    if (typeof folder !== 'string') return;
+    const folders = pluginFolders();
+    if (!folders.includes(folder)) setPluginFolders([...folders, folder]);
+    await scan(false);
+  };
+  const addPlugin = (plugin: PluginRef) => {
+    const at = Math.min(insertAt, base.links.length);
+    const links = [...base.links];
+    links.splice(at, 0, newPluginLink(plugin));
+    change({ ...base, links });
+    if (scenes && at < base.links.length) setScenes(insertInScenes(scenes, at));
+    setAdding(false);
+    select(at);
+  };
+  /** Opens the plugin's own window; what was changed there comes back when it closes. */
+  const openWindow = async (index: number) => {
+    const shown = base.links[index];
+    const id = shown?.id;
+    if (!shown?.external || !id) return;
+    const forRole = role;
+    const before = base;
+    setWindows((open) => [...open, id]);
+    setError('');
+    try {
+      const state = await openPluginWindow(shown);
+      if (state === null) return;
+      if (preset && presetId[forRole] !== preset.id) setPresetId((old) => ({ ...old, [forRole]: preset.id }));
+      setDrafts((old) => {
+        const now = old[forRole] ?? before;
+        if (!now.links.some((l) => l.id === id)) return old;
+        return {
+          ...old,
+          [forRole]: { ...now, links: now.links.map((l) => (l.id === id ? { ...l, state } : l)) },
+        };
+      });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setWindows((open) => open.filter((w) => w !== id));
+    }
+  };
   const addEffect = (info: BuiltinInfo) => {
     const at = Math.min(insertAt, base.links.length);
     const links = [...base.links];
@@ -559,6 +671,8 @@ export function SoundTool({
     setAdding(false);
     select(at);
   };
+  const linkWarning = link ? skipReason(link, plugins) : '';
+  const linkWindowOpen = !!link?.id && windows.includes(link.id);
   /** The chosen block's settings: under the chain, or where blocks fold, inside the opened block. */
   const editor = link && (
     <LinkEditor
@@ -582,6 +696,10 @@ export function SoundTool({
         setEditorOpen(false);
       }}
       onChooseFile={(slot) => void chooseFile(chosen, slot, kindOfSlot(slot))}
+      warning={linkWarning}
+      windowOpen={linkWindowOpen}
+      onWindow={() => void openWindow(chosen)}
+      onScan={pluginsHere ? () => void scan(false) : undefined}
     />
   );
   /** On a phone the place list only moves the shown preset; choosing is done in the row. */
@@ -886,6 +1004,8 @@ export function SoundTool({
             infos={fx.infos}
             selected={chosen}
             detail={libraryName}
+            warning={pluginWarning}
+            onWindow={pluginsHere ? (index) => void openWindow(index) : undefined}
             inputText={input === null ? t('No input') : inputLabel(input)}
             onInputs={onInputs}
             onSelect={tapBlock}
@@ -917,6 +1037,17 @@ export function SoundTool({
               full={chain.links.length >= 32}
               onAt={setInsertAt}
               onPick={addEffect}
+              plugins={
+                pluginsHere && plugins
+                  ? {
+                      list: plugins,
+                      scanning,
+                      onScan: (again) => void scan(again),
+                      onFolder: () => void addFolder(),
+                    }
+                  : undefined
+              }
+              onPlugin={addPlugin}
               onClose={() => setAdding(false)}
             />
           )}
@@ -1027,6 +1158,8 @@ function SignalPath({
   infos,
   selected,
   detail,
+  warning,
+  onWindow,
   inputText,
   onInputs,
   onSelect,
@@ -1046,6 +1179,10 @@ function SignalPath({
   infos: BuiltinInfo[];
   selected: number;
   detail: (link: LinkSpec) => string;
+  /** Why a plugin is not heard here ('' when it is). */
+  warning: (link: LinkSpec) => string;
+  /** Opens the plugin window of link `index` (on the PC). */
+  onWindow?: (index: number) => void;
   /** The input this role hears, and where it is chosen. */
   inputText: string;
   onInputs?: () => void;
@@ -1144,13 +1281,14 @@ function SignalPath({
         IN <small>{inputText}</small>
       </button>
       {links.map((link, index) => {
-        const info = infos.find((i) => i.kind === link.kind);
         const cat = category(link.kind);
         const on = !link.bypass;
-        const name = nativeText(info?.name ?? link.kind);
+        const name = linkName(link, infos);
+        const skipped = warning(link);
+        const windowed = !!link.external && !!onWindow && !skipped;
         const classes = ['fx-block'];
         if (index === selected) classes.push('selected');
-        if (!on) classes.push('off');
+        if (!on || skipped) classes.push('off');
         if (marked(index)) classes.push('scene-own');
         if (target?.from === index) classes.push('dragging');
         if (target && target.to === index && target.from !== index) classes.push('drop-here');
@@ -1189,23 +1327,38 @@ function SignalPath({
               <small>{cat.label}</small>
               <strong>{name}</strong>
               <span className="fx-detail">{detail(link)}</span>
+              {skipped && <span className="fx-plugin-note">{skipped}</span>}
               {note(index) && <span className="fx-scene-note">{note(index)}</span>}
               {marked(index) && <span className="fx-scene-dot" title={t('Switched in this scene')} />}
               <span className="fx-grip" aria-hidden="true">
                 <GripVertical size={16} />
               </span>
-              <button
-                className="fx-params"
-                aria-label={t('Settings of {name}', { name })}
-                title={t('Settings of {name}', { name })}
-                aria-expanded={fold ? open : undefined}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  choose(index);
-                }}
-              >
-                <SlidersHorizontal size={14} />
-              </button>
+              {windowed ? (
+                <button
+                  className="fx-params"
+                  aria-label={t('Open the window of {name}', { name })}
+                  title={t('Open the window of {name}', { name })}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onWindow?.(index);
+                  }}
+                >
+                  <ExternalLink size={14} />
+                </button>
+              ) : (
+                <button
+                  className="fx-params"
+                  aria-label={t('Settings of {name}', { name })}
+                  title={t('Settings of {name}', { name })}
+                  aria-expanded={fold ? open : undefined}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    choose(index);
+                  }}
+                >
+                  <SlidersHorizontal size={14} />
+                </button>
+              )}
               <button
                 className={on ? 'fx-led on' : 'fx-led'}
                 role="switch"
@@ -1587,7 +1740,16 @@ function LinkEditor({
   onMove,
   onRemove,
   onChooseFile,
+  warning,
+  windowOpen,
+  onWindow,
+  onScan,
 }: {
+  /** A plugin from the PC is set in its window instead of with our knobs: why it is not heard here. */
+  warning: string;
+  windowOpen: boolean;
+  onWindow: () => void;
+  onScan?: () => void;
   slider?: boolean;
   /** Inside the opened block: the block's head already shows name and switch; moves go up/down. */
   compact?: boolean;
@@ -1606,7 +1768,7 @@ function LinkEditor({
   onChooseFile: (slot: string) => void;
 }) {
   const on = !link.bypass;
-  const name = nativeText(info?.name ?? link.kind);
+  const name = link.external?.name ?? nativeText(info?.name ?? link.kind);
   const cat = category(link.kind);
   const value = (param: ParamInfo) => link.params?.[param.id] ?? param.default;
   const setParam = (id: string, v: number) => onChange({ params: { ...link.params, [id]: v } });
@@ -1662,7 +1824,33 @@ function LinkEditor({
           <Trash2 size={14} />
         </button>
       </div>
-      {!info && <small className="sound-error">{t('Unknown effect')}</small>}
+      {link.external && (
+        <div className="fx-plugin">
+          <small>{[link.external.vendor, 'VST3'].filter(Boolean).join(' · ')}</small>
+          {warning ? (
+            <p className="fx-plugin-note">
+              {warning}{' '}
+              {onScan && (
+                <button className="button subtle small" onClick={onScan}>
+                  {t('Search for plugins')}
+                </button>
+              )}
+            </p>
+          ) : (
+            <>
+              <button className="button light" disabled={windowOpen} onClick={onWindow}>
+                <ExternalLink size={14} /> {windowOpen ? t('Plugin window is open') : t('Open plugin window')}
+              </button>
+              <p className="muted">
+                {t(
+                  'The plugin is set in its own window. What you change there is heard at once and kept in the chain when the window closes.',
+                )}
+              </p>
+            </>
+          )}
+        </div>
+      )}
+      {!info && !link.external && <small className="sound-error">{t('Unknown effect')}</small>}
       {info?.files.map((slot) => {
         const kind = kindOfSlot(slot.id);
         const path = link.files?.[slot.id];
@@ -2171,7 +2359,7 @@ function SceneBar({
   );
 }
 
-/** "Add effect": the built-in effects as tiles, and where the new block goes. */
+/** "Add effect": the built-in effects as tiles, the plugins on the PC, and where the new block goes. */
 function AddSheet({
   infos,
   links,
@@ -2179,6 +2367,8 @@ function AddSheet({
   full,
   onAt,
   onPick,
+  plugins,
+  onPlugin,
   onClose,
 }: {
   infos: BuiltinInfo[];
@@ -2187,9 +2377,27 @@ function AddSheet({
   full: boolean;
   onAt: (at: number) => void;
   onPick: (info: BuiltinInfo) => void;
+  /** On the PC: the plugins found, and looking for them. */
+  plugins?: { list: PluginList; scanning: boolean; onScan: (again: boolean) => void; onFolder: () => void };
+  onPlugin: (plugin: PluginRef) => void;
   onClose: () => void;
 }) {
-  const nameOf = (link: LinkSpec) => nativeText(infos.find((i) => i.kind === link.kind)?.name ?? link.kind);
+  const [tab, setTab] = useState<'builtin' | 'plugins'>('builtin');
+  const [query, setQuery] = useState('');
+  const [showFailed, setShowFailed] = useState(false);
+  const found = useMemo(() => (plugins ? foundPlugins(plugins.list) : []), [plugins]);
+  const failed = plugins?.list.files.filter((file) => file.error) ?? [];
+  const never = !!plugins && plugins.list.files.length === 0 && plugins.list.folders.length === 0;
+  const { onScan } = plugins ?? {};
+  // The first look at the plugins tab searches, if never searched before.
+  useEffect(() => {
+    if (tab === 'plugins' && never) onScan?.(false);
+  }, [tab, never, onScan]);
+  const q = query.trim().toLowerCase();
+  const shown = found.filter((f) =>
+    [f.plugin.name, f.plugin.vendor, f.categories].join(' ').toLowerCase().includes(q),
+  );
+  const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
   return (
     <div className="fx-sheet-backdrop" onClick={onClose}>
       <div
@@ -2212,7 +2420,7 @@ function AddSheet({
               <option value={0}>{t('At the start')}</option>
               {links.slice(0, -1).map((link, i) => (
                 <option key={i} value={i + 1}>
-                  {t('After {name}', { name: `${i + 1}. ${nameOf(link)}` })}
+                  {t('After {name}', { name: `${i + 1}. ${linkName(link, infos)}` })}
                 </option>
               ))}
               <option value={links.length}>{t('At the end')}</option>
@@ -2220,23 +2428,116 @@ function AddSheet({
           </label>
         )}
         {full && <small className="sound-error">{t('A chain holds at most 32 blocks.')}</small>}
-        <div className="fx-tiles">
-          {infos.map((info) => {
-            const cat = category(info.kind);
-            return (
-              <button
-                key={info.kind}
-                className="fx-tile"
-                disabled={full}
-                style={{ ['--fx-color' as string]: cat.color }}
-                onClick={() => onPick(info)}
-              >
-                <strong>{nativeText(info.name)}</strong>
-                <small>{cat.label}</small>
-              </button>
-            );
-          })}
-        </div>
+        {plugins && (
+          <div className="sound-segments fx-add-tabs" role="tablist" aria-label={t('Effects')}>
+            <button
+              role="tab"
+              aria-selected={tab === 'builtin'}
+              className={tab === 'builtin' ? 'active' : ''}
+              onClick={() => setTab('builtin')}
+            >
+              {t('Built-in')}
+            </button>
+            <button
+              role="tab"
+              aria-selected={tab === 'plugins'}
+              className={tab === 'plugins' ? 'active' : ''}
+              onClick={() => setTab('plugins')}
+            >
+              {t('Plugins on this PC ({count})', { count: found.length })}
+            </button>
+          </div>
+        )}
+        {tab === 'plugins' && plugins ? (
+          <div className="fx-plugins">
+            <input
+              className="fx-plugin-search"
+              type="search"
+              aria-label={t('Search plugins')}
+              placeholder={t('Search name, maker or kind')}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {plugins.scanning && found.length === 0 ? (
+              <small className="muted">{t('Looking for plugins…')}</small>
+            ) : shown.length === 0 ? (
+              <small className="muted">
+                {found.length ? t('No plugin matches.') : t('No VST3 effects found.')}
+              </small>
+            ) : (
+              <ul className="fx-plugin-list">
+                {shown.map((f) => (
+                  <li key={`${f.plugin.path}|${f.plugin.classId}`}>
+                    <button disabled={full} onClick={() => onPlugin(f.plugin)}>
+                      <span>
+                        <strong>{f.plugin.name}</strong>
+                        <small>{f.plugin.vendor}</small>
+                      </span>
+                      <span className="fx-plugin-kind">{pluginKind(f.categories)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="fx-plugin-scan">
+              <small>
+                {t('{count} files', { count: plugins.list.files.length })}
+                {failed.length > 0 && (
+                  <>
+                    {' · '}
+                    <button className="link-button" onClick={() => setShowFailed((v) => !v)}>
+                      {t('{count} not readable', { count: failed.length })}
+                    </button>
+                  </>
+                )}
+              </small>
+              <span>
+                <button
+                  className="button subtle small"
+                  disabled={plugins.scanning}
+                  onClick={plugins.onFolder}
+                >
+                  {t('Add folder…')}
+                </button>
+                <button
+                  className="button subtle small"
+                  disabled={plugins.scanning}
+                  onClick={() => plugins.onScan(false)}
+                >
+                  {plugins.scanning ? t('Searching…') : t('Search again')}
+                </button>
+              </span>
+            </div>
+            {showFailed && failed.length > 0 && (
+              <ul className="fx-plugin-failed">
+                {failed.map((file) => (
+                  <li key={file.path} title={file.path}>
+                    <strong>{fileName(file.path)}</strong>
+                    <small>{file.error}</small>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <div className="fx-tiles">
+            {infos.map((info) => {
+              const cat = category(info.kind);
+              return (
+                <button
+                  key={info.kind}
+                  className="fx-tile"
+                  disabled={full}
+                  style={{ ['--fx-color' as string]: cat.color }}
+                  onClick={() => onPick(info)}
+                >
+                  <strong>{nativeText(info.name)}</strong>
+                  <small>{cat.label}</small>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

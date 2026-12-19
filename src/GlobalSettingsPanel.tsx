@@ -11,6 +11,7 @@ export function GlobalSettingsPanel({
   onSave,
   loadError,
   midi,
+  midiOutputs,
   audio,
   back,
 }: {
@@ -19,6 +20,8 @@ export function GlobalSettingsPanel({
   loadError: string;
   /** MIDI control section, owned by the app because the inputs stay connected everywhere. */
   midi?: ReactNode;
+  /** MIDI outputs for the MIDI tracks of songs. */
+  midiOutputs?: ReactNode;
   /** Audio output (browser, native, ASIO) or recording inputs, owned by the app like MIDI. */
   audio?: (part: AudioPart) => ReactNode;
   /** Opened out of the song: the way back to it. */
@@ -137,6 +140,7 @@ export function GlobalSettingsPanel({
           {current.id === 'playback' && audio?.('playback')}
           {current.id === 'recording' && audio?.('recording')}
           {current.id === 'midi' && midi}
+          {current.id === 'midi' && midiOutputs}
           {current.id === 'models' && (
             <>
               <section className="instrument-card">
@@ -292,7 +296,11 @@ function sectionGroups(): { label: string; items: { id: SectionId; label: string
           intro: t('How LoopStudio plays the sound: through the browser, natively or with ASIO.'),
         },
         { id: 'recording', label: t('Recording'), intro: t('Inputs for takes and live monitoring.') },
-        { id: 'midi', label: t('MIDI control'), intro: t('Assign foot switches and controllers.') },
+        {
+          id: 'midi',
+          label: t('MIDI'),
+          intro: t('Foot switches and controllers, and the outputs for the MIDI tracks of songs.'),
+        },
       ],
     },
     {
