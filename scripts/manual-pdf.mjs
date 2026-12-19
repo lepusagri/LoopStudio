@@ -38,7 +38,9 @@ const introHtml = pandoc(intro);
 const body = ('## Inhalt\n' + rest).replace(/^---\s*$/gm, '');
 const bodyHtml = pandoc(body)
   .replace(/<h2 id="inhalt">/, '<h2 id="inhalt" class="chapter">')
-  .replace(/<h2 /g, (match, offset, all) => (all.startsWith('<h2 id="inhalt"', offset) ? match : '<h2 class="chapter" '));
+  .replace(/<h2 /g, (match, offset, all) =>
+    all.startsWith('<h2 id="inhalt"', offset) ? match : '<h2 class="chapter" ',
+  );
 
 const logo = existsSync(join(root, 'icon.svg')) ? readFileSync(join(root, 'icon.svg'), 'utf8') : '';
 
@@ -97,7 +99,8 @@ const chrome =
 const executablePath = chrome?.includes('/') ? chrome : execFileSync('which', [chrome]).toString().trim();
 const browser = await puppeteer.launch({
   executablePath,
-  args: ['--no-sandbox', '--allow-file-access-from-files'] });
+  args: ['--no-sandbox', '--allow-file-access-from-files'],
+});
 const tab = await browser.newPage();
 await tab.goto(pathToFileURL(page).href, { waitUntil: 'networkidle0' });
 await tab.pdf({
