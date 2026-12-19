@@ -51,10 +51,14 @@ Meldet macOS „LoopStudio ist beschädigt“, hilft ebenfalls der `xattr`-Befeh
 
 ## Lokal auf einem Mac bauen
 
+Die Hilfsprogramme in einen eigenen Ordner (`target-workers`) bauen: macOS unterscheidet keine
+Groß-/Kleinschreibung, das Programm `loopstudio-jam` würde sonst mit dem Ressourcenordner
+`LoopStudio-jam` in `src-tauri/target/release` kollidieren.
+
 ```sh
 npm ci
 for crate in native-analysis native-tab-tools native-omr native-jam; do
-  cargo build --manifest-path "$crate/Cargo.toml" --release --locked --target-dir src-tauri/target
+  cargo build --manifest-path "$crate/Cargo.toml" --release --locked --target-dir target-workers
 done
 python3 scripts/prepare-macos.py --models
 npm run tauri build -- --config .installer/tauri-macos-offline.json -- --locked

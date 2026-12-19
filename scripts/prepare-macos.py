@@ -76,7 +76,9 @@ def prepare(models):
         shutil.rmtree(RES)
     for directory in (CACHE, ANALYSIS / "runtime", ANALYSIS / "models", TOOLS / "runtime", TOOLS / "models/ocr", OMR / "runtime", OMR / "models"):
         directory.mkdir(parents=True, exist_ok=True)
-    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "src-tauri/target")) / "release"
+    # Workers in their own target folder (WORKERS_TARGET_DIR): macOS ignores case in file names,
+    # so the binary loopstudio-jam would clash with the resource folder LoopStudio-jam.
+    target = Path(os.environ.get("WORKERS_TARGET_DIR", ROOT / "target-workers")) / "release"
     common.copy(target / "loopstudio-analysis", ANALYSIS / "loopstudio-analysis")
     common.copy(target / "loopstudio-tab-tools", TOOLS / "loopstudio-tab-tools")
     common.copy(target / "loopstudio-omr", OMR / "loopstudio-omr")

@@ -62,6 +62,9 @@ jobs:
       contents: read
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+      # The workers get their own target folder: macOS file names ignore case, and Tauri copies
+      # the resource folder LoopStudio-jam next to the worker binary loopstudio-jam.
+      WORKERS_TARGET_DIR: ${{ github.workspace }}/target-workers
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,15 +80,15 @@ jobs:
           key: macos-${{ matrix.arch }}
           workspaces: |
             src-tauri
-            native-analysis -> ../src-tauri/target
-            native-tab-tools -> ../src-tauri/target
-            native-omr -> ../src-tauri/target
-            native-jam -> ../src-tauri/target
+            native-analysis -> ../target-workers
+            native-tab-tools -> ../target-workers
+            native-omr -> ../target-workers
+            native-jam -> ../target-workers
       - run: npm ci
       - name: Build native workers
         run: |
           for crate in native-analysis native-tab-tools native-omr native-jam; do
-            cargo build --manifest-path "$crate/Cargo.toml" --release --locked
+            cargo build --manifest-path "$crate/Cargo.toml" --release --locked --target-dir "$WORKERS_TARGET_DIR"
           done
       - name: Stage runtime and models
         run: python scripts/prepare-macos.py --models
