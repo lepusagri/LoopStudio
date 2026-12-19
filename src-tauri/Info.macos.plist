@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged into the Mac app's Info.plist (prepare-macos.py). -->
+	<!-- Native audio engine: recording takes, live monitoring, tuner. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>LoopStudio records your playing and lets you hear your guitar through the effects.</string>
+	<!-- Band session: hub on port 47800, master search via mDNS (_loopstudio._tcp).
+	     Home service and web access on port 47810 (_loopstudio-home._tcp). -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>LoopStudio connects to the band session's master, the tablets of your band and your own devices in your local network.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_loopstudio._tcp</string>
+		<string>_loopstudio-home._tcp</string>
+	</array>
+</dict>
+</plist>

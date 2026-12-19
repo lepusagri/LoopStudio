@@ -60,7 +60,7 @@ pub fn install_resources(resources: &Path, data: &Path) -> std::io::Result<()> {
     }
     #[cfg(unix)]
     {
-        // AppImage and /usr/lib resources are read-only. File links keep large
+        // AppImage, /usr/lib and macOS app bundle resources are read-only. File links keep large
         // libraries/models shared; caches and newly downloaded models stay writable.
         fn link_tree(source: &Path, target: &Path) -> std::io::Result<()> {
             std::fs::create_dir_all(target)?;
@@ -82,7 +82,12 @@ pub fn install_resources(resources: &Path, data: &Path) -> std::io::Result<()> {
             Ok(())
         }
         let writable = data.join("runtimes");
-        for name in ["LoopStudio-runtime", "LoopStudio-tools-runtime"] {
+        for name in [
+            "LoopStudio-runtime",
+            "LoopStudio-tools-runtime",
+            "LoopStudio-omr-runtime",
+            "LoopStudio-jam",
+        ] {
             let source = resources.join(name);
             if source.is_dir() {
                 link_tree(&source, &writable.join(name))?;

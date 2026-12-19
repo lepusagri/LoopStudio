@@ -1,0 +1,148 @@
+name: Build macOS app
+# LoopStudio for the Mac as a DMG, one per processor: Apple Silicon (M1 and newer) and Intel.
+# Offline: Demucs, tab and sheet music recognition come with their models; everything runs in
+# Rust with ONNX Runtime, no Python. Signed ad hoc (no Apple developer account): the first
+# start needs one confirmation, see MACOS.md.
+on:
+  workflow_dispatch:
+    inputs:
+      apple_silicon:
+        description: Apple Silicon (M1 and newer)
+        type: boolean
+        default: true
+      intel:
+        description: Intel
+        type: boolean
+        default: true
+      prerelease:
+        description: Also publish the DMGs as a GitHub pre-release (tag macos-<commit>)
+        type: boolean
+        default: false
+  # Also called by release.yml.
+  workflow_call:
+    inputs:
+      apple_silicon:
+        type: boolean
+        default: true
+      intel:
+        type: boolean
+        default: true
+jobs:
+  # Only the ticked processors get a Mac runner.
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          ARM: ${{ inputs.apple_silicon }}
+          INTEL: ${{ inputs.intel }}
+        run: |
+          items=()
+          [ "$ARM" = true ] && items+=('{"arch":"arm64","name":"Apple-Silicon","runner":"macos-15"}')
+          [ "$INTEL" = true ] && items+=('{"arch":"x64","name":"Intel","runner":"macos-15-intel"}')
+          [ ${#items[@]} -gt 0 ] || { echo "::error::Tick at least one processor"; exit 1; }
+          matrix="{\"include\":[$(IFS=,; echo "${items[*]}")]}"
+          echo "$matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+  dmg:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: DMG ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          key: macos-${{ matrix.arch }}
+          workspaces: |
+            src-tauri
+            native-analysis -> ../src-tauri/target
+            native-tab-tools -> ../src-tauri/target
+            native-omr -> ../src-tauri/target
+            native-jam -> ../src-tauri/target
+      - run: npm ci
+      - name: Build native workers
+        run: |
+          for crate in native-analysis native-tab-tools native-omr native-jam; do
+            cargo build --manifest-path "$crate/Cargo.toml" --release --locked
+          done
+      - name: Stage runtime and models
+        run: python scripts/prepare-macos.py --models
+      - name: Test the workers with the staged runtime
+        run: |
+          res=.installer/macos/resources
+          file "$res/LoopStudio-runtime/loopstudio-analysis" "$res/LoopStudio-runtime/runtime/libonnxruntime.dylib" "$res/LoopStudio-runtime/runtime/ffmpeg"
+          "$res/LoopStudio-runtime/runtime/ffmpeg" -hide_banner -version | head -1
+          mkdir -p smoke
+          # Separate stems of a short test tone (Demucs over ONNX Runtime).
+          "$res/LoopStudio-runtime/runtime/ffmpeg" -hide_banner -loglevel error -f lavfi -i "sine=frequency=196:duration=10" -ac 2 -ar 44100 smoke/tone.wav
+          "$res/LoopStudio-runtime/loopstudio-analysis" --source smoke/tone.wav --start 0 --end 10 --output smoke/analysis --home "$res/LoopStudio-runtime" --instruments none
+          ls -la smoke/analysis
+          # Tab recognition from a PDF (PDFium, OCR and Guitar Tab OMR).
+          "$res/LoopStudio-tools-runtime/loopstudio-tab-tools" --engine pdf --source native-tab-tools/tests/fixtures/tab.pdf --runtime "$res/LoopStudio-tools-runtime" --output smoke/tabs
+          ls -la smoke/tabs
+          # Sheet music recognition (homr in Rust).
+          "$res/LoopStudio-omr-runtime/loopstudio-omr" transcribe native-omr/tests/fixtures/synth.png native-omr/tests/fixtures/synth.pdf --out smoke/notes.musicxml \
+            --models "$res/LoopStudio-omr-runtime/models" --onnxruntime "$res/LoopStudio-omr-runtime/runtime/libonnxruntime.dylib" --pdfium "$res/LoopStudio-omr-runtime/runtime/libpdfium.dylib"
+          test -s smoke/notes.musicxml
+      - name: Build app and DMG
+        run: |
+          npm run tauri build -- --verbose --config .installer/tauri-macos-offline.json -- --locked
+          version="$(node -p "require('./package.json').version")"
+          mkdir -p installers
+          dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg | head -n 1)
+          cp "$dmg" "installers/LoopStudio-$version-macOS-${{ matrix.name }}.dmg"
+      - name: Check the app bundle
+        run: |
+          app=$(ls -d src-tauri/target/release/bundle/macos/*.app | head -n 1)
+          ls "$app/Contents/MacOS" "$app/Contents/Resources"
+          test -f "$app/Contents/Resources/LoopStudio-runtime/models/htdemucs_6s.onnx"
+          test -f "$app/Contents/Resources/LoopStudio-omr-runtime/ready.txt"
+          /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$app/Contents/Info.plist"
+          codesign --verify --deep --verbose=2 "$app"
+          file "$app/Contents/MacOS/"*
+          (cd installers && shasum -a 256 *.dmg | tee SHA256SUMS-macOS-${{ matrix.name }}.txt && ls -la)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoopStudio-macOS-${{ matrix.name }}
+          path: installers/
+          compression-level: 0
+          retention-days: 30
+  # Pre-release for testing (artifact downloads are not always possible); not when called by release.yml.
+  prerelease:
+    needs: dmg
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="macos-${GITHUB_SHA::7}"
+          find dist -type f | sort
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$tag" $(find dist -type f -name '*.dmg') -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+            --title "LoopStudio macOS test build ${GITHUB_SHA::7}" \
+            --notes "Mac test build from ${GITHUB_REF_NAME}. Apple Silicon or Intel DMG; first start: see MACOS.md."

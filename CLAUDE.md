@@ -126,7 +126,8 @@ laufen auch im Browser auf WebKit (`iosDevice`); Handy-Oberfläche in `PhoneUi.t
 
 Alle Workflows starten nur von Hand, es gibt keine Auslöser für push oder pull_request. „Build
 installers“ hat ein Häkchen pro Plattform (standardmäßig nur Windows); Android und iPhone haben
-eigene Workflows (`android.yml`, `ios-device.yml`). Das gilt auch für BandSession.
+eigene Workflows (`android.yml`, `ios-device.yml`), der Mac ebenfalls (`macos.yml`, DMG für
+Apple Silicon und Intel, siehe `MACOS.md`). Das gilt auch für BandSession.
 
 ## Regeln im Code
 

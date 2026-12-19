@@ -1,6 +1,7 @@
 name: Release
 # One GitHub release with the Android APK (signed with the shared key, so it
-# installs over the existing app), the unsigned iPhone IPA and, if ticked, the offline Windows Setup (with the standard models).
+# installs over the existing app), the unsigned iPhone IPA and, if ticked, the offline Windows Setup (with the standard models)
+# and the Mac DMGs for Apple Silicon and Intel (offline, with the models).
 # Started by hand only. The tag is v<version> from package.json and must not exist yet.
 on:
   workflow_dispatch:
@@ -12,6 +13,10 @@ on:
         default: release
       windows:
         description: Include the Windows Setup (offline, with the standard models)
+        type: boolean
+        default: true
+      macos:
+        description: Include the Mac DMGs (Apple Silicon and Intel, offline, with the models)
         type: boolean
         default: true
 permissions:
@@ -69,9 +74,19 @@ jobs:
       linux: false
       linux_arm64: false
       release: none
+  macos:
+    needs: check-tag
+    if: ${{ inputs.macos }}
+    uses: ./.github/workflows/macos.yml
+    # The called workflow's own pre-release job asks for write access (skipped here).
+    permissions:
+      contents: write
+    with:
+      apple_silicon: true
+      intel: true
   publish:
-    needs: [check-tag, ci, android, ios, windows]
-    # Runs when the Windows build was left out (skipped), not when anything failed.
+    needs: [check-tag, ci, android, ios, windows, macos]
+    # Runs when the Windows or Mac build was left out (skipped), not when anything failed.
     if: ${{ always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && needs.android.result == 'success' && needs.ios.result == 'success' && needs.ci.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -84,6 +99,7 @@ jobs:
         env:
           VERSION: ${{ needs.check-tag.outputs.version }}
           WINDOWS: ${{ inputs.windows }}
+          MACOS: ${{ inputs.macos }}
         run: |
           find dist -type f | sort
           mkdir upload
@@ -97,7 +113,12 @@ jobs:
           expected=2
           if [ "$WINDOWS" = true ]; then
             pick '*-Windows-x64-Offline-Setup.exe' "LoopStudio-$VERSION-Windows-x64-Setup.exe"
-            expected=3
+            expected=$((expected + 1))
+          fi
+          if [ "$MACOS" = true ]; then
+            pick '*-macOS-Apple-Silicon.dmg' "LoopStudio-$VERSION-macOS-Apple-Silicon.dmg"
+            pick '*-macOS-Intel.dmg' "LoopStudio-$VERSION-macOS-Intel.dmg"
+            expected=$((expected + 2))
           fi
           (cd upload && sha256sum * && ls -la)
           [ "$(ls upload | wc -l)" = "$expected" ]
@@ -107,12 +128,15 @@ jobs:
           VERSION: ${{ needs.check-tag.outputs.version }}
           KIND: ${{ inputs.kind }}
           WINDOWS: ${{ inputs.windows }}
+          MACOS: ${{ inputs.macos }}
         run: |
           flags=()
           [ "$KIND" = prerelease ] && flags+=(--prerelease)
           notes="Android: LoopStudio-$VERSION-Android-aarch64.apk (installs over the existing app, data is kept).
           iPhone/iPad: LoopStudio-$VERSION-iOS-unsigned.ipa (install with Sideloadly or AltStore, see IOS.md).
           "
-          [ "$WINDOWS" = true ] && notes="${notes}Windows: LoopStudio-$VERSION-Windows-x64-Setup.exe."
+          [ "$WINDOWS" = true ] && notes="${notes}Windows: LoopStudio-$VERSION-Windows-x64-Setup.exe.
+          "
+          [ "$MACOS" = true ] && notes="${notes}Mac: LoopStudio-$VERSION-macOS-Apple-Silicon.dmg (M1 and newer) or LoopStudio-$VERSION-macOS-Intel.dmg (first start, see MACOS.md)."
           gh release create "v$VERSION" upload/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "LoopStudio $VERSION" --notes "$notes" --generate-notes "${flags[@]}"
