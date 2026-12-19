@@ -85,6 +85,9 @@ memmap2 = "0.9"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # WASAPI/ASIO on Windows, ALSA on Linux.
 cpal = "0.18"
+# VST3 plugins in the effect chain (fx::external).
+vst3 = "0.3"
+libloading = "0.8"
 # Deleting a project moves it to the recycle bin (MIT).
 trash = "5"
 # MIDI input for foot switches and controllers; Android gets its own bridge later.
@@ -92,7 +95,7 @@ midir = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "=0.56.0"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
 
 # The effect chain runs in the audio callback. Unoptimised it cannot keep up in real time (a
 # full guitar chain ran at 0.13 × real time), so debug builds optimise the app a little and the

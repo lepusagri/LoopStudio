@@ -394,6 +394,10 @@ fn write_panics_to_documents() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // The app started to look into one plugin file (see `fx::external`).
+    if native_audio::fx::external::scan_main() {
+        return;
+    }
     #[cfg(target_os = "ios")]
     write_panics_to_documents();
     tauri::Builder::default()
@@ -561,6 +565,10 @@ pub fn run() {
             usb_audio::usb_audio_status,
             usb_audio::usb_audio_attach,
             native_audio::fx::commands::native_fx_builtins,
+            native_audio::fx::external::commands::fx_plugins,
+            native_audio::fx::external::commands::fx_plugins_scan,
+            native_audio::fx::external::commands::fx_plugin_state,
+            native_audio::fx::external::commands::fx_plugin_window,
             native_audio::fx::commands::fx_presets,
             native_audio::fx::commands::fx_preset_save,
             native_audio::fx::commands::fx_preset_delete,
