@@ -118,16 +118,21 @@ pub mod live {
     /// The instance of link `id` that is heard: of several (a chain kept ready, one fading
     /// out), the one that processed last; an open window wins.
     pub fn find(id: &str) -> Option<Arc<Instance>> {
-        let live = LIVE.lock().ok()?;
-        live.iter()
-            .filter(|(i, _)| i == id)
-            .filter_map(|(_, w)| w.upgrade())
-            .max_by_key(|i| {
-                (
-                    i.editing.load(Ordering::Relaxed),
-                    i.last_process.load(Ordering::Relaxed),
-                )
-            })
+        // Upgraded under the lock, chosen and let go of outside it: freeing a plugin waits for
+        // the host thread.
+        let all: Vec<Arc<Instance>> = {
+            let live = LIVE.lock().ok()?;
+            live.iter()
+                .filter(|(i, _)| i == id)
+                .filter_map(|(_, w)| w.upgrade())
+                .collect()
+        };
+        all.into_iter().max_by_key(|i| {
+            (
+                i.editing.load(Ordering::Relaxed),
+                i.last_process.load(Ordering::Relaxed),
+            )
+        })
     }
 }
 

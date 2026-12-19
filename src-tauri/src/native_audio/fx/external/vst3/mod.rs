@@ -25,6 +25,15 @@ use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{ComPtr, ComWrapper, Interface};
 
+/// With `LOOPSTUDIO_VST3_LOG` set: what the host does with plugins, and on which thread.
+pub fn log(what: &str) {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("LOOPSTUDIO_VST3_LOG").is_some()) {
+        let t = std::thread::current();
+        eprintln!("[vst3] {what} (thread {})", t.name().unwrap_or("?"));
+    }
+}
+
 /// Longest block handed to a plugin; longer ones are split.
 pub const MAX_BLOCK: usize = 2048;
 
@@ -211,9 +220,9 @@ pub fn scan(bundle: &Path) -> Result<Vec<FoundPlugin>, String> {
     }
 }
 
-/// The halves of one plugin, shared by the chain link and an open plugin window.
-pub struct Instance {
-    pub name: String,
+/// The COM objects of one plugin. Freed on the host thread only (see [`Instance`]'s drop):
+/// plugins tear down windows and timers there and crash when another thread does it.
+pub struct Halves {
     component: Shared<ComPtr<IComponent>>,
     processor: Shared<ComPtr<IAudioProcessor>>,
     controller: Option<Shared<ComPtr<IEditController>>>,
@@ -221,6 +230,12 @@ pub struct Instance {
     separate: bool,
     connected: Option<Shared<(ComPtr<IConnectionPoint>, ComPtr<IConnectionPoint>)>>,
     handler: Shared<ComWrapper<ComponentHandler>>,
+}
+
+/// The halves of one plugin, shared by the chain link and an open plugin window.
+pub struct Instance {
+    pub name: String,
+    halves: std::mem::ManuallyDrop<Halves>,
     /// When `process` last ran, in milliseconds since an arbitrary start.
     pub last_process: AtomicU64,
     /// The plugin window is open.
@@ -228,7 +243,14 @@ pub struct Instance {
     _module: Arc<Module>,
 }
 
-impl Instance {
+impl std::ops::Deref for Instance {
+    type Target = Halves;
+    fn deref(&self) -> &Halves {
+        &self.halves
+    }
+}
+
+impl Halves {
     pub fn controller(&self) -> Option<&ComPtr<IEditController>> {
         self.controller.as_ref().map(|c| &c.0)
     }
@@ -299,6 +321,15 @@ fn unpack_state(state: &[u8]) -> Option<(&[u8], &[u8])> {
 }
 
 impl Drop for Instance {
+    fn drop(&mut self) {
+        // Whichever thread lets go last, the plugin is torn down on the host thread.
+        let halves = Shared(unsafe { std::mem::ManuallyDrop::take(&mut self.halves) });
+        log(&format!("free {}", self.name));
+        thread::call(move || drop(halves));
+    }
+}
+
+impl Drop for Halves {
     fn drop(&mut self) {
         unsafe {
             if let Some(pair) = &self.connected {
@@ -403,12 +434,14 @@ fn create_instance(
         Ok((
             Instance {
                 name: plugin.name.clone(),
-                component: Shared(component),
-                processor: Shared(processor),
-                controller: controller.map(Shared),
-                separate,
-                connected,
-                handler: Shared(handler),
+                halves: std::mem::ManuallyDrop::new(Halves {
+                    component: Shared(component),
+                    processor: Shared(processor),
+                    controller: controller.map(Shared),
+                    separate,
+                    connected,
+                    handler: Shared(handler),
+                }),
                 last_process: AtomicU64::new(0),
                 editing: AtomicBool::new(false),
                 _module: module,
@@ -457,6 +490,7 @@ impl Vst3Plugin {
         let plugin = plugin.clone();
         let state = state.to_vec();
         let (instance, edits) = thread::call(move || {
+            log(&format!("create {}", plugin.name));
             let (instance, edits) = create_instance(&plugin)?;
             if !state.is_empty() {
                 if let Err(e) = instance.set_state(&state) {
@@ -494,6 +528,7 @@ impl Vst3Plugin {
             return;
         }
         self.active = false;
+        log(&format!("deactivate {}", self.instance.name));
         let instance = self.instance.clone();
         thread::call(move || unsafe {
             instance.processor.setProcessing(0);
@@ -578,9 +613,7 @@ impl Vst3Plugin {
 impl Drop for Vst3Plugin {
     fn drop(&mut self) {
         self.deactivate();
-        // The last reference frees the plugin on the host thread.
-        let instance = Shared(self.instance.clone());
-        thread::post(move || drop(instance));
+        // The last reference to the instance frees it on the host thread (see its drop).
     }
 }
 
@@ -680,6 +713,7 @@ impl Plugin for Vst3Plugin {
 
     fn activate(&mut self, rate: u32) -> Result<(), String> {
         self.deactivate();
+        log(&format!("activate {} at {rate} Hz", self.instance.name));
         let instance = self.instance.clone();
         let (ins, outs) = thread::call(move || unsafe {
             let mut setup = ProcessSetup {
