@@ -2272,4 +2272,26 @@ export const de: Record<string, string> = {
     'Für „{output}“ ist kein MIDI-Anschluss gewählt (Einstellungen → MIDI).',
   'This version of the app cannot send MIDI yet; the tracks are kept and play on the PC or iPhone.':
     'Diese Version der App kann noch kein MIDI senden; die Spuren bleiben erhalten und laufen am PC oder iPhone.',
+  'Plugin · VST3': 'Plugin · VST3',
+  'Only on the PC. Skipped here, the rest of the chain sounds as usual.':
+    'Nur am PC. Hier übersprungen, der Rest der Kette klingt wie gewohnt.',
+  'Not found on this PC. Skipped until it is installed.':
+    'Auf diesem PC nicht gefunden. Übersprungen, bis es installiert ist.',
+  'Open the window of {name}': 'Fenster von {name} öffnen',
+  'Search for plugins': 'Nach Plugins suchen',
+  'Plugin window is open': 'Plugin-Fenster ist offen',
+  'Open plugin window': 'Plugin-Fenster öffnen',
+  'The plugin is set in its own window. What you change there is heard at once and kept in the chain when the window closes.':
+    'Das Plugin wird in seinem eigenen Fenster eingestellt. Was du dort änderst, hörst du sofort; beim Schließen des Fensters übernimmt die Kette die Einstellung.',
+  'Built-in': 'Eingebaut',
+  'Plugins on this PC ({count})': 'Plugins auf diesem PC ({count})',
+  'Search plugins': 'Plugins durchsuchen',
+  'Search name, maker or kind': 'Name, Hersteller oder Art suchen',
+  'Looking for plugins…': 'Suche nach Plugins …',
+  'No plugin matches.': 'Kein Plugin passt.',
+  'No VST3 effects found.': 'Keine VST3-Effekte gefunden.',
+  '{count} files': '{count} Dateien',
+  '{count} not readable': '{count} nicht lesbar',
+  'Add folder…': 'Ordner hinzufügen …',
+  'Searching…': 'Suche läuft …',
 };
