@@ -18,6 +18,10 @@ on:
         description: Also publish the DMGs as a GitHub pre-release (tag macos-<commit>)
         type: boolean
         default: false
+  # TEMPORARY until merged into main (workflow_dispatch only works for workflows on main):
+  # every push to feature/macos builds both DMGs as a pre-release. Remove before merging.
+  push:
+    branches: [feature/macos]
   # Also called by release.yml.
   workflow_call:
     inputs:
@@ -36,8 +40,8 @@ jobs:
     steps:
       - id: plan
         env:
-          ARM: ${{ inputs.apple_silicon }}
-          INTEL: ${{ inputs.intel }}
+          ARM: ${{ github.event_name == 'push' || inputs.apple_silicon }}
+          INTEL: ${{ github.event_name == 'push' || inputs.intel }}
         run: |
           items=()
           [ "$ARM" = true ] && items+=('{"arch":"arm64","name":"Apple-Silicon","runner":"macos-15"}')
@@ -128,7 +132,7 @@ jobs:
   # Pre-release for testing (artifact downloads are not always possible); not when called by release.yml.
   prerelease:
     needs: dmg
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease) || github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
