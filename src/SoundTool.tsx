@@ -44,6 +44,7 @@ import {
   newPluginLink,
   openPluginWindow,
   pluginFolders,
+  pluginFormat,
   pluginInstalled,
   pluginKind,
   pluginState,
@@ -146,6 +147,8 @@ function category(kind: string): { label: string; color: string } {
       return { label: t('Pitch'), color: '#f472b6' };
     case 'vst3':
       return { label: t('Plugin · VST3'), color: '#4cc9f0' };
+    case 'au':
+      return { label: t('Plugin · AU'), color: '#4cc9f0' };
     default:
       return { label: t('Effect'), color: '#8c96a6' };
   }
@@ -519,7 +522,7 @@ export function SoundTool({
     }
   };
   const libraryName = (link: LinkSpec) => {
-    if (link.external) return [link.external.vendor, 'VST3'].filter(Boolean).join(' · ');
+    if (link.external) return [link.external.vendor, pluginFormat(link.external)].filter(Boolean).join(' · ');
     if (link.kind === 'pitch') return pitchSummary(link.params);
     const path = link.files?.model ?? link.files?.ir;
     return path ? (fx.library.find((item) => isLibraryFile(item, path))?.name ?? t('Missing file')) : '';
@@ -1826,7 +1829,7 @@ function LinkEditor({
       </div>
       {link.external && (
         <div className="fx-plugin">
-          <small>{[link.external.vendor, 'VST3'].filter(Boolean).join(' · ')}</small>
+          <small>{[link.external.vendor, pluginFormat(link.external)].filter(Boolean).join(' · ')}</small>
           {warning ? (
             <p className="fx-plugin-note">
               {warning}{' '}
@@ -2462,7 +2465,7 @@ function AddSheet({
               <small className="muted">{t('Looking for plugins…')}</small>
             ) : shown.length === 0 ? (
               <small className="muted">
-                {found.length ? t('No plugin matches.') : t('No VST3 effects found.')}
+                {found.length ? t('No plugin matches.') : t('No plugin effects found.')}
               </small>
             ) : (
               <ul className="fx-plugin-list">

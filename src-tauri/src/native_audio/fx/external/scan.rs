@@ -1,5 +1,5 @@
 //! Looking for VST3 effects on the PC, each file in a process of its own, and the list of what
-//! was found (`fx-plugins.json`).
+//! was found (`fx-plugins.json`). On the Mac the Audio Units come first, as one entry.
 
 use super::{FoundPlugin, SCAN_MARK};
 use serde::{Deserialize, Serialize};
@@ -202,6 +202,17 @@ pub fn scan_all(exe: &Path, folders: &[PathBuf], before: &PluginList, again: boo
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
     files.dedup_by(|a, b| a.path == b.path);
+    // Audio Units are registered with the system: listed afresh each time, without loading.
+    #[cfg(target_os = "macos")]
+    files.insert(
+        0,
+        ScannedFile {
+            path: super::au::LIST_PATH.into(),
+            modified: 0,
+            found: super::au::list(),
+            error: String::new(),
+        },
+    );
     PluginList {
         supported: super::SUPPORTED,
         files,

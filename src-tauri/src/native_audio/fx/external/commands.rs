@@ -58,7 +58,7 @@ pub async fn fx_plugin_state(id: String) -> Result<Option<String>, String> {
         let Some(instance) = super::live::find(&id) else {
             return Ok(None);
         };
-        super::vst3::state_of(&instance).map(|s| Some(encode(s)))
+        instance.state().map(|s| Some(encode(s)))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -77,65 +77,50 @@ pub async fn fx_plugin_window(
     state: Option<String>,
 ) -> Result<Option<String>, String> {
     #[cfg(windows)]
-    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
-    #[cfg(not(windows))]
-    let _ = &window;
+    let owner = window.hwnd().map(|h| h.0 as usize).unwrap_or(0);
+    #[cfg(target_os = "macos")]
+    let owner = window.ns_window().map(|w| w as usize).unwrap_or(0);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let owner = {
+        let _ = &window;
+        0usize
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        #[cfg(windows)]
-        {
-            use crate::native_audio::fx::plugin::Plugin;
-            // The running one, or one of its own that is fed silence to take the changes.
-            let mut own = None;
-            let instance = match super::live::find(&id) {
-                Some(instance) => instance,
-                None => {
-                    use base64::Engine;
-                    let bytes = match state.as_deref() {
-                        Some(s) if !s.is_empty() => base64::engine::general_purpose::STANDARD
-                            .decode(s)
-                            .map_err(|e| e.to_string())?,
-                        _ => Vec::new(),
-                    };
-                    let mut p = super::vst3::Vst3Plugin::create(&plugin, &bytes)?;
-                    p.activate(48_000)?;
-                    let instance = p.instance().clone();
-                    own = Some(p);
-                    instance
-                }
-            };
-            let (send, receive) = std::sync::mpsc::channel();
-            let opened = super::vst3::editor::open(
-                instance.clone(),
-                owner,
-                Box::new(move || {
-                    let _ = send.send(());
-                }),
-            )?;
-            if !opened {
-                return Ok(None);
+        use crate::native_audio::fx::plugin::Plugin;
+        // The running one, or one of its own that is fed silence to take the changes.
+        let mut own: Option<Box<dyn Plugin>> = None;
+        let live = match super::live::find(&id) {
+            Some(live) => live,
+            None => {
+                let bytes = super::decode(state.as_deref().unwrap_or(""))?;
+                let (mut p, live) = super::make(&plugin, &bytes)?;
+                p.activate(48_000)?;
+                own = Some(p);
+                live
             }
-            let _ = receive.recv();
-            if let Some(p) = own.as_mut() {
-                let mut left = vec![0.0f32; 64];
-                let mut right = vec![0.0f32; 64];
-                p.process(&mut left, &mut right);
-            }
-            if !instance.take_dirty() {
-                return Ok(None);
-            }
-            let result = super::vst3::state_of(&instance).map(|s| Some(encode(s)));
-            drop(own);
-            result
+        };
+        let (send, receive) = std::sync::mpsc::channel();
+        let opened = live.clone().open_window(
+            owner,
+            Box::new(move || {
+                let _ = send.send(());
+            }),
+        )?;
+        if !opened {
+            return Ok(None);
         }
-        #[cfg(not(windows))]
-        {
-            let _ = (id, plugin, state);
-            Err(crate::tr!(
-                "Plugin windows are only available on Windows so far",
-                "Plugin-Fenster gibt es bisher nur unter Windows"
-            )
-            .to_string())
+        let _ = receive.recv();
+        if let Some(p) = own.as_mut() {
+            let mut left = vec![0.0f32; 64];
+            let mut right = vec![0.0f32; 64];
+            p.process(&mut left, &mut right);
         }
+        if !live.take_dirty() {
+            return Ok(None);
+        }
+        let result = live.state().map(|s| Some(encode(s)));
+        drop(own);
+        result
     })
     .await
     .map_err(|e| e.to_string())?

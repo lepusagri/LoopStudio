@@ -87,14 +87,14 @@ export type LinkSpec = {
   params?: Record<string, number>;
   /** Library files by slot ("model", "ir"): absolute paths. */
   files?: Record<string, string>;
-  /** A plugin installed on the PC (kind "vst3") instead of a built-in effect. */
+  /** A plugin installed on the PC (kind "vst3" or "au") instead of a built-in effect. */
   external?: PluginRef;
   /** The plugin's own settings (Base64), changed in its own window. */
   state?: string;
   /** Names the link while it runs, so that its plugin window can be opened. */
   id?: string;
 };
-/** A VST3 effect on the PC (Rust: `fx/external`). */
+/** A VST3 effect on the PC or an Audio Unit on the Mac (Rust: `fx/external`). */
 export type PluginRef = { format: string; path: string; classId: string; name: string; vendor: string };
 export type FoundPlugin = { plugin: PluginRef; categories: string };
 /** One plugin file as last looked at; `error` says why it could not be read. */
@@ -361,9 +361,13 @@ export function pluginKind(categories: string): string {
 export function pluginInstalled(list: PluginList, plugin: PluginRef): boolean {
   return list.files.some((file) => file.found.some((f) => f.plugin.classId === plugin.classId));
 }
+/** The plugin's format for display ("VST3", "AU"). */
+export function pluginFormat(plugin: PluginRef): string {
+  return plugin.format === 'au' ? 'AU' : 'VST3';
+}
 /** A new link for a plugin from the PC. */
 export function newPluginLink(plugin: PluginRef): LinkSpec {
-  return { kind: 'vst3', external: plugin, id: crypto.randomUUID() };
+  return { kind: plugin.format === 'au' ? 'au' : 'vst3', external: plugin, id: crypto.randomUUID() };
 }
 /**
  * Opens the plugin's own window; answers when it closes, with the new state when something

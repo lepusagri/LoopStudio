@@ -56,6 +56,19 @@ notfalls mit `tccutil reset Microphone local.loopstudio.desktop` zurücksetzen u
   verlinkt die App sie nach `~/Library/Application Support/local.loopstudio.desktop/runtimes`
   (wie bei AppImage/DEB unter Linux), dort landen auch Zwischenspeicher und nachgeladene Modelle.
 
+## Plugins (Audio Units und VST3)
+
+- Die Effektkette lädt auf dem Mac Audio Units (Effekte `aufx`/`aumf`, auch AUv3 über die
+  Systembrücke) und VST3-Plugins aus `~/Library/Audio/Plug-Ins/VST3` und
+  `/Library/Audio/Plug-Ins/VST3`. Audio Units listet das System, ohne sie zu laden; sie stehen
+  in der Liste als ein Eintrag „Audio Units“.
+- Alle Plugin-Aufrufe außer der Klangberechnung laufen auf dem Hauptthread (libdispatch,
+  `fx/external/thread.rs`); Fenster sind `NSWindow`s mit der Plugin-Ansicht
+  (`fx/external/mac_window.rs`). AU ohne eigene Oberfläche bekommen die allgemeine
+  (`AUGenericView`).
+- Zustand einer Audio Unit: ihre `ClassInfo` als binäre plist (Base64 im Preset).
+- Hardened Runtime bleibt aus, sonst dürften fremde Plugins nicht geladen werden.
+
 ## Lokal auf einem Mac bauen
 
 Die Hilfsprogramme in einen eigenen Ordner (`target-workers`) bauen: macOS unterscheidet keine

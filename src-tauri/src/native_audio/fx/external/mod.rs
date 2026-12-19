@@ -1,4 +1,5 @@
-//! Plugins from outside: VST3 effects installed on the PC (Windows and Linux; macOS follows).
+//! Plugins from outside: VST3 effects installed on the PC (Windows, Linux, macOS) and Audio
+//! Units on the Mac.
 //!
 //! A link with `external` set loads that plugin instead of a built-in one. Its settings travel as
 //! the plugin's own state (`LinkSpec::state`, Base64), changed in the plugin's own window, not by
@@ -7,11 +8,19 @@
 //!
 //! Finding plugins loads foreign code, which may crash. So each file is looked at by a process
 //! of its own (the app started with `--vst3-scan <path>`), and what was found is kept in
-//! `fx-plugins.json` in the app data.
+//! `fx-plugins.json` in the app data. Audio Units are listed by the system without loading them.
 
 use super::plugin::{ParamInfo, Plugin};
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "macos")]
+pub mod au;
+#[cfg(target_os = "macos")]
+mod mac_cf;
+#[cfg(target_os = "macos")]
+pub mod mac_window;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod thread;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod vst3;
 
@@ -19,11 +28,11 @@ pub mod vst3;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PluginRef {
-    /// "vst3".
+    /// "vst3" or "au".
     pub format: String,
-    /// The `.vst3` bundle (or file).
+    /// The `.vst3` bundle (or file); "Audio Units" for those.
     pub path: String,
-    /// The class in the file, 32 hex digits.
+    /// The class in the file, 32 hex digits; for Audio Units type, subtype and maker (24).
     pub class_id: String,
     pub name: String,
     pub vendor: String,
@@ -39,7 +48,38 @@ pub struct FoundPlugin {
 }
 
 /// Plugins can run on this device.
-pub const SUPPORTED: bool = cfg!(any(windows, target_os = "linux"));
+pub const SUPPORTED: bool = cfg!(any(windows, target_os = "linux", target_os = "macos"));
+
+/// A running plugin, for its window and its state (VST3 or Audio Unit).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub trait Live: Send + Sync {
+    /// Its window is open.
+    fn editing(&self) -> bool;
+    /// When it last processed sound ([`now_ms`]).
+    fn last_process(&self) -> u64;
+    /// Its state, for a preset. Waits for the host thread.
+    fn state(self: std::sync::Arc<Self>) -> Result<Vec<u8>, String>;
+    /// Something was changed in its window (since the last call).
+    fn take_dirty(&self) -> bool;
+    /// Opens its window in front of `owner` (the app's HWND or NSWindow, 0: none); `closed`
+    /// runs when it closes. False: it has no window, or one is open already (comes to the front).
+    fn open_window(
+        self: std::sync::Arc<Self>,
+        owner: usize,
+        closed: Box<dyn FnOnce() + Send>,
+    ) -> Result<bool, String>;
+}
+
+/// Milliseconds since an arbitrary start (never 0).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn now_ms() -> u64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
+        + 1
+}
 
 /// Stands in for a plugin that cannot run here: lets the sound through unchanged.
 pub struct Missing;
@@ -76,22 +116,49 @@ pub fn create(plugin: &PluginRef, state: &str, id: &str) -> Box<dyn Plugin> {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn load(plugin: &PluginRef, state: &str, id: &str) -> Result<Box<dyn Plugin>, String> {
+    let (p, live) = make(plugin, &decode(state)?)?;
+    if !id.is_empty() {
+        live::register(id, &live);
+    }
+    Ok(p)
+}
+
+/// The bytes of a state in a link (Base64; empty: none).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn decode(state: &str) -> Result<Vec<u8>, String> {
     use base64::Engine;
-    if !SUPPORTED || plugin.format != "vst3" {
+    if state.is_empty() {
+        return Ok(Vec::new());
+    }
+    base64::engine::general_purpose::STANDARD
+        .decode(state)
+        .map_err(|e| e.to_string())
+}
+
+/// A new plugin for the chain and its handle for window and state.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub type Made = (Box<dyn Plugin>, std::sync::Arc<dyn Live>);
+
+/// Creates `plugin` with `state` (empty: its defaults), not yet activated.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn make(plugin: &PluginRef, state: &[u8]) -> Result<Made, String> {
+    if !SUPPORTED {
         return Err("not supported here".into());
     }
-    let state = if state.is_empty() {
-        Vec::new()
-    } else {
-        base64::engine::general_purpose::STANDARD
-            .decode(state)
-            .map_err(|e| e.to_string())?
-    };
-    let p = vst3::Vst3Plugin::create(plugin, &state)?;
-    if !id.is_empty() {
-        live::register(id, p.instance());
+    match plugin.format.as_str() {
+        "vst3" => {
+            let p = vst3::Vst3Plugin::create(plugin, state)?;
+            let live: std::sync::Arc<dyn Live> = p.instance().clone();
+            Ok((Box::new(p), live))
+        }
+        #[cfg(target_os = "macos")]
+        "au" => {
+            let p = au::AuPlugin::create(plugin, state)?;
+            let live: std::sync::Arc<dyn Live> = p.instance().clone();
+            Ok((Box::new(p), live))
+        }
+        _ => Err("not supported here".into()),
     }
-    Ok(Box::new(p))
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -102,13 +169,12 @@ fn load(_plugin: &PluginRef, _state: &str, _id: &str) -> Result<Box<dyn Plugin>,
 /// The running plugin instances by link id, for their windows and states.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod live {
-    use super::vst3::Instance;
-    use std::sync::atomic::Ordering;
+    use super::Live;
     use std::sync::{Arc, Mutex, Weak};
 
-    static LIVE: Mutex<Vec<(String, Weak<Instance>)>> = Mutex::new(Vec::new());
+    static LIVE: Mutex<Vec<(String, Weak<dyn Live>)>> = Mutex::new(Vec::new());
 
-    pub fn register(id: &str, instance: &Arc<Instance>) {
+    pub fn register(id: &str, instance: &Arc<dyn Live>) {
         if let Ok(mut live) = LIVE.lock() {
             live.retain(|(_, w)| w.strong_count() > 0);
             live.push((id.to_string(), Arc::downgrade(instance)));
@@ -117,22 +183,18 @@ pub mod live {
 
     /// The instance of link `id` that is heard: of several (a chain kept ready, one fading
     /// out), the one that processed last; an open window wins.
-    pub fn find(id: &str) -> Option<Arc<Instance>> {
-        // Upgraded under the lock, chosen and let go of outside it: freeing a plugin waits for
-        // the host thread.
-        let all: Vec<Arc<Instance>> = {
+    pub fn find(id: &str) -> Option<Arc<dyn Live>> {
+        // Upgraded under the lock, chosen and let go of outside it: freeing a plugin goes
+        // through the host thread.
+        let all: Vec<Arc<dyn Live>> = {
             let live = LIVE.lock().ok()?;
             live.iter()
                 .filter(|(i, _)| i == id)
                 .filter_map(|(_, w)| w.upgrade())
                 .collect()
         };
-        all.into_iter().max_by_key(|i| {
-            (
-                i.editing.load(Ordering::Relaxed),
-                i.last_process.load(Ordering::Relaxed),
-            )
-        })
+        all.into_iter()
+            .max_by_key(|i| (i.editing(), i.last_process()))
     }
 }
 

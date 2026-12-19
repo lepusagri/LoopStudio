@@ -263,13 +263,13 @@ pub fn open(
         ShowWindow(window, SW_SHOW);
         SetForegroundWindow(window);
         Ok(true)
-    })
+    })?
 }
 
 /// Closes every plugin window (when the app ends).
 #[allow(dead_code)]
 pub fn close_all() {
-    thread::call(|| unsafe {
+    let _ = thread::call(|| unsafe {
         let windows: Vec<usize> = OPEN.with(|o| o.borrow().keys().copied().collect());
         for w in windows {
             close(w as HWND);

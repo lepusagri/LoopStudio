@@ -1,4 +1,4 @@
-//! VST3 plugins in the chain (Windows and Linux; macOS follows). See `../mod.rs`.
+//! VST3 plugins in the chain (Windows, Linux and macOS). See `../mod.rs`.
 //!
 //! A plugin is two halves: the component (the processor, which makes the sound) and the edit
 //! controller (parameters and the plugin's own window). Everything but `process` happens on the
@@ -11,9 +11,10 @@
 mod com;
 #[cfg(windows)]
 pub mod editor;
-pub mod thread;
+#[cfg(target_os = "macos")]
+mod mac_editor;
 
-use super::{FoundPlugin, PluginRef};
+use super::{now_ms, thread, FoundPlugin, Live, PluginRef};
 use crate::native_audio::fx::plugin::{ParamInfo, Plugin};
 use com::{raw, ComponentHandler, HostApplication, MemoryStream, ParamChanges, Shared};
 use std::collections::HashMap;
@@ -75,7 +76,21 @@ pub fn binary_of(bundle: &Path) -> PathBuf {
     );
     #[cfg(target_os = "macos")]
     let (dir, file) = ("MacOS", stem.clone());
-    bundle.join("Contents").join(dir).join(file)
+    let binary = bundle.join("Contents").join(dir).join(file);
+    // On the Mac the binary is named in Info.plist; it is the only file in Contents/MacOS.
+    #[cfg(target_os = "macos")]
+    if !binary.is_file() {
+        if let Some(first) = std::fs::read_dir(bundle.join("Contents").join(dir))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.is_file())
+        {
+            return first;
+        }
+    }
+    binary
 }
 
 /// Loads the plugin file at `bundle` (once per process).
@@ -87,14 +102,6 @@ pub fn module(bundle: &Path) -> Result<Arc<Module>, String> {
         .and_then(|m| m.as_ref().and_then(|m| m.get(&key).cloned()))
     {
         return Ok(m);
-    }
-    if cfg!(target_os = "macos") {
-        // Mac plugins need their bundle handed over (CFBundleRef); comes with the Mac version.
-        return Err(crate::tr!(
-            "VST3 plugins are not supported on the Mac yet",
-            "VST3-Plugins gehen auf dem Mac noch nicht"
-        )
-        .to_string());
     }
     let binary = binary_of(bundle);
     let fail = |e: String| {
@@ -120,6 +127,21 @@ pub fn module(bundle: &Path) -> Result<Arc<Module>, String> {
             // The SDK passes the dlopen handle; plugins hardly use it.
             if !entry(std::ptr::null_mut()) {
                 return Err(fail("ModuleEntry".into()));
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            // The plugin gets its bundle (CFBundleRef), kept for good like the library.
+            let entry = library
+                .get::<unsafe extern "C" fn(*mut c_void) -> bool>(b"bundleEntry\0")
+                .or_else(|_| {
+                    library.get::<unsafe extern "C" fn(*mut c_void) -> bool>(b"BundleEntry\0")
+                });
+            if let Ok(entry) = entry {
+                let cf = super::mac_cf::bundle(bundle).ok_or_else(|| fail("CFBundle".into()))?;
+                if !entry(cf as *mut c_void) {
+                    return Err(fail("bundleEntry".into()));
+                }
             }
         }
         let get = library
@@ -255,12 +277,6 @@ impl Halves {
         self.controller.as_ref().map(|c| &c.0)
     }
 
-    /// Something was changed in the plugin window since the last call.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn take_dirty(&self) -> bool {
-        self.handler.dirty.swap(false, Ordering::Relaxed)
-    }
-
     /// The state of both halves, for a preset. Host thread only.
     pub fn state(&self) -> Result<Vec<u8>, String> {
         unsafe {
@@ -325,7 +341,7 @@ impl Drop for Instance {
         // Whichever thread lets go last, the plugin is torn down on the host thread.
         let halves = Shared(unsafe { std::mem::ManuallyDrop::take(&mut self.halves) });
         log(&format!("free {}", self.name));
-        thread::call(move || drop(halves));
+        thread::post(move || drop(halves));
     }
 }
 
@@ -474,15 +490,6 @@ pub struct Vst3Plugin {
 
 unsafe impl Send for Vst3Plugin {}
 
-fn now_ms() -> u64 {
-    static START: OnceLock<std::time::Instant> = OnceLock::new();
-    START
-        .get_or_init(std::time::Instant::now)
-        .elapsed()
-        .as_millis() as u64
-        + 1
-}
-
 impl Vst3Plugin {
     /// Creates the plugin and gives it `state` (bytes from [`Instance::state`]; empty: its
     /// defaults). Waits for the host thread.
@@ -498,7 +505,7 @@ impl Vst3Plugin {
                 }
             }
             Ok::<_, String>(Shared((Arc::new(instance), edits)))
-        })?
+        })??
         .0;
         Ok(Self {
             instance,
@@ -530,7 +537,7 @@ impl Vst3Plugin {
         self.active = false;
         log(&format!("deactivate {}", self.instance.name));
         let instance = self.instance.clone();
-        thread::call(move || unsafe {
+        let _ = thread::call(move || unsafe {
             instance.processor.setProcessing(0);
             instance.component.setActive(0);
         });
@@ -739,6 +746,7 @@ impl Plugin for Vst3Plugin {
             instance.processor.setProcessing(1);
             Ok(buses)
         })
+        .and_then(|r| r)
         .map_err(|e| {
             crate::trf!(
                 "{} does not start ({})",
@@ -786,10 +794,43 @@ impl Plugin for Vst3Plugin {
     }
 }
 
-/// The state of `instance` (both halves), read on the host thread.
-pub fn state_of(instance: &Arc<Instance>) -> Result<Vec<u8>, String> {
-    let instance = Shared(instance.clone());
-    thread::call(move || instance.state())
+impl Live for Instance {
+    fn editing(&self) -> bool {
+        self.editing.load(Ordering::Relaxed)
+    }
+
+    fn last_process(&self) -> u64 {
+        self.last_process.load(Ordering::Relaxed)
+    }
+
+    fn state(self: Arc<Self>) -> Result<Vec<u8>, String> {
+        let instance = Shared(self);
+        thread::call(move || Halves::state(&instance.0))?
+    }
+
+    fn take_dirty(&self) -> bool {
+        self.handler.dirty.swap(false, Ordering::Relaxed)
+    }
+
+    fn open_window(
+        self: Arc<Self>,
+        owner: usize,
+        closed: Box<dyn FnOnce() + Send>,
+    ) -> Result<bool, String> {
+        #[cfg(windows)]
+        return editor::open(self, owner as isize, closed);
+        #[cfg(target_os = "macos")]
+        return mac_editor::open(self, owner, closed);
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            let _ = (owner, closed);
+            Err(crate::tr!(
+                "Plugin windows are only available on Windows and the Mac so far",
+                "Plugin-Fenster gibt es bisher nur unter Windows und auf dem Mac"
+            )
+            .to_string())
+        }
+    }
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -864,7 +905,7 @@ mod tests {
 
         // The running instance can be found by its link id and gives its state back.
         let instance = crate::native_audio::fx::external::live::find("test-link").unwrap();
-        let state = state_of(&instance).unwrap();
+        let state = instance.clone().state().unwrap();
         let (component, _) = unpack_state(&state).unwrap();
         assert_eq!(component, &0.5f64.to_le_bytes());
         drop(instance);
@@ -884,7 +925,7 @@ mod tests {
         p.process(&mut left, &mut right);
         assert!((left[0] - 0.25).abs() < 1e-6, "{}", left[0]);
         assert!(p.instance().take_dirty());
-        let state = state_of(p.instance()).unwrap();
+        let state = p.instance().clone().state().unwrap();
         assert_eq!(unpack_state(&state).unwrap().0, &0.25f64.to_le_bytes());
     }
 
