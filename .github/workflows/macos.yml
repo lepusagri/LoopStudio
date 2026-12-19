@@ -124,6 +124,10 @@ jobs:
           test -f "$app/Contents/Resources/LoopStudio-omr-runtime/ready.txt"
           /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$app/Contents/Info.plist"
           codesign --verify --deep --verbose=2 "$app"
+          # Hardened runtime off (would mute the audio input), audio-input entitlement present.
+          codesign -dvv "$app" 2>&1 | tee codesign.txt
+          ! grep -q 'flags=.*runtime' codesign.txt
+          codesign -d --entitlements - "$app" 2>&1 | grep -q 'com.apple.security.device.audio-input'
           file "$app/Contents/MacOS/"*
           (cd installers && shasum -a 256 *.dmg | tee SHA256SUMS-macOS-${{ matrix.name }}.txt && ls -la)
       - uses: actions/upload-artifact@v4

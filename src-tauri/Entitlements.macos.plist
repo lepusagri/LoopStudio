@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Microphone / audio interface input for monitoring, takes and the tuner. Needed as soon as
+	     the hardened runtime is on (prepare-macos.py keeps it off for the ad-hoc signature). -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<!-- ONNX Runtime and PDFium are loaded from the app's runtime folders (signed separately). -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

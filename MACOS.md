@@ -34,6 +34,10 @@ direkt erkannt, ASIO gibt es nur unter Windows).
 
 Meldet macOS „LoopStudio ist beschädigt“, hilft ebenfalls der `xattr`-Befehl oben.
 
+Kommt beim Mithören nichts an: Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon,
+LoopStudio einschalten. Nach einem Update fragt macOS eventuell erneut (ad-hoc-Signatur);
+notfalls mit `tccutil reset Microphone local.loopstudio.desktop` zurücksetzen und neu starten.
+
 ## Aufbau
 
 - `.github/workflows/macos.yml`: baut je Prozessor auf einem eigenen Runner (`macos-15` für
@@ -43,6 +47,9 @@ Meldet macOS „LoopStudio ist beschädigt“, hilft ebenfalls der `xattr`-Befeh
 - `release.yml` baut die beiden DMGs mit (Häkchen „macos“) und hängt sie ans Release.
 - `scripts/prepare-macos.py`: legt Hilfsprogramme, ONNX Runtime, PDFium, FFmpeg und Modelle nach
   `.installer/macos/resources` und schreibt `.installer/tauri-macos-offline.json`.
+- `src-tauri/Entitlements.macos.plist` und `hardenedRuntime: false`: Mit der gehärteten Laufzeit
+  (Tauri-Standard) bekommt die App ohne Berechtigung `audio-input` nur Stille vom Eingang, das
+  Mithören blieb stumm (19.12.).
 - `src-tauri/Info.macos.plist`: Mikrofon, lokales Netz und Bonjour-Dienste, wird in die
   Info.plist der App übernommen.
 - Die Laufzeiten liegen in `LoopStudio.app/Contents/Resources` (schreibgeschützt). Beim Start

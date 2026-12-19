@@ -156,6 +156,10 @@ def prepare(models):
             "macOS": {
                 # Ad-hoc signature: no Apple developer account. Gatekeeper asks once (see MACOS.md).
                 "signingIdentity": "-",
+                # No hardened runtime: it only matters for Apple's notarisation (needs a developer
+                # account) and, without the entitlement, silently mutes the audio input.
+                "hardenedRuntime": False,
+                "entitlements": (ROOT / "src-tauri/Entitlements.macos.plist").as_posix(),
                 "minimumSystemVersion": "12.0",
                 "infoPlist": (ROOT / "src-tauri/Info.macos.plist").as_posix(),
             },
