@@ -1271,6 +1271,7 @@ mod tests {
             lyrics: None,
             cents: None,
             capo: None,
+            midi: None,
             sound: None,
         }
     }

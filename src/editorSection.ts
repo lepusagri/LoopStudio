@@ -1,13 +1,15 @@
 /**
  * The pages of the editor, chosen in the sidebar (on the phone in a row of tabs). Only the loops
- * page shows the whole player; lyrics and score get a narrow play bar, sound none at all.
+ * page shows the whole player; lyrics, score and MIDI get a narrow play bar, sound none at all.
  */
-export type EditorSection = 'loops' | 'lyrics' | 'score' | 'sound';
+export type EditorSection = 'loops' | 'lyrics' | 'score' | 'midi' | 'sound';
 
 const KEY = 'loopstudio.editorSection';
 
 export function isEditorSection(value: unknown): value is EditorSection {
-  return value === 'loops' || value === 'lyrics' || value === 'score' || value === 'sound';
+  return (
+    value === 'loops' || value === 'lyrics' || value === 'score' || value === 'midi' || value === 'sound'
+  );
 }
 
 export function loadEditorSection(): EditorSection {

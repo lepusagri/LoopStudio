@@ -27,6 +27,8 @@ export type ProjectSaveRequest = {
   capo?: number;
   /** Default effect presets of the project. */
   sound?: import('./sound').LoopSound;
+  /** MIDI tracks for external devices; see midiSong.ts. */
+  midi?: import('./midiSong').MidiSong;
   /**
    * The loops as they are: plain passages. A `materialId` of an older loop is kept untouched so
    * its file stays referenced, but nothing reads it any more.
@@ -130,6 +132,7 @@ export class ProjectSaver {
             cents: request.cents,
             capo: request.capo,
             sound: request.sound,
+            midi: request.midi,
           },
           {
             ...workspace,

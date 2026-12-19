@@ -65,6 +65,8 @@ export type Session = {
   capo?: number;
   /** The project's default effect presets, for loops without their own. */
   sound?: import('./sound').LoopSound;
+  /** MIDI tracks sent to external devices with the song; see midiSong.ts. */
+  midi?: import('./midiSong').MidiSong;
 };
 export const tuning = [64, 59, 55, 50, 45, 40];
 // German note names call B “H” (and B♭ “B”, written here as A♯).
