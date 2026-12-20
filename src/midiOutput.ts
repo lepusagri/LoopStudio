@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { androidPreview, webClient } from './platform';
+import { DEFAULT_SCENE_LEAD_MS } from './sceneMarks';
 
 /**
  * MIDI output on this device: which port each output name of the projects (“FM3”, “E-Drum”)
@@ -16,6 +17,8 @@ export type MidiOutPrefs = {
   chase: boolean;
   /** Send also while another device leads a band session. */
   asBandMember: boolean;
+  /** Milliseconds the guitar sound changes before a scene mark (the switch takes a moment). */
+  sceneLead: number;
 };
 
 export const defaultMidiOutPrefs = (): MidiOutPrefs => ({
@@ -24,6 +27,7 @@ export const defaultMidiOutPrefs = (): MidiOutPrefs => ({
   lead: {},
   chase: true,
   asBandMember: true,
+  sceneLead: DEFAULT_SCENE_LEAD_MS,
 });
 
 const KEY = 'loopstudio.midiOut.v1';
@@ -44,6 +48,10 @@ export function normalizeMidiOutPrefs(value: unknown): MidiOutPrefs {
     lead,
     chase: raw.chase !== false,
     asBandMember: raw.asBandMember !== false,
+    sceneLead:
+      typeof raw.sceneLead === 'number' && Number.isFinite(raw.sceneLead)
+        ? Math.round(Math.min(MAX_LEAD_MS, Math.max(0, raw.sceneLead)))
+        : DEFAULT_SCENE_LEAD_MS,
   };
 }
 

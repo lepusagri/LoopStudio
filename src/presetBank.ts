@@ -194,6 +194,22 @@ export function resetInScene(
   });
 }
 
+/**
+ * Scenes without their choice of value `value` for parameter `id` of link `index` (e.g. an amp
+ * model that is removed): those scenes take the preset's value again.
+ */
+export function forgetInScenes(
+  scenes: Scene[] | undefined,
+  index: number,
+  id: string,
+  value: number,
+): Scene[] | undefined {
+  let next = scenes;
+  for (let n = 2; n <= SCENE_COUNT; n++)
+    if (next?.[n - 1]?.links?.[index]?.params?.[id] === value) next = resetInScene(next, n, index, id);
+  return next;
+}
+
 export function renameScene(scenes: Scene[] | undefined, n: number, name: string): Scene[] | undefined {
   return withScene(scenes, n, (scene) => {
     const next = { ...scene };

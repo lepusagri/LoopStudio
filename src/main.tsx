@@ -199,6 +199,8 @@ import { autoSyncSource, installAutoSyncConsole, type AutoSyncContext } from './
 import { MidiSettings } from './MidiSettings';
 import { MidiOutputSettings } from './MidiOutputSettings';
 import { MidiIndicator, MidiTracksPanel } from './MidiTracksPanel';
+import { SceneMarksPanel } from './SceneMarksPanel';
+import { useSceneMarks } from './sceneMarks';
 import { normalizeMidiSong, type MidiSong } from './midiSong';
 import {
   loadMidiOutPrefs,
@@ -726,7 +728,17 @@ function App() {
   const [midiPrefs, setMidiPrefs] = useState<MidiPrefs>(loadMidiPrefs),
     [midiLearn, setMidiLearn] = useState<MidiAction | null>(null),
     [midiLast, setMidiLast] = useState<MidiTrigger | null>(null);
-  const loopSounds = useMemo(() => loops.map((loop) => loop.sound), [loops]);
+  // The loops' sounds and those of the scene marks, to have their chains ready.
+  const loopSounds = useMemo(
+    () => [
+      ...loops.map((loop) => loop.sound),
+      ...(midiSong?.scenes ?? []).map((mark): LoopSound => ({
+        guitar: mark.preset,
+        scene: mark.scene > 1 ? mark.scene : undefined,
+      })),
+    ],
+    [loops, midiSong],
+  );
   // Without a song the Sound page opens an engine of its own once monitoring is switched on.
   const idleEngineAllowed = audioSettings.mode !== 'browser' && isTauri() && !webClient && !media;
   const sound = useSound({
@@ -739,6 +751,14 @@ function App() {
     loopKey: selectedLoop?.id,
     keepAcrossLoops: midiPrefs.sound.keepAcrossLoops,
     onError: setMessage,
+  });
+  useSceneMarks({
+    song: media ? midiSong : null,
+    sync: scoreDocument?.recordingSync,
+    leadMs: midiOutPrefs.sceneLead,
+    speed,
+    position: player.position,
+    onMark: sound.applyMark,
   });
   /** Sets the effect preset of `role` for one loop (none: the project's default holds). */
   function setLoopSound(loopId: string, role: Role, id: string | null) {
@@ -2300,7 +2320,7 @@ function App() {
         {
           id: 'midi' as const,
           label: t('MIDI'),
-          badge: midiSong ? String(midiSong.tracks.length) : undefined,
+          badge: midiSong?.tracks.length ? String(midiSong.tracks.length) : undefined,
         },
         { id: 'sound' as const, label: t('Sound') },
       ]
@@ -2948,7 +2968,7 @@ function App() {
               </button>
             )}
             <MasterButton onError={setMessage} />
-            {media && midiSong && midiOutputPossible && (
+            {media && !!midiSong?.tracks.length && midiOutputPossible && (
               <MidiIndicator
                 song={midiSong}
                 state={midiTracks}
@@ -3389,7 +3409,7 @@ function App() {
               className="midi-fold"
               title={t('MIDI tracks')}
               meta={
-                midiSong
+                midiSong?.tracks.length
                   ? t('{n} tracks for external devices', { n: midiSong.tracks.length })
                   : t('For external devices')
               }
@@ -3446,6 +3466,20 @@ function App() {
                 onProjectScene={(n) => setProjectSound((old) => withScene(old, n))}
                 onLoopScene={setLoopScene}
                 onOpenSound={isTauri() ? () => setArea('sound') : undefined}
+              />
+              <SceneMarksPanel
+                key={sourceVersion}
+                song={midiSong}
+                onSong={setMidiSong}
+                duration={duration}
+                clock={clock}
+                onSeek={seek}
+                scoreSync={scoreDocument?.recordingSync}
+                tempo={songTempo}
+                loops={loops}
+                presets={sound.presets}
+                projectGuitar={projectSound?.guitar}
+                disabled={restoring || !!projectBusy || band.role === 'slave'}
               />
             </Fold>
           )}

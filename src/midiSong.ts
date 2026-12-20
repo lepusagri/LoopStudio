@@ -44,7 +44,43 @@ export type MidiSong = {
   /** Follow the score's sync with the recording (when the project has one). */
   followScore?: boolean;
   tracks: MidiTrack[];
+  /** Scene changes of the guitar sound, sorted; they live here to share the tempo map. */
+  scenes?: SceneMark[];
 };
+/**
+ * A place in the song where the guitar sound changes: preset `preset` (its id; none: the one in
+ * effect there) in scene `scene` (1 to 8). Nothing of it goes out by MIDI.
+ */
+export type SceneMark = { t: number; scene: number; preset?: string };
+
+/** Most scene marks in one song. */
+export const MAX_SCENE_MARKS = 1000;
+
+/** Valid scene marks, sorted by tick; of two on one tick the later one counts. */
+export function normalizeSceneMarks(value: unknown): SceneMark[] {
+  const list = (Array.isArray(value) ? value.slice(0, MAX_SCENE_MARKS) : [])
+    .map((raw): SceneMark | null => {
+      const m = (raw ?? {}) as Record<string, unknown>;
+      const t = int(m.t, 0, 2 ** 31);
+      const scene = int(m.scene, 1, 8);
+      if (t === null || scene === null) return null;
+      const preset = typeof m.preset === 'string' && m.preset ? m.preset.slice(0, 100) : undefined;
+      return preset ? { t, scene, preset } : { t, scene };
+    })
+    .filter((m): m is SceneMark => !!m)
+    .sort((a, b) => a.t - b.t);
+  const out: SceneMark[] = [];
+  for (const mark of list) {
+    if (out.length && out[out.length - 1].t === mark.t) out[out.length - 1] = mark;
+    else out.push(mark);
+  }
+  return out;
+}
+
+/** Whether a song holds anything worth keeping: tracks or scene marks. */
+export function midiSongUsed(song: MidiSong | null | undefined): song is MidiSong {
+  return !!song && (song.tracks.length > 0 || !!song.scenes?.length);
+}
 
 export const MAX_EVENTS = 100000;
 
@@ -106,6 +142,7 @@ export function normalizeMidiSong(value: unknown): MidiSong | null {
     .sort((a, b) => a.t - b.t);
   if (!meters.length || meters[0].t !== 0)
     meters.unshift({ t: 0, n: meters[0]?.n ?? 4, d: meters[0]?.d ?? 4 });
+  const scenes = normalizeSceneMarks(raw.scenes);
   const tracks: MidiTrack[] = [];
   let total = 0;
   for (const item of Array.isArray(raw.tracks) ? raw.tracks.slice(0, 64) : []) {
@@ -134,6 +171,7 @@ export function normalizeMidiSong(value: unknown): MidiSong | null {
     rate: num(raw.rate, 0.25, 4) ?? 1,
     ...(raw.followScore ? { followScore: true } : {}),
     tracks,
+    ...(scenes.length ? { scenes } : {}),
   };
 }
 
@@ -674,7 +712,12 @@ export function songFromFile(
     const source = file.tracks[index];
     return { id: newTrackId(), name: source.name, output, channel: source.channel, events: source.events };
   });
-  if (!base || replace || !base.tracks.length)
+  if (!base || replace || !base.tracks.length) {
+    // Scene marks keep their place in the recording on the file's tick grid.
+    const scenes = (base?.scenes ?? []).map((m) => ({
+      ...m,
+      t: tickAtSeconds(file, secondsAtTick(base!, m.t)),
+    }));
     return {
       version: 1,
       ppq: file.ppq,
@@ -684,7 +727,9 @@ export function songFromFile(
       rate: base?.rate ?? 1,
       ...(base?.followScore ? { followScore: true } : {}),
       tracks,
+      ...(scenes.length ? { scenes: normalizeSceneMarks(scenes) } : {}),
     };
+  }
   // Adding: convert the new ticks to the song's own tick grid through the shared time line.
   const convert = (tick: number) => tickAtSeconds(base, secondsAtTick(file, tick));
   return {
