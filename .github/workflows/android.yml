@@ -47,11 +47,11 @@ jobs:
           find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 ! -name "$NDK_VERSION" -exec sudo rm -rf {} + || true
           sudo docker image prune --all --force > /dev/null || true
           df -h /
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -107,7 +107,7 @@ jobs:
           tar -xzf pdfium.tgz -C pdfium
           cp pdfium/lib/libpdfium.so src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a/
       # Keeps Gradle's downloads between runs, so fewer requests reach Maven Central.
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: Shared debug key
         if: env.ANDROID_DEBUG_KEYSTORE != ''
         run: |
@@ -164,7 +164,7 @@ jobs:
           cp "$apk" "installers/android-preview/LoopStudio-$version-Android-aarch64.apk"
           (cd installers/android-preview && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
           ls -la installers/android-preview
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         # A full artifact quota must not hide a good build; feature branches also get a release.
         continue-on-error: true
         with:

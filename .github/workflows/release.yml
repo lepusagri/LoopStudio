@@ -27,13 +27,14 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          MACOS: ${{ inputs.macos }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          for file in src-tauri/tauri.conf.json src-tauri/tauri.ios.conf.json; do
+          for file in src-tauri/tauri.conf.json src-tauri/tauri.ios.conf.json src-tauri/tauri.android.conf.json; do
             other="$(node -p "require('./$file').version")"
             [ "$other" = "$version" ] || { echo "::error::$file has version $other, package.json $version"; exit 1; }
           done
@@ -41,6 +42,22 @@ jobs:
           if gh release view "v$version" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "::error::Release v$version already exists. Raise the version first."
             exit 1
+          fi
+          # gh release create would reuse an existing tag and ignore --target.
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "::error::Tag v$version already exists without a release. Delete the tag or raise the version."
+            exit 1
+          fi
+          # The Mac build needs the release models-omr-1 (tab recognition models). Check it now
+          # instead of failing after the other builds have run.
+          if [ "$MACOS" = true ]; then
+            base="$(sed -n 's/^TAB_OMR = "\(.*\)"$/\1/p' scripts/prepare-macos.py)"
+            for file in manifest.json encoder.onnx decoder.onnx; do
+              curl -fsSL -r 0-0 -o /dev/null "$base/$file" || {
+                echo "::error::$base/$file is missing. The Mac build needs the release models-omr-1; never delete it (see MACOS.md)."
+                exit 1
+              }
+            done
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
   ci:
@@ -92,7 +109,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: dist
       - name: Pick the files

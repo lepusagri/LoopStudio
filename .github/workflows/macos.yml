@@ -62,11 +62,11 @@ jobs:
       # the resource folder LoopStudio-jam next to the worker binary loopstudio-jam.
       WORKERS_TARGET_DIR: ${{ github.workspace }}/target-workers
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
@@ -86,6 +86,13 @@ jobs:
           for crate in native-analysis native-tab-tools native-omr native-jam; do
             cargo build --manifest-path "$crate/Cargo.toml" --release --locked --target-dir "$WORKERS_TARGET_DIR"
           done
+      # Downloads (ONNX Runtime, FFmpeg, models incl. the release models-omr-1) by SHA-256, so a
+      # build still works while a source is down. Checked against the pinned checksums on use.
+      - uses: actions/cache@v5
+        with:
+          path: .runtime-downloads/installer
+          key: downloads-macos-${{ matrix.arch }}-${{ hashFiles('scripts/prepare-installer.py', 'scripts/prepare-macos.py', 'scripts/install-models.py') }}
+          restore-keys: downloads-macos-${{ matrix.arch }}-
       - name: Stage runtime and models
         run: python scripts/prepare-macos.py --models
       - name: Test the workers with the staged runtime
@@ -126,7 +133,7 @@ jobs:
           codesign -d --entitlements - "$app" 2>&1 | grep -q 'com.apple.security.device.audio-input'
           file "$app/Contents/MacOS/"*
           (cd installers && shasum -a 256 *.dmg | tee SHA256SUMS-macOS-${{ matrix.name }}.txt && ls -la)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: LoopStudio-macOS-${{ matrix.name }}
           path: installers/
@@ -140,7 +147,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: dist
       - name: Publish pre-release
