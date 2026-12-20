@@ -529,7 +529,11 @@ export function SoundTool({
   const libraryName = (link: LinkSpec) => {
     if (link.external) return [link.external.vendor, pluginFormat(link.external)].filter(Boolean).join(' · ');
     if (link.kind === 'pitch') return pitchSummary(link.params);
-    const path = link.files?.model ?? link.files?.ir;
+    // An amp block shows the model that sounds (scenes may choose another one).
+    const path =
+      (link.kind === 'nam' ? link.files?.[ampSlot(Math.round(link.params?.model ?? 1))] : undefined) ??
+      link.files?.model ??
+      link.files?.ir;
     return path ? (fx.library.find((item) => isLibraryFile(item, path))?.name ?? t('Missing file')) : '';
   };
 
@@ -600,7 +604,9 @@ export function SoundTool({
     if (own.bypass) parts.push(shown?.bypass ? t('off here') : t('on here'));
     for (const id of own.params) {
       const param = info?.params.find((p) => p.id === id);
-      if (param)
+      if (shown?.kind === 'nam' && id === 'model')
+        parts.push(t('Model {n}', { n: Math.round(shown.params?.model ?? 1) }));
+      else if (param)
         parts.push(`${nativeText(param.name)} ${formatValue(param, shown?.params?.[id] ?? param.default)}`);
     }
     return parts.length > 2 ? `${parts.slice(0, 2).join(' · ')} …` : parts.join(' · ');
@@ -2140,6 +2146,7 @@ function AmpModels({
                 role="radio"
                 aria-checked={n === chosen}
                 className={n === chosen ? 'active' : ''}
+                title={label(n)}
                 onClick={() => onChange({ params: { ...link.params, model: n } })}
               >
                 {n} · {label(n)}

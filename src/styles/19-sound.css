@@ -277,7 +277,19 @@
   cursor: pointer;
 }
 .amp-model-choice .sound-segments {
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 2px;
+}
+/* Model names are long ("MESA DUAL RECTIFIER 2025 …"): one line each, cut with an ellipsis. */
+.amp-model-choice .sound-segments button {
+  flex: none;
+  height: auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sound-param {
   display: flex;

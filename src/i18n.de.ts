@@ -1380,6 +1380,7 @@ export const de: Record<string, string> = {
   'Edit sound…': 'Sound bearbeiten …',
   'Amp model': 'Amp-Modell',
   'Amp model {n}': 'Amp-Modell {n}',
+  'Model {n}': 'Modell {n}',
   'Another amp model': 'Weiteres Amp-Modell',
   'Sounds in scene {n}': 'In Szene {n} klingt',
   'Sounds in the preset (scene 1)': 'Im Preset (Szene 1) klingt',

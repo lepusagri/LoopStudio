@@ -697,6 +697,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* The last line of a block: clear of the two round buttons in the corner. */
+  margin-right: 58px;
 }
 .fx-grip {
   display: none;
@@ -1027,6 +1029,9 @@
 .fx-fold .fx-detail,
 .fx-fold .fx-scene-note {
   grid-column: 1;
+}
+.fx-fold .fx-scene-note {
+  margin-right: 0;
 }
 .fx-fold .fx-block > strong {
   font-size: 15px;
