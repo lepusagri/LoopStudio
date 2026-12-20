@@ -213,6 +213,72 @@
 .sound-file .button {
   align-self: flex-start;
 }
+/* Amp models of a NAM block (one per scene) and the choice of the scene. */
+.amp-models {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.amp-model {
+  padding: 6px;
+  border-radius: 10px;
+}
+.amp-model.active {
+  background: var(--accent-soft);
+  outline: 1px solid rgba(245, 165, 36, 0.4);
+}
+.amp-model-row,
+.amp-model-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.amp-model-row select {
+  flex: 1;
+  min-width: 0;
+}
+.amp-model-no {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.amp-model-add {
+  align-self: flex-start;
+}
+.amp-model-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.amp-model-choice small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.amp-model-choice .fx-knob-reset {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.amp-model-choice .sound-segments {
+  flex-wrap: wrap;
+}
 .sound-param {
   display: flex;
   flex-direction: column;

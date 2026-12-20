@@ -30,6 +30,7 @@ import {
   usePhoneLayout,
 } from './PhoneUi';
 import { practiceSummary } from './loopPractice';
+import { LoopList, LoopPicker } from './LoopList';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -199,6 +200,8 @@ import { autoSyncSource, installAutoSyncConsole, type AutoSyncContext } from './
 import { MidiSettings } from './MidiSettings';
 import { MidiOutputSettings } from './MidiOutputSettings';
 import { MidiIndicator, MidiTracksPanel } from './MidiTracksPanel';
+import { SceneMarksPanel } from './SceneMarksPanel';
+import { useSceneMarks } from './sceneMarks';
 import { normalizeMidiSong, type MidiSong } from './midiSong';
 import {
   loadMidiOutPrefs,
@@ -726,7 +729,17 @@ function App() {
   const [midiPrefs, setMidiPrefs] = useState<MidiPrefs>(loadMidiPrefs),
     [midiLearn, setMidiLearn] = useState<MidiAction | null>(null),
     [midiLast, setMidiLast] = useState<MidiTrigger | null>(null);
-  const loopSounds = useMemo(() => loops.map((loop) => loop.sound), [loops]);
+  // The loops' sounds and those of the scene marks, to have their chains ready.
+  const loopSounds = useMemo(
+    () => [
+      ...loops.map((loop) => loop.sound),
+      ...(midiSong?.scenes ?? []).map((mark): LoopSound => ({
+        guitar: mark.preset,
+        scene: mark.scene > 1 ? mark.scene : undefined,
+      })),
+    ],
+    [loops, midiSong],
+  );
   // Without a song the Sound page opens an engine of its own once monitoring is switched on.
   const idleEngineAllowed = audioSettings.mode !== 'browser' && isTauri() && !webClient && !media;
   const sound = useSound({
@@ -739,6 +752,14 @@ function App() {
     loopKey: selectedLoop?.id,
     keepAcrossLoops: midiPrefs.sound.keepAcrossLoops,
     onError: setMessage,
+  });
+  useSceneMarks({
+    song: media ? midiSong : null,
+    sync: scoreDocument?.recordingSync,
+    leadMs: midiOutPrefs.sceneLead,
+    speed,
+    position: player.position,
+    onMark: sound.applyMark,
   });
   /** Sets the effect preset of `role` for one loop (none: the project's default holds). */
   function setLoopSound(loopId: string, role: Role, id: string | null) {
@@ -1165,6 +1186,13 @@ function App() {
       materialEditable.current = true;
     }
     setLoops((old) => old.filter((loop) => loop.id !== id));
+    player.syncMetadata();
+  }
+  /** Takes a deletion back: the loop returns to its old place in the list. */
+  function restoreLoop(loop: Loop, index: number) {
+    setLoops((old) =>
+      old.some((item) => item.id === loop.id) ? old : [...old.slice(0, index), loop, ...old.slice(index)],
+    );
     player.syncMetadata();
   }
   function markA() {
@@ -2300,7 +2328,7 @@ function App() {
         {
           id: 'midi' as const,
           label: t('MIDI'),
-          badge: midiSong ? String(midiSong.tracks.length) : undefined,
+          badge: midiSong?.tracks.length ? String(midiSong.tracks.length) : undefined,
         },
         { id: 'sound' as const, label: t('Sound') },
       ]
@@ -2948,7 +2976,7 @@ function App() {
               </button>
             )}
             <MasterButton onError={setMessage} />
-            {media && midiSong && midiOutputPossible && (
+            {media && !!midiSong?.tracks.length && midiOutputPossible && (
               <MidiIndicator
                 song={midiSong}
                 state={midiTracks}
@@ -3249,6 +3277,14 @@ function App() {
                 >
                   <Repeat2 size={20} />
                 </button>
+                {practiceMode && (
+                  <LoopPicker
+                    loops={loops}
+                    selectedId={selectedLoopId}
+                    disabled={restoring || !!projectBusy}
+                    onChoose={(loop) => void chooseLoop(loop)}
+                  />
+                )}
                 {takes.recordable && (
                   <button
                     className={`icon-button record-button ${takes.recording ? 'recording' : ''}`}
@@ -3331,6 +3367,29 @@ function App() {
               <TakeBar takes={takes} looped={looping && loopValid} countIn={takes.countIn} />
             )}
           </section>
+          {editorMode && !phone && editorSection === 'loops' && (
+            <Fold
+              id="loops"
+              fixed
+              className="loops-fold"
+              title={t('Saved loops')}
+              meta={t('Changes are saved automatically')}
+            >
+              <LoopList
+                loops={loops}
+                selectedId={selectedLoopId}
+                disabled={restoring || !!projectBusy}
+                canDelete={() => true}
+                summary={(loop) => practiceSummary(loop.practice)}
+                onChoose={(loop) => void chooseLoop(loop)}
+                onRename={(id, name) =>
+                  setLoops((old) => old.map((loop) => (loop.id === id ? { ...loop, name } : loop)))
+                }
+                onDelete={deleteLoop}
+                onRestore={restoreLoop}
+              />
+            </Fold>
+          )}
           {phonePrepare && editorPlayer === 'full' && (
             <PhoneLoopList
               loops={loops}
@@ -3389,7 +3448,7 @@ function App() {
               className="midi-fold"
               title={t('MIDI tracks')}
               meta={
-                midiSong
+                midiSong?.tracks.length
                   ? t('{n} tracks for external devices', { n: midiSong.tracks.length })
                   : t('For external devices')
               }
@@ -3446,6 +3505,20 @@ function App() {
                 onProjectScene={(n) => setProjectSound((old) => withScene(old, n))}
                 onLoopScene={setLoopScene}
                 onOpenSound={isTauri() ? () => setArea('sound') : undefined}
+              />
+              <SceneMarksPanel
+                key={sourceVersion}
+                song={midiSong}
+                onSong={setMidiSong}
+                duration={duration}
+                clock={clock}
+                onSeek={seek}
+                scoreSync={scoreDocument?.recordingSync}
+                tempo={songTempo}
+                loops={loops}
+                presets={sound.presets}
+                projectGuitar={projectSound?.guitar}
+                disabled={restoring || !!projectBusy || band.role === 'slave'}
               />
             </Fold>
           )}

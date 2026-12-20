@@ -68,6 +68,23 @@ const NATIVE_TEXTS: Record<string, () => string> = {
   Chords: () => t('Chords'),
 };
 /** A name from the native side in the interface language. */
+/** Most amp models in one NAM block: one for each scene. */
+export const AMP_MODELS = 8;
+/** The file slot of amp model `n` (1 to 8): "model", "model2" … "model8". */
+export function ampSlot(n: number): string {
+  return n === 1 ? 'model' : `model${n}`;
+}
+/** Whether a file slot holds an amp model (else an impulse response). */
+export function isAmpSlot(slot: string): boolean {
+  return /^model\d?$/.test(slot);
+}
+/** Numbers of the amp models a NAM block holds, in order. */
+export function ampModels(link: Pick<LinkSpec, 'files'>): number[] {
+  const list: number[] = [];
+  for (let n = 1; n <= AMP_MODELS; n++) if (link.files?.[ampSlot(n)]) list.push(n);
+  return list;
+}
+
 export function nativeText(text: string): string {
   return NATIVE_TEXTS[text]?.() ?? text;
 }
@@ -515,14 +532,45 @@ export function useSound({
   const fromLoop = useMemo(() => soundFor(loopSound, projectSound), [loopSound, projectSound]);
   // What MIDI called up, for the song (and loop) it was called up in.
   const pickKey = keepAcrossLoops ? `${songKey}` : `${songKey}|${loopKey}`;
-  const [pick, setPick] = useState<{ key: string; preset?: string; scene?: number }>({ key: '' });
+  /** Counts calls: of a MIDI pick and a scene mark, the later one counts. */
+  const order = useRef(0);
+  const [pick, setPickState] = useState<{ key: string; preset?: string; scene?: number; at?: number }>({
+    key: '',
+  });
+  const setPick = useCallback(
+    (next: { key: string; preset?: string; scene?: number }) =>
+      setPickState({ ...next, at: ++order.current }),
+    [],
+  );
   const picked = pick.key === pickKey && (!!pick.preset || !!pick.scene);
+  // The scene mark in effect while the song plays; it holds until the loop changes.
+  const markKey = `${songKey}|${loopKey}`;
+  const [mark, setMarkState] = useState<{ key: string; preset?: string; scene: number; at: number }>({
+    key: '',
+    scene: 1,
+    at: 0,
+  });
+  const marked = mark.key === markKey && (!picked || mark.at > (pick.at ?? 0));
+  const applyMark = useCallback(
+    (next: { preset?: string; scene: number } | null) =>
+      setMarkState(
+        next
+          ? { key: markKey, preset: next.preset, scene: next.scene, at: ++order.current }
+          : { key: '', scene: 1, at: 0 },
+      ),
+    [markKey],
+  );
   const chosen = useMemo((): LoopSound => {
+    if (marked) {
+      const known = !!mark.preset && fx.presets.some((p) => p.id === mark.preset && p.role === 'guitar');
+      const guitar = known ? mark.preset : fromLoop.guitar;
+      return { ...fromLoop, guitar, scene: mark.scene > 1 ? mark.scene : undefined };
+    }
     if (!picked) return fromLoop;
     const guitar = pick.preset ?? fromLoop.guitar;
     const scene = pick.scene ?? (pick.preset ? undefined : fromLoop.scene);
     return { ...fromLoop, guitar, scene: scene && scene > 1 ? scene : undefined };
-  }, [picked, pick, fromLoop]);
+  }, [marked, mark, fx.presets, picked, pick, fromLoop]);
   const guitarPreset = fx.presets.find((p) => p.id === chosen.guitar && p.role === 'guitar');
   /** MIDI: the guitar preset on place `number`; false when the place is empty. */
   const pickNumber = useCallback(
@@ -531,22 +579,27 @@ export function useSound({
       if (preset) setPick({ key: pickKey, preset: preset.id });
       return !!preset;
     },
-    [fx.presets, pickKey],
+    [fx.presets, pickKey, setPick],
   );
   const pickScene = useCallback(
     (n: number) => {
       if (!guitarPreset || !sceneUsed(guitarPreset.scenes, n)) return false;
-      setPick({ key: pickKey, preset: picked ? pick.preset : undefined, scene: n });
+      // The preset stays as it is (called up by MIDI or by a scene mark).
+      setPick({
+        key: pickKey,
+        preset: chosen.guitar !== fromLoop.guitar ? chosen.guitar : undefined,
+        scene: n,
+      });
       return true;
     },
-    [guitarPreset, pickKey, picked, pick.preset],
+    [guitarPreset, pickKey, setPick, chosen.guitar, fromLoop.guitar],
   );
   const stepGuitarPreset = useCallback(
     (by: 1 | -1) => {
       const next = stepBank(fx.presets, chosen.guitar, by);
       if (next) setPick({ key: pickKey, preset: next.id });
     },
-    [fx.presets, chosen.guitar, pickKey],
+    [fx.presets, chosen.guitar, pickKey, setPick],
   );
   const stepGuitarScene = useCallback(
     (by: 1 | -1) => {
@@ -554,7 +607,7 @@ export function useSound({
     },
     [guitarPreset, chosen.scene, pickScene],
   );
-  const clearPick = useCallback(() => setPick({ key: '' }), []);
+  const clearPick = useCallback(() => setPick({ key: '' }), [setPick]);
   // A delay time tapped by MIDI holds for the song.
   const [tapped, setTapped] = useState<{ key: string; ms: number }>({ key: '', ms: 0 });
   const tapper = useRef(createTapper());
@@ -611,6 +664,8 @@ export function useSound({
     stepPreset: stepGuitarPreset,
     stepScene: stepGuitarScene,
     clearPick,
+    /** A scene mark came into effect (null: none, the loop's sound holds). */
+    applyMark,
     /** MIDI tap tempo: sets the guitar's delays to the time tapped, for this song. */
     tapDelay,
     tapMs,

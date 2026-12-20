@@ -11,6 +11,7 @@ import {
   groupEvents,
   mediaAtTick,
   messageBytes,
+  midiSongUsed,
   newTrackId,
   parseBarBeat,
   readMidiFile,
@@ -66,7 +67,7 @@ export function MidiTracksPanel(props: Props) {
   const pct = (time: number) => `${Math.max(0, Math.min(100, (time / length) * 100))}%`;
 
   function update(next: MidiSong) {
-    onSong(next.tracks.length ? next : null);
+    onSong(midiSongUsed(next) ? next : null);
   }
   function changeTrack(id: string, patch: Partial<MidiTrack>) {
     update({ ...base, tracks: base.tracks.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
@@ -229,7 +230,7 @@ export function MidiTracksPanel(props: Props) {
           {info}
         </p>
       )}
-      {!song ? (
+      {!song?.tracks.length ? (
         <div className="midi-empty">
           <p>
             {t(
@@ -302,7 +303,7 @@ export function MidiTracksPanel(props: Props) {
           })}
         </div>
       )}
-      {song && track && (
+      {!!song?.tracks.length && track && (
         <div className="midi-editor">
           <section className="midi-list">
             <div className="midi-card-head">
@@ -427,7 +428,7 @@ function moveGroup(track: MidiTrack, from: number, to: number, events: MidiEvent
   return { ...track, events: [...rest, ...events.map((e) => ({ ...e, t: to }))].sort((a, b) => a.t - b.t) };
 }
 
-function Playhead({ clock, length }: { clock: PlaybackClock; length: number }) {
+export function Playhead({ clock, length }: { clock: PlaybackClock; length: number }) {
   const time = usePlaybackTime(clock);
   return (
     <i className="midi-playhead" style={{ left: `${Math.max(0, Math.min(100, (time / length) * 100))}%` }} />

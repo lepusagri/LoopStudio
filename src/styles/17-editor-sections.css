@@ -76,3 +76,114 @@
     color: var(--accent);
   }
 }
+
+/* Editor, Loops page on the PC: the saved loops as a list to choose, rename and delete. */
+.loop-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.loop-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+.loop-list li:hover {
+  background: var(--hover);
+}
+.loop-list li.selected {
+  background: var(--raised);
+  border-color: var(--loop-color);
+}
+.loop-list .loop-dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  align-self: center;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--loop-color);
+}
+.loop-list-main,
+.loop-list-rename {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 9px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.loop-list-main strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loop-list-main small,
+.loop-list-rename small {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.loop-list-rename input {
+  flex: 0 1 260px;
+  min-width: 120px;
+}
+.loop-list li .icon-button {
+  color: var(--muted);
+  opacity: 0;
+}
+.loop-list li:hover .icon-button,
+.loop-list li.selected .icon-button,
+.loop-list li .icon-button:focus-visible {
+  opacity: 1;
+}
+.loop-list .loop-list-delete:hover {
+  color: var(--danger, #e5484d);
+}
+.loop-list-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+}
+.loop-list-undo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: 13px;
+}
+.loop-list-undo span {
+  flex: 1;
+}
+
+/* Practice view on the PC: choosing a saved loop in the transport. */
+.loop-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.loop-picker select {
+  max-width: 240px;
+}

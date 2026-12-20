@@ -166,6 +166,29 @@ export function MidiOutputSettings({ prefs, onPrefs, used }: Props) {
           </label>
         </>
       )}
+      <div className="midi-out-row">
+        <label>
+          <small>{t('Scene marks: change the sound earlier (ms)')}</small>
+          <input
+            type="number"
+            min={0}
+            max={MAX_LEAD_MS}
+            step={5}
+            value={prefs.sceneLead}
+            onChange={(e) =>
+              onPrefs({
+                ...prefs,
+                sceneLead: Math.round(Math.min(MAX_LEAD_MS, Math.max(0, Number(e.target.value) || 0))),
+              })
+            }
+          />
+        </label>
+      </div>
+      <small>
+        {t(
+          'Scene marks in the song switch the guitar sound inside LoopStudio; this lead time makes the new scene sound on the beat.',
+        )}
+      </small>
     </section>
   );
 }
