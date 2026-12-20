@@ -2313,4 +2313,8 @@ export const de: Record<string, string> = {
   '{count} not readable': '{count} nicht lesbar',
   'Add folder…': 'Ordner hinzufügen …',
   'Searching…': 'Suche läuft …',
+  'Choose a saved loop': 'Gespeicherten Loop wählen',
+  'Loop {name} deleted.': 'Loop {name} gelöscht.',
+  'Rename loop {name}': 'Loop {name} umbenennen',
+  'Choose …': 'Wählen …',
 };

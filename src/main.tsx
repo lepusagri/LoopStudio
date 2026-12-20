@@ -30,6 +30,7 @@ import {
   usePhoneLayout,
 } from './PhoneUi';
 import { practiceSummary } from './loopPractice';
+import { LoopList, LoopPicker } from './LoopList';
 import { loopScoreFit, replaceScoreTrack, type TabDraft } from './loopTabs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -1185,6 +1186,13 @@ function App() {
       materialEditable.current = true;
     }
     setLoops((old) => old.filter((loop) => loop.id !== id));
+    player.syncMetadata();
+  }
+  /** Takes a deletion back: the loop returns to its old place in the list. */
+  function restoreLoop(loop: Loop, index: number) {
+    setLoops((old) =>
+      old.some((item) => item.id === loop.id) ? old : [...old.slice(0, index), loop, ...old.slice(index)],
+    );
     player.syncMetadata();
   }
   function markA() {
@@ -3269,6 +3277,14 @@ function App() {
                 >
                   <Repeat2 size={20} />
                 </button>
+                {practiceMode && (
+                  <LoopPicker
+                    loops={loops}
+                    selectedId={selectedLoopId}
+                    disabled={restoring || !!projectBusy}
+                    onChoose={(loop) => void chooseLoop(loop)}
+                  />
+                )}
                 {takes.recordable && (
                   <button
                     className={`icon-button record-button ${takes.recording ? 'recording' : ''}`}
@@ -3351,6 +3367,29 @@ function App() {
               <TakeBar takes={takes} looped={looping && loopValid} countIn={takes.countIn} />
             )}
           </section>
+          {editorMode && !phone && editorSection === 'loops' && (
+            <Fold
+              id="loops"
+              fixed
+              className="loops-fold"
+              title={t('Saved loops')}
+              meta={t('Changes are saved automatically')}
+            >
+              <LoopList
+                loops={loops}
+                selectedId={selectedLoopId}
+                disabled={restoring || !!projectBusy}
+                canDelete={() => true}
+                summary={(loop) => practiceSummary(loop.practice)}
+                onChoose={(loop) => void chooseLoop(loop)}
+                onRename={(id, name) =>
+                  setLoops((old) => old.map((loop) => (loop.id === id ? { ...loop, name } : loop)))
+                }
+                onDelete={deleteLoop}
+                onRestore={restoreLoop}
+              />
+            </Fold>
+          )}
           {phonePrepare && editorPlayer === 'full' && (
             <PhoneLoopList
               loops={loops}
