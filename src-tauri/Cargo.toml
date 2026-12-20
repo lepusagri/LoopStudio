@@ -26,6 +26,8 @@ cpal = "0.18"
 midir = "0.11"
 # The idle timer (keep the screen on while practising) via UIApplication.
 objc2 = "0.6"
+# Callbacks for Audio Unit extensions (creating them, their view controllers; fx/external/au.rs).
+block2 = "0.6"
 objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }
 # One RemoteIO unit for input and output (native_audio/ios_duplex.rs); cpal already uses these.
 coreaudio-rs = { version = "0.14.2", default-features = false, features = ["core_audio", "audio_toolbox"] }

@@ -1,7 +1,8 @@
-//! The bits of CoreFoundation the plugin hosts need on the Mac: bundles for VST3, strings and
-//! property lists (Audio Unit states).
+//! The bits of CoreFoundation the plugin hosts need on the Mac and the iPhone: bundles for VST3
+//! (Mac), strings and property lists (Audio Unit states).
 
 use std::ffi::c_void;
+#[cfg(target_os = "macos")]
 use std::path::Path;
 
 pub type CFRef = *const c_void;
@@ -9,12 +10,14 @@ pub type CFRef = *const c_void;
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
     fn CFRelease(cf: CFRef);
+    #[cfg(target_os = "macos")]
     fn CFURLCreateFromFileSystemRepresentation(
         alloc: CFRef,
         buffer: *const u8,
         length: isize,
         is_directory: u8,
     ) -> CFRef;
+    #[cfg(target_os = "macos")]
     fn CFBundleCreate(alloc: CFRef, url: CFRef) -> CFRef;
     fn CFStringGetLength(string: CFRef) -> isize;
     fn CFStringGetMaximumSizeForEncoding(length: isize, encoding: u32) -> isize;
@@ -49,6 +52,7 @@ pub unsafe fn release(cf: CFRef) {
 }
 
 /// The bundle at `path` (a `CFBundleRef`), kept for good: plugins hold on to it.
+#[cfg(target_os = "macos")]
 pub fn bundle(path: &Path) -> Option<CFRef> {
     use std::os::unix::ffi::OsStrExt;
     let bytes = path.as_os_str().as_bytes();

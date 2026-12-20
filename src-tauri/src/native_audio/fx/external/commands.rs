@@ -1,12 +1,12 @@
 //! The interface's commands for outside plugins: the list of found plugins, looking for them,
 //! a plugin's own window and its state.
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 use super::scan;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 use tauri::Manager;
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 fn list_file(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(app
         .path()
@@ -16,14 +16,14 @@ fn list_file(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
 }
 
 /// The plugins found so far (without looking again).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub fn fx_plugins(app: tauri::AppHandle) -> Result<scan::PluginList, String> {
     Ok(scan::read_list(&list_file(&app)?))
 }
 
 /// Looks for plugins in the usual folders and `folders`; `again` opens unchanged files again.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn fx_plugins_scan(
     app: tauri::AppHandle,
@@ -43,7 +43,7 @@ pub async fn fx_plugins_scan(
     .map_err(|e| e.to_string())?
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 fn encode(state: Vec<u8>) -> String {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.encode(state)
@@ -51,7 +51,7 @@ fn encode(state: Vec<u8>) -> String {
 
 /// The current state of link `id`'s plugin (Base64), e.g. to save a preset while its window is
 /// open. None: the plugin is not running.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn fx_plugin_state(id: String) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -68,7 +68,7 @@ pub async fn fx_plugin_state(id: String) -> Result<Option<String>, String> {
 
 /// A value turned in a plugin window: the plugin's number for it, its value (0 to 1) and the
 /// value it had when the window opened.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 #[derive(serde::Serialize)]
 pub struct ParamEdit {
     id: u32,
@@ -77,7 +77,7 @@ pub struct ParamEdit {
 }
 
 /// What was changed in a plugin window: the new state and the values turned there.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 #[derive(serde::Serialize)]
 pub struct WindowResult {
     state: String,
@@ -89,7 +89,7 @@ pub struct WindowResult {
 /// values the shown scene sets). When the link is not running (nothing is heard), a plugin of
 /// its own is made from `plugin`, `state` and `params` for the window. None at once when the
 /// plugin has no window or its window is open already (it comes to the front).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn fx_plugin_window(
     window: tauri::WebviewWindow,
@@ -166,25 +166,25 @@ pub async fn fx_plugin_window(
     .map_err(|e| e.to_string())?
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(target_os = "android")]
 #[tauri::command]
 pub fn fx_plugins() -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({ "supported": false, "files": [], "folders": [] }))
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(target_os = "android")]
 #[tauri::command]
 pub fn fx_plugins_scan() -> Result<serde_json::Value, String> {
     fx_plugins()
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(target_os = "android")]
 #[tauri::command]
 pub fn fx_plugin_state() -> Result<Option<String>, String> {
     Ok(None)
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(target_os = "android")]
 #[tauri::command]
 pub fn fx_plugin_window() -> Result<Option<String>, String> {
     Ok(None)

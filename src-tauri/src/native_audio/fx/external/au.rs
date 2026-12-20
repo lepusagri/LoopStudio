@@ -1,5 +1,10 @@
 //! Audio Units on the Mac (version 2 API, which also reaches version 3 effects through the
-//! system's bridge). See `mod.rs`.
+//! system's bridge) and Audio Unit extensions (AUv3) on the iPhone and iPad, through the same
+//! bridge. See `mod.rs`.
+//!
+//! On iOS every unit is an app extension running in a process of its own: it is created
+//! asynchronously ([`instantiate`]) and its window is a view controller it hands over
+//! (`kAudioUnitProperty_RequestViewController`), shown by `ios_window.rs`.
 //!
 //! Like VST3, everything but `process` runs on the host thread (the main thread on the Mac):
 //! creating, states, the window and freeing. `process` pulls our input through a render
@@ -9,7 +14,10 @@
 //! the unit's `ClassInfo` property list as a binary plist.
 
 use super::mac_cf::{self, CFRef};
+#[cfg(target_os = "macos")]
 use super::mac_window::{self, send, Id, Size};
+#[cfg(target_os = "ios")]
+use super::{ios_window, mac_window::send, mac_window::Id};
 use super::{thread, FoundPlugin, Live, PluginRef};
 use crate::native_audio::fx::plugin::{ParamInfo, Plugin};
 use std::ffi::c_void;
@@ -120,9 +128,12 @@ extern "C" {
     fn AudioComponentCopyName(component: AudioComponent, name: *mut CFRef) -> OSStatus;
     fn AudioComponentGetDescription(component: AudioComponent, desc: *mut Description) -> OSStatus;
     fn AudioComponentInstanceNew(component: AudioComponent, unit: *mut AudioUnit) -> OSStatus;
+    #[cfg(target_os = "ios")]
+    fn AudioComponentInstantiate(component: AudioComponent, options: u32, handler: *const c_void);
     fn AudioComponentInstanceDispose(unit: AudioUnit) -> OSStatus;
     fn AudioUnitInitialize(unit: AudioUnit) -> OSStatus;
     fn AudioUnitUninitialize(unit: AudioUnit) -> OSStatus;
+    #[cfg(target_os = "macos")]
     fn AudioUnitGetPropertyInfo(
         unit: AudioUnit,
         id: u32,
@@ -163,8 +174,20 @@ extern "C" {
 }
 
 // The generic window for units without one of their own.
+#[cfg(target_os = "macos")]
 #[link(name = "CoreAudioKit", kind = "framework")]
 extern "C" {}
+
+/// Writes to the log when `LOOPSTUDIO_VST3_LOG` is set.
+#[cfg(target_os = "macos")]
+use super::vst3::log;
+#[cfg(target_os = "ios")]
+fn log(what: &str) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("LOOPSTUDIO_VST3_LOG").is_some()) {
+        eprintln!("[au] {what}");
+    }
+}
 
 const fn four(code: &[u8; 4]) -> u32 {
     u32::from_be_bytes(*code)
@@ -177,7 +200,18 @@ const PROP_CLASS_INFO: u32 = 0;
 const PROP_STREAM_FORMAT: u32 = 8;
 const PROP_MAX_FRAMES: u32 = 14;
 const PROP_RENDER_CALLBACK: u32 = 23;
+#[cfg(target_os = "macos")]
 const PROP_COCOA_UI: u32 = 31;
+#[cfg(target_os = "ios")]
+const PROP_REQUEST_VIEW_CONTROLLER: u32 = 56;
+
+#[cfg(target_os = "ios")]
+const FLAG_ASYNC: u32 = 8;
+#[cfg(target_os = "ios")]
+const LOAD_OUT_OF_PROCESS: u32 = 1;
+/// How long creating a unit or getting its window may take (an extension's process starts).
+#[cfg(target_os = "ios")]
+const IOS_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 const SCOPE_GLOBAL: u32 = 0;
 const SCOPE_INPUT: u32 = 1;
@@ -286,12 +320,12 @@ impl Drop for AuInstance {
     fn drop(&mut self) {
         let unit = self.unit;
         let name = self.name.clone();
-        super::vst3::log(&format!("au free {name} (disposed in {DISPOSE_DELAY:?})"));
+        log(&format!("au free {name} (disposed in {DISPOSE_DELAY:?})"));
         thread::post(move || unsafe {
             AudioUnitUninitialize(unit as AudioUnit);
         });
         thread::post_later(DISPOSE_DELAY, move || unsafe {
-            super::vst3::log(&format!("au dispose {name}"));
+            log(&format!("au dispose {name}"));
             AudioComponentInstanceDispose(unit as AudioUnit);
         });
     }
@@ -344,6 +378,7 @@ unsafe fn write_state(unit: AudioUnit, state: &[u8]) -> Result<(), String> {
 }
 
 /// The unit's own view, or the generic one. Host thread only.
+#[cfg(target_os = "macos")]
 unsafe fn make_view(unit: AudioUnit) -> Id {
     let mut view: Id = std::ptr::null_mut();
     let mut size = 0u32;
@@ -422,7 +457,10 @@ unsafe fn close_window(instance: &AuInstance) {
                 instance.dirty.store(true, Ordering::Relaxed);
             }
         }
+        #[cfg(target_os = "macos")]
         mac_window::close(window as Id);
+        #[cfg(target_os = "ios")]
+        ios_window::close(window as Id);
     }
     instance.editing.store(false, Ordering::Relaxed);
 }
@@ -448,6 +486,38 @@ impl Live for AuInstance {
         self.dirty.swap(false, Ordering::Relaxed)
     }
 
+    #[cfg(target_os = "ios")]
+    fn open_window(
+        self: Arc<Self>,
+        _owner: usize,
+        closed: Box<dyn FnOnce() + Send>,
+    ) -> Result<bool, String> {
+        let open = self.window.lock().ok().and_then(|w| w.clone()).is_some();
+        if open {
+            return Ok(false);
+        }
+        let Some(controller) = request_view_controller(self.unit)? else {
+            return Ok(false);
+        };
+        let me = self.clone();
+        let shown = thread::call(move || unsafe {
+            let before = read_state(me.unit as AudioUnit).unwrap_or_default();
+            let shown = ios_window::present(controller as Id, &me.name)? as usize;
+            if let Ok(mut w) = me.window.lock() {
+                *w = Some((shown, before));
+            }
+            me.editing.store(true, Ordering::Relaxed);
+            Ok::<usize, String>(shown)
+        })??;
+        let me = self.clone();
+        ios_window::watch(shown, move || {
+            unsafe { close_window(&me) };
+            closed();
+        });
+        Ok(true)
+    }
+
+    #[cfg(target_os = "macos")]
     fn open_window(
         self: Arc<Self>,
         owner: usize,
@@ -488,6 +558,113 @@ impl Live for AuInstance {
             });
             Ok(true)
         })?
+    }
+}
+
+/// Creates the unit described by `desc` (iOS). Extensions are created asynchronously, out of
+/// process; this waits for that on the calling thread, which must not be the main thread (the
+/// system may need it to finish). Returns the unit's address.
+#[cfg(target_os = "ios")]
+fn instantiate(desc: &Description, name: &str) -> Result<usize, String> {
+    let component = unsafe { AudioComponentFindNext(std::ptr::null_mut(), desc) };
+    if component.is_null() {
+        return Err(crate::trf!(
+            "{} is not installed",
+            "{} ist nicht installiert",
+            name
+        ));
+    }
+    let mut full = Description::default();
+    unsafe { AudioComponentGetDescription(component, &mut full) };
+    let synchronous = full.flags & FLAG_ASYNC == 0;
+    if synchronous || thread::on_host() {
+        let mut unit: AudioUnit = std::ptr::null_mut();
+        let status = unsafe { AudioComponentInstanceNew(component, &mut unit) };
+        if status != 0 || unit.is_null() {
+            return Err(format!("{name}: AudioComponentInstanceNew ({status})"));
+        }
+        return Ok(unit as usize);
+    }
+    let (send, receive) = std::sync::mpsc::channel::<Result<usize, i32>>();
+    let send = Mutex::new(Some(send));
+    let handler: block2::RcBlock<dyn Fn(*mut c_void, i32)> =
+        block2::RcBlock::new(move |unit: *mut c_void, status: i32| {
+            let answer = if status == 0 && !unit.is_null() {
+                Ok(unit as usize)
+            } else {
+                Err(status)
+            };
+            let sender = send.lock().ok().and_then(|mut s| s.take());
+            let delivered = sender.is_some_and(|s| s.send(answer).is_ok());
+            // Too late (the caller gave up): nobody will free it otherwise.
+            if !delivered && status == 0 && !unit.is_null() {
+                unsafe { AudioComponentInstanceDispose(unit) };
+            }
+        });
+    log(&format!("au instantiate {name} (out of process)"));
+    unsafe {
+        AudioComponentInstantiate(
+            component,
+            LOAD_OUT_OF_PROCESS,
+            &*handler as *const _ as *const c_void,
+        )
+    };
+    match receive.recv_timeout(IOS_WAIT) {
+        Ok(Ok(unit)) => Ok(unit),
+        Ok(Err(status)) => Err(format!("{name}: AudioComponentInstantiate ({status})")),
+        Err(_) => Err(crate::trf!(
+            "{} did not start in time",
+            "{} ist nicht rechtzeitig gestartet",
+            name
+        )),
+    }
+}
+
+/// The view controller of an extension (iOS), retained for the caller; None: it has none.
+/// Waits on the calling thread, which must not be the main thread.
+#[cfg(target_os = "ios")]
+fn request_view_controller(unit: usize) -> Result<Option<usize>, String> {
+    if thread::on_host() {
+        return Err("plugin window requested on the main thread".into());
+    }
+    let (send, receive) = std::sync::mpsc::channel::<usize>();
+    let send = Mutex::new(Some(send));
+    let handler: block2::RcBlock<dyn Fn(*mut c_void)> =
+        block2::RcBlock::new(move |controller: *mut c_void| {
+            let held = if controller.is_null() {
+                0
+            } else {
+                unsafe { send!(controller as Id, "retain"; Id) as usize }
+            };
+            let sender = send.lock().ok().and_then(|mut s| s.take());
+            let delivered = sender.is_some_and(|s| s.send(held).is_ok());
+            if !delivered && held != 0 {
+                unsafe { send!(held as Id, "release"; ()) };
+            }
+        });
+    let block: *const c_void = &*handler as *const _ as *const c_void;
+    let status = unsafe {
+        AudioUnitSetProperty(
+            unit as AudioUnit,
+            PROP_REQUEST_VIEW_CONTROLLER,
+            SCOPE_GLOBAL,
+            0,
+            &block as *const *const c_void as *const c_void,
+            std::mem::size_of::<*const c_void>() as u32,
+        )
+    };
+    if status != 0 {
+        log(&format!("au request view controller: {status}"));
+        return Ok(None);
+    }
+    match receive.recv_timeout(IOS_WAIT) {
+        Ok(0) => Ok(None),
+        Ok(controller) => Ok(Some(controller)),
+        Err(_) => Err(crate::tr!(
+            "The plugin did not show its window in time",
+            "Das Plugin hat sein Fenster nicht rechtzeitig gezeigt"
+        )
+        .to_string()),
     }
 }
 
@@ -544,6 +721,19 @@ impl AuPlugin {
         let desc = parse_class(&plugin.class_id).ok_or("class id")?;
         let name = plugin.name.clone();
         let state = state.to_vec();
+        #[cfg(target_os = "ios")]
+        let unit = {
+            let unit = instantiate(&desc, &name)?;
+            if !state.is_empty() {
+                let restored =
+                    thread::call(move || unsafe { write_state(unit as AudioUnit, &state) });
+                if let Err(e) = restored.and_then(|r| r) {
+                    eprintln!("[au] {name}: state not restored: {e}");
+                }
+            }
+            unit
+        };
+        #[cfg(target_os = "macos")]
         let unit = thread::call(move || unsafe {
             let component = AudioComponentFindNext(std::ptr::null_mut(), &desc);
             if component.is_null() {

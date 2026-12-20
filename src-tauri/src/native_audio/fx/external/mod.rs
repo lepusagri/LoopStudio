@@ -1,5 +1,5 @@
-//! Plugins from outside: VST3 effects installed on the PC (Windows, Linux, macOS) and Audio
-//! Units on the Mac.
+//! Plugins from outside: VST3 effects installed on the PC (Windows, Linux, macOS), Audio Units on
+//! the Mac and Audio Unit extensions (AUv3) on the iPhone and iPad.
 //!
 //! A link with `external` set loads that plugin instead of a built-in one. Its settings travel as
 //! the plugin's own state (`LinkSpec::state`, Base64), changed in the plugin's own window, not by
@@ -13,13 +13,15 @@
 use super::plugin::{ParamInfo, Plugin};
 use serde::{Deserialize, Serialize};
 
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 pub mod au;
-#[cfg(target_os = "macos")]
+#[cfg(target_os = "ios")]
+mod ios_window;
+#[cfg(target_vendor = "apple")]
 mod mac_cf;
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 pub mod mac_window;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 mod thread;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod vst3;
@@ -48,10 +50,15 @@ pub struct FoundPlugin {
 }
 
 /// Plugins can run on this device.
-pub const SUPPORTED: bool = cfg!(any(windows, target_os = "linux", target_os = "macos"));
+pub const SUPPORTED: bool = cfg!(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "ios"
+));
 
 /// A running plugin, for its window and its state (VST3 or Audio Unit).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub trait Live: Send + Sync {
     /// Its window is open.
     fn editing(&self) -> bool;
@@ -86,7 +93,7 @@ pub trait Live: Send + Sync {
 }
 
 /// Milliseconds since an arbitrary start (never 0).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub fn now_ms() -> u64 {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     START
@@ -130,7 +137,7 @@ pub fn create(plugin: &PluginRef, state: &str, id: &str, params: &[(u32, f64)]) 
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 fn load(
     plugin: &PluginRef,
     state: &str,
@@ -145,7 +152,7 @@ fn load(
 }
 
 /// The bytes of a state in a link (Base64; empty: none).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub fn decode(state: &str) -> Result<Vec<u8>, String> {
     use base64::Engine;
     if state.is_empty() {
@@ -157,22 +164,26 @@ pub fn decode(state: &str) -> Result<Vec<u8>, String> {
 }
 
 /// A new plugin for the chain and its handle for window and state.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub type Made = (Box<dyn Plugin>, std::sync::Arc<dyn Live>);
 
 /// Creates `plugin` with `state` (empty: its defaults) and `params` over it, not yet activated.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub fn make(plugin: &PluginRef, state: &[u8], params: &[(u32, f64)]) -> Result<Made, String> {
     if !SUPPORTED {
         return Err("not supported here".into());
     }
+    // Audio Units keep their values in their state alone.
+    #[cfg(target_os = "ios")]
+    let _ = params;
     match plugin.format.as_str() {
+        #[cfg(not(target_os = "ios"))]
         "vst3" => {
             let p = vst3::Vst3Plugin::create(plugin, state, params)?;
             let live: std::sync::Arc<dyn Live> = p.instance().clone();
             Ok((Box::new(p), live))
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(target_vendor = "apple")]
         "au" => {
             let p = au::AuPlugin::create(plugin, state)?;
             let live: std::sync::Arc<dyn Live> = p.instance().clone();
@@ -183,17 +194,17 @@ pub fn make(plugin: &PluginRef, state: &[u8], params: &[(u32, f64)]) -> Result<M
 }
 
 /// Whether the running instances of link `id` hold `state` already (see [`live::holds`]).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub fn state_held(id: &str, state: &str) -> bool {
     !id.is_empty() && live::holds(id, state)
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(target_os = "android")]
 pub fn state_held(_id: &str, _state: &str) -> bool {
     false
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(target_os = "android")]
 fn load(
     _plugin: &PluginRef,
     _state: &str,
@@ -204,7 +215,7 @@ fn load(
 }
 
 /// The running plugin instances by link id, for their windows and states.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub mod live {
     use super::Live;
     use std::sync::{Arc, Mutex, Weak};
@@ -313,7 +324,7 @@ pub fn scan_main() -> bool {
 /// Starts the scan result in the output of the scanning process (plugins print, too).
 const SCAN_MARK: &str = "@@loopstudio-vst3@@";
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub mod scan;
 
 pub mod commands;

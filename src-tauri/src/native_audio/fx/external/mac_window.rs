@@ -4,7 +4,11 @@
 //! The window hangs on the LoopStudio window as a child window, so it stays in front of it. A
 //! closed window is only hidden (`releasedWhenClosed` off); [`watch`] notices that and lets the
 //! plugin tidy up before the window is let go of.
+//!
+//! The Objective-C basics here (`send!`, classes, strings) serve the iPhone as well, whose plugin
+//! windows are in `ios_window.rs`.
 
+#[cfg(target_os = "macos")]
 use super::thread;
 use std::ffi::{c_char, c_void, CString};
 
@@ -42,6 +46,7 @@ extern "C" {
     fn objc_msgSend_stret();
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "AppKit", kind = "framework")]
 extern "C" {}
 
@@ -79,14 +84,20 @@ pub unsafe fn ns_string(text: &str) -> Id {
     send!(class("NSString"), "stringWithUTF8String:", text.as_ptr() => *const c_char; Id)
 }
 
+#[cfg(target_os = "macos")]
 const TITLED: usize = 1 << 0;
+#[cfg(target_os = "macos")]
 const CLOSABLE: usize = 1 << 1;
+#[cfg(target_os = "macos")]
 const RESIZABLE: usize = 1 << 3;
+#[cfg(target_os = "macos")]
 const BACKING_BUFFERED: usize = 2;
+#[cfg(target_os = "macos")]
 const ABOVE: isize = 1;
 
 /// A new window of inside size `width` × `height`, in front of `owner` (an `NSWindow`, 0: none).
 /// Not shown yet. Main thread only; let go of it with [`close`].
+#[cfg(target_os = "macos")]
 pub unsafe fn create(title: &str, width: f64, height: f64, resizable: bool, owner: usize) -> Id {
     let cls = class("NSWindow");
     if cls.is_null() {
@@ -124,16 +135,19 @@ pub unsafe fn create(title: &str, width: f64, height: f64, resizable: bool, owne
 }
 
 /// The view inside `window`.
+#[cfg(target_os = "macos")]
 pub unsafe fn content(window: Id) -> Id {
     send!(window, "contentView"; Id)
 }
 
 /// Puts `view` into `window` as its inside.
+#[cfg(target_os = "macos")]
 pub unsafe fn set_content(window: Id, view: Id) {
     send!(window, "setContentView:", view => Id; ());
 }
 
 /// The size of `view`.
+#[cfg(target_os = "macos")]
 pub unsafe fn view_size(view: Id) -> Size {
     // A struct this big comes back through memory on Intel, in registers on Apple Silicon.
     #[cfg(target_arch = "x86_64")]
@@ -150,16 +164,19 @@ pub unsafe fn view_size(view: Id) -> Size {
 }
 
 /// Gives `window` an inside of `width` × `height`.
+#[cfg(target_os = "macos")]
 pub unsafe fn resize(window: Id, width: f64, height: f64) {
     send!(window, "setContentSize:", Size { width, height } => Size; ());
 }
 
 /// Shows `window` in front.
+#[cfg(target_os = "macos")]
 pub unsafe fn show(window: Id) {
     send!(window, "makeKeyAndOrderFront:", std::ptr::null_mut() => Id; ());
 }
 
 /// The window is open (shown, possibly behind others).
+#[cfg(target_os = "macos")]
 pub unsafe fn visible(window: Id) -> bool {
     let shown = send!(window, "isVisible"; i8);
     let small = send!(window, "isMiniaturized"; i8);
@@ -167,6 +184,7 @@ pub unsafe fn visible(window: Id) -> bool {
 }
 
 /// Hides `window` and lets go of it.
+#[cfg(target_os = "macos")]
 pub unsafe fn close(window: Id) {
     let parent = send!(window, "parentWindow"; Id);
     if !parent.is_null() {
@@ -179,6 +197,7 @@ pub unsafe fn close(window: Id) {
 
 /// Runs `closed` on the main thread once `window` was closed by the user. Looks four times a
 /// second from a thread of its own; stops when `closed` ran.
+#[cfg(target_os = "macos")]
 pub fn watch(window: usize, closed: impl FnOnce() + Send + 'static) {
     let _ = std::thread::Builder::new()
         .name("plugin-window".into())

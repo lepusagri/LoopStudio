@@ -2350,6 +2350,8 @@ export const de: Record<string, string> = {
     'Das Plugin wird in seinem eigenen Fenster eingestellt. Was du dort änderst, hörst du sofort; beim Schließen des Fensters übernimmt die Kette die Einstellung.',
   'Built-in': 'Eingebaut',
   'Plugins on this PC ({count})': 'Plugins auf diesem PC ({count})',
+  'Audio Units ({count})': 'Audio Units ({count})',
+  'From apps with Audio Unit extensions (AUv3)': 'Aus Apps mit Audio-Unit-Erweiterung (AUv3)',
   'Search plugins': 'Plugins durchsuchen',
   'Search name, maker or kind': 'Name, Hersteller oder Art suchen',
   'Looking for plugins…': 'Suche nach Plugins …',

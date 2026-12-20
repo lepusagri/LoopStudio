@@ -106,7 +106,7 @@ import {
   type SceneInfo,
 } from './presetBank';
 import { SceneTones, ToneButton, TonePicker } from './TonePicker';
-import { mobileApp } from './platform';
+import { iosApp, mobileApp } from './platform';
 import { usePhoneLayout } from './PhoneUi';
 import { pickAndStage } from './stageMedia';
 import { LibraryOptions, SoundLibrary } from './SoundLibrary';
@@ -174,10 +174,13 @@ function clock(): number {
   return Date.now();
 }
 
+/** Plugins can run here: the PC and the Mac, and the iPhone/iPad with Audio Unit extensions. */
+const pluginDevice = !mobileApp || iosApp;
+
 /** Why the plugin of `link` is not heard here, or '' when it is (or is no plugin). */
 function skipReason(link: LinkSpec, plugins: PluginList | null): string {
   if (!link.external) return '';
-  if (mobileApp || (plugins && !plugins.supported))
+  if (!pluginDevice || (plugins && !plugins.supported))
     return t('Only on the PC. Skipped here, the rest of the chain sounds as usual.');
   if (plugins && !pluginInstalled(plugins, link.external))
     return t('Not found on this PC. Skipped until it is installed.');
@@ -246,7 +249,7 @@ export function SoundTool({
   /** Phones and upright tablets: the chain runs downwards and a block opens in place. */
   const fold = useFoldLayout(phone);
   useEffect(() => {
-    if (mobileApp) return;
+    if (!pluginDevice) return;
     let alive = true;
     void loadPlugins().then((list) => alive && setPlugins(list));
     return () => {
@@ -614,7 +617,7 @@ export function SoundTool({
     if (fold && editorOpen && index === chosen) setEditorOpen(false);
     else select(index);
   };
-  const pluginsHere = !mobileApp && !!plugins?.supported;
+  const pluginsHere = pluginDevice && !!plugins?.supported;
   const pluginWarning = (link: LinkSpec) => skipReason(link, plugins);
   const scan = async (again: boolean) => {
     setScanning(true);
@@ -2721,7 +2724,9 @@ function AddSheet({
               className={tab === 'plugins' ? 'active' : ''}
               onClick={() => setTab('plugins')}
             >
-              {t('Plugins on this PC ({count})', { count: found.length })}
+              {iosApp
+                ? t('Audio Units ({count})', { count: found.length })
+                : t('Plugins on this PC ({count})', { count: found.length })}
             </button>
           </div>
         )}
@@ -2758,7 +2763,9 @@ function AddSheet({
             )}
             <div className="fx-plugin-scan">
               <small>
-                {t('{count} files', { count: plugins.list.files.length })}
+                {iosApp
+                  ? t('From apps with Audio Unit extensions (AUv3)')
+                  : t('{count} files', { count: plugins.list.files.length })}
                 {failed.length > 0 && (
                   <>
                     {' · '}
@@ -2769,13 +2776,15 @@ function AddSheet({
                 )}
               </small>
               <span>
-                <button
-                  className="button subtle small"
-                  disabled={plugins.scanning}
-                  onClick={plugins.onFolder}
-                >
-                  {t('Add folder…')}
-                </button>
+                {!iosApp && (
+                  <button
+                    className="button subtle small"
+                    disabled={plugins.scanning}
+                    onClick={plugins.onFolder}
+                  >
+                    {t('Add folder…')}
+                  </button>
+                )}
                 <button
                   className="button subtle small"
                   disabled={plugins.scanning}

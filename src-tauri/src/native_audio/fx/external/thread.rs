@@ -4,7 +4,7 @@
 //! Windows and Linux: a thread of its own; on Windows it pumps messages, so plugin windows live
 //! on it as well. Tauri's main thread is never waited for there.
 //!
-//! macOS: the main thread, because Cocoa windows and the plugins' own message handling only work
+//! macOS and iOS: the main thread, because Cocoa windows and the plugins' own message handling only work
 //! there. A call from another thread waits for it at most [`MAC_WAIT`]; a main thread that is
 //! busy for longer (e.g. waiting for a lock the caller holds) turns into an error, not a hang.
 
@@ -12,7 +12,7 @@ use std::sync::mpsc::{channel, Receiver};
 
 type Task = Box<dyn FnOnce() + Send>;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(target_vendor = "apple"))]
 mod own {
     use super::*;
     use std::sync::mpsc::Sender;
@@ -119,10 +119,10 @@ mod own {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(target_vendor = "apple"))]
 use own::{here, post_task, wait};
 
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 mod main_queue {
     use super::*;
     use std::ffi::c_void;
@@ -196,7 +196,7 @@ mod main_queue {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 use main_queue::{here, post_task, wait};
 
 /// Queues `task` on the host thread without waiting.
@@ -206,7 +206,7 @@ pub fn post(task: impl FnOnce() + Send + 'static) {
 
 /// Queues `task` on the host thread (the main thread) once `delay` has passed, without waiting.
 /// Lets a plugin finish the messages it queued on the main run loop before it goes away.
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 pub fn post_later(delay: std::time::Duration, task: impl FnOnce() + Send + 'static) {
     main_queue::post_task_later(delay, task);
 }

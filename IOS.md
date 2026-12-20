@@ -52,9 +52,23 @@ ersten Stream stellt `ios_session.rs` die Audiositzung auf Wiedergabe + Aufnahme
 Eingänge erscheinen als Kanäle. Puffergröße aus den Audio-Einstellungen geht als bevorzugte
 IO-Dauer an die Sitzung. In der App: Globale Einstellungen → Audio → Modus „Native“.
 
+## Effekt-Plugins (AUv3)
+
+Prototyp seit 20.12.2026 (Branch `feature/auv3-ios`): Audio-Unit-Erweiterungen installierter Apps
+(z. B. kostenlose Amp-Simulationen aus dem App Store) laufen in der Effektkette wie AU auf dem Mac.
+
+- Code: `src-tauri/src/native_audio/fx/external/au.rs` (gemeinsam mit dem Mac, über die AUv2-API
+  und Apples Brücke), Fenster in `ios_window.rs`. Kein Swift nötig, keine Berechtigung.
+- Erweiterungen laufen in einem eigenen Prozess: Erzeugen geht asynchron
+  (`AudioComponentInstantiate`, außerhalb des Hauptthreads abgewartet), das Fenster kommt als
+  View-Controller (`kAudioUnitProperty_RequestViewController`) und wird im Vollbild mit „Fertig“
+  gezeigt. Der Zustand reist wie am Mac als `ClassInfo`-Plist im Preset.
+- Oberfläche: im Effekt-Hinzufügen-Blatt der Reiter „Audio Units“; keine Ordner.
+- Grenzen: kein Latenzausgleich, keine Plugin-Regler pro Szene, Apples eingebaute Effekte haben
+  kein eigenes Fenster.
+
 ## Offen
 
-- Effekt-Plugins: auf iOS AUv3 statt VST; NAM läuft intern.
 - ONNX Runtime für iOS (Griffzuordnung, Noten aus Foto, Spurtrennung) – iOS lädt keine
   nachgeladenen Bibliotheken, die Laufzeit muss fest eingebunden werden.
 - Oberfläche: mobile Kennzeichnung (`src/platform.ts` erkennt bisher nur Android).
