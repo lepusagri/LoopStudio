@@ -279,6 +279,32 @@ impl Halves {
         self.controller.as_ref().map(|c| &c.0)
     }
 
+    /// Every parameter's value as the controller has it. Host thread only.
+    fn values(&self) -> HashMap<u32, f64> {
+        let mut values = HashMap::new();
+        let Some(c) = self.controller() else {
+            return values;
+        };
+        unsafe {
+            for i in 0..c.getParameterCount().max(0) {
+                let mut info: ParameterInfo = std::mem::zeroed();
+                if c.getParameterInfo(i, &mut info) == kResultOk {
+                    values.insert(info.id as u32, c.getParamNormalized(info.id));
+                }
+            }
+        }
+        values
+    }
+
+    /// Gives the controller (and so the plugin's window) these parameter values. Host thread only.
+    fn show_values(&self, params: &[(u32, f64)]) {
+        if let Some(c) = self.controller() {
+            for &(id, value) in params {
+                unsafe { c.setParamNormalized(id as ParamID, value) };
+            }
+        }
+    }
+
     /// The state of both halves, for a preset. Host thread only.
     pub fn state(&self) -> Result<Vec<u8>, String> {
         unsafe {
@@ -428,6 +454,7 @@ fn create_instance(
         let handler = ComWrapper::new(ComponentHandler {
             edits: Mutex::new(producer),
             dirty: AtomicBool::new(false),
+            touched: Mutex::new(Vec::new()),
         });
         let mut connected = None;
         if let Some(c) = &controller {
@@ -474,6 +501,8 @@ fn create_instance(
 pub struct Vst3Plugin {
     instance: Arc<Instance>,
     edits: rtrb::Consumer<(ParamID, ParamValue)>,
+    /// Values set from outside (scenes) for the next block; never grows past its capacity.
+    pending: Vec<(ParamID, ParamValue)>,
     changes: Shared<ComWrapper<ParamChanges>>,
     context: Box<ProcessContext>,
     /// Channels of the main input and output bus (1 or 2).
@@ -495,10 +524,12 @@ unsafe impl Send for Vst3Plugin {}
 
 impl Vst3Plugin {
     /// Creates the plugin and gives it `state` (bytes from [`Instance::state`]; empty: its
-    /// defaults). Waits for the host thread.
-    pub fn create(plugin: &PluginRef, state: &[u8]) -> Result<Self, String> {
+    /// defaults), then `params` over it (`ParamID`, normalized value: a scene's). Waits for the
+    /// host thread.
+    pub fn create(plugin: &PluginRef, state: &[u8], params: &[(u32, f64)]) -> Result<Self, String> {
         let plugin = plugin.clone();
         let state = state.to_vec();
+        let shown = params.to_vec();
         let (instance, edits) = thread::call(move || {
             log(&format!("create {}", plugin.name));
             let (instance, edits) = create_instance(&plugin)?;
@@ -507,12 +538,16 @@ impl Vst3Plugin {
                     eprintln!("[vst3] {}: state not restored: {e}", plugin.name);
                 }
             }
+            instance.show_values(&shown);
             Ok::<_, String>(Shared((Arc::new(instance), edits)))
         })??
         .0;
+        let mut pending = Vec::with_capacity(com::MAX_CHANGES.max(params.len()));
+        pending.extend(params.iter().map(|&(id, v)| (id as ParamID, v)));
         Ok(Self {
             instance,
             edits,
+            pending,
             changes: Shared(ParamChanges::new()),
             context: Box::new(unsafe { std::mem::zeroed() }),
             ins: 2,
@@ -592,6 +627,9 @@ impl Vst3Plugin {
             }
         }
         self.changes.clear();
+        for (id, value) in self.pending.drain(..) {
+            self.changes.set(id, value);
+        }
         while let Ok((id, value)) = self.edits.pop() {
             self.changes.set(id, value);
         }
@@ -721,6 +759,16 @@ impl Plugin for Vst3Plugin {
 
     fn set_param(&mut self, _id: &str, _value: f64) {}
 
+    fn set_external(&mut self, id: u32, value: f64) {
+        let id = id as ParamID;
+        if let Some(entry) = self.pending.iter_mut().find(|(i, _)| *i == id) {
+            entry.1 = value;
+        } else if self.pending.len() < self.pending.capacity() {
+            // Within the capacity: no allocation in the callback.
+            self.pending.push((id, value));
+        }
+    }
+
     fn param(&self, _id: &str) -> Option<f64> {
         None
     }
@@ -821,6 +869,27 @@ impl Live for Instance {
 
     fn take_dirty(&self) -> bool {
         self.handler.dirty.swap(false, Ordering::Relaxed)
+    }
+
+    fn take_touched(&self) -> Vec<(u32, f64)> {
+        self.handler
+            .touched
+            .lock()
+            .map(|mut t| std::mem::take(&mut *t))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, value)| (id as u32, value))
+            .collect()
+    }
+
+    fn values(self: Arc<Self>) -> HashMap<u32, f64> {
+        let instance = Shared(self);
+        thread::call(move || Halves::values(&instance.0)).unwrap_or_default()
+    }
+
+    fn show_values(self: Arc<Self>, params: Vec<(u32, f64)>) {
+        let instance = Shared(self);
+        let _ = thread::call(move || Halves::show_values(&instance.0, &params));
     }
 
     fn open_window(
@@ -927,7 +996,7 @@ mod tests {
     fn a_knob_turned_in_the_plugin_window_reaches_the_sound_and_the_state() {
         let Some(bundle) = test_bundle() else { return };
         let plugin = found(&bundle);
-        let mut p = Vst3Plugin::create(&plugin, &[]).unwrap();
+        let mut p = Vst3Plugin::create(&plugin, &[], &[]).unwrap();
         p.activate(44_100).unwrap();
         // What the window's controller reports when a knob turns.
         unsafe { p.instance().handler.performEdit(0, 0.25) };
@@ -938,6 +1007,42 @@ mod tests {
         assert!(p.instance().take_dirty());
         let state = p.instance().clone().state().unwrap();
         assert_eq!(unpack_state(&state).unwrap().0, &0.25f64.to_le_bytes());
+    }
+
+    #[test]
+    fn a_scene_sets_plugin_parameters_without_loading() {
+        let Some(bundle) = test_bundle() else { return };
+        let plugin = found(&bundle);
+        // The state says 0.5; the scene's parameter is set over it.
+        let link = |gain: f64| LinkSpec {
+            kind: "vst3".into(),
+            external: Some(plugin.clone()),
+            state: gain_state(0.5),
+            params: [("0".to_string(), gain), ("no id".to_string(), 1.0)].into(),
+            ..Default::default()
+        };
+        let preset = ChainSpec {
+            links: vec![link(0.25)],
+            level_db: 0.0,
+        };
+        let scene = ChainSpec {
+            links: vec![link(0.75)],
+            level_db: 0.0,
+        };
+        assert!(preset.same_structure(&scene));
+        assert_eq!(scene.state().unwrap().links[0].external, vec![(0, 0.75)]);
+        let mut chain = Chain::build(&preset, 48_000).unwrap();
+        let played = |chain: &mut Chain| {
+            let mut left = vec![1.0f32; 64];
+            let mut right = vec![1.0f32; 64];
+            chain.process(&mut left, &mut right);
+            left[63]
+        };
+        assert!((played(&mut chain) - 0.25).abs() < 1e-6);
+        chain.adjust(&scene.state().unwrap(), true);
+        assert!((played(&mut chain) - 0.75).abs() < 1e-6);
+        chain.adjust(&preset.state().unwrap(), true);
+        assert!((played(&mut chain) - 0.25).abs() < 1e-6);
     }
 
     #[test]

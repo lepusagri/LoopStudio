@@ -325,3 +325,43 @@ export function stepScene(preset: Preset | undefined, scene: number | undefined,
   const at = used.indexOf(scene ?? 1);
   return used[(Math.max(0, at) + by + used.length) % used.length] ?? 1;
 }
+
+/** A value turned in a plugin's own window: the plugin's number for it, 0 to 1, and before. */
+export type PluginEdit = { id: number; value: number; before: number };
+
+/**
+ * Keeps what a plugin's own window changed where it belongs. In scene 1 the plugin's new state
+ * goes into the preset, and values the preset sets itself take the turned ones. In scenes 2 to 8
+ * only the turned values go into the scene, and the preset keeps each value from before, so that
+ * the other scenes sound as they did. A change without turned values (a preset chosen inside the
+ * plugin) belongs to the preset.
+ */
+export function keepWindowEdits(
+  chain: ChainSpec,
+  scenes: Scene[] | undefined,
+  n: number,
+  index: number,
+  state: string,
+  edits: PluginEdit[],
+): { chain: ChainSpec; scenes: Scene[] | undefined } {
+  const link = chain.links[index];
+  if (!link) return { chain, scenes };
+  const put = (next: LinkSpec) => ({ ...chain, links: chain.links.map((l, i) => (i === index ? next : l)) });
+  if (n < 2 || !edits.length) {
+    let params = link.params;
+    for (const edit of edits) {
+      const id = String(edit.id);
+      if (params && id in params) params = { ...params, [id]: edit.value };
+    }
+    return { chain: put({ ...link, state, params }), scenes };
+  }
+  const own = scenes?.[n - 1]?.links?.[index]?.params ?? {};
+  const params = { ...link.params };
+  for (const edit of edits) {
+    const id = String(edit.id);
+    if (!(id in params) && !(id in own)) params[id] = edit.before;
+  }
+  const next = put({ ...link, params });
+  const turned = Object.fromEntries(edits.map((edit) => [String(edit.id), edit.value]));
+  return { chain: next, scenes: editScene(next, scenes, n, index, { params: turned }) };
+}

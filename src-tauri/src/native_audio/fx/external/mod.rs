@@ -63,6 +63,19 @@ pub trait Live: Send + Sync {
     fn state(self: std::sync::Arc<Self>) -> Result<Vec<u8>, String>;
     /// Something was changed in its window (since the last call).
     fn take_dirty(&self) -> bool;
+    /// The parameters turned in its window since the last call (plugin's number, 0 to 1), with
+    /// their last values. None where the format does not tell.
+    fn take_touched(&self) -> Vec<(u32, f64)> {
+        Vec::new()
+    }
+    /// Every parameter's value as its window has it. Waits for the host thread.
+    fn values(self: std::sync::Arc<Self>) -> std::collections::HashMap<u32, f64> {
+        std::collections::HashMap::new()
+    }
+    /// Shows these parameter values in its window (a scene's). Waits for the host thread.
+    fn show_values(self: std::sync::Arc<Self>, params: Vec<(u32, f64)>) {
+        let _ = params;
+    }
     /// Opens its window in front of `owner` (the app's HWND or NSWindow, 0: none); `closed`
     /// runs when it closes. False: it has no window, or one is open already (comes to the front).
     fn open_window(
@@ -105,9 +118,10 @@ impl Plugin for Missing {
 }
 
 /// The plugin for a link: the real one, or [`Missing`] (with the reason printed).
-/// `id` names the link, so that the interface can open the plugin's window.
-pub fn create(plugin: &PluginRef, state: &str, id: &str) -> Box<dyn Plugin> {
-    match load(plugin, state, id) {
+/// `id` names the link, so that the interface can open the plugin's window; `params` (the
+/// plugin's number, 0 to 1) are set over `state`, e.g. a scene's.
+pub fn create(plugin: &PluginRef, state: &str, id: &str, params: &[(u32, f64)]) -> Box<dyn Plugin> {
+    match load(plugin, state, id, params) {
         Ok(p) => p,
         Err(error) => {
             eprintln!("[fx] plugin {} skipped: {error}", plugin.name);
@@ -117,8 +131,13 @@ pub fn create(plugin: &PluginRef, state: &str, id: &str) -> Box<dyn Plugin> {
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn load(plugin: &PluginRef, state: &str, id: &str) -> Result<Box<dyn Plugin>, String> {
-    let (p, live) = make(plugin, &decode(state)?)?;
+fn load(
+    plugin: &PluginRef,
+    state: &str,
+    id: &str,
+    params: &[(u32, f64)],
+) -> Result<Box<dyn Plugin>, String> {
+    let (p, live) = make(plugin, &decode(state)?, params)?;
     if !id.is_empty() {
         live::register(id, &live);
     }
@@ -141,15 +160,15 @@ pub fn decode(state: &str) -> Result<Vec<u8>, String> {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub type Made = (Box<dyn Plugin>, std::sync::Arc<dyn Live>);
 
-/// Creates `plugin` with `state` (empty: its defaults), not yet activated.
+/// Creates `plugin` with `state` (empty: its defaults) and `params` over it, not yet activated.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub fn make(plugin: &PluginRef, state: &[u8]) -> Result<Made, String> {
+pub fn make(plugin: &PluginRef, state: &[u8], params: &[(u32, f64)]) -> Result<Made, String> {
     if !SUPPORTED {
         return Err("not supported here".into());
     }
     match plugin.format.as_str() {
         "vst3" => {
-            let p = vst3::Vst3Plugin::create(plugin, state)?;
+            let p = vst3::Vst3Plugin::create(plugin, state, params)?;
             let live: std::sync::Arc<dyn Live> = p.instance().clone();
             Ok((Box::new(p), live))
         }
@@ -175,7 +194,12 @@ pub fn state_held(_id: &str, _state: &str) -> bool {
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
-fn load(_plugin: &PluginRef, _state: &str, _id: &str) -> Result<Box<dyn Plugin>, String> {
+fn load(
+    _plugin: &PluginRef,
+    _state: &str,
+    _id: &str,
+    _params: &[(u32, f64)],
+) -> Result<Box<dyn Plugin>, String> {
     Err("not supported here".into())
 }
 

@@ -2319,4 +2319,9 @@ export const de: Record<string, string> = {
   'Loop {name} deleted.': 'Loop {name} gelöscht.',
   'Rename loop {name}': 'Loop {name} umbenennen',
   'Choose …': 'Wählen …',
+  '{n} plugin values': 'Plugin-Werte: {n}',
+  'This scene sets {n} plugin values of its own.': 'Diese Szene setzt eigene Plugin-Werte ({n}).',
+  'Values turned in the window now apply to this scene only.':
+    'Was du jetzt im Fenster drehst, gilt nur für diese Szene.',
+  'Use the preset’s values': 'Werte des Presets nehmen',
 };

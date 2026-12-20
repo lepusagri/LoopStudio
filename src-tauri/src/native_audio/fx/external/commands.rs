@@ -66,10 +66,29 @@ pub async fn fx_plugin_state(id: String) -> Result<Option<String>, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Opens the window of link `id`'s plugin and answers when it closes: with the new state when
-/// something was changed, else None. When the link is not running (nothing is heard), a plugin
-/// of its own is made from `plugin` and `state` for the window. None at once when the plugin has
-/// no window or its window is open already (it comes to the front).
+/// A value turned in a plugin window: the plugin's number for it, its value (0 to 1) and the
+/// value it had when the window opened.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[derive(serde::Serialize)]
+pub struct ParamEdit {
+    id: u32,
+    value: f64,
+    before: f64,
+}
+
+/// What was changed in a plugin window: the new state and the values turned there.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[derive(serde::Serialize)]
+pub struct WindowResult {
+    state: String,
+    edits: Vec<ParamEdit>,
+}
+
+/// Opens the window of link `id`'s plugin and answers when it closes: with the new state and the
+/// values turned there when something was changed, else None. The window shows `params` (the
+/// values the shown scene sets). When the link is not running (nothing is heard), a plugin of
+/// its own is made from `plugin`, `state` and `params` for the window. None at once when the
+/// plugin has no window or its window is open already (it comes to the front).
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[tauri::command]
 pub async fn fx_plugin_window(
@@ -77,7 +96,8 @@ pub async fn fx_plugin_window(
     id: String,
     plugin: super::PluginRef,
     state: Option<String>,
-) -> Result<Option<String>, String> {
+    params: Option<std::collections::BTreeMap<String, f64>>,
+) -> Result<Option<WindowResult>, String> {
     #[cfg(windows)]
     let owner = window.hwnd().map(|h| h.0 as usize).unwrap_or(0);
     #[cfg(target_os = "macos")]
@@ -89,18 +109,23 @@ pub async fn fx_plugin_window(
     };
     tauri::async_runtime::spawn_blocking(move || {
         use crate::native_audio::fx::plugin::Plugin;
+        let params = crate::native_audio::fx::chain::external_params(&params.unwrap_or_default());
         // The running one, or one of its own that is fed silence to take the changes.
         let mut own: Option<Box<dyn Plugin>> = None;
         let live = match super::live::find(&id) {
             Some(live) => live,
             None => {
                 let bytes = super::decode(state.as_deref().unwrap_or(""))?;
-                let (mut p, live) = super::make(&plugin, &bytes)?;
+                let (mut p, live) = super::make(&plugin, &bytes, &params)?;
                 p.activate(48_000)?;
                 own = Some(p);
                 live
             }
         };
+        // The window shows the scene's values; what was turned before does not count.
+        live.clone().show_values(params);
+        let _ = live.take_touched();
+        let before = live.clone().values();
         let (send, receive) = std::sync::mpsc::channel();
         let opened = live.clone().open_window(
             owner,
@@ -117,16 +142,25 @@ pub async fn fx_plugin_window(
             let mut right = vec![0.0f32; 64];
             p.process(&mut left, &mut right);
         }
-        if !live.take_dirty() {
+        let touched = live.take_touched();
+        if !live.take_dirty() && touched.is_empty() {
             return Ok(None);
         }
+        let edits = touched
+            .into_iter()
+            .map(|(id, value)| ParamEdit {
+                id,
+                value,
+                before: before.get(&id).copied().unwrap_or(value),
+            })
+            .collect();
         let result = live.clone().state().map(encode);
         if let Ok(state) = &result {
             super::live::note(&live, state);
         }
         drop(live);
         drop(own);
-        result.map(Some)
+        result.map(|state| Some(WindowResult { state, edits }))
     })
     .await
     .map_err(|e| e.to_string())?

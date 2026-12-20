@@ -19,7 +19,9 @@ pub struct LinkSpec {
     /// A plugin from outside (`kind` "vst3"); see `external/`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external: Option<PluginRef>,
-    /// The outside plugin's own state, Base64 (empty: its defaults).
+    /// The outside plugin's own state, Base64 (empty: its defaults). Its `params` are the
+    /// plugin's own parameters by `ParamID` (normalized 0 to 1) that scenes change; they are set
+    /// over the state, so scenes switch them without loading.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub state: String,
     /// Names the link while it runs, so that the plugin's window can be opened.
@@ -69,6 +71,20 @@ pub struct Chain {
 pub struct LinkState {
     pub bypass: bool,
     pub values: Vec<f64>,
+    /// An outside plugin's parameters that scenes change: `ParamID` and normalized value.
+    pub external: Vec<(u32, f64)>,
+}
+
+/// An outside plugin's parameters from a link's `params`: keys that are `ParamID`s, values
+/// held to 0 to 1.
+pub fn external_params(params: &BTreeMap<String, f64>) -> Vec<(u32, f64)> {
+    params
+        .iter()
+        .filter_map(|(id, &value)| {
+            let id = id.parse::<u32>().ok()?;
+            value.is_finite().then_some((id, value.clamp(0.0, 1.0)))
+        })
+        .collect()
 }
 
 /// Every link's switch and values, and the level: what a scene changes in a chain.
@@ -121,6 +137,7 @@ impl ChainSpec {
                     return Ok(LinkState {
                         bypass: link.bypass,
                         values: Vec::new(),
+                        external: external_params(&link.params),
                     });
                 }
                 let params = builtin::params(&link.kind).ok_or_else(|| unknown(&link.kind))?;
@@ -132,6 +149,7 @@ impl ChainSpec {
                             info.clamp(link.params.get(info.id).copied().unwrap_or(info.default))
                         })
                         .collect(),
+                    external: Vec::new(),
                 })
             })
             .collect::<Result<_, String>>()?;
@@ -152,7 +170,12 @@ impl Chain {
         let mut links = Vec::with_capacity(spec.links.len());
         for link in &spec.links {
             if let Some(outside) = &link.external {
-                let mut plugin = external::create(outside, &link.state, &link.id);
+                let mut plugin = external::create(
+                    outside,
+                    &link.state,
+                    &link.id,
+                    &external_params(&link.params),
+                );
                 if let Err(error) = plugin.activate(rate) {
                     eprintln!("[fx] plugin {} skipped: {error}", outside.name);
                     plugin = Box::new(external::Missing);
@@ -200,6 +223,9 @@ impl Chain {
             return;
         }
         for (link, want) in self.links.iter_mut().zip(&state.links) {
+            for &(id, value) in &want.external {
+                link.plugin.set_external(id, value);
+            }
             for (info, &value) in link.plugin.params().iter().zip(&want.values) {
                 if link.plugin.param(info.id) != Some(value) {
                     link.plugin.set_param(info.id, value);

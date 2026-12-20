@@ -88,6 +88,7 @@ import {
   freePlace,
   guitarBank,
   insertInScenes,
+  keepWindowEdits,
   moveInScenes,
   movePlace,
   PLACES,
@@ -264,6 +265,19 @@ export function SoundTool({
   /** What is shown and heard: the chain in the chosen scene. */
   const chain = applyScene(base, scenes, scene);
   const dirty = !!drafts[role] || !!ownScenes;
+  type Shown = { base: ChainSpec; scenes: Scene[] | undefined };
+  /** The chain and scenes of each part as they are now, for answers that come later. */
+  const latest = useRef({} as Record<Role, Shown>);
+  useLayoutEffect(() => {
+    for (const r of ROLES) {
+      const stored = shownPreset(fx.presets, r, presetId[r]);
+      const own = sceneDrafts[r];
+      latest.current[r] = {
+        base: drafts[r] ?? stored?.chain ?? empty,
+        scenes: own ? own.scenes : stored?.scenes,
+      };
+    }
+  });
 
   // While this page is open the practice room hears the chain shown here (saved or not); the
   // preset of the song or loop holds again only when the page is left. Saving keeps it.
@@ -609,6 +623,7 @@ export function SoundTool({
       else if (param)
         parts.push(`${nativeText(param.name)} ${formatValue(param, shown?.params?.[id] ?? param.default)}`);
     }
+    if (shown?.external && own.params.length) parts.push(t('{n} plugin values', { n: own.params.length }));
     return parts.length > 2 ? `${parts.slice(0, 2).join(' · ')} …` : parts.join(' · ');
   };
   const select = (index: number) => {
@@ -655,21 +670,21 @@ export function SoundTool({
     const id = shown?.id;
     if (!shown?.external || !id) return;
     const forRole = role;
-    const before = base;
+    const forScene = scene;
     setWindows((open) => [...open, id]);
     setError('');
     try {
-      const state = await openPluginWindow(shown);
-      if (state === null) return;
+      const result = await openPluginWindow(shown, chain.links[index]?.params);
+      if (result === null) return;
       if (preset && presetId[forRole] !== preset.id) setPresetId((old) => ({ ...old, [forRole]: preset.id }));
-      setDrafts((old) => {
-        const now = old[forRole] ?? before;
-        if (!now.links.some((l) => l.id === id)) return old;
-        return {
-          ...old,
-          [forRole]: { ...now, links: now.links.map((l) => (l.id === id ? { ...l, state } : l)) },
-        };
-      });
+      // What is shown now: the window may have stayed open while other things changed.
+      const now = latest.current[forRole];
+      const at = now.base.links.findIndex((l) => l.id === id);
+      if (at < 0) return;
+      const kept = keepWindowEdits(now.base, now.scenes, forScene, at, result.state, result.edits);
+      setDrafts((old) => ({ ...old, [forRole]: kept.chain }));
+      if (kept.scenes !== now.scenes)
+        setSceneDrafts((old) => ({ ...old, [forRole]: { scenes: kept.scenes } }));
     } catch (e) {
       setError(String(e));
     } finally {
@@ -702,6 +717,14 @@ export function SoundTool({
       onChange={(patch) => changeLink(chosen, patch)}
       own={sceneChanges(scenes, scene, chosen).params}
       onReset={(id) => setScenes(resetInScene(scenes, scene, chosen, id))}
+      onResetAll={() =>
+        setScenes(
+          sceneChanges(scenes, scene, chosen).params.reduce(
+            (left, id) => resetInScene(left, scene, chosen, id),
+            scenes,
+          ),
+        )
+      }
       onMove={(by) => move(chosen, by)}
       onRemove={() => {
         change({ ...base, links: base.links.filter((_, i) => i !== chosen) });
@@ -1763,6 +1786,7 @@ function LinkEditor({
   onChange,
   own,
   onReset,
+  onResetAll,
   onMove,
   onRemove,
   onChooseFile,
@@ -1791,6 +1815,8 @@ function LinkEditor({
   /** Values the chosen scene changes (shown with a dot and a way back). */
   own: string[];
   onReset: (id: string) => void;
+  /** Takes all the chosen scene's own values of this block back to the preset's. */
+  onResetAll: () => void;
   onMove: (by: number) => void;
   onRemove: () => void;
   onChooseFile: (slot: string) => void;
@@ -1873,11 +1899,24 @@ function LinkEditor({
               <button className="button light" disabled={windowOpen} onClick={onWindow}>
                 <ExternalLink size={14} /> {windowOpen ? t('Plugin window is open') : t('Open plugin window')}
               </button>
-              <p className="muted">
-                {t(
-                  'The plugin is set in its own window. What you change there is heard at once and kept in the chain when the window closes.',
-                )}
-              </p>
+              {scene < 2 ? (
+                <p className="muted">
+                  {t(
+                    'The plugin is set in its own window. What you change there is heard at once and kept in the chain when the window closes.',
+                  )}
+                </p>
+              ) : (
+                <p className="muted">
+                  {own.length
+                    ? t('This scene sets {n} plugin values of its own.', { n: own.length })
+                    : t('Values turned in the window now apply to this scene only.')}{' '}
+                  {own.length > 0 && (
+                    <button className="button subtle small" onClick={onResetAll}>
+                      {t('Use the preset’s values')}
+                    </button>
+                  )}
+                </p>
+              )}
             </>
           )}
         </div>

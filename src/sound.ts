@@ -386,15 +386,24 @@ export function pluginFormat(plugin: PluginRef): string {
 export function newPluginLink(plugin: PluginRef): LinkSpec {
   return { kind: plugin.format === 'au' ? 'au' : 'vst3', external: plugin, id: crypto.randomUUID() };
 }
+/** What was changed in a plugin's window: its new state and the values turned there. */
+export type PluginWindowResult = {
+  state: string;
+  edits: { id: number; value: number; before: number }[];
+};
 /**
- * Opens the plugin's own window; answers when it closes, with the new state when something
- * was changed there.
+ * Opens the plugin's own window, showing `params` (the values the shown scene sets); answers
+ * when it closes, with what was changed there.
  */
-export function openPluginWindow(link: LinkSpec): Promise<string | null> {
-  return invoke<string | null>('fx_plugin_window', {
+export function openPluginWindow(
+  link: LinkSpec,
+  params?: Record<string, number>,
+): Promise<PluginWindowResult | null> {
+  return invoke<PluginWindowResult | null>('fx_plugin_window', {
     id: link.id ?? '',
     plugin: link.external,
     state: link.state ?? null,
+    params: params ?? null,
   });
 }
 

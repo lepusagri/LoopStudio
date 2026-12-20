@@ -374,6 +374,9 @@ pub struct ComponentHandler {
     pub edits: Mutex<rtrb::Producer<(ParamID, ParamValue)>>,
     /// Something was changed since the last look at the state.
     pub dirty: AtomicBool,
+    /// The parameters turned in the window since the last look, with their last values (for
+    /// scenes, which keep single parameters instead of a state).
+    pub touched: Mutex<Vec<(ParamID, ParamValue)>>,
 }
 
 impl Class for ComponentHandler {
@@ -387,6 +390,12 @@ impl IComponentHandlerTrait for ComponentHandler {
 
     unsafe fn performEdit(&self, id: ParamID, value: ParamValue) -> tresult {
         self.dirty.store(true, Ordering::Relaxed);
+        if let Ok(mut touched) = self.touched.lock() {
+            match touched.iter_mut().find(|(i, _)| *i == id) {
+                Some(entry) => entry.1 = value,
+                None => touched.push((id, value)),
+            }
+        }
         if let Ok(mut edits) = self.edits.lock() {
             // A full queue drops the edit; the next one of the same knob carries its value.
             let _ = edits.push((id, value));

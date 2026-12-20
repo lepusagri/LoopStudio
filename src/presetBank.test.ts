@@ -7,6 +7,7 @@ import {
   freePlace,
   insertInScenes,
   guitarBank,
+  keepWindowEdits,
   movePlace,
   moveInScenes,
   normalizeScenes,
@@ -129,4 +130,33 @@ it('moves scene changes along when a link goes in before them', () => {
     { params: { mix: 50 } },
   ]);
   expect(insertInScenes(scenes, 3)).toEqual(scenes);
+});
+
+it('keeps what a plugin window turned in the scene, and the value from before in the preset', () => {
+  const plugin: ChainSpec = { links: [{ kind: 'gain' }, { kind: 'vst3', id: 'amp', state: 'old' }] };
+  const edits = [{ id: 3, value: 0.75, before: 0.25 }];
+  const lead = keepWindowEdits(plugin, undefined, 2, 1, 'new', edits);
+  expect(lead.chain.links[1]).toEqual({ kind: 'vst3', id: 'amp', state: 'old', params: { '3': 0.25 } });
+  expect(lead.scenes?.[1]?.links?.[1]).toEqual({ params: { '3': 0.75 } });
+  expect(applyScene(lead.chain, lead.scenes, 2).links[1].params).toEqual({ '3': 0.75 });
+  expect(applyScene(lead.chain, lead.scenes, 1).links[1].params).toEqual({ '3': 0.25 });
+
+  // Turned back to the preset's value: no change of the scene any more.
+  const back = keepWindowEdits(lead.chain, lead.scenes, 2, 1, 'new', [{ id: 3, value: 0.25, before: 0.75 }]);
+  expect(back.chain.links[1].params).toEqual({ '3': 0.25 });
+  expect(sceneChanges(back.scenes, 2, 1).params).toEqual([]);
+});
+
+it('puts what a plugin window changed in scene 1 into the preset', () => {
+  const plugin: ChainSpec = { links: [{ kind: 'vst3', id: 'amp', state: 'old', params: { '3': 0.25 } }] };
+  const scenes = [{}, { links: [{ params: { '3': 0.75 } }] }];
+  const edits = [
+    { id: 3, value: 0.5, before: 0.25 },
+    { id: 4, value: 0.1, before: 0.2 },
+  ];
+  const kept = keepWindowEdits(plugin, scenes, 1, 0, 'new', edits);
+  expect(kept.chain.links[0]).toEqual({ kind: 'vst3', id: 'amp', state: 'new', params: { '3': 0.5 } });
+  expect(kept.scenes).toBe(scenes);
+  // A plugin preset chosen in scene 2 (nothing turned) is the preset's too.
+  expect(keepWindowEdits(plugin, scenes, 2, 0, 'other', []).chain.links[0].state).toBe('other');
 });
