@@ -105,6 +105,8 @@
   flex-shrink: 0;
   width: 10px;
   height: 10px;
+  align-self: center;
+  margin: 0;
   border-radius: 50%;
   background: var(--loop-color);
 }
