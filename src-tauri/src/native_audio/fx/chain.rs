@@ -90,13 +90,23 @@ impl ChainSpec {
     /// Whether `other` has the same links with the same files: then a chain built from one
     /// becomes the other by switches and values alone, without loading anything.
     pub fn same_structure(&self, other: &ChainSpec) -> bool {
+        self.same_structure_where(other, |a, b| a.state == b.state)
+    }
+
+    /// [`Self::same_structure`], with `same_state` deciding whether outside plugins' states
+    /// count as the same.
+    pub fn same_structure_where(
+        &self,
+        other: &ChainSpec,
+        same_state: impl Fn(&LinkSpec, &LinkSpec) -> bool,
+    ) -> bool {
         self.links.len() == other.links.len()
             && self.links.iter().zip(&other.links).all(|(a, b)| {
                 a.kind == b.kind
                     && a.files == b.files
                     && a.external == b.external
-                    && a.state == b.state
                     && a.id == b.id
+                    && same_state(a, b)
             })
     }
 
@@ -211,6 +221,13 @@ impl Chain {
 
     pub fn is_empty(&self) -> bool {
         self.links.iter().all(|link| link.bypass)
+    }
+
+    /// Tells the links that the chain now runs in a slot (see [`Plugin::placed`]).
+    pub fn placed(&self) {
+        for link in &self.links {
+            link.plugin.placed();
+        }
     }
 
     /// Forgets tails and envelopes.

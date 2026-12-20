@@ -425,9 +425,18 @@ fn handover(now: &mut Vec<Option<ChainSpec>>, part: Part, rate: u32) -> Result<H
     })
 }
 
-/// Whether a slot running `now` gets to `wanted` by switches and values alone.
+/// Whether a slot running `now` gets to `wanted` by switches and values alone. An outside
+/// plugin whose new state was read from the running instance itself (saving a preset after
+/// changing the plugin) keeps that instance: making a new one and freeing the old crashed
+/// plugins on the Mac (issue #19) and is slow.
 fn adjustable(now: &Option<ChainSpec>, wanted: &Option<ChainSpec>) -> bool {
-    matches!((now, wanted), (Some(now), Some(wanted)) if now.same_structure(wanted))
+    let (Some(now), Some(wanted)) = (now, wanted) else {
+        return false;
+    };
+    now.same_structure_where(wanted, |a, b| {
+        a.state == b.state
+            || (a.external.is_some() && super::fx::external::state_held(&b.id, &b.state))
+    })
 }
 
 /// Builds what is to be kept ready at `rate`, in the background.

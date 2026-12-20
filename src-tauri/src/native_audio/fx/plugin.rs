@@ -66,6 +66,9 @@ pub trait Plugin: Send {
     fn reset(&mut self);
     /// Processes one block in place. `left` and `right` have the same length.
     fn process(&mut self, left: &mut [f32], right: &mut [f32]);
+    /// Its chain was put into a slot of the callback (it is heard, not only kept ready).
+    /// Called in the callback: no locks, no allocation.
+    fn placed(&self) {}
 }
 
 /// Decibels to a factor.

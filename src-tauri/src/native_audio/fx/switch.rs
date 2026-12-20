@@ -38,6 +38,9 @@ pub struct FxSlot {
 
 impl From<Option<Chain>> for FxSlot {
     fn from(chain: Option<Chain>) -> Self {
+        if let Some(chain) = &chain {
+            chain.placed();
+        }
         Self { chain, fade: None }
     }
 }
@@ -104,6 +107,9 @@ impl FxSlot {
     pub fn switch(&mut self, chain: Option<Chain>, len: usize, trash: &mut Vec<Chain>) {
         if let Some(fade) = self.fade.take() {
             trash.extend(fade.from);
+        }
+        if let Some(chain) = &chain {
+            chain.placed();
         }
         let from = std::mem::replace(&mut self.chain, chain);
         if from.is_none() && self.chain.is_none() {

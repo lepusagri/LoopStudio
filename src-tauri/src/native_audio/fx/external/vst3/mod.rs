@@ -262,6 +262,8 @@ pub struct Instance {
     pub last_process: AtomicU64,
     /// The plugin window is open.
     pub editing: AtomicBool,
+    /// Its chain runs in a slot of the callback.
+    placed: AtomicBool,
     _module: Arc<Module>,
 }
 
@@ -460,6 +462,7 @@ fn create_instance(
                 }),
                 last_process: AtomicU64::new(0),
                 editing: AtomicBool::new(false),
+                placed: AtomicBool::new(false),
                 _module: module,
             },
             consumer,
@@ -703,6 +706,10 @@ impl Plugin for Vst3Plugin {
         "vst3"
     }
 
+    fn placed(&self) {
+        self.instance.placed.store(true, Ordering::Relaxed);
+    }
+
     /// A plugin always gets and gives both sides (a mono one gets them mixed).
     fn stereo(&self) -> bool {
         true
@@ -801,6 +808,10 @@ impl Live for Instance {
 
     fn last_process(&self) -> u64 {
         self.last_process.load(Ordering::Relaxed)
+    }
+
+    fn in_slot(&self) -> bool {
+        self.placed.load(Ordering::Relaxed)
     }
 
     fn state(self: Arc<Self>) -> Result<Vec<u8>, String> {

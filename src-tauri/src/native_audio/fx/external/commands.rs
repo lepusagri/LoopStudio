@@ -58,7 +58,9 @@ pub async fn fx_plugin_state(id: String) -> Result<Option<String>, String> {
         let Some(instance) = super::live::find(&id) else {
             return Ok(None);
         };
-        instance.state().map(|s| Some(encode(s)))
+        let state = encode(instance.clone().state()?);
+        super::live::note(&instance, &state);
+        Ok(Some(state))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -118,9 +120,13 @@ pub async fn fx_plugin_window(
         if !live.take_dirty() {
             return Ok(None);
         }
-        let result = live.state().map(|s| Some(encode(s)));
+        let result = live.clone().state().map(encode);
+        if let Ok(state) = &result {
+            super::live::note(&live, state);
+        }
+        drop(live);
         drop(own);
-        result
+        result.map(Some)
     })
     .await
     .map_err(|e| e.to_string())?

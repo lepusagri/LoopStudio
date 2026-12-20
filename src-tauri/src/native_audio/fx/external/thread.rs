@@ -142,6 +142,13 @@ mod main_queue {
             context: *mut c_void,
             work: extern "C" fn(*mut c_void),
         );
+        fn dispatch_time(when: u64, delta: i64) -> u64;
+        fn dispatch_after_f(
+            when: u64,
+            queue: *const DispatchQueue,
+            context: *mut c_void,
+            work: extern "C" fn(*mut c_void),
+        );
         fn pthread_main_np() -> i32;
     }
 
@@ -153,6 +160,25 @@ mod main_queue {
     pub(super) fn post_task(task: impl FnOnce() + Send + 'static) {
         let task: Box<Task> = Box::new(Box::new(task));
         unsafe { dispatch_async_f(&_dispatch_main_q, Box::into_raw(task) as *mut c_void, run) };
+    }
+
+    /// Queues `task` on the main thread once `delay` has passed.
+    pub(super) fn post_task_later(
+        delay: std::time::Duration,
+        task: impl FnOnce() + Send + 'static,
+    ) {
+        let task: Box<Task> = Box::new(Box::new(task));
+        let nanos = i64::try_from(delay.as_nanos()).unwrap_or(i64::MAX);
+        unsafe {
+            // 0 is DISPATCH_TIME_NOW.
+            let when = dispatch_time(0, nanos);
+            dispatch_after_f(
+                when,
+                &_dispatch_main_q,
+                Box::into_raw(task) as *mut c_void,
+                run,
+            );
+        }
     }
 
     pub(super) fn here() -> bool {
@@ -176,6 +202,13 @@ use main_queue::{here, post_task, wait};
 /// Queues `task` on the host thread without waiting.
 pub fn post(task: impl FnOnce() + Send + 'static) {
     post_task(task);
+}
+
+/// Queues `task` on the host thread (the main thread) once `delay` has passed, without waiting.
+/// Lets a plugin finish the messages it queued on the main run loop before it goes away.
+#[cfg(target_os = "macos")]
+pub fn post_later(delay: std::time::Duration, task: impl FnOnce() + Send + 'static) {
+    main_queue::post_task_later(delay, task);
 }
 
 /// Runs `task` on the host thread and waits for its result (at once when called there).

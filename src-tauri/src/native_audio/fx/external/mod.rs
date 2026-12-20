@@ -57,6 +57,8 @@ pub trait Live: Send + Sync {
     fn editing(&self) -> bool;
     /// When it last processed sound ([`now_ms`]).
     fn last_process(&self) -> u64;
+    /// Its chain runs in a slot of the callback (not only kept ready).
+    fn in_slot(&self) -> bool;
     /// Its state, for a preset. Waits for the host thread.
     fn state(self: std::sync::Arc<Self>) -> Result<Vec<u8>, String>;
     /// Something was changed in its window (since the last call).
@@ -161,6 +163,17 @@ pub fn make(plugin: &PluginRef, state: &[u8]) -> Result<Made, String> {
     }
 }
 
+/// Whether the running instances of link `id` hold `state` already (see [`live::holds`]).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn state_held(id: &str, state: &str) -> bool {
+    !id.is_empty() && live::holds(id, state)
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn state_held(_id: &str, _state: &str) -> bool {
+    false
+}
+
 #[cfg(any(target_os = "android", target_os = "ios"))]
 fn load(_plugin: &PluginRef, _state: &str, _id: &str) -> Result<Box<dyn Plugin>, String> {
     Err("not supported here".into())
@@ -174,11 +187,59 @@ pub mod live {
 
     static LIVE: Mutex<Vec<(String, Weak<dyn Live>)>> = Mutex::new(Vec::new());
 
+    /// The state last read from an instance (Base64), by the instance's address.
+    static NOTED: Mutex<Vec<(usize, Weak<dyn Live>, String)>> = Mutex::new(Vec::new());
+
+    fn address(instance: &Arc<dyn Live>) -> usize {
+        Arc::as_ptr(instance) as *const () as usize
+    }
+
     pub fn register(id: &str, instance: &Arc<dyn Live>) {
         if let Ok(mut live) = LIVE.lock() {
             live.retain(|(_, w)| w.strong_count() > 0);
             live.push((id.to_string(), Arc::downgrade(instance)));
         }
+    }
+
+    /// Notes that `state` was just read from `instance` (for a preset or a changed window).
+    pub fn note(instance: &Arc<dyn Live>, state: &str) {
+        let at = address(instance);
+        if let Ok(mut noted) = NOTED.lock() {
+            noted.retain(|(a, w, _)| w.strong_count() > 0 && *a != at);
+            noted.push((at, Arc::downgrade(instance), state.to_string()));
+        }
+    }
+
+    /// Whether every instance of link `id` that runs in a slot holds `state`, because that is
+    /// what was last read from it. Then a chain asking for `state` can keep those instances
+    /// instead of making new ones (saving a preset after changing the plugin). Instances only
+    /// kept ready do not count; none in a slot: false.
+    pub fn holds(id: &str, state: &str) -> bool {
+        let heard: Vec<Arc<dyn Live>> = {
+            let Ok(live) = LIVE.lock() else {
+                return false;
+            };
+            live.iter()
+                .filter(|(i, _)| i == id)
+                .filter_map(|(_, w)| w.upgrade())
+                .filter(|i| i.in_slot())
+                .collect()
+        };
+        let all = match NOTED.lock() {
+            Ok(noted) => {
+                !heard.is_empty()
+                    && heard.iter().all(|i| {
+                        let at = address(i);
+                        noted
+                            .iter()
+                            .any(|(a, w, s)| *a == at && w.strong_count() > 0 && s == state)
+                    })
+            }
+            Err(_) => false,
+        };
+        // Let go of outside the locks: freeing a plugin goes through the host thread.
+        drop(heard);
+        all
     }
 
     /// The instance of link `id` that is heard: of several (a chain kept ready, one fading

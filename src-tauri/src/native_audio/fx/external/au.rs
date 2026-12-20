@@ -270,15 +270,28 @@ pub struct AuInstance {
     last_process: AtomicU64,
     editing: AtomicBool,
     dirty: AtomicBool,
+    /// Its chain runs in a slot of the callback.
+    placed: AtomicBool,
     /// The open window and the state when it opened (host thread).
     window: Mutex<Option<(usize, Vec<u8>)>>,
 }
 
+/// How long a unit lives on after its last user let go of it. JUCE plugins (Neural DSP and
+/// others) queue messages on the main run loop, e.g. from their last audio block or their
+/// window; disposing the unit at once let such a message hit a deleted object (crash on the main
+/// thread in the plugin, issue #19). Uninitialised at once, disposed after this.
+const DISPOSE_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
+
 impl Drop for AuInstance {
     fn drop(&mut self) {
         let unit = self.unit;
+        let name = self.name.clone();
+        super::vst3::log(&format!("au free {name} (disposed in {DISPOSE_DELAY:?})"));
         thread::post(move || unsafe {
             AudioUnitUninitialize(unit as AudioUnit);
+        });
+        thread::post_later(DISPOSE_DELAY, move || unsafe {
+            super::vst3::log(&format!("au dispose {name}"));
             AudioComponentInstanceDispose(unit as AudioUnit);
         });
     }
@@ -423,6 +436,10 @@ impl Live for AuInstance {
         self.last_process.load(Ordering::Relaxed)
     }
 
+    fn in_slot(&self) -> bool {
+        self.placed.load(Ordering::Relaxed)
+    }
+
     fn state(self: Arc<Self>) -> Result<Vec<u8>, String> {
         thread::call(move || unsafe { read_state(self.unit as AudioUnit) })?
     }
@@ -564,6 +581,7 @@ impl AuPlugin {
                 last_process: AtomicU64::new(0),
                 editing: AtomicBool::new(false),
                 dirty: AtomicBool::new(false),
+                placed: AtomicBool::new(false),
                 window: Mutex::new(None),
             }),
             feed,
@@ -654,6 +672,10 @@ impl Drop for AuPlugin {
 }
 
 impl Plugin for AuPlugin {
+    fn placed(&self) {
+        self.instance.placed.store(true, Ordering::Relaxed);
+    }
+
     fn kind(&self) -> &'static str {
         "au"
     }
