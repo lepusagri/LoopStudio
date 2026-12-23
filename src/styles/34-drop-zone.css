@@ -1,0 +1,40 @@
+/* A marked place to drop files on (DropZone.tsx). */
+.drop-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 14px 16px;
+  border: 2px dashed var(--border-strong);
+  border-radius: 12px;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+.drop-zone-hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.drop-zone-hint small {
+  color: var(--muted);
+}
+.drop-zone.ready {
+  border-color: var(--lime);
+  background: color-mix(in srgb, var(--lime) 8%, transparent);
+}
+.drop-zone.ready .drop-zone-hint {
+  color: var(--lime);
+  font-weight: 600;
+}
+.drop-zone.over {
+  border-style: solid;
+  background: color-mix(in srgb, var(--lime) 20%, transparent);
+}
+.drop-zone-problem {
+  flex-basis: 100%;
+  color: var(--danger, #ff8f6b);
+}

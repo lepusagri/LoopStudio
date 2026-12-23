@@ -611,9 +611,15 @@ Kette. **Gedrückt halten: gespeicherten Stand hören** vergleicht mit dem gespe
   auf und merken sich nur, was sie ändern (z. B. Szene 2 = mit Delay, Szene 3 = Lead mit mehr
   Gain). Umschalten zwischen Szenen geht lückenlos.
 
-Unter **Bibliothek** importierst du Amp-Modelle und Impulsantworten (auch mehrere auf einmal).
-Amp-Modelle gehen auch als **ZIP-Datei**: LoopStudio übernimmt alle `.nam`-Dateien darin, auch aus
-Unterordnern; was schon in der Bibliothek ist, kommt nicht doppelt hinein. Presets verweisen darauf. Ist ein PC-Heimdienst gekoppelt, gleichen sich Presets und Bibliothek mit
+Unter **Bibliothek** liegen Amp-Modelle (`.nam`) und Impulsantworten (`.wav`); Presets verweisen
+darauf. Zum Importieren wählst du Dateien aus oder ziehst sie am PC und Mac auf die gestrichelte
+Fläche, auch als ganze **ZIP-Datei** mit Unterordnern. Vor dem Übernehmen legst du die **Rubrik**
+fest, einmal für alle und bei Ausnahmen einzeln: **Pedal**, **Amp-Head**, **Amp + Cab** oder
+**Cabinet**. Die Angaben in den Dateien stimmen oft nicht, deshalb ist die Vorauswahl nur ein
+Vorschlag. Mit **+** kommt eine Datei in die Kette, ein Pedal vor den Amp. Enthält ein Amp-Modell
+schon eine Box (**Amp + Cab**), schaltet LoopStudio den Box-Block dahinter aus.
+
+Ist ein PC-Heimdienst gekoppelt, gleichen sich Presets und Bibliothek mit
 dem PC ab.
 
 ### Klang pro Loop

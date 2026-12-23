@@ -41,7 +41,6 @@ import {
   ampSlot,
   deletePreset,
   foundPlugins,
-  importPackToLibrary,
   importToLibrary,
   linkName,
   loadPlugins,
@@ -61,7 +60,6 @@ import {
   newLink,
   pitchSummary,
   previewChain,
-  removeFromLibrary,
   roleName,
   savePreset,
   shiftLabel,
@@ -106,7 +104,9 @@ import {
 } from './presetBank';
 import { mobileApp } from './platform';
 import { usePhoneLayout } from './PhoneUi';
-import { pickAndStageMany } from './stageMedia';
+import { pickAndStage } from './stageMedia';
+import { LibraryOptions, SoundLibrary } from './SoundLibrary';
+import { cabinetSwitch, doubleCabinet, placeInChain } from './libraryChain';
 import { t } from './i18n';
 
 const empty: ChainSpec = { links: [], levelDb: 0 };
@@ -194,6 +194,7 @@ export type SongSound = {
 export function SoundTool({
   active,
   view,
+  onChains,
   monitor,
   onMonitor,
   onInputs,
@@ -201,6 +202,8 @@ export function SoundTool({
 }: {
   active: boolean;
   view: 'chains' | 'library';
+  /** Shows the chains, after a library file was put into one. */
+  onChains: () => void;
   /** Which roles are heard live; with `onMonitor` the page can switch it. */
   monitor?: Partial<Record<Role, boolean>>;
   onMonitor?: (role: Role) => void;
@@ -353,19 +356,23 @@ export function SoundTool({
   /** In scenes 2 to 8 a switch or value changes the scene; files and all else the preset. */
   const changeLink = (index: number, patch: Partial<LinkSpec>) => {
     if (scene > 1 && !patch.files && !patch.kind && patch.state === undefined) {
-      setScenes(
-        editScene(
-          base,
-          scenes,
-          scene,
-          index,
-          { bypass: patch.bypass, params: patch.params },
-          defaultsOf(index),
-        ),
+      let next = editScene(
+        base,
+        scenes,
+        scene,
+        index,
+        { bypass: patch.bypass, params: patch.params },
+        defaultsOf(index),
       );
+      const cabinet = cabinetSwitch(chain.links, applyScene(base, next, scene).links, index, fx.library);
+      if (cabinet) next = editScene(base, next, scene, cabinet.index, { bypass: cabinet.bypass });
+      setScenes(next);
       return;
     }
-    change({ ...base, links: base.links.map((link, i) => (i === index ? { ...link, ...patch } : link)) });
+    const links = base.links.map((link, i) => (i === index ? { ...link, ...patch } : link));
+    const cabinet = cabinetSwitch(base.links, links, index, fx.library);
+    if (cabinet) links[cabinet.index] = { ...links[cabinet.index], bypass: cabinet.bypass };
+    change({ ...base, links });
   };
   const moveTo = (from: number, to: number) => {
     if (from === to) return;
@@ -425,63 +432,51 @@ export function SoundTool({
     run(async () => {
       for (const changed of movePlace(fx.presets, target, to)) await savePreset(changed);
     });
-  /** Files for the library: the system dialog, on phones and tablets the web view's chooser. */
-  async function pickLibraryFiles(
-    kind: LibraryKind,
-    multiple: boolean,
-  ): Promise<{ path: string; name?: string }[]> {
-    if (mobileApp) return pickAndStageMany(kind === 'ir' ? '.wav,audio/wav,audio/x-wav' : '', multiple);
-    const picked = await open({
-      multiple,
-      filters: [
-        kind === 'model'
-          ? { name: t('Amp model'), extensions: multiple ? ['nam', 'zip'] : ['nam'] }
-          : { name: t('Impulse response'), extensions: ['wav'] },
-      ],
-    });
-    const paths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
-    return paths.map((path) => ({ path }));
-  }
   /**
-   * Chooses files without locking the page: a chooser that never reports back (iOS after a
-   * cancel) must not leave the buttons disabled. Only the import itself counts as busy.
+   * Chooses a library file: the system dialog, on phones and tablets the web view's chooser. The
+   * page is not locked meanwhile: a chooser that never reports back (iOS after a cancel) must not
+   * leave the buttons disabled. Only the import itself counts as busy.
    */
-  async function pickFiles(kind: LibraryKind, multiple: boolean) {
+  async function pickFile(kind: LibraryKind): Promise<{ path: string; name?: string } | null> {
     setError('');
     try {
-      return await pickLibraryFiles(kind, multiple);
+      if (mobileApp) return await pickAndStage(kind === 'ir' ? '.wav,audio/wav,audio/x-wav' : '');
+      const path = await open({
+        multiple: false,
+        filters: [
+          kind === 'model'
+            ? { name: t('Amp model'), extensions: ['nam'] }
+            : { name: t('Impulse response'), extensions: ['wav'] },
+        ],
+      });
+      return path === null ? null : { path };
     } catch (e) {
       setError(String(e));
-      return [];
+      return null;
     }
   }
   const chooseFile = async (index: number, slot: string, kind: LibraryKind) => {
-    const [picked] = await pickFiles(kind, false);
+    const picked = await pickFile(kind);
     if (!picked) return;
     await run(async () => {
       const item = await importToLibrary(picked.path, kind, picked.name);
       changeLink(index, { files: { ...chain.links[index].files, [slot]: item.file } });
     });
   };
-  /**
-   * Imports every chosen file, from a ZIP file all of its kind; one that cannot be read does not
-   * stop the others.
-   */
-  const importOnly = async (kind: LibraryKind) => {
-    const chosen = await pickFiles(kind, true);
-    if (!chosen.length) return;
-    await run(async () => {
-      const failed: string[] = [];
-      for (const picked of chosen) {
-        try {
-          failed.push(...(await importPackToLibrary(picked.path, kind, picked.name)).failed);
-        } catch (e) {
-          const name = picked.name ?? picked.path.split(/[\\/]/).pop() ?? picked.path;
-          failed.push(`${name}: ${String(e)}`);
-        }
-      }
-      if (failed.length) throw new Error(failed.join('\n'));
-    });
+  /** Puts a library file into the chain and shows it there. */
+  const putInChain = (item: LibraryItem) => {
+    if (base.links.length >= 32) {
+      setError(t('A chain holds at most 32 blocks.'));
+      return;
+    }
+    const placed = placeInChain(base.links, fx.infos, item, fx.library);
+    if (!placed) return;
+    change({ ...base, links: placed.links });
+    if (scenes && placed.inserted && placed.at < base.links.length)
+      setScenes(insertInScenes(scenes, placed.at));
+    setSelected(placed.at);
+    setEditorOpen(true);
+    onChains();
   };
 
   const inputLabel = (channel: number) =>
@@ -563,45 +558,7 @@ export function SoundTool({
             {error}
           </p>
         )}
-        {(['model', 'ir'] as const).map((kind) => (
-          <section
-            key={kind}
-            className="instrument-card sound-library"
-            aria-label={kind === 'model' ? t('Amp models') : t('Impulse responses')}
-          >
-            <div className="sound-library-head">
-              <strong>{kind === 'model' ? t('Amp models') : t('Impulse responses')}</strong>
-              <small>
-                {kind === 'model' ? t('NAM captures (.nam, A1 and A2)') : t('Impulse responses as .wav')}
-              </small>
-              <button className="button subtle small" disabled={busy} onClick={() => void importOnly(kind)}>
-                <Upload size={13} />{' '}
-                {kind === 'model' ? t('Import amp models…') : t('Import impulse responses…')}
-              </button>
-            </div>
-            {byKind[kind].length === 0 ? (
-              <small className="muted">{t('No files yet.')}</small>
-            ) : (
-              <ul>
-                {byKind[kind].map((item) => (
-                  <li key={item.id}>
-                    <strong>{item.name}</strong>
-                    <small>{item.detail}</small>
-                    <button
-                      className="icon-button"
-                      disabled={busy}
-                      aria-label={t('Remove “{name}” from the library', { name: item.name })}
-                      title={t('Remove “{name}” from the library', { name: item.name })}
-                      onClick={() => void run(() => removeFromLibrary(item.id))}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        ))}
+        <SoundLibrary library={fx.library} busy={busy} run={run} onUse={(item) => putInChain(item)} />
         <p className="sound-note">
           {t('Amp models and impulse responses are kept in the app; presets point to them.')}
         </p>
@@ -738,6 +695,7 @@ export function SoundTool({
       }}
       onChooseFile={(slot) => void chooseFile(chosen, slot, kindOfSlot(slot))}
       scene={scene}
+      cabinet={doubleCabinet(chain.links, chosen, fx.library)}
       onRemoveAmpModel={(n) => {
         const own = base.links[chosen];
         const files = Object.fromEntries(
@@ -1795,6 +1753,7 @@ function LinkEditor({
   onRemove,
   onChooseFile,
   scene,
+  cabinet,
   onRemoveAmpModel,
   warning,
   windowOpen,
@@ -1828,6 +1787,8 @@ function LinkEditor({
   scene: number;
   /** Takes amp model `n` out of a NAM block. */
   onRemoveAmpModel: (n: number) => void;
+  /** The chosen amp model has a cabinet of its own: whether the cabinet block behind it is on. */
+  cabinet: 'on' | 'off' | null;
 }) {
   const on = !link.bypass;
   const name = link.external?.name ?? nativeText(info?.name ?? link.kind);
@@ -1939,6 +1900,13 @@ function LinkEditor({
           onRemove={onRemoveAmpModel}
         />
       )}
+      {cabinet && (
+        <small className="muted">
+          {cabinet === 'off'
+            ? t('This amp model already has a cabinet, so the cabinet block behind it is off.')
+            : t('This amp model already has a cabinet, but the cabinet block behind it is on: two in a row.')}
+        </small>
+      )}
       {info?.files
         .filter((slot) => link.kind !== 'nam' || !isAmpSlot(slot.id))
         .map((slot) => {
@@ -1960,11 +1928,7 @@ function LinkEditor({
               >
                 <option value="">{kind === 'model' ? t('No amp model') : t('No impulse response')}</option>
                 {path && !item && <option value={path}>{t('Missing file')}</option>}
-                {library[kind].map((i) => (
-                  <option key={i.id} value={i.file}>
-                    {i.name}
-                  </option>
-                ))}
+                <LibraryOptions items={library[kind]} />
               </select>
               <small>{item?.detail ?? ''}</small>
               <button className="button subtle small" disabled={busy} onClick={() => onChooseFile(slot.id)}>
@@ -2141,11 +2105,7 @@ function AmpModels({
               >
                 <option value="">{t('No amp model')}</option>
                 {path && !item && <option value={path}>{t('Missing file')}</option>}
-                {library.map((i) => (
-                  <option key={i.id} value={i.file}>
-                    {i.name}
-                  </option>
-                ))}
+                <LibraryOptions items={library} />
               </select>
             </div>
             <small>{item?.detail ?? ''}</small>

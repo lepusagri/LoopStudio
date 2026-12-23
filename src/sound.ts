@@ -129,7 +129,28 @@ export type Preset = {
   scenes?: Scene[];
 };
 export type LibraryKind = 'model' | 'ir';
-export type LibraryItem = { id: string; name: string; kind: LibraryKind; detail: string; file: string };
+/** Where the user sorted a file: a pedal, an amp without or with its cabinet, a cabinet. */
+export type LibraryCategory = 'pedal' | 'head' | 'rig' | 'cab';
+export type LibraryItem = {
+  id: string;
+  name: string;
+  kind: LibraryKind;
+  detail: string;
+  category: LibraryCategory | null;
+  file: string;
+};
+/** A file that can go into the library: a chosen one, or one inside a chosen ZIP file. */
+export type LibraryCandidate = {
+  path: string;
+  /** Its place in the ZIP file. */
+  entry: number | null;
+  name: string;
+  kind: LibraryKind;
+  category: LibraryCategory | null;
+  known: boolean;
+  /** Too long for an impulse response. */
+  long: boolean;
+};
 /** Preset ids by role and the guitar preset's scene; a missing role falls back to the project's default. */
 export type LoopSound = { guitar?: string; vocals?: string; scene?: number };
 /** Device input (0 = input 1) of each role; null: the role has no input. */
@@ -187,19 +208,21 @@ export async function importToLibrary(path: string, kind: LibraryKind, name?: st
   emit(LIBRARY_CHANGED);
   return item;
 }
-/** Like `importToLibrary`, but a ZIP file brings every file of `kind` in it. */
-export async function importPackToLibrary(
-  path: string,
-  kind: LibraryKind,
-  name?: string,
-): Promise<{ items: LibraryItem[]; failed: string[] }> {
-  const done = await invoke<{ items: LibraryItem[]; failed: string[] }>('fx_library_import_pack', {
-    path,
-    kind,
-    name: name ?? null,
-  });
+/** What the chosen files, ZIP files too, hold for the library; nothing is imported yet. */
+export async function scanForLibrary(
+  files: { path: string; name?: string }[],
+): Promise<{ files: LibraryCandidate[]; failed: string[] }> {
+  return invoke('fx_library_scan', { files });
+}
+/** Imports files of a scan, each into its category; answers with those that could not be used. */
+export async function addToLibrary(files: LibraryCandidate[]): Promise<string[]> {
+  const failed = await invoke<string[]>('fx_library_add', { files });
   emit(LIBRARY_CHANGED);
-  return done;
+  return failed;
+}
+export async function sortInLibrary(id: string, category: LibraryCategory): Promise<void> {
+  await invoke('fx_library_sort', { id, category });
+  emit(LIBRARY_CHANGED);
 }
 export async function removeFromLibrary(id: string): Promise<void> {
   await invoke('fx_library_remove', { id });
