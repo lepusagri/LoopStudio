@@ -1,0 +1,93 @@
+/* A marked place to drop files on (DropZone.tsx). */
+.drop-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 14px 16px;
+  border: 2px dashed var(--border-strong);
+  border-radius: 12px;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+.drop-zone-hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.drop-zone-hint small {
+  color: var(--muted);
+}
+.drop-zone.ready {
+  border-color: var(--lime);
+  background: color-mix(in srgb, var(--lime) 8%, transparent);
+}
+.drop-zone.ready .drop-zone-hint {
+  color: var(--lime);
+  font-weight: 600;
+}
+.drop-zone.over {
+  border-style: solid;
+  background: color-mix(in srgb, var(--lime) 20%, transparent);
+}
+.drop-zone-problem {
+  flex-basis: 100%;
+  color: var(--danger, #ff8f6b);
+}
+.drop-zone.unfit {
+  opacity: 0.6;
+}
+.drop-zone.unfit.over {
+  opacity: 1;
+  border-color: var(--danger, #ff8f6b);
+}
+.drop-zone.unfit.over .drop-zone-hint {
+  color: var(--danger, #ff8f6b);
+}
+.drop-zone.big {
+  min-height: 150px;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: center;
+  text-align: center;
+}
+.drop-zone.big .drop-zone-hint {
+  flex-direction: column;
+  font-size: 15px;
+}
+.drop-zone-label {
+  display: inline-grid;
+}
+.drop-zone-label > span {
+  grid-area: 1 / 1;
+}
+.drop-zone-spare {
+  visibility: hidden;
+}
+.project-home .drop-zone {
+  margin: 14px 0;
+}
+.tool-panel > .drop-zone {
+  margin: 16px 24px;
+}
+/* Around the lyrics field, which brings its own side margins. */
+
+.drop-zone:has(> .lyrics-text) {
+  margin: 0 24px;
+}
+.drop-zone > .lyrics-text,
+.drop-zone > .wizard-lyrics {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.drop-zone > .score-controls {
+  padding: 0;
+}
+/* In the toolbar of the MIDI tracks the zone is one of the controls. */
+.midi-tracks-toolbar .drop-zone {
+  padding: 8px 12px;
+}

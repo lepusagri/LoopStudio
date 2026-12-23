@@ -160,6 +160,10 @@ Ein Projekt fasst eine Aufnahme mit allen Loops, Noten, Songtext und getrennten 
 Jede Aufnahme wird zum Projekt: Öffnest oder ziehst du eine Datei hinein, startet gleich der
 Assistent für ein neues Projekt.
 
+Am PC und Mac zeigen gestrichelte Flächen, wo du Dateien hineinziehen kannst, zum Beispiel in der
+Projektliste, im Assistenten, beim Songtext und bei den MIDI-Spuren. Sobald du eine passende Datei
+über das Fenster ziehst, leuchtet die Fläche auf.
+
 ![Projektübersicht](docs/manual/img/01-projekte.jpg)
 
 ### Neues Projekt (Assistent)

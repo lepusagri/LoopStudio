@@ -10,6 +10,10 @@ import type { JellyfinFetched } from './JellyfinDialog';
 import { SetlistPanel } from './SetlistPanel';
 import type { WizardOpen } from './ProjectWizard';
 import { MasterButton } from './MasterButton';
+import { DropZone } from './DropZone';
+import { canDropFiles, fitsEnding, type DroppedFile } from './fileDrag';
+import { PACK_EXTENSION } from './projectExchange';
+import { MEDIA_EXTENSIONS } from './mediaTypes';
 import { ExportPanel, ImportPanel, choosePack, discardPack, type ChosenPack } from './ExchangePanels';
 import { HomeSyncBar } from './HomeSyncBar';
 
@@ -109,6 +113,15 @@ export function ProjectHome({
       setLocalError(String(e));
     }
   }
+  /** A dropped file: an export is imported, a project opened, a recording becomes a project. */
+  function dropped({ path, name }: DroppedFile) {
+    setLocalError('');
+    if (fitsEnding(name, [PACK_EXTENSION])) {
+      if (importing) discardPack(importing);
+      setImporting({ path, name, staged: false });
+    } else if (fitsEnding(name, ['loopstudio'])) onOpen(path);
+    else onNewProject({ from: { path } });
+  }
   async function chooseImport() {
     try {
       const pack = await choosePack(setCopying);
@@ -168,6 +181,15 @@ export function ProjectHome({
             <Play size={15} /> {t('Try the demo')}
           </button>
         </div>
+        {canDropFiles && (
+          <DropZone
+            accept={[...MEDIA_EXTENSIONS, PACK_EXTENSION, 'loopstudio']}
+            hint={t('Recording: new project · .lspack: import · .loopstudio: open project')}
+            multiple={false}
+            disabled={!!busy || copying}
+            onPaths={([file]) => dropped(file)}
+          />
+        )}
         {!isTauri() && (
           <p className="analysis-hint">
             {t('Project folders are saved in the desktop app. You can try the demo here.')}

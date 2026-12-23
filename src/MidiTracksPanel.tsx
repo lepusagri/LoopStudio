@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type MouseEvent } from 'react';
 import { t } from './i18n';
+import { DropZone } from './DropZone';
 import { formatTime, noteName, type Loop } from './music';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import type { ScoreSync } from './scoreSync';
@@ -149,9 +150,20 @@ export function MidiTracksPanel(props: Props) {
   return (
     <div className="midi-tracks">
       <div className="midi-tracks-toolbar">
-        <button className="button light small" disabled={disabled} onClick={() => fileInput.current?.click()}>
-          {t('Take over a MIDI file …')}
-        </button>
+        <DropZone
+          accept={['mid', 'midi']}
+          multiple={false}
+          disabled={disabled}
+          onFiles={([file]) => void chooseFile(file)}
+        >
+          <button
+            className="button light small"
+            disabled={disabled}
+            onClick={() => fileInput.current?.click()}
+          >
+            {t('Take over a MIDI file …')}
+          </button>
+        </DropZone>
         <button
           className="button subtle small"
           disabled={disabled || !song}

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
 import { invokeBinary } from './stageMedia';
+import { DropZone } from './DropZone';
+import { canDropFiles } from './fileDrag';
 import { listen } from '@tauri-apps/api/event';
 import { save } from '@tauri-apps/plugin-dialog';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
@@ -279,11 +281,6 @@ export function SheetMusicTool({
     if (recognition) void convert(recognition, next, bpm);
   }
 
-  const drop = (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!busy && e.dataTransfer.files.length) void add(e.dataTransfer.files);
-  };
   const unavailable = !status.supported
     ? t('Sheet music recognition needs the desktop app; it is not available on phones and tablets yet.')
     : !isTauri()
@@ -299,16 +296,29 @@ export function SheetMusicTool({
               { script: status.setupScript },
             )
           : '';
+  const chooseButton = (
+    <button className="button subtle" disabled={busy} onClick={() => input.current?.click()}>
+      {pages.length ? t('Add more pages') : t('Choose photo / scan')}
+    </button>
+  );
 
   return (
-    <div onDragOver={(e) => e.preventDefault()} onDrop={drop}>
+    <div>
       <section className="instrument-card tool-panel">
         <div className="instrument-toolbar">
           <strong>{t('Notes from photo / scan')}</strong>
-          <button className="button subtle" disabled={busy} onClick={() => input.current?.click()}>
-            {pages.length ? t('Add more pages') : t('Choose photo / scan')}
-          </button>
+          {!canDropFiles && chooseButton}
         </div>
+        {canDropFiles && (
+          <DropZone
+            big={!pages.length}
+            accept={['pdf', 'png', 'jpg', 'jpeg']}
+            disabled={busy}
+            onFiles={(files) => void add(files)}
+          >
+            {chooseButton}
+          </DropZone>
+        )}
         <input
           hidden
           ref={input}

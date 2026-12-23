@@ -41,6 +41,7 @@ import {
 } from './lyricsAlign';
 import { LrclibSearch } from './LrclibSearch';
 import { readLyricsFile } from './lyricsFile';
+import { DropZone } from './DropZone';
 import { takeStart, type WizardNext } from './wizardStart';
 import { t } from './i18n';
 import { fileAccept } from './platform';
@@ -230,25 +231,27 @@ export function LyricsPanel({
     [tapRef],
   );
 
+  async function loadFile(chosen: File) {
+    if (lyrics.trim() && !window.confirm(t('Replace the current lyrics?'))) return;
+    setNotice('');
+    try {
+      const read = await readLyricsFile(chosen);
+      onLyrics(read.text);
+      setNotice(read.notice);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    }
+  }
   const fileInput = (
     <input
       ref={file}
       type="file"
       hidden
       accept={fileAccept('.lrc,.txt,text/plain')}
-      onChange={async (e) => {
+      onChange={(e) => {
         const chosen = e.target.files?.[0];
         e.target.value = '';
-        if (!chosen) return;
-        if (lyrics.trim() && !window.confirm(t('Replace the current lyrics?'))) return;
-        setNotice('');
-        try {
-          const read = await readLyricsFile(chosen);
-          onLyrics(read.text);
-          setNotice(read.notice);
-        } catch (error) {
-          setNotice(error instanceof Error ? error.message : String(error));
-        }
+        if (chosen) void loadFile(chosen);
       }}
     />
   );
@@ -625,47 +628,56 @@ export function LyricsPanel({
           </button>
         )}
       </div>
-      <textarea
-        className="lyrics-text"
-        rows={8}
-        spellCheck={false}
-        maxLength={MAX_LYRICS_LENGTH}
-        readOnly={!!sync || disabled}
-        value={lyrics}
-        placeholder={t('Paste the lyrics here, one sung line per row. Plain text or LRC with time markers.')}
-        onChange={(e) => onLyrics(e.target.value)}
-      />
-      <div className="score-controls">
-        <button
-          className="button subtle small"
-          disabled={!!sync || disabled}
-          onClick={() => file.current?.click()}
-        >
-          <FileText size={14} /> {t('Load text, LRC or UltraStar file')}
-        </button>
-        <button
-          className="button subtle small"
-          disabled={!!sync || disabled || lrclib}
-          title={t('Find lyrics with sync markers in the free LRCLIB database.')}
-          onClick={() => {
-            setNotice('');
-            setLrclib(true);
-          }}
-        >
-          <Search size={14} /> {t('Search LRCLIB')}
-        </button>
-        <button
-          className="button subtle small"
-          disabled={!!sync || disabled || !summary.synced}
-          onClick={() => {
-            if (window.confirm(t('Remove all sync markers? The text stays.')))
-              onLyrics(serializeLyrics(clearSync(lines), melody));
-          }}
-        >
-          {t('Remove markers')}
-        </button>
-        {fileInput}
-      </div>
+      <DropZone
+        accept={['lrc', 'txt']}
+        multiple={false}
+        disabled={!!sync || disabled}
+        onFiles={([chosen]) => void loadFile(chosen)}
+      >
+        <textarea
+          className="lyrics-text"
+          rows={8}
+          spellCheck={false}
+          maxLength={MAX_LYRICS_LENGTH}
+          readOnly={!!sync || disabled}
+          value={lyrics}
+          placeholder={t(
+            'Paste the lyrics here, one sung line per row. Plain text or LRC with time markers.',
+          )}
+          onChange={(e) => onLyrics(e.target.value)}
+        />
+        <div className="score-controls">
+          <button
+            className="button subtle small"
+            disabled={!!sync || disabled}
+            onClick={() => file.current?.click()}
+          >
+            <FileText size={14} /> {t('Load text, LRC or UltraStar file')}
+          </button>
+          <button
+            className="button subtle small"
+            disabled={!!sync || disabled || lrclib}
+            title={t('Find lyrics with sync markers in the free LRCLIB database.')}
+            onClick={() => {
+              setNotice('');
+              setLrclib(true);
+            }}
+          >
+            <Search size={14} /> {t('Search LRCLIB')}
+          </button>
+          <button
+            className="button subtle small"
+            disabled={!!sync || disabled || !summary.synced}
+            onClick={() => {
+              if (window.confirm(t('Remove all sync markers? The text stays.')))
+                onLyrics(serializeLyrics(clearSync(lines), melody));
+            }}
+          >
+            {t('Remove markers')}
+          </button>
+          {fileInput}
+        </div>
+      </DropZone>
       {lrclibPanel}
       {noticeLine}
       <div className="lyrics-sync">

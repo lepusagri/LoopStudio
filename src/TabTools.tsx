@@ -8,6 +8,7 @@ import { TabStringSelection } from './TabStringSelection';
 import { ScoreStudio, type ScoreDocument, type ScorePlaybackState } from './ScoreStudio';
 import { SheetMusicTool } from './SheetMusicTool';
 import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
+import { DropZone } from './DropZone';
 import { t } from './i18n';
 import { fileAccept, mobileApp } from './platform';
 
@@ -32,6 +33,8 @@ type Clip = { id: string; path: string; time: number };
 type Tool = 'pdf' | 'omr' | 'video' | 'notes';
 // Android: only the sheet music recognition runs inside the app so far.
 const TOOLS: Tool[] = mobileApp ? ['notes'] : ['pdf', 'omr', 'video', 'notes'];
+const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'];
+const VIDEO_EXTENSIONS = ['mp4', 'mkv', 'webm', 'mov', 'm4v'];
 const TOOL_KEY = 'loopstudio.tools.section';
 const full: Crop = { x: 0, y: 0, width: 1, height: 1 };
 export function TabTools({ onImport, active }: { active: boolean; onImport: (doc: ScoreDocument) => void }) {
@@ -132,15 +135,21 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
     try {
       const path = await open({
         multiple: false,
-        filters: [{ name: t('Local video'), extensions: ['mp4', 'mkv', 'webm', 'mov', 'm4v'] }],
+        filters: [{ name: t('Local video'), extensions: VIDEO_EXTENSIONS }],
       });
-      if (typeof path === 'string') {
-        setVideo(await invoke<string>('prepare_tab_video', { source: path }));
-        setTime(0);
-        setDuration(0);
-        setFrame('');
-        setCrop(full);
-      }
+      if (typeof path === 'string') await takeVideo(path);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+  /** A video on this computer, chosen in the dialog or dropped. */
+  async function takeVideo(path: string) {
+    try {
+      setVideo(await invoke<string>('prepare_tab_video', { source: path }));
+      setTime(0);
+      setDuration(0);
+      setFrame('');
+      setCrop(full);
     } catch (e) {
       setError(String(e));
     }
@@ -299,16 +308,7 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
     }
   }
   return (
-    <main
-      className="tab-tools"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const file = e.dataTransfer.files[0];
-        if (file && !busy && (tool === 'pdf' || tool === 'omr')) void load(file);
-      }}
-    >
+    <main className="tab-tools">
       <header className="topbar">
         <div className="breadcrumb">
           {t('Tools')} <span>/</span> <strong>{toolInfo.label}</strong>
@@ -359,13 +359,20 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
                     </span>
                   </div>
                   <div className="score-controls">
-                    <button
-                      className="button subtle"
-                      disabled={busy || !isTauri()}
-                      onClick={() => void chooseVideo()}
+                    <DropZone
+                      accept={VIDEO_EXTENSIONS}
+                      multiple={false}
+                      disabled={busy}
+                      onPaths={([file]) => void takeVideo(file.path)}
                     >
-                      {t('Choose video')}
-                    </button>
+                      <button
+                        className="button subtle"
+                        disabled={busy || !isTauri()}
+                        onClick={() => void chooseVideo()}
+                      >
+                        {t('Choose video')}
+                      </button>
+                    </DropZone>
                     <span className="tool-path">{video || t('Separate video choice for the tab tools')}</span>
                   </div>
                   {video && (
@@ -527,23 +534,19 @@ export function TabTools({ onImport, active }: { active: boolean; onImport: (doc
               <section className="instrument-card tool-panel">
                 <div className="instrument-toolbar">
                   <strong>{engine === 'pdf' ? 'PDF-to-GP5' : 'Guitar Tab OMR'}</strong>
-                  {tool !== 'video' && current && (
-                    <button className="button subtle" disabled={busy} onClick={() => input.current?.click()}>
-                      {engine === 'pdf' ? t('Choose PDF / image') : t('Choose tab image')}
-                    </button>
-                  )}
                 </div>
-                {tool !== 'video' && !current && (
-                  <div className="tool-drop">
-                    <span>
-                      {engine === 'pdf'
-                        ? t('Drag a PDF or screenshot here')
-                        : t('Drag a cleanly cropped tab line here')}
-                    </span>
+                {tool !== 'video' && (
+                  <DropZone
+                    big={!current}
+                    accept={engine === 'pdf' ? ['pdf', ...IMAGE_EXTENSIONS] : IMAGE_EXTENSIONS}
+                    multiple={false}
+                    disabled={busy}
+                    onFiles={([file]) => void load(file)}
+                  >
                     <button className="button subtle" disabled={busy} onClick={() => input.current?.click()}>
                       {engine === 'pdf' ? t('Choose PDF / image') : t('Choose tab image')}
                     </button>
-                  </div>
+                  </DropZone>
                 )}
                 <input
                   hidden

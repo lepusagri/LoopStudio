@@ -21,6 +21,9 @@ import { LrclibSearch } from './LrclibSearch';
 import { MAX_LYRICS_LENGTH, parseLyrics, summarizeLyrics } from './lyrics';
 import { readLyricsFile } from './lyricsFile';
 import { stageMedia } from './stageMedia';
+import { DropZone } from './DropZone';
+import { MEDIA_EXTENSIONS, SCORE_EXTENSIONS } from './mediaTypes';
+import { canDropFiles } from './fileDrag';
 import { fileAccept, mobileApp } from './platform';
 import { t } from './i18n';
 import { HomePairForm, type LinkInfo } from './HomeServicePanel';
@@ -68,20 +71,6 @@ type Props = {
   onClose: () => void;
 };
 
-const MEDIA_EXTENSIONS = [
-  'mp3',
-  'wav',
-  'flac',
-  'ogg',
-  'm4a',
-  'aac',
-  'opus',
-  'mp4',
-  'mkv',
-  'webm',
-  'mov',
-  'm4v',
-];
 const withoutExtension = (name: string) => name.replace(/\.[^.]+$/, '');
 /** The six tracks of the separation, as the mixer names them. */
 const STEM_NAMES = ['Vocals', 'Guitar', 'Bass', 'Drums', 'Piano', 'Other instruments'];
@@ -195,6 +184,15 @@ export function ProjectWizard({
     setName((old) => (!old.trim() || old === autoName ? title : old));
     setAutoName(title);
   }
+  /** A recording on this computer, chosen in the dialog or dropped. */
+  function takeMedia(path: string) {
+    setLocalError('');
+    setSource(path);
+    setSessionKey(undefined);
+    setJellyfin(null);
+    setLocalFile(null);
+    takeName(withoutExtension(path.split(/[\\/]/).pop()!));
+  }
   async function chooseMedia() {
     setLocalError('');
     if (mobileApp) {
@@ -206,12 +204,7 @@ export function ProjectWizard({
         multiple: false,
         filters: [{ name: 'Audio / Video', extensions: MEDIA_EXTENSIONS }],
       });
-      if (typeof path !== 'string') return;
-      setSource(path);
-      setSessionKey(undefined);
-      setJellyfin(null);
-      setLocalFile(null);
-      takeName(withoutExtension(path.split(/[\\/]/).pop()!));
+      if (typeof path === 'string') takeMedia(path);
     } catch (e) {
       setLocalError(String(e));
     }
@@ -271,6 +264,16 @@ export function ProjectWizard({
   /** Lyrics entered here replace the project's; an empty field leaves them as they are. */
   function keepLyrics() {
     if (draft.trim() && draft !== lyrics) onLyrics(draft.slice(0, MAX_LYRICS_LENGTH));
+  }
+  async function loadLyrics(file: File) {
+    if (draft.trim() && !window.confirm(t('Replace the current lyrics?'))) return;
+    try {
+      const read = await readLyricsFile(file);
+      setDraft(read.text);
+      setLyricsNotice(read.notice);
+    } catch (e) {
+      setLyricsNotice(e instanceof Error ? e.message : String(e));
+    }
   }
   async function chooseScore(file: File) {
     setScoreFile({ name: file.name, state: 'loading' });
@@ -474,7 +477,33 @@ export function ProjectWizard({
                   ? t('The recording open in the studio, with its loops, lyrics and notes.')
                   : t('Audio or video. The file is copied into the project; the original stays unchanged.')}
               </p>
-              {!inherit && (
+              {!inherit && canDropFiles && (
+                <>
+                  <DropZone
+                    big
+                    accept={MEDIA_EXTENSIONS}
+                    hint={t('Audio or video, for example .mp3, .wav or .mp4')}
+                    multiple={false}
+                    disabled={working}
+                    onPaths={([file]) => takeMedia(file.path)}
+                  >
+                    <button className="button light" disabled={working} onClick={() => void chooseMedia()}>
+                      <FileAudio size={17} /> {t('Choose file')}
+                    </button>
+                  </DropZone>
+                  <div className="wizard-row">
+                    <button
+                      className="button subtle"
+                      disabled={working}
+                      title={t('Choose a video or song from your Jellyfin server')}
+                      onClick={() => setJellyfinOpen(true)}
+                    >
+                      <Server size={15} /> {t('From Jellyfin')}
+                    </button>
+                  </div>
+                </>
+              )}
+              {!inherit && !canDropFiles && (
                 <div className="wizard-sources">
                   <button className="wizard-source" disabled={working} onClick={() => void chooseMedia()}>
                     <FileAudio size={22} />
@@ -528,38 +557,40 @@ export function ProjectWizard({
                   'Paste the text, load a file or search LRCLIB. Without time markers, LoopStudio can set them.',
                 )}
               </p>
-              <textarea
-                className="wizard-lyrics"
-                aria-label={t('Lyrics')}
-                spellCheck={false}
-                maxLength={MAX_LYRICS_LENGTH}
-                value={draft}
-                placeholder={t(
-                  'Paste the lyrics here, one sung line per row. Plain text or LRC with time markers.',
-                )}
-                onChange={(e) => {
-                  setDraft(e.target.value);
-                  setLyricsNotice('');
-                }}
-              />
-              <div className="wizard-row">
-                <button className="button subtle small" onClick={() => lyricsInput.current?.click()}>
-                  <FileText size={14} /> {t('Load text, LRC or UltraStar file')}
-                </button>
-                <button className="button subtle small" disabled={lrclib} onClick={() => setLrclib(true)}>
-                  <Search size={14} /> {t('Search LRCLIB')}
-                </button>
-                <span className="wizard-hint">
-                  {summary.lines
-                    ? summary.synced
-                      ? t('{synced} of {lines} lines synced', {
-                          synced: summary.synced,
-                          lines: summary.lines,
-                        })
-                      : t('{count} lines', { count: summary.lines })
-                    : ''}
-                </span>
-              </div>
+              <DropZone accept={['lrc', 'txt']} multiple={false} onFiles={([file]) => void loadLyrics(file)}>
+                <textarea
+                  className="wizard-lyrics"
+                  aria-label={t('Lyrics')}
+                  spellCheck={false}
+                  maxLength={MAX_LYRICS_LENGTH}
+                  value={draft}
+                  placeholder={t(
+                    'Paste the lyrics here, one sung line per row. Plain text or LRC with time markers.',
+                  )}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    setLyricsNotice('');
+                  }}
+                />
+                <div className="wizard-row">
+                  <button className="button subtle small" onClick={() => lyricsInput.current?.click()}>
+                    <FileText size={14} /> {t('Load text, LRC or UltraStar file')}
+                  </button>
+                  <button className="button subtle small" disabled={lrclib} onClick={() => setLrclib(true)}>
+                    <Search size={14} /> {t('Search LRCLIB')}
+                  </button>
+                  <span className="wizard-hint">
+                    {summary.lines
+                      ? summary.synced
+                        ? t('{synced} of {lines} lines synced', {
+                            synced: summary.synced,
+                            lines: summary.lines,
+                          })
+                        : t('{count} lines', { count: summary.lines })
+                      : ''}
+                  </span>
+                </div>
+              </DropZone>
               {lrclib && (
                 <LrclibSearch
                   recordingName={recordingName}
@@ -641,6 +672,17 @@ export function ProjectWizard({
                     {t('Choose another file')}
                   </button>
                 </div>
+              ) : canDropFiles ? (
+                <DropZone
+                  big
+                  accept={SCORE_EXTENSIONS}
+                  multiple={false}
+                  onFiles={([file]) => void chooseScore(file)}
+                >
+                  <button className="button light" onClick={() => scoreInput.current?.click()}>
+                    <FileMusic size={17} /> {t('Choose score file')}
+                  </button>
+                </DropZone>
               ) : (
                 <button className="wizard-drop" onClick={() => scoreInput.current?.click()}>
                   <FileMusic size={34} aria-hidden="true" />
@@ -814,18 +856,10 @@ export function ProjectWizard({
         type="file"
         hidden
         accept={fileAccept('.lrc,.txt,text/plain')}
-        onChange={async (event) => {
+        onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
-          if (!file) return;
-          if (draft.trim() && !window.confirm(t('Replace the current lyrics?'))) return;
-          try {
-            const read = await readLyricsFile(file);
-            setDraft(read.text);
-            setLyricsNotice(read.notice);
-          } catch (e) {
-            setLyricsNotice(e instanceof Error ? e.message : String(e));
-          }
+          if (file) void loadLyrics(file);
         }}
       />
       <input

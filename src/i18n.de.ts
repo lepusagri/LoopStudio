@@ -87,8 +87,6 @@ export const de: Record<string, string> = {
   'Cut tab overlays from a video and recognise them.':
     'Tab-Einblendungen aus einem Video ausschneiden und erkennen.',
   'Recognise clips with': 'Ausschnitte erkennen mit',
-  'Drag a PDF or screenshot here': 'PDF oder Screenshot hierher ziehen',
-  'Drag a cleanly cropped tab line here': 'Eine sauber zugeschnittene Tab-Zeile hierher ziehen',
   App: 'App',
   General: 'Allgemein',
   'Language of the app.': 'Sprache der App.',
@@ -2324,4 +2322,15 @@ export const de: Record<string, string> = {
   'Values turned in the window now apply to this scene only.':
     'Was du jetzt im Fenster drehst, gilt nur für diese Szene.',
   'Use the preset’s values': 'Werte des Presets nehmen',
+  'Drop here': 'Hier ablegen',
+  'Let go to drop': 'Loslassen zum Ablegen',
+  'This file does not fit here': 'Diese Datei passt hier nicht',
+  'or drag files here': 'oder Dateien hierher ziehen',
+  'Drag a file here': 'Datei hierher ziehen',
+  'or drag a file here': 'oder Datei hierher ziehen',
+  'Does not fit here: {names}. Only {endings}.': 'Passt hier nicht: {names}. Möglich: {endings}.',
+  '{names} could not be read.': '{names} konnte nicht gelesen werden.',
+  'Audio or video, for example .mp3, .wav or .mp4': 'Audio oder Video, zum Beispiel .mp3, .wav oder .mp4',
+  'Recording: new project · .lspack: import · .loopstudio: open project':
+    'Aufnahme: neues Projekt · .lspack: importieren · .loopstudio: Projekt öffnen',
 };
