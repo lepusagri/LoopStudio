@@ -17,6 +17,7 @@ pub mod external;
 pub mod plugin;
 pub mod store;
 pub mod switch;
+pub mod tone;
 pub mod wav;
 
 pub use chain::{Chain, ChainSpec};

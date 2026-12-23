@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { formatTime, type Loop } from './music';
 import { ROLES, roleName, soundFor, type LoopSound, type Preset, type Role } from './sound';
-import { presetLabel, sceneLabel, usedScenes } from './presetBank';
+import { presetLabel, sceneName, usedScenes } from './presetBank';
+import { ToneButton, TonePicker } from './TonePicker';
 import { t } from './i18n';
 
 type Props = {
@@ -83,48 +84,62 @@ export function LoopSoundTable({
       </select>
     );
   };
-  /** The scenes of the guitar preset that `sound` ends up with; nothing with fewer than two. */
-  const sceneChoice = (
+  /**
+   * Guitar: preset and scene in one choice, by how the scenes sound. `own` is what the loop (or
+   * the project) chose itself, `sound` what it ends up with.
+   */
+  const guitarChoice = (
+    own: LoopSound | undefined,
     sound: LoopSound,
-    own: number | undefined,
-    onChange: (n: number) => void,
+    none: string,
+    onPreset: (id: string | null) => void,
+    onScene: (n: number) => void,
     label: string,
+    title: string,
   ) => {
     const preset = presets.find((p) => p.id === sound.guitar && p.role === 'guitar');
-    const scenes = usedScenes(preset);
-    if (scenes.length < 2) return null;
+    const n = sound.scene ?? 1;
+    const name = sceneName(preset?.scenes, n);
+    const text = preset
+      ? [
+          presetLabel(preset),
+          usedScenes(preset).length > 1 || name ? name || t('Scene {number}', { number: n }) : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : t('No effects');
+    // A loop may keep the project's preset and choose only another scene of it.
+    const chosen = !!(own?.guitar || own?.scene);
     return (
-      <select
-        aria-label={label}
-        value={sound.scene ?? 1}
-        className={own ? '' : 'inherited'}
-        onChange={(event) => onChange(Number(event.target.value))}
+      <ToneButton
+        label={label}
+        text={chosen || !preset || own === projectSound ? text : t('Default ({name})', { name: text })}
+        scene={preset?.scenes?.[n - 1]}
+        inherited={!chosen}
       >
-        {scenes.map((n) => (
-          <option key={n} value={n}>
-            {sceneLabel(preset?.scenes, n, t('Scene'))}
-          </option>
-        ))}
-      </select>
+        {(close) => (
+          <TonePicker
+            title={title}
+            presets={presets}
+            current={chosen && preset ? { preset: preset.id, scene: n } : null}
+            onPick={(id, scene) => {
+              onPreset(id);
+              onScene(scene);
+            }}
+            none={{ label: none, onPick: () => onPreset(null) }}
+            onClose={close}
+          />
+        )}
+      </ToneButton>
     );
   };
-  const row = (
-    key: string,
-    title: string,
-    range: string,
-    classes: string,
-    preset: ReactNode,
-    scene: ReactNode,
-  ) => (
+  const row = (key: string, title: string, range: string, classes: string, choice: ReactNode) => (
     <li key={key} className={`loop-sound-row ${classes}`}>
       <span className="loop-sound-name">
         <strong>{title}</strong>
         <small>{range}</small>
       </span>
-      <span className="loop-sound-choice">
-        {preset}
-        {scene}
-      </span>
+      <span className="loop-sound-choice">{choice}</span>
     </li>
   );
 
@@ -163,14 +178,22 @@ export function LoopSoundTable({
             t('Project default'),
             t('whole song'),
             'default',
-            choice(
-              projectSound?.[role],
-              undefined,
-              (id) => onProject(role, id),
-              t('Default {role} sound', { role: name }),
-            ),
-            role === 'guitar' &&
-              sceneChoice(projectSound ?? {}, projectSound?.scene, onProjectScene, t('Default scene')),
+            role === 'guitar'
+              ? guitarChoice(
+                  projectSound,
+                  projectSound ?? {},
+                  t('No effects'),
+                  (id) => onProject('guitar', id),
+                  onProjectScene,
+                  t('Default {role} sound', { role: name }),
+                  t('Sound of the whole song'),
+                )
+              : choice(
+                  projectSound?.[role],
+                  undefined,
+                  (id) => onProject(role, id),
+                  t('Default {role} sound', { role: name }),
+                ),
           )}
           {loops.map((loop) =>
             row(
@@ -178,19 +201,22 @@ export function LoopSoundTable({
               loop.name,
               `${formatTime(loop.start)}–${formatTime(loop.end)}`,
               loop.id === selectedLoopId ? 'selected' : '',
-              choice(
-                loop.sound?.[role],
-                projectSound?.[role] ?? '',
-                (id) => onLoop(loop.id, role, id),
-                t('{role} sound of {loop}', { role: name, loop: loop.name }),
-              ),
-              role === 'guitar' &&
-                sceneChoice(
-                  soundFor(loop.sound, projectSound),
-                  loop.sound?.scene,
-                  (n) => onLoopScene(loop.id, n),
-                  t('Scene of {loop}', { loop: loop.name }),
-                ),
+              role === 'guitar'
+                ? guitarChoice(
+                    loop.sound,
+                    soundFor(loop.sound, projectSound),
+                    t('Like the project default'),
+                    (id) => onLoop(loop.id, 'guitar', id),
+                    (n) => onLoopScene(loop.id, n),
+                    t('{role} sound of {loop}', { role: name, loop: loop.name }),
+                    t('Sound of “{loop}”', { loop: loop.name }),
+                  )
+                : choice(
+                    loop.sound?.[role],
+                    projectSound?.[role] ?? '',
+                    (id) => onLoop(loop.id, role, id),
+                    t('{role} sound of {loop}', { role: name, loop: loop.name }),
+                  ),
             ),
           )}
         </ul>

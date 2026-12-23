@@ -29,6 +29,7 @@ import {
   Power,
   RotateCcw,
   SlidersHorizontal,
+  Star,
   Trash2,
   Undo2,
   Upload,
@@ -82,6 +83,7 @@ import {
   applyScene,
   clearScene,
   copyScene,
+  describeScene,
   editScene,
   forgetInScenes,
   freePlace,
@@ -101,7 +103,9 @@ import {
   sceneUsed,
   setSceneLevel,
   type Scene,
+  type SceneInfo,
 } from './presetBank';
+import { SceneTones, ToneButton, TonePicker } from './TonePicker';
 import { mobileApp } from './platform';
 import { usePhoneLayout } from './PhoneUi';
 import { pickAndStage } from './stageMedia';
@@ -506,6 +510,19 @@ export function SoundTool({
   /** Leaving the shown chain: with unsaved changes only after asking. */
   const leave = (action: () => void) => (dirty ? setPending(() => action) : action());
   const pick = (id: string) => leave(() => choosePreset(id));
+  /** A preset with one of its scenes; within the shown preset nothing unsaved is left behind. */
+  const pickScene = (id: string, n: number) => {
+    const show = () => {
+      setSceneNo(n);
+      setRenamingScene(false);
+    };
+    if (id === preset?.id) show();
+    else
+      leave(() => {
+        choosePreset(id);
+        show();
+      });
+  };
   /** An empty chain; on guitar on `place`, else on the lowest free place. */
   const startNew = (place?: number) =>
     leave(() => {
@@ -849,24 +866,43 @@ export function SoundTool({
                   {String(shownPlace).padStart(2, '0')}
                 </span>
               )}
-              <label>
-                <small>{t('Preset')}</small>
-                <select
-                  value={preset?.id ?? ''}
-                  onChange={(event) => event.target.value && pick(event.target.value)}
+              {role === 'guitar' ? (
+                <ToneButton
+                  label={t('Preset')}
+                  text={preset ? presetLabel(preset) : t('New chain')}
+                  disabled={!presets.length}
                 >
-                  {!preset && (
-                    <option value="" disabled>
-                      {t('New chain')}
-                    </option>
+                  {(close) => (
+                    <TonePicker
+                      title={t('Choose a preset and scene')}
+                      presets={fx.presets}
+                      current={preset && { preset: preset.id, scene: sceneNo }}
+                      onPick={pickScene}
+                      suggest={!dirty}
+                      onClose={close}
+                    />
                   )}
-                  {presets.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {presetLabel(p)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                </ToneButton>
+              ) : (
+                <label>
+                  <small>{t('Preset')}</small>
+                  <select
+                    value={preset?.id ?? ''}
+                    onChange={(event) => event.target.value && pick(event.target.value)}
+                  >
+                    {!preset && (
+                      <option value="" disabled>
+                        {t('New chain')}
+                      </option>
+                    )}
+                    {presets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {presetLabel(p)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {dirty && (
                 <span className="fx-dirty" title={t('Unsaved changes')} aria-label={t('Unsaved changes')} />
               )}
@@ -1005,6 +1041,9 @@ export function SoundTool({
               onRename={(name) => setScenes(renameScene(scenes, sceneNo, name))}
               onCopy={(from) => setScenes(copyScene(scenes, from, sceneNo))}
               onClear={() => setScenes(clearScene(scenes, sceneNo))}
+              onInfo={(info) => setScenes(describeScene(scenes, sceneNo, info))}
+              chain={chain}
+              presets={fx.presets}
             />
           )}
 
@@ -2405,6 +2444,9 @@ function SceneBar({
   onRename,
   onCopy,
   onClear,
+  onInfo,
+  chain,
+  presets,
 }: {
   scenes: Scene[] | undefined;
   scene: number;
@@ -2417,8 +2459,13 @@ function SceneBar({
   /** Scene `scene` changes the same as scene `from`. */
   onCopy: (from: number) => void;
   onClear: () => void;
+  onInfo: (info: SceneInfo) => void;
+  /** The chain as the scene makes it. */
+  chain: ChainSpec;
+  presets: Preset[];
 }) {
   const name = sceneName(scenes, scene);
+  const fav = !!scenes?.[scene - 1]?.fav;
   const others = Array.from({ length: SCENE_COUNT }, (_, i) => i + 1).filter(
     (n) => n !== scene && n > 1 && sceneUsed(scenes, n),
   );
@@ -2479,6 +2526,15 @@ function SceneBar({
             </small>
           </span>
         )}
+        <button
+          className={fav ? 'icon-button scene-star on' : 'icon-button scene-star'}
+          aria-label={t('Favorite')}
+          title={t('Favorite')}
+          aria-pressed={fav}
+          onClick={() => onInfo({ fav: !fav })}
+        >
+          <Star size={16} />
+        </button>
         <div className="fx-menu-wrap">
           <button
             className="icon-button"
@@ -2529,6 +2585,7 @@ function SceneBar({
           )}
         </div>
       </div>
+      <SceneTones scenes={scenes} n={scene} chain={chain} presets={presets} onInfo={onInfo} />
     </div>
   );
 }

@@ -19,6 +19,7 @@ import {
 import { Playhead } from './MidiTracksPanel';
 import { guitarBank, presetLabel, sceneLabel, sceneName, usedScenes } from './presetBank';
 import type { Preset } from './sound';
+import { ToneButton, TonePicker } from './TonePicker';
 
 /** Tints behind a scene until the next mark, by scene number. */
 const SCENE_TINTS = [
@@ -279,29 +280,25 @@ function MarkEditor(props: {
           />
         </label>
         <span className="midi-time">{formatTime(props.time)}</span>
-        <label>
+        <div className="scene-mark-preset">
           <small>{t('Preset')}</small>
-          <select
-            value={mark.preset ?? ''}
+          <ToneButton
+            label={t('Preset')}
+            text={preset ? presetLabel(preset) : t('Missing preset')}
+            scene={preset?.scenes?.[mark.scene - 1]}
             disabled={disabled}
-            onChange={(e) => {
-              const next = props.presets.find((p) => p.id === e.target.value);
-              const used = usedScenes(next);
-              props.onChange({
-                t: mark.t,
-                scene: used.includes(mark.scene) ? mark.scene : 1,
-                ...(next ? { preset: next.id } : {}),
-              });
-            }}
           >
-            {!preset && <option value={mark.preset ?? ''}>{t('Missing preset')}</option>}
-            {props.presets.map((p) => (
-              <option key={p.id} value={p.id}>
-                {presetLabel(p)}
-              </option>
-            ))}
-          </select>
-        </label>
+            {(close) => (
+              <TonePicker
+                title={t('Mark at {place}', { place: formatBarBeat(song, mark.t) })}
+                presets={props.presets}
+                current={preset ? { preset: preset.id, scene: mark.scene } : null}
+                onPick={(id, scene) => props.onChange({ t: mark.t, scene, preset: id })}
+                onClose={close}
+              />
+            )}
+          </ToneButton>
+        </div>
       </div>
       <div className="sound-segments scene-mark-scenes" role="radiogroup" aria-label={t('Scene')}>
         {(scenes.length ? scenes : [1]).map((n) => (

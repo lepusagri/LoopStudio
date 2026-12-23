@@ -2,7 +2,9 @@
 //! and impulse responses (see `store.rs`).
 
 use super::builtin::{self, BuiltinInfo};
+use super::chain::ChainSpec;
 use super::store::{self, Candidate, Category, Chosen, FileKind, LibraryItem, Preset, Scan};
+use super::tone::{self, Tone};
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 
@@ -42,6 +44,14 @@ pub fn fx_preset_save(app: tauri::AppHandle, preset: Preset) -> Result<Preset, S
 #[tauri::command]
 pub fn fx_preset_delete(app: tauri::AppHandle, id: String) -> Result<(), String> {
     store::delete_preset(&presets_dir(&app)?, &id)
+}
+
+/// How the given chains sound, measured (see `tone.rs`); none where nothing can be said.
+#[tauri::command]
+pub async fn fx_tones(chains: Vec<ChainSpec>) -> Result<Vec<Option<Tone>>, String> {
+    tauri::async_runtime::spawn_blocking(move || tone::measure(&chains))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
