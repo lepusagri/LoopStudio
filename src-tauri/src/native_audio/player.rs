@@ -1,5 +1,5 @@
-//! What the native engine's audio callback does, without the device: the recording and the
-//! separated tracks through one Signalsmith stretcher each, in step with each other.
+//! What the native engine's audio callback does, without the device: the song (`song`, computed
+//! here or ahead on a thread of its own, see `ahead`), the take and the live inputs mixed.
 //!
 //! Both run on a "tape" in song time. Each block advances the song by `frames × rate / device
 //! rate` seconds; each stretcher takes that much input at its own sample rate and gives `frames`
@@ -7,11 +7,12 @@
 //! not a jump in the stretcher: the input simply continues at A (with a short fade), so the
 //! original and the tracks wrap at the same song position without a gap.
 
-use super::feed::STEM_RATE;
+use super::ahead::Ahead;
 use super::fx::switch::{self, FxSlot, Switch};
 use super::fx::Chain;
 use super::monitor::MonitorFeed;
-use super::stretch::Stretch;
+use super::song::{Block, Song};
+pub use super::song::{Original, StemSource};
 use super::take_stretch::{self, TakeStretch};
 use super::tuner::TunerTap;
 use crate::jam_ring::Ring;
@@ -19,33 +20,6 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
 };
-
-/// The tracks' source: `Feed` in the app, something simpler in tests.
-pub trait StemSource: Send + Sync {
-    fn tracks(&self) -> usize;
-    fn reset(&self, start: i64, loop_frames: Option<(i64, i64)>);
-    fn ready(&self) -> usize;
-    fn take(&self) -> Option<Vec<f32>>;
-    fn failed(&self) -> Option<String>;
-}
-
-impl StemSource for super::feed::Feed {
-    fn tracks(&self) -> usize {
-        self.tracks
-    }
-    fn reset(&self, start: i64, loop_frames: Option<(i64, i64)>) {
-        super::feed::Feed::reset(self, start, loop_frames)
-    }
-    fn ready(&self) -> usize {
-        super::feed::Feed::ready(self)
-    }
-    fn take(&self) -> Option<Vec<f32>> {
-        super::feed::Feed::take(self)
-    }
-    fn failed(&self) -> Option<String> {
-        super::feed::Feed::failed(self)
-    }
-}
 
 pub enum Command {
     Play(f64),
@@ -161,54 +135,68 @@ struct CountIn {
 /// Length of a count-in click.
 const CLICK_SECONDS: f64 = 0.04;
 
-/// The recording: interleaved stereo at its own rate.
-pub struct Original {
-    pub rate: u32,
-    pub data: Arc<Vec<f32>>,
+/// Where the song's blocks come from.
+enum Source {
+    /// Computed in the callback.
+    Here(Box<Song>),
+    /// Computed ahead on a thread of its own.
+    Ahead(Box<Ahead>),
 }
 
-/// Fade at a loop wrap of the recording (10 ms).
-const FADE_SECONDS: f64 = 0.01;
-/// How long a start waits for the tracks' first piece before it goes ahead without them.
-const STEM_WAIT_SECONDS: f64 = 0.3;
+/// The volumes of the recording and the tracks, with those at the end of the last block for
+/// ramps.
+struct Levels {
+    volume: f32,
+    muted: bool,
+    stems: Vec<f32>,
+    applied_volume: f32,
+    applied_stems: Vec<f32>,
+}
 
-struct Stems {
-    source: Arc<dyn StemSource>,
-    origin: f64,
-    stretch: Stretch,
-    gains: Vec<f32>,
-    current: Vec<f32>,
-    /// The gain each track had at the end of the last block, for ramps.
-    applied: Vec<f32>,
-    chunk: Vec<f32>,
-    chunk_pos: usize,
-    /// Frames the callback went on without (an empty tape); dropped when they arrive.
-    owed: usize,
-    due: f64,
-    /// Set by a start until the tape's first piece is there (its song time).
-    pending_start: Option<f64>,
+impl Levels {
+    /// Adds `block` to `out`.
+    fn mix(&mut self, block: &Block, out: &mut [f32]) {
+        let frames = out.len() / 2;
+        let song = if self.muted { 0.0 } else { 1.0 };
+        let ramp =
+            |from: f32, to: f32, i: usize| from + (to - from) * (i + 1) as f32 / frames as f32;
+        let (from, to) = (self.applied_volume, self.volume * song);
+        for i in 0..frames {
+            let g = ramp(from, to, i);
+            out[2 * i] += block.original[2 * i] * g;
+            out[2 * i + 1] += block.original[2 * i + 1] * g;
+        }
+        self.applied_volume = to;
+        let channels = 2 * block.tracks;
+        for (t, applied) in self.applied_stems.iter_mut().enumerate().take(block.tracks) {
+            let (from, to) = (*applied, self.stems.get(t).copied().unwrap_or(0.0) * song);
+            *applied = to;
+            if from == 0.0 && to == 0.0 {
+                continue;
+            }
+            for i in 0..frames {
+                let g = ramp(from, to, i);
+                out[2 * i] += block.stems[i * channels + 2 * t] * g;
+                out[2 * i + 1] += block.stems[i * channels + 2 * t + 1] * g;
+            }
+        }
+    }
 }
 
 pub struct Player {
     device_rate: u32,
-    original: Original,
-    stretch: Stretch,
-    stems: Option<Stems>,
+    duration: f64,
+    song: Source,
+    levels: Levels,
+    /// The tracks' source, to report a failure.
+    stems: Option<Arc<dyn StemSource>>,
     playing: bool,
+    /// Tempo, pitch and loop of what is heard now.
     rate: f64,
     semitones: f64,
-    volume: f32,
-    applied_volume: f32,
     loop_range: Option<(f64, f64)>,
-    /// Song time of the next input frame of the recording, and its fractional frame debt.
-    cursor: f64,
-    due: f64,
-    /// Seconds waited for the tracks' first piece.
-    waited: f64,
-    input: Vec<f32>,
-    output: Vec<f32>,
-    stem_input: Vec<f32>,
-    stem_output: Vec<f32>,
+    /// The loop as set last.
+    wanted_loop: Option<(f64, f64)>,
     count_in: Option<CountIn>,
     take: Option<TakeSound>,
     take_gains: Vec<f32>,
@@ -226,7 +214,6 @@ pub struct Player {
     monitor: Option<MonitorFeed>,
     monitor_fx: Vec<FxSlot>,
     monitor_input: Vec<f32>,
-    song_muted: bool,
     tuner: Option<TunerTap>,
     jam: Option<JamLink>,
     jam_send_song: bool,
@@ -265,26 +252,40 @@ fn apply_switches(slots: &mut [FxSlot], switches: Vec<Switch>, len: usize, trash
 }
 
 impl Player {
+    /// Computes the song in `render`.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub fn new(original: Original, device_rate: u32) -> Self {
-        let stretch = Stretch::new(2, original.rate);
+        let duration = original.duration();
+        let song = Song::new(original, device_rate, None);
+        Self::with(Source::Here(Box::new(song)), duration, device_rate)
+    }
+
+    /// Computes the song ahead, on a thread of its own.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub fn ahead(original: Original, device_rate: u32) -> Self {
+        let duration = original.duration();
+        let song = Ahead::new(original, device_rate);
+        Self::with(Source::Ahead(Box::new(song)), duration, device_rate)
+    }
+
+    fn with(song: Source, duration: f64, device_rate: u32) -> Self {
         Self {
             device_rate,
-            original,
-            stretch,
+            duration,
+            song,
+            levels: Levels {
+                volume: 1.0,
+                muted: false,
+                stems: Vec::new(),
+                applied_volume: 1.0,
+                applied_stems: Vec::new(),
+            },
             stems: None,
             playing: false,
             rate: 1.0,
             semitones: 0.0,
-            volume: 1.0,
-            applied_volume: 1.0,
             loop_range: None,
-            cursor: 0.0,
-            due: 0.0,
-            waited: 0.0,
-            input: vec![0.0; 2 * 16384],
-            output: vec![0.0; 2 * 4096],
-            stem_input: Vec::new(),
-            stem_output: Vec::new(),
+            wanted_loop: None,
             count_in: None,
             take: None,
             take_gains: Vec::new(),
@@ -299,7 +300,6 @@ impl Player {
             monitor: None,
             monitor_fx: Vec::new(),
             monitor_input: vec![0.0; 2 * 4096],
-            song_muted: false,
             tuner: None,
             jam: None,
             jam_send_song: false,
@@ -327,7 +327,7 @@ impl Player {
     }
 
     pub fn duration(&self) -> f64 {
-        self.original.data.len() as f64 / 2.0 / self.original.rate as f64
+        self.duration
     }
     pub fn playing(&self) -> bool {
         self.playing
@@ -341,6 +341,30 @@ impl Player {
     pub fn loop_range(&self) -> Option<(f64, f64)> {
         self.loop_range
     }
+    /// The song time being heard (without the device's own latency).
+    pub fn position(&self) -> f64 {
+        match &self.song {
+            Source::Here(song) => song.position(),
+            Source::Ahead(song) => song.position(),
+        }
+    }
+
+    /// Starts the song at `time`.
+    fn start(&mut self, time: f64) {
+        match &mut self.song {
+            Source::Here(song) => song.start(time),
+            Source::Ahead(song) => song.start(time),
+        }
+    }
+
+    /// A start inside the loop, like the browser engine's.
+    fn inside(&self, time: f64) -> f64 {
+        match self.wanted_loop {
+            Some((a, b)) if time >= b || time < a - 0.05 => a,
+            _ => time,
+        }
+    }
+
     /// Clicks still to come in a running count-in.
     pub fn count_in_left(&self) -> u32 {
         self.count_in
@@ -360,35 +384,6 @@ impl Player {
             (take.tempo - self.rate).abs() < 0.0005
                 && (take.semitones - self.semitones).abs() < 0.001
         })
-    }
-
-    fn latency(&self) -> f64 {
-        self.stretch.input_latency() as f64 / self.original.rate as f64
-    }
-
-    /// The song time being heard (without the device's own latency).
-    pub fn position(&self) -> f64 {
-        let lag = self.latency()
-            + self.stretch.output_latency() as f64 / self.device_rate as f64 * self.rate;
-        let mut time = self.cursor - lag;
-        if let Some((a, b)) = self.loop_range {
-            if time < a && self.cursor >= a && self.cursor <= b + lag {
-                time = b - (a - time);
-            }
-        }
-        time.max(0.0)
-    }
-
-    fn transpose(&mut self) {
-        let shift = 2f64.powf(self.semitones / 12.0);
-        let device = self.device_rate as f64;
-        self.stretch
-            .set_transpose((shift * self.original.rate as f64 / device) as f32);
-        if let Some(stems) = &mut self.stems {
-            stems
-                .stretch
-                .set_transpose((shift * STEM_RATE as f64 / device) as f32);
-        }
     }
 
     pub fn apply(&mut self, command: Command) {
@@ -422,6 +417,11 @@ impl Player {
                     play_at: frames(play_at),
                     elapsed: 0,
                 });
+                // Ready when the clicks are through.
+                let time = self.inside(from);
+                if let Source::Ahead(song) = &mut self.song {
+                    song.start(time);
+                }
             }
             Command::Take(mut take) => {
                 self.take_applied = vec![0.0; take.as_ref().map_or(0, |t| t.tracks.len())];
@@ -446,7 +446,7 @@ impl Player {
                 let len = self.fade_frames();
                 apply_switches(&mut self.monitor_fx, switches, len, &mut self.trash);
             }
-            Command::SongMuted(muted) => self.song_muted = muted,
+            Command::SongMuted(muted) => self.levels.muted = muted,
             Command::Tuner(tap) => self.tuner = tap,
             Command::Jam(link) => {
                 if link.is_some() {
@@ -475,220 +475,64 @@ impl Player {
                 };
                 self.start(time);
             }
-            Command::Rate(rate) => self.rate = rate.clamp(0.25, 4.0),
+            Command::Rate(rate) => {
+                let rate = rate.clamp(0.25, 4.0);
+                match &mut self.song {
+                    Source::Here(song) => song.rate = rate,
+                    // While playing it is heard later; the blocks tell when.
+                    Source::Ahead(song) => {
+                        song.set_rate(rate);
+                        if self.playing {
+                            return;
+                        }
+                    }
+                }
+                self.rate = rate;
+            }
             Command::Semitones(semitones) => {
+                match &mut self.song {
+                    Source::Here(song) => song.set_semitones(semitones),
+                    Source::Ahead(song) => {
+                        song.set_semitones(semitones);
+                        if self.playing {
+                            return;
+                        }
+                    }
+                }
                 self.semitones = semitones;
-                self.transpose();
             }
             Command::Loop(range) => {
                 let range = range.filter(|(a, b)| b - a > 0.05);
-                let changed = range != self.loop_range;
+                self.wanted_loop = range;
+                match &mut self.song {
+                    Source::Here(song) => song.set_loop(range),
+                    Source::Ahead(song) => song.set_loop(range, self.playing),
+                }
                 self.loop_range = range;
-                if let Some((a, b)) = range {
-                    if self.cursor >= b {
-                        self.cursor = a + (self.cursor - a).rem_euclid(b - a);
-                    }
-                }
-                // The tracks' tape holds the passes of the old loop: write it anew from here.
-                if changed {
-                    let playhead = self.cursor - self.latency();
-                    if let Some(stems) = &mut self.stems {
-                        let latency = stems.stretch.input_latency() as f64 / STEM_RATE as f64;
-                        let at = playhead + latency;
-                        Self::reset_tape(stems, at, self.loop_range);
-                    }
-                }
             }
-            Command::Volume(volume) => self.volume = volume,
+            Command::Volume(volume) => self.levels.volume = volume,
             Command::StemGains(gains) => {
-                if let Some(stems) = &mut self.stems {
-                    stems.gains = gains;
+                if self.stems.is_some() {
+                    self.levels.stems = gains;
                 }
             }
             Command::Stems(source) => {
-                self.stems = source.map(|(source, origin)| {
-                    let tracks = source.tracks();
-                    Stems {
-                        stretch: Stretch::new(2 * tracks, STEM_RATE),
-                        gains: vec![0.0; tracks],
-                        applied: vec![0.0; tracks],
-                        current: Vec::new(),
-                        source,
-                        origin,
-                        chunk: Vec::new(),
-                        chunk_pos: 0,
-                        owed: 0,
-                        due: 0.0,
-                        pending_start: None,
+                let tracks = source.as_ref().map_or(0, |(s, _)| s.tracks());
+                self.levels.stems = vec![0.0; tracks];
+                self.levels.applied_stems = vec![0.0; tracks];
+                self.stems = source.as_ref().map(|(s, _)| s.clone());
+                match &mut self.song {
+                    Source::Here(song) => {
+                        song.set_stems(source);
+                        if self.playing {
+                            let time = song.position();
+                            song.start(time);
+                        }
                     }
-                });
-                self.transpose();
-                if self.playing {
-                    let time = self.position();
-                    self.start(time);
+                    Source::Ahead(song) => song.set_stems(source, self.playing),
                 }
             }
         }
-    }
-
-    /// A start inside the loop, like the browser engine's.
-    fn inside(&self, time: f64) -> f64 {
-        match self.loop_range {
-            Some((a, b)) if time >= b || time < a - 0.05 => a,
-            _ => time,
-        }
-    }
-
-    fn file_frame(stems: &Stems, time: f64) -> i64 {
-        ((time - stems.origin) * STEM_RATE as f64).round() as i64
-    }
-
-    fn reset_tape(stems: &mut Stems, at: f64, loop_range: Option<(f64, f64)>) {
-        let frames =
-            loop_range.map(|(a, b)| (Self::file_frame(stems, a), Self::file_frame(stems, b)));
-        let start = Self::file_frame(stems, at);
-        stems.source.reset(start, frames);
-        stems.chunk.clear();
-        stems.chunk_pos = 0;
-        stems.owed = 0;
-    }
-
-    /// Starts the recording's tape at song time `time`, pre-rolled so the first block out is
-    /// already at `time`; the tracks' tape starts there too.
-    fn start(&mut self, time: f64) {
-        let latency = self.latency();
-        self.cursor = time + latency;
-        self.due = 0.0;
-        self.stretch.reset();
-        let pre = 3 * self.stretch.input_latency();
-        grow(&mut self.input, 2 * pre);
-        let end = (self.cursor * self.original.rate as f64).round() as i64;
-        let mut input = std::mem::take(&mut self.input);
-        self.read_original(end - pre as i64, &mut input[..2 * pre], false);
-        self.stretch.seek(&mut input[..2 * pre], self.rate);
-        self.input = input;
-        self.prime_original();
-        self.waited = 0.0;
-        let loop_range = self.loop_range;
-        if let Some(stems) = &mut self.stems {
-            stems.stretch.reset();
-            stems.due = 0.0;
-            let latency = stems.stretch.input_latency() as f64 / STEM_RATE as f64;
-            let pre = 3 * stems.stretch.input_latency();
-            // The tape starts with the pre-roll; it may reach back before A, which is fine.
-            let at = time + latency;
-            let frames =
-                loop_range.map(|(a, b)| (Self::file_frame(stems, a), Self::file_frame(stems, b)));
-            stems
-                .source
-                .reset(Self::file_frame(stems, at) - pre as i64, frames);
-            stems.chunk.clear();
-            stems.chunk_pos = 0;
-            stems.owed = 0;
-            stems.pending_start = Some(at);
-        }
-    }
-
-    /// Runs the recording's stretcher through its output latency and drops that output, so the
-    /// first block heard is the start position, not the stretcher's silence.
-    fn prime_original(&mut self) {
-        let frames = self.stretch.output_latency();
-        let take = (frames as f64 * self.rate * self.original.rate as f64 / self.device_rate as f64)
-            .round() as usize;
-        grow(&mut self.input, 2 * take);
-        grow(&mut self.output, 2 * frames);
-        let frame = (self.cursor * self.original.rate as f64).round() as i64;
-        let mut input = std::mem::take(&mut self.input);
-        let next = self.read_original(frame, &mut input[..2 * take], true);
-        let mut output = std::mem::take(&mut self.output);
-        self.stretch
-            .process(&mut input[..2 * take], &mut output[..2 * frames]);
-        self.input = input;
-        self.output = output;
-        self.cursor = next as f64 / self.original.rate as f64;
-    }
-
-    /// Reads recording frames from `frame` on into `out` (interleaved stereo). With `tape`, a loop
-    /// wraps at B with a short fade into the frames before A; otherwise straight on.
-    fn read_original(&self, frame: i64, out: &mut [f32], tape: bool) -> i64 {
-        let data = &self.original.data;
-        let total = (data.len() / 2) as i64;
-        let rate = self.original.rate as f64;
-        let loop_frames = if tape {
-            self.loop_range
-                .map(|(a, b)| ((a * rate).round() as i64, (b * rate).round() as i64))
-                .filter(|(a, b)| b > a)
-        } else {
-            None
-        };
-        let fade = (FADE_SECONDS * rate) as i64;
-        let sample = |f: i64, c: usize| -> f32 {
-            if f < 0 || f >= total {
-                0.0
-            } else {
-                data[(f as usize) * 2 + c]
-            }
-        };
-        let mut f = frame;
-        for i in 0..out.len() / 2 {
-            if let Some((a, b)) = loop_frames {
-                if f >= b {
-                    f = a + (f - a).rem_euclid(b - a);
-                }
-                let into = f - (b - fade);
-                if into >= 0 && b - a > 2 * fade {
-                    let w = (into as f32 + 0.5) / fade as f32 * std::f32::consts::FRAC_PI_2;
-                    let lead = a - fade + into;
-                    for c in 0..2 {
-                        out[i * 2 + c] = sample(f, c) * w.cos() + sample(lead, c) * w.sin();
-                    }
-                    f += 1;
-                    continue;
-                }
-            }
-            out[i * 2] = sample(f, 0);
-            out[i * 2 + 1] = sample(f, 1);
-            f += 1;
-        }
-        f
-    }
-
-    /// Takes `count` frames of the tracks' tape into `out` (interleaved); missing frames are
-    /// silence and owed. Returns whether all were there.
-    fn take_stems(stems: &mut Stems, out: &mut [f32]) -> bool {
-        let channels = 2 * stems.source.tracks();
-        let mut filled = 0;
-        let count = out.len() / channels;
-        while filled < count {
-            if stems.chunk_pos * channels >= stems.chunk.len() {
-                match stems.source.take() {
-                    Some(chunk) => {
-                        stems.chunk = chunk;
-                        stems.chunk_pos = 0;
-                    }
-                    None => break,
-                }
-            }
-            let available = stems.chunk.len() / channels - stems.chunk_pos;
-            if stems.owed > 0 {
-                let skip = stems.owed.min(available);
-                stems.owed -= skip;
-                stems.chunk_pos += skip;
-                continue;
-            }
-            let n = available.min(count - filled);
-            out[filled * channels..(filled + n) * channels].copy_from_slice(
-                &stems.chunk[stems.chunk_pos * channels..(stems.chunk_pos + n) * channels],
-            );
-            stems.chunk_pos += n;
-            filled += n;
-        }
-        if filled < count {
-            out[filled * channels..].fill(0.0);
-            stems.owed += count - filled;
-            return false;
-        }
-        true
     }
 
     /// Renders `frames` frames of interleaved stereo into `out`.
@@ -853,8 +697,8 @@ impl Player {
                         * (1.0 - t / CLICK_SECONDS).powi(2)) as f32;
                 }
             }
-            out[2 * i] = value * self.volume;
-            out[2 * i + 1] = value * self.volume;
+            out[2 * i] = value * self.levels.volume;
+            out[2 * i + 1] = value * self.levels.volume;
         }
         count.elapsed += used;
         if count.elapsed >= count.play_at {
@@ -871,103 +715,31 @@ impl Player {
         if !self.playing || frames == 0 {
             return;
         }
-        let heard = self.position();
-        // A start waits a moment for the tracks' first piece, so they begin together.
-        if let Some(stems) = &mut self.stems {
-            if stems.pending_start.is_some() {
-                let pre = 3 * stems.stretch.input_latency();
-                let block = 2 * stems.source.tracks() * pre;
-                if stems.source.ready() > pre {
-                    grow(&mut self.stem_input, block);
-                    let mut pre_roll = std::mem::take(&mut self.stem_input);
-                    Self::take_stems(stems, &mut pre_roll[..block]);
-                    stems.stretch.seek(&mut pre_roll[..block], self.rate);
-                    // Like the recording: run through the output latency and drop it.
-                    let channels = 2 * stems.source.tracks();
-                    let out_frames = stems.stretch.output_latency();
-                    let take = (out_frames as f64 * self.rate * STEM_RATE as f64
-                        / self.device_rate as f64)
-                        .round() as usize;
-                    grow(&mut pre_roll, channels * take);
-                    grow(&mut self.stem_output, channels * out_frames);
-                    Self::take_stems(stems, &mut pre_roll[..channels * take]);
-                    stems.stretch.process(
-                        &mut pre_roll[..channels * take],
-                        &mut self.stem_output[..channels * out_frames],
-                    );
-                    self.stem_input = pre_roll;
-                    stems.pending_start = None;
-                } else if self.waited < STEM_WAIT_SECONDS {
-                    self.waited += frames as f64 / self.device_rate as f64;
-                    return;
-                } else {
-                    // Go ahead without them; they join in sync once their tape arrives.
-                    stems.pending_start = None;
-                    stems.owed += pre;
-                }
+        if let Source::Here(song) = &mut self.song {
+            let heard = song.position();
+            if song.render(frames, frames as f64 / self.device_rate as f64) {
+                self.levels.mix(&song.block(frames), out);
+                self.mix_take(heard, out);
             }
+            return;
         }
-        let step = frames as f64 * self.rate / self.device_rate as f64;
-
-        // The recording.
-        self.due += step * self.original.rate as f64;
-        let take = self.due.floor() as usize;
-        self.due -= take as f64;
-        grow(&mut self.input, 2 * take);
-        grow(&mut self.output, 2 * frames);
-        let frame = (self.cursor * self.original.rate as f64).round() as i64;
-        let mut input = std::mem::take(&mut self.input);
-        let next = self.read_original(frame, &mut input[..2 * take], true);
-        let mut output = std::mem::take(&mut self.output);
-        self.stretch
-            .process(&mut input[..2 * take], &mut output[..2 * frames]);
-        self.input = input;
-        self.cursor = next as f64 / self.original.rate as f64;
-        let song = if self.song_muted { 0.0 } else { 1.0 };
-        let (from, to) = (self.applied_volume, self.volume * song);
-        for i in 0..frames {
-            let g = from + (to - from) * (i + 1) as f32 / frames as f32;
-            out[2 * i] += output[2 * i] * g;
-            out[2 * i + 1] += output[2 * i + 1] * g;
+        let mut done = 0;
+        while done < frames {
+            let Source::Ahead(song) = &mut self.song else {
+                return;
+            };
+            let Some(part) = song.next(frames - done) else {
+                return;
+            };
+            let out = &mut out[2 * done..2 * (done + part.frames)];
+            done += part.frames;
+            self.levels.mix(&part.block, out);
+            self.rate = part.rate;
+            self.semitones = part.semitones;
+            self.loop_range = part.loop_range;
+            let heard = part.position;
+            self.mix_take(heard, out);
         }
-        self.applied_volume = to;
-        self.output = output;
-
-        // The tracks.
-        if let Some(stems) = &mut self.stems {
-            let tracks = stems.source.tracks();
-            let channels = 2 * tracks;
-            stems.due += step * STEM_RATE as f64;
-            let take = stems.due.floor() as usize;
-            stems.due -= take as f64;
-            grow(&mut self.stem_input, channels * take);
-            grow(&mut self.stem_output, channels * frames);
-            Self::take_stems(stems, &mut self.stem_input[..channels * take]);
-            stems.stretch.process(
-                &mut self.stem_input[..channels * take],
-                &mut self.stem_output[..channels * frames],
-            );
-            if stems.current.len() != tracks {
-                stems.current = vec![0.0; tracks];
-            }
-            for t in 0..tracks {
-                let (from, to) = (
-                    stems.applied.get(t).copied().unwrap_or(0.0),
-                    stems.gains.get(t).copied().unwrap_or(0.0) * song,
-                );
-                if from == 0.0 && to == 0.0 {
-                    continue;
-                }
-                for i in 0..frames {
-                    let g = from + (to - from) * (i + 1) as f32 / frames as f32;
-                    out[2 * i] += self.stem_output[i * channels + 2 * t] * g;
-                    out[2 * i + 1] += self.stem_output[i * channels + 2 * t + 1] * g;
-                }
-            }
-            stems.applied = stems.gains.iter().map(|g| g * song).collect();
-            stems.applied.resize(tracks, 0.0);
-        }
-        self.mix_take(heard, out);
     }
 
     /// Adds the take at the song times heard in this block (`heard`: at its first frame). Each
@@ -1013,7 +785,7 @@ impl Player {
         for (t, track) in take.tracks.iter().enumerate() {
             let from = self.take_applied.get(t).copied().unwrap_or(0.0);
             let to = if audible {
-                self.take_gains.get(t).copied().unwrap_or(1.0) * self.volume
+                self.take_gains.get(t).copied().unwrap_or(1.0) * self.levels.volume
             } else {
                 0.0
             };
@@ -1071,7 +843,7 @@ impl Player {
         }
         for t in 0..take.tracks.len() {
             self.take_applied[t] = if audible {
-                self.take_gains.get(t).copied().unwrap_or(1.0) * self.volume
+                self.take_gains.get(t).copied().unwrap_or(1.0) * self.levels.volume
             } else {
                 0.0
             };
@@ -1079,7 +851,7 @@ impl Player {
     }
 
     pub fn stems_failed(&self) -> Option<String> {
-        self.stems.as_ref().and_then(|s| s.source.failed())
+        self.stems.as_ref().and_then(|s| s.failed())
     }
 }
 
@@ -1088,6 +860,8 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
     use std::sync::Mutex;
+
+    type New = fn(Original, u32) -> Player;
 
     /// Clicks every 0.25 s: easy to find again after stretching.
     fn clicks(frames: usize, rate: u32) -> Vec<f32> {
@@ -1178,6 +952,9 @@ mod tests {
         let frames = (seconds * player.device_rate as f64) as usize;
         let mut out = vec![0f32; 2 * frames];
         for chunk in out.chunks_mut(2 * block) {
+            if let Source::Ahead(song) = &mut player.song {
+                song.settle();
+            }
             player.render(chunk);
         }
         out
@@ -1185,11 +962,15 @@ mod tests {
 
     #[test]
     fn plays_the_recording_on_time_at_another_device_rate_and_tempo() {
+        plays_the_recording_on_time_at_another_device_rate_and_tempo_with(Player::new);
+        plays_the_recording_on_time_at_another_device_rate_and_tempo_with(Player::ahead);
+    }
+    fn plays_the_recording_on_time_at_another_device_rate_and_tempo_with(new: New) {
         let original = Original {
             rate: 44_100,
             data: Arc::new(clicks(44_100 * 6, 44_100)),
         };
-        let mut player = Player::new(original, 48_000);
+        let mut player = new(original, 48_000);
         player.apply(Command::Play(1.0));
         let out = run(&mut player, 2.0, 256);
         let found = onsets(&out, 48_000);
@@ -1221,13 +1002,17 @@ mod tests {
 
     #[test]
     fn loops_without_a_gap_and_the_tracks_stay_with_the_recording() {
+        loops_without_a_gap_and_the_tracks_stay_with_the_recording_with(Player::new);
+        loops_without_a_gap_and_the_tracks_stay_with_the_recording_with(Player::ahead);
+    }
+    fn loops_without_a_gap_and_the_tracks_stay_with_the_recording_with(new: New) {
         let rate = 44_100;
         let data = clicks(rate as usize * 8, rate);
         let original = Original {
             rate,
             data: Arc::new(data.clone()),
         };
-        let mut player = Player::new(original, 48_000);
+        let mut player = new(original, 48_000);
         let stems: Arc<dyn StemSource> = Arc::new(FakeStems {
             data: data.clone(),
             tape: Mutex::new((0, None, VecDeque::new())),
@@ -1258,12 +1043,16 @@ mod tests {
 
     #[test]
     fn counts_in_then_plays_and_mixes_the_take_where_it_was_played() {
+        counts_in_then_plays_and_mixes_the_take_where_it_was_played_with(Player::new);
+        counts_in_then_plays_and_mixes_the_take_where_it_was_played_with(Player::ahead);
+    }
+    fn counts_in_then_plays_and_mixes_the_take_where_it_was_played_with(new: New) {
         let rate = 48_000;
         let original = Original {
             rate,
             data: Arc::new(vec![0.0; 2 * rate as usize * 10]),
         };
-        let mut player = Player::new(original, rate);
+        let mut player = new(original, rate);
         player.apply(Command::Rate(0.5));
         // A take with one click at song time 3.0 (played at half tempo from 2.0).
         let mut track = vec![0f32; rate as usize * 4];
@@ -1302,12 +1091,16 @@ mod tests {
 
     #[test]
     fn a_take_played_slowly_sounds_in_time_at_full_tempo() {
+        a_take_played_slowly_sounds_in_time_at_full_tempo_with(Player::new);
+        a_take_played_slowly_sounds_in_time_at_full_tempo_with(Player::ahead);
+    }
+    fn a_take_played_slowly_sounds_in_time_at_full_tempo_with(new: New) {
         let rate = 48_000;
         let original = Original {
             rate,
             data: Arc::new(vec![0.0; 2 * rate as usize * 10]),
         };
-        let mut player = Player::new(original, rate);
+        let mut player = new(original, rate);
         // Played at 80 % from song time 2.0; clicks at song times 3.0 and 4.0.
         let mut track = vec![0f32; rate as usize * 4];
         for song in [3.0, 4.0] {
@@ -1336,12 +1129,16 @@ mod tests {
 
     #[test]
     fn a_stretched_take_comes_back_with_the_loop() {
+        a_stretched_take_comes_back_with_the_loop_with(Player::new);
+        a_stretched_take_comes_back_with_the_loop_with(Player::ahead);
+    }
+    fn a_stretched_take_comes_back_with_the_loop_with(new: New) {
         let rate = 48_000;
         let original = Original {
             rate,
             data: Arc::new(vec![0.0; 2 * rate as usize * 10]),
         };
-        let mut player = Player::new(original, rate);
+        let mut player = new(original, rate);
         let mut track = vec![0f32; rate as usize * 3];
         let at = (0.5 / 0.75 * rate as f64) as usize;
         for f in at..at + 96 {
@@ -1537,12 +1334,16 @@ mod tests {
 
     #[test]
     fn the_take_runs_through_the_chain_of_its_track() {
+        the_take_runs_through_the_chain_of_its_track_with(Player::new);
+        the_take_runs_through_the_chain_of_its_track_with(Player::ahead);
+    }
+    fn the_take_runs_through_the_chain_of_its_track_with(new: New) {
         let rate = 48_000;
         let original = Original {
             rate,
             data: Arc::new(vec![0.0; 2 * rate as usize * 4]),
         };
-        let mut player = Player::new(original, rate);
+        let mut player = new(original, rate);
         player.apply(Command::Take(Some(TakeSound::new(
             0.0,
             1.0,
@@ -1574,13 +1375,17 @@ mod tests {
 
     #[test]
     fn the_tracks_sound_exactly_with_the_recording_at_any_tempo_and_pitch() {
+        the_tracks_sound_exactly_with_the_recording_at_any_tempo_and_pitch_with(Player::new);
+        the_tracks_sound_exactly_with_the_recording_at_any_tempo_and_pitch_with(Player::ahead);
+    }
+    fn the_tracks_sound_exactly_with_the_recording_at_any_tempo_and_pitch_with(new: New) {
         let rate = 44_100;
         // The recording at 48 kHz, the tracks at 44.1 kHz: the same clicks.
         let original = Original {
             rate: 48_000,
             data: Arc::new(clicks(48_000 * 8, 48_000)),
         };
-        let mut player = Player::new(original, 48_000);
+        let mut player = new(original, 48_000);
         let stems: Arc<dyn StemSource> = Arc::new(FakeStems {
             data: clicks(rate as usize * 8, rate),
             tape: Mutex::new((0, None, VecDeque::new())),
@@ -1605,6 +1410,114 @@ mod tests {
             assert!((a - b).abs() < 0.004, "{recording:?} {tracks:?}");
         }
     }
+
+    /// A player computing ahead, at song time `from`, with a steady tone as the recording.
+    fn ahead_playing(from: f64) -> Player {
+        let rate = 48_000;
+        let data = (0..2 * rate as usize * 20)
+            .map(|i| ((i / 2) as f32 * 0.05).sin() * 0.5)
+            .collect();
+        let mut player = Player::ahead(
+            Original {
+                rate,
+                data: Arc::new(data),
+            },
+            rate,
+        );
+        player.apply(Command::Play(from));
+        player
+    }
+
+    fn loudest(out: &[f32]) -> f32 {
+        out.iter().fold(0.0, |a, v| a.max(v.abs()))
+    }
+
+    fn generation(player: &Player) -> u64 {
+        match &player.song {
+            Source::Ahead(song) => song.generation(),
+            Source::Here(_) => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn computed_ahead_the_volume_acts_at_once_and_a_new_tempo_a_moment_later() {
+        let mut player = ahead_playing(1.0);
+        assert!(loudest(&run(&mut player, 0.5, 96)) > 0.4);
+        player.apply(Command::Volume(0.0));
+        run(&mut player, 0.002, 96);
+        assert_eq!(loudest(&run(&mut player, 0.1, 96)), 0.0);
+        player.apply(Command::Volume(1.0));
+
+        let before = player.position();
+        player.apply(Command::Rate(0.5));
+        assert_eq!(player.rate(), 1.0, "what is heard is still the old tempo");
+        let mut last = before;
+        for _ in 0..500 {
+            run(&mut player, 0.002, 96);
+            let step = player.position() - last;
+            // The song time never jumps (the change itself moves it by the stretcher's latency).
+            assert!((-0.08..0.08).contains(&step), "{step}");
+            last = player.position();
+        }
+        assert_eq!(player.rate(), 0.5);
+        // 1 s: up to 0.3 s at the old tempo, the rest at half.
+        assert!((0.45..0.75).contains(&(last - before)), "{}", last - before);
+    }
+
+    #[test]
+    fn computed_ahead_a_loop_far_away_does_not_interrupt_and_a_near_one_holds() {
+        let mut player = ahead_playing(1.0);
+        run(&mut player, 0.5, 96);
+        let started = generation(&player);
+        player.apply(Command::Loop(Some((1.0, 4.0))));
+        assert_eq!(generation(&player), started);
+        // It ends before what is ready is through: from here anew, back at 1.0 after 1.6.
+        player.apply(Command::Loop(Some((1.0, 1.6))));
+        assert_eq!(generation(&player), started + 1);
+        for _ in 0..200 {
+            run(&mut player, 0.01, 96);
+            assert!(
+                (0.95..1.61).contains(&player.position()),
+                "{}",
+                player.position()
+            );
+        }
+        // Without the loop the song goes on behind it.
+        player.apply(Command::Loop(None));
+        run(&mut player, 1.5, 96);
+        assert!(player.position() > 2.0);
+    }
+
+    #[test]
+    fn computed_ahead_a_count_in_prepares_the_start() {
+        let mut player = ahead_playing(1.0);
+        run(&mut player, 0.2, 96);
+        player.apply(Command::CountIn {
+            from: 3.0,
+            clicks: vec![(0.0, true)],
+            play_at: 0.3,
+        });
+        let prepared = generation(&player);
+        // A tempo set meanwhile holds from the first frame on.
+        player.apply(Command::Rate(0.5));
+        let prepared = {
+            assert_eq!(generation(&player), prepared + 1);
+            prepared + 1
+        };
+        run(&mut player, 0.3, 96);
+        assert_eq!(
+            generation(&player),
+            prepared,
+            "not computed again at the start"
+        );
+        assert!(player.playing());
+        run(&mut player, 1.0, 96);
+        assert!(
+            (player.position() - 3.5).abs() < 0.02,
+            "{}",
+            player.position()
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1613,12 +1526,17 @@ mod bench {
     /// `cargo test --release --lib native_audio::player::bench -- --ignored --nocapture`
     #[test]
     #[ignore]
-    fn real_time_factor_with_six_tracks() {
+    fn callback_load_with_six_tracks() {
+        load("in the callback", Player::new);
+        load("ahead", Player::ahead);
+    }
+
+    fn load(name: &str, new: fn(Original, u32) -> Player) {
         let rate = 44_100u32;
         let data: Vec<f32> = (0..rate as usize * 2 * 30)
             .map(|i| ((i as f32) * 0.01).sin() * 0.3)
             .collect();
-        let mut player = Player::new(
+        let mut player = new(
             Original {
                 rate,
                 data: Arc::new(data.clone()),
@@ -1649,16 +1567,26 @@ mod bench {
         player.apply(Command::Rate(0.8));
         player.apply(Command::Semitones(-2.0));
         player.apply(Command::Play(0.0));
-        let mut out = vec![0f32; 2 * 256];
+        // "USB direct", large: 2 ms per callback, in real time.
+        let frames = 96;
+        let block = std::time::Duration::from_micros(2000);
+        let mut out = vec![0f32; 2 * frames];
+        let mut loads = Vec::new();
         let started = std::time::Instant::now();
-        let blocks = 48_000 * 10 / 256;
-        for _ in 0..blocks {
+        for i in 0..5000u32 {
+            if let Some(wait) = (block * i).checked_sub(started.elapsed()) {
+                std::thread::sleep(wait);
+            }
+            let from = std::time::Instant::now();
             player.render(&mut out);
+            loads.push(from.elapsed().as_secs_f64() / block.as_secs_f64() * 100.0);
         }
-        let took = started.elapsed().as_secs_f64();
+        let mean = loads.iter().sum::<f64>() / loads.len() as f64;
+        loads.sort_by(f64::total_cmp);
         eprintln!(
-            "10 s of audio in {took:.3} s: {:.1} % of real time",
-            took * 10.0
+            "{name}: mean {mean:.1} %, 1 in 100 above {:.0} %, position {:.2}",
+            loads[loads.len() * 99 / 100],
+            player.position()
         );
     }
 }
