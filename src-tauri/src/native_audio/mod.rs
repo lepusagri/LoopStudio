@@ -5,6 +5,7 @@
 mod ahead;
 mod decode;
 pub mod devices;
+mod direct;
 pub mod engine;
 mod feed;
 pub mod fx;

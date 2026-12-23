@@ -445,7 +445,8 @@ static uint64_t fast_cores(void) {
     return mask;
 }
 
-static void hold_to_fast_cores(void) {
+/* Holds the calling thread to the fast cores; the mask, or 0 if it is not held. */
+uint64_t ua_hold_to_fast_cores(void) {
     uint64_t mask = fast_cores();
     if (mask) {
         cpu_set_t set;
@@ -455,7 +456,11 @@ static void hold_to_fast_cores(void) {
         }
         if (sched_setaffinity(0, sizeof set, &set) != 0) mask = 0;
     }
-    stat_set(S_CPU_MASK, (int64_t)mask);
+    return mask;
+}
+
+static void hold_to_fast_cores(void) {
+    stat_set(S_CPU_MASK, (int64_t)ua_hold_to_fast_cores());
 }
 
 /* A hint session for this thread: one playback transfer's worth of audio per cycle. */

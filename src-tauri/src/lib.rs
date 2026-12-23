@@ -553,6 +553,8 @@ pub fn run() {
             native_audio::engine::native_engine_close,
             native_audio::engine::native_engine_status,
             native_audio::engine::native_nam_accelerate,
+            native_audio::engine::native_ahead_load,
+            native_audio::engine::native_ahead_direct,
             native_audio::engine::native_engine_command,
             native_audio::engine::native_engine_stems,
             native_audio::engine::native_engine_take,

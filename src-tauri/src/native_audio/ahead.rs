@@ -10,7 +10,7 @@
 use super::song::{Block, Original, Song, StemSource};
 use std::{
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
         Arc,
     },
     thread::{self, Thread},
@@ -28,6 +28,49 @@ const LATENCY_MARGIN: f64 = 0.3;
 
 /// Times the callback found no block ready while the song played, since the engine was opened.
 pub static GAPS: AtomicU64 = AtomicU64::new(0);
+/// Whether a song at its own tempo and pitch goes around the stretcher (to compare the load).
+pub static DIRECT: AtomicBool = AtomicBool::new(true);
+/// Whether it does now.
+static AROUND: AtomicBool = AtomicBool::new(false);
+/// The thread's processor time and the audio it computed, in microseconds, since `load` was
+/// last asked.
+static BUSY_US: AtomicU64 = AtomicU64::new(0);
+static AUDIO_US: AtomicU64 = AtomicU64::new(0);
+/// The core it ran on last.
+static CORE: AtomicI32 = AtomicI32::new(-1);
+
+/// What the thread costs, for the interface.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Load {
+    /// Percent of one core, since the last call; none if nothing was computed.
+    percent: Option<f64>,
+    core: i32,
+    /// That core's clock now (MHz), if the system tells.
+    mhz: Option<u64>,
+    gaps: u64,
+    /// Whether going around the stretcher is allowed, and whether it does.
+    direct: bool,
+    around: bool,
+}
+
+pub fn load() -> Load {
+    let busy = BUSY_US.swap(0, Ordering::Relaxed) as f64;
+    let audio = AUDIO_US.swap(0, Ordering::Relaxed) as f64;
+    let core = CORE.load(Ordering::Relaxed);
+    let clock = format!("/sys/devices/system/cpu/cpu{core}/cpufreq/scaling_cur_freq");
+    Load {
+        percent: (audio > 0.0).then(|| busy / audio * 100.0),
+        core,
+        mhz: std::fs::read_to_string(clock)
+            .ok()
+            .and_then(|khz| khz.trim().parse::<u64>().ok())
+            .map(|khz| khz / 1000),
+        gaps: GAPS.load(Ordering::Relaxed),
+        direct: DIRECT.load(Ordering::Relaxed),
+        around: AROUND.load(Ordering::Relaxed),
+    }
+}
 
 type Loop = Option<(f64, f64)>;
 
@@ -125,6 +168,7 @@ impl Ahead {
             hurry: hurry.clone(),
             stop: stop.clone(),
             generation: 0,
+            block_us: BLOCK as u64 * 1_000_000 / device_rate as u64,
         };
         let handle = thread::Builder::new()
             .name("loopstudio-song-ahead".into())
@@ -341,6 +385,8 @@ struct Worker {
     stop: Arc<AtomicBool>,
     /// 0: nothing to play yet.
     generation: u64,
+    /// A block's length in microseconds.
+    block_us: u64,
 }
 
 impl Worker {
@@ -355,7 +401,9 @@ impl Worker {
                 thread::park_timeout(Duration::from_millis(20));
                 continue;
             }
+            self.song.direct = DIRECT.load(Ordering::Relaxed);
             let position = self.song.position();
+            let before = thread_time();
             // Waiting for the tracks' first piece.
             if !self.song.render(BLOCK, 0.002) {
                 thread::sleep(Duration::from_millis(2));
@@ -375,6 +423,13 @@ impl Worker {
             piece.semitones = self.song.semitones;
             piece.loop_range = self.song.loop_range;
             let _ = self.outbox.push(piece);
+            AROUND.store(self.song.around(), Ordering::Relaxed);
+            CORE.store(core(), Ordering::Relaxed);
+            BUSY_US.fetch_add(
+                (thread_time() - before).as_micros() as u64,
+                Ordering::Relaxed,
+            );
+            AUDIO_US.fetch_add(self.block_us, Ordering::Relaxed);
         }
     }
 
@@ -406,7 +461,50 @@ impl Worker {
     }
 }
 
-/// Android: ahead of the interface's threads, behind the audio callback's.
+/// Processor time this thread has used (waiting does not count).
+fn thread_time() -> Duration {
+    #[cfg(all(
+        any(target_os = "android", target_os = "linux"),
+        target_pointer_width = "64"
+    ))]
+    {
+        #[repr(C)]
+        struct Timespec {
+            sec: i64,
+            nsec: i64,
+        }
+        extern "C" {
+            fn clock_gettime(clock: std::ffi::c_int, time: *mut Timespec) -> std::ffi::c_int;
+        }
+        const CLOCK_THREAD_CPUTIME_ID: std::ffi::c_int = 3;
+        let mut time = Timespec { sec: 0, nsec: 0 };
+        // SAFETY: fills the struct, which has the 64-bit systems' layout.
+        unsafe { clock_gettime(CLOCK_THREAD_CPUTIME_ID, &mut time) };
+        Duration::new(time.sec as u64, time.nsec as u32)
+    }
+    #[cfg(not(all(
+        any(target_os = "android", target_os = "linux"),
+        target_pointer_width = "64"
+    )))]
+    Duration::ZERO
+}
+
+/// The core this thread runs on, -1 where that is not asked.
+fn core() -> i32 {
+    #[cfg(target_os = "android")]
+    {
+        extern "C" {
+            fn sched_getcpu() -> std::ffi::c_int;
+        }
+        // SAFETY: a plain system call.
+        unsafe { sched_getcpu() }
+    }
+    #[cfg(not(target_os = "android"))]
+    -1
+}
+
+/// Android: ahead of the interface's threads, behind the audio callback's, and on the fast
+/// cores like the USB driver.
 fn prefer_audio() {
     #[cfg(target_os = "android")]
     {
@@ -416,11 +514,13 @@ fn prefer_audio() {
                 who: u32,
                 prio: std::ffi::c_int,
             ) -> std::ffi::c_int;
+            fn ua_hold_to_fast_cores() -> u64;
         }
         // PRIO_PROCESS, this thread, THREAD_PRIORITY_AUDIO.
         // SAFETY: a plain system call; a refusal leaves the priority as it was.
         unsafe {
             setpriority(0, 0, -16);
+            ua_hold_to_fast_cores();
         }
     }
 }
