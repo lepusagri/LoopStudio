@@ -2,6 +2,7 @@
 //! system's audio API, ASIO, (on Android) AAudio or (on iOS) CoreAudio instead of Web Audio. See
 //! the concept "LoopStudio Native Audio und ASIO".
 
+mod ahead;
 mod decode;
 pub mod devices;
 pub mod engine;
@@ -11,6 +12,7 @@ mod monitor;
 mod pitch;
 mod player;
 mod recorder;
+mod song;
 mod stretch;
 mod take_stretch;
 pub mod takes;

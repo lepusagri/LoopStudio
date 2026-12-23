@@ -320,7 +320,93 @@
   font-size: 13px;
 }
 .sound-page .sound-library li {
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) 170px auto auto;
+}
+.sound-page .sound-library .library-review li {
+  grid-template-columns: minmax(0, 1fr) 170px;
+}
+.sound-page .sound-library .library-failed li {
+  display: block;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.library-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.library-name strong {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.sound-library select {
+  min-height: 36px;
+}
+.sound-library select.own,
+.sound-library select.unsorted {
+  border-color: var(--accent);
+}
+.library-review li.skipped .library-name {
+  opacity: 0.5;
+}
+.library-review {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+}
+.sound-library .library-review ul {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.library-review-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.library-review-actions,
+.library-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.library-filter button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: transparent;
+  color: var(--text-2);
+}
+.library-filter button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.library-filter small {
+  color: var(--muted);
+}
+.library-notice {
+  margin: 0;
+  color: var(--text-2);
+}
+.library-notice:empty {
+  display: none;
+}
+@media (max-width: 520px) {
+  .sound-page .sound-library li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .sound-page .sound-library .library-review li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sound-page .sound-library li select {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 /* Pitch block: semitone stepper with what the shift sounds like. */

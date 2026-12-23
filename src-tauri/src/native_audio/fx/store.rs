@@ -8,7 +8,9 @@ use super::wav;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs,
+    io::Read,
     path::{Path, PathBuf},
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
@@ -41,13 +43,35 @@ pub struct Preset {
     pub scenes: Option<serde_json::Value>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FileKind {
     /// A Neural Amp Modeler capture (`.nam`).
     Model,
     /// An impulse response (`.wav`).
     Ir,
+}
+
+/// Where the user sorted a library file. Which block plays it follows from its kind alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Category {
+    Pedal,
+    /// An amp without a speaker cabinet.
+    Head,
+    /// An amp with its speaker cabinet.
+    Rig,
+    /// A speaker cabinet alone.
+    Cab,
+}
+
+impl Category {
+    fn holds(self, kind: FileKind) -> bool {
+        match kind {
+            FileKind::Model => self != Category::Cab,
+            FileKind::Ir => matches!(self, Category::Cab | Category::Pedal),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -58,6 +82,11 @@ struct Stored {
     kind: FileKind,
     /// Facts for the list, e.g. "A2 · 48 kHz".
     detail: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    category: Option<Category>,
+    /// When the category was chosen, in milliseconds since 1970: between devices the later wins.
+    #[serde(default)]
+    sorted_at: u64,
 }
 
 /// A library file as the interface lists it.
@@ -68,6 +97,8 @@ pub struct LibraryItem {
     pub name: String,
     pub kind: FileKind,
     pub detail: String,
+    pub category: Option<Category>,
+    pub sorted_at: u64,
     /// Absolute path, for presets.
     pub file: String,
 }
@@ -75,6 +106,10 @@ pub struct LibraryItem {
 /// Largest file taken into the library.
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 const INDEX: &str = "library.json";
+/// Most files taken from one ZIP file.
+const MAX_PACKED: usize = 2000;
+/// Longer WAV files are hardly impulse responses.
+const LONG_IR_SECONDS: f64 = 5.0;
 
 /// One writer at a time for presets and the library index.
 static LOCK: Mutex<()> = Mutex::new(());
@@ -210,6 +245,8 @@ fn item(dir: &Path, stored: Stored) -> LibraryItem {
         name: stored.name,
         kind: stored.kind,
         detail: stored.detail,
+        category: stored.category,
+        sorted_at: stored.sorted_at,
     }
 }
 
@@ -268,25 +305,32 @@ pub fn import(
     kind: FileKind,
     name: Option<&str>,
 ) -> Result<LibraryItem, String> {
-    let size = fs::metadata(source).map_err(error)?.len();
-    if size > MAX_BYTES {
-        return Err(crate::tr!("The file is too large.", "Die Datei ist zu groß.").into());
-    }
-    let bytes = fs::read(source).map_err(error)?;
-    let detail = inspect(&bytes, kind)?;
-    let id = format!("{:x}", Sha256::digest(&bytes));
+    let bytes = read_limited(source)?;
+    let name = name
+        .map(str::to_string)
+        .or_else(|| source.file_stem().map(|s| s.to_string_lossy().into_owned()));
+    import_bytes(dir, &bytes, kind, name.as_deref())
+}
+
+/// `import` for a file's content; a blank `name` becomes the start of the id.
+fn import_bytes(
+    dir: &Path,
+    bytes: &[u8],
+    kind: FileKind,
+    name: Option<&str>,
+) -> Result<LibraryItem, String> {
+    let detail = inspect(bytes, kind)?;
+    let id = format!("{:x}", Sha256::digest(bytes));
     let name = name
         .map(str::trim)
         .filter(|n| !n.is_empty())
-        .map(str::to_string)
-        .or_else(|| source.file_stem().map(|s| s.to_string_lossy().into_owned()))
         .map(|n| n.chars().take(120).collect::<String>())
         .unwrap_or_else(|| id[..8].to_string());
     let _guard = LOCK.lock().map_err(error)?;
     fs::create_dir_all(dir).map_err(error)?;
     let target: PathBuf = dir.join(format!("{id}.{}", extension(kind)));
     if !target.is_file() {
-        write_atomic(&target, &bytes)?;
+        write_atomic(&target, bytes)?;
     }
     let mut index = read_index(dir);
     let stored = match index.iter().find(|s| s.id == id && s.kind == kind) {
@@ -297,6 +341,8 @@ pub fn import(
                 name,
                 kind,
                 detail,
+                category: None,
+                sorted_at: 0,
             };
             index.push(stored.clone());
             write_atomic(
@@ -307,6 +353,284 @@ pub fn import(
         }
     };
     Ok(item(dir, stored))
+}
+
+/// A file the user chose or dropped, copied where the app can read it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chosen {
+    pub path: PathBuf,
+    /// Its own name; none: the path's.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// A file that can go into the library: a chosen one, or one inside a chosen ZIP file.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    pub path: PathBuf,
+    /// Its place in the ZIP file.
+    pub entry: Option<usize>,
+    pub name: String,
+    pub kind: FileKind,
+    pub category: Option<Category>,
+    /// Already in the library.
+    #[serde(default)]
+    pub known: bool,
+    /// Too long for an impulse response: rather a demo recording that came with the pack.
+    #[serde(default)]
+    pub long: bool,
+}
+
+/// What the chosen files hold, before anything is imported.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scan {
+    pub files: Vec<Candidate>,
+    /// Files that cannot be used, each with the reason.
+    pub failed: Vec<String>,
+}
+
+/// Looks into the chosen files; ZIP files are opened and everything usable in them listed, from
+/// any folder. One that cannot be used does not stop the others. What a file is, is told by its
+/// content, since chosen files lose their ending on phones and tablets.
+pub fn scan(dir: &Path, chosen: &[Chosen]) -> Scan {
+    let index = read_index(dir);
+    let mut scan = Scan::default();
+    for file in chosen {
+        let title = file.name.clone().unwrap_or_else(|| {
+            file.path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        });
+        let result = if is_zip(&file.path) {
+            scan_zip(&index, &file.path, &mut scan)
+        } else {
+            read_limited(&file.path).and_then(|bytes| {
+                let kind = if bytes.starts_with(b"RIFF") {
+                    FileKind::Ir
+                } else {
+                    FileKind::Model
+                };
+                let found = candidate(&index, &file.path, None, title.clone(), kind, &bytes)?;
+                scan.files.push(found);
+                Ok(())
+            })
+        };
+        if let Err(e) = result {
+            scan.failed.push(format!("{title}: {e}"));
+        }
+    }
+    scan
+}
+
+fn read_limited(path: &Path) -> Result<Vec<u8>, String> {
+    if fs::metadata(path).map_err(error)?.len() > MAX_BYTES {
+        return Err(crate::tr!("The file is too large.", "Die Datei ist zu groß.").into());
+    }
+    fs::read(path).map_err(error)
+}
+
+fn is_zip(path: &Path) -> bool {
+    let mut start = Vec::new();
+    let read = fs::File::open(path).and_then(|file| file.take(4).read_to_end(&mut start));
+    // The second one is an empty archive.
+    read.is_ok() && (start == b"PK\x03\x04" || start == b"PK\x05\x06")
+}
+
+fn open_zip(path: &Path) -> Result<zip::ZipArchive<fs::File>, String> {
+    let unreadable = |e: &dyn std::fmt::Display| {
+        crate::trf!(
+            "The ZIP file could not be read: {}",
+            "Die ZIP-Datei konnte nicht gelesen werden: {}",
+            e
+        )
+    };
+    let file = fs::File::open(path).map_err(|e| unreadable(&e))?;
+    zip::ZipArchive::new(file).map_err(|e| unreadable(&e))
+}
+
+fn candidate(
+    index: &[Stored],
+    path: &Path,
+    entry: Option<usize>,
+    name: String,
+    kind: FileKind,
+    bytes: &[u8],
+) -> Result<Candidate, String> {
+    inspect(bytes, kind)?;
+    let id = format!("{:x}", Sha256::digest(bytes));
+    let stored = index.iter().find(|s| s.id == id && s.kind == kind);
+    let long = kind == FileKind::Ir
+        && wav::read_mono(bytes)
+            .is_ok_and(|(rate, samples)| samples.len() as f64 > LONG_IR_SECONDS * rate as f64);
+    Ok(Candidate {
+        path: path.into(),
+        entry,
+        name: stored.map_or(name, |s| s.name.clone()),
+        kind,
+        category: stored
+            .and_then(|s| s.category)
+            .or_else(|| suggested(bytes, kind)),
+        known: stored.is_some(),
+        long,
+    })
+}
+
+/// What the file says about itself. Only a suggestion: captures are often labelled wrongly.
+fn suggested(bytes: &[u8], kind: FileKind) -> Option<Category> {
+    #[derive(Deserialize)]
+    struct Labelled {
+        metadata: Option<serde_json::Value>,
+    }
+    if kind == FileKind::Ir {
+        return Some(Category::Cab);
+    }
+    let file: Labelled = serde_json::from_slice(bytes).ok()?;
+    match file.metadata?.get("gear_type")?.as_str()? {
+        "pedal" => Some(Category::Pedal),
+        "amp" | "preamp" | "pedal_amp" => Some(Category::Head),
+        "amp_cab" | "amp_pedal_cab" => Some(Category::Rig),
+        _ => None,
+    }
+}
+
+fn scan_zip(index: &[Stored], path: &Path, scan: &mut Scan) -> Result<(), String> {
+    let mut archive = open_zip(path)?;
+    let packed: Vec<(usize, String, FileKind)> = (0..archive.len())
+        .filter_map(|i| {
+            let path = archive.name_for_index(i)?.replace('\\', "/");
+            let kind = kind_of(&path)?;
+            Some((i, path, kind))
+        })
+        .collect();
+    if packed.is_empty() {
+        return Err(crate::tr!(
+            "The ZIP file contains no .nam or .wav files.",
+            "Die ZIP-Datei enthält keine .nam- oder .wav-Dateien."
+        )
+        .into());
+    }
+    if packed.len() > MAX_PACKED {
+        return Err(crate::tr!(
+            "The ZIP file contains too many files.",
+            "Die ZIP-Datei enthält zu viele Dateien."
+        )
+        .into());
+    }
+    let mut same_name: HashMap<(FileKind, String), usize> = HashMap::new();
+    for (_, path, kind) in &packed {
+        *same_name
+            .entry((*kind, stem(path).to_lowercase()))
+            .or_default() += 1;
+    }
+    for (entry, inner, kind) in packed {
+        // Files of one name in several folders are told apart by the folder.
+        let name = match inner.rsplit('/').nth(1) {
+            Some(folder) if same_name[&(kind, stem(&inner).to_lowercase())] > 1 => {
+                format!("{} · {folder}", stem(&inner))
+            }
+            _ => stem(&inner).to_string(),
+        };
+        let found = unpack(&mut archive, entry)
+            .and_then(|bytes| candidate(index, path, Some(entry), name, kind, &bytes));
+        match found {
+            Ok(file) => scan.files.push(file),
+            Err(e) => scan.failed.push(format!("{inner}: {e}")),
+        }
+    }
+    Ok(())
+}
+
+/// Imports what the user kept of a scan, each into its category. Answers with the files that
+/// could not be used.
+pub fn add(dir: &Path, files: &[Candidate]) -> Result<Vec<String>, String> {
+    let mut failed = Vec::new();
+    let mut open: Option<(&Path, zip::ZipArchive<fs::File>)> = None;
+    for file in files {
+        let bytes = match file.entry {
+            None => read_limited(&file.path),
+            Some(entry) => {
+                if open.as_ref().map(|(path, _)| *path) != Some(file.path.as_path()) {
+                    open = Some((&file.path, open_zip(&file.path)?));
+                }
+                let (_, archive) = open.as_mut().expect("opened above");
+                unpack(archive, entry)
+            }
+        };
+        let done = bytes
+            .and_then(|bytes| import_bytes(dir, &bytes, file.kind, Some(&file.name)))
+            .and_then(|item| match file.category {
+                Some(_) => sort(dir, &item.id, file.category, now()),
+                None => Ok(()),
+            });
+        if let Err(e) = done {
+            failed.push(format!("{}: {e}", file.name));
+        }
+    }
+    Ok(failed)
+}
+
+/// Milliseconds since 1970, for `sorted_at`.
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// Puts a library file into a category (none: unsorted). `at` says when that was decided; an
+/// older decision than the one kept changes nothing.
+pub fn sort(dir: &Path, id: &str, category: Option<Category>, at: u64) -> Result<(), String> {
+    let _guard = LOCK.lock().map_err(error)?;
+    let mut index = read_index(dir);
+    let Some(stored) = index.iter_mut().find(|s| s.id == id) else {
+        return Err(crate::tr!("Unknown file", "Unbekannte Datei").into());
+    };
+    if at < stored.sorted_at {
+        return Ok(());
+    }
+    stored.category = category.filter(|c| c.holds(stored.kind));
+    stored.sorted_at = at;
+    write_atomic(
+        &dir.join(INDEX),
+        &serde_json::to_vec_pretty(&index).map_err(error)?,
+    )
+}
+
+/// What a ZIP entry is by its ending; none for anything else, and for the copies macOS adds to
+/// its archives.
+fn kind_of(path: &str) -> Option<FileKind> {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    if path.split('/').any(|part| part == "__MACOSX") || file.starts_with('.') {
+        return None;
+    }
+    let (_, ending) = file.rsplit_once('.')?;
+    [FileKind::Model, FileKind::Ir]
+        .into_iter()
+        .find(|kind| ending.eq_ignore_ascii_case(extension(*kind)))
+}
+
+/// The file name in a ZIP path, without folders and extension.
+fn stem(path: &str) -> &str {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    file.rsplit_once('.').map_or(file, |(stem, _)| stem)
+}
+
+/// One file of the archive. The size it claims is not trusted.
+fn unpack(archive: &mut zip::ZipArchive<fs::File>, index: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    archive
+        .by_index(index)
+        .map_err(error)?
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(error)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(crate::tr!("The file is too large.", "Die Datei ist zu groß.").into());
+    }
+    Ok(bytes)
 }
 
 /// Takes a file out of the library. Presets that use it then pass that link through.
@@ -456,5 +780,122 @@ mod tests {
         assert_eq!(list_library(&library).len(), 2);
         remove(&library, &model.id).unwrap();
         assert_eq!(list_library(&library), vec![ir]);
+    }
+    fn zip_file(path: &Path, files: &[(&str, &[u8])]) {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, bytes) in files {
+            zip.start_file(*name, options).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn a_zip_is_looked_into_and_sorted() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path().join("fx-library");
+        let a1 = fs::read(testdata("wavenet.nam")).unwrap();
+        let a2 = fs::read(testdata("slimmable_container.nam")).unwrap();
+        let mut a1_again = a1.clone();
+        a1_again.push(b' ');
+        let ir = wav::tests::wav(&[1.0, 0.5, 0.25], 1, 48_000, true);
+        let demo = wav::tests::wav(&vec![0.1; 6 * 8_000], 1, 8_000, true);
+        // No ending, as staged on phones and tablets.
+        let pack = dir.path().join("staged");
+        zip_file(
+            &pack,
+            &[
+                ("Pack/Clean/Twin.nam", &a1),
+                ("Pack/Lead/Twin.nam", &a1_again),
+                ("Pack/Lead/Plexi 7.5.NAM", &a2),
+                ("Pack/broken.nam", b"{}"),
+                ("Pack/readme.txt", b"hello"),
+                ("Pack/4x12.wav", &ir),
+                ("Pack/demo.wav", &demo),
+                ("__MACOSX/Pack/Clean/._Twin.nam", b"x"),
+                ("Pack/._Twin.nam", b"x"),
+            ],
+        );
+        let chosen = |path: &Path| Chosen {
+            path: path.into(),
+            name: None,
+        };
+        let found = scan(&library, &[chosen(&pack), chosen(&testdata("NOTICE.md"))]);
+        let seen: Vec<_> = found
+            .files
+            .iter()
+            .map(|f| (f.name.as_str(), f.category, f.known, f.long))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("Twin · Clean", Some(Category::Head), false, false),
+                ("Twin · Lead", Some(Category::Head), false, false),
+                ("Plexi 7.5", None, false, false),
+                ("4x12", Some(Category::Cab), false, false),
+                ("demo", Some(Category::Cab), false, true),
+            ]
+        );
+        assert_eq!(found.failed.len(), 2, "{:?}", found.failed);
+        assert!(found.failed[0].starts_with("Pack/broken.nam: "));
+        assert!(list_library(&library).is_empty(), "looking imports nothing");
+
+        // Without the demo; the second Twin is a pedal.
+        let mut keep = found.files[..4].to_vec();
+        keep[1].category = Some(Category::Pedal);
+        assert!(add(&library, &keep).unwrap().is_empty());
+        let items = list_library(&library);
+        let sorted: Vec<_> = items
+            .iter()
+            .map(|i| (i.name.as_str(), i.category))
+            .collect();
+        assert_eq!(
+            sorted,
+            [
+                ("Plexi 7.5", None),
+                ("Twin · Clean", Some(Category::Head)),
+                ("Twin · Lead", Some(Category::Pedal)),
+                ("4x12", Some(Category::Cab)),
+            ]
+        );
+        // Again: known with the category the user chose, and nothing doubles.
+        let again = scan(&library, &[chosen(&pack)]);
+        assert!(again.files[1].known && again.files[1].category == Some(Category::Pedal));
+        assert!(add(&library, &again.files[..4]).unwrap().is_empty());
+        assert_eq!(list_library(&library).len(), 4);
+
+        // Single files, and archives with nothing usable.
+        let one = scan(&library, &[chosen(&testdata("wavenet.nam"))]);
+        assert_eq!((one.files.len(), one.files[0].entry), (1, None));
+        zip_file(&pack, &[("readme.txt", b"hello")]);
+        assert_eq!(scan(&library, &[chosen(&pack)]).failed.len(), 1);
+        fs::write(&pack, b"PK\x03\x04 cut off").unwrap();
+        assert_eq!(scan(&library, &[chosen(&pack)]).failed.len(), 1);
+    }
+
+    #[test]
+    fn the_later_category_wins_and_must_fit_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let item = import(dir.path(), &testdata("wavenet.nam"), FileKind::Model, None).unwrap();
+        let now_in = || list_library(dir.path())[0].category;
+        sort(dir.path(), &item.id, Some(Category::Rig), 20).unwrap();
+        sort(dir.path(), &item.id, Some(Category::Head), 10).unwrap();
+        assert_eq!(now_in(), Some(Category::Rig));
+        sort(dir.path(), &item.id, Some(Category::Cab), 30).unwrap();
+        assert_eq!(now_in(), None, "a model is no cabinet");
+        assert!(sort(dir.path(), "nothing", None, 40).is_err());
+    }
+
+    #[test]
+    fn an_index_without_categories_still_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = r#"[{"id":"a","name":"Old","kind":"model","detail":"A1"}]"#;
+        fs::write(dir.path().join(INDEX), old).unwrap();
+        fs::write(dir.path().join("a.nam"), b"{}").unwrap();
+        let items = list_library(dir.path());
+        assert_eq!((items.len(), items[0].category), (1, None));
     }
 }

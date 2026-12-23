@@ -15,7 +15,7 @@
 use super::*;
 use crate::native_audio::fx::{
     commands::{library_dir, presets_dir},
-    store::{self, FileKind, Preset},
+    store::{self, Category, FileKind, Preset},
 };
 use crate::project_exchange::{library_file_name, portable};
 
@@ -47,6 +47,21 @@ pub(super) struct LibraryFile {
     name: String,
     kind: FileKind,
     size: u64,
+    #[serde(default)]
+    category: Option<Category>,
+    /// When the category was chosen; none from a version that knows no categories.
+    #[serde(default)]
+    sorted_at: Option<u64>,
+}
+
+impl LibraryFile {
+    /// Takes this file's category over in the library in `dir`, unless a later one is kept there.
+    fn sort_in(&self, dir: &Path) -> Result<(), String> {
+        match self.sorted_at {
+            Some(at) if at > 0 => store::sort(dir, &self.file[..64], self.category, at),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn library(dir: &Path) -> Vec<LibraryFile> {
@@ -58,6 +73,8 @@ fn library(dir: &Path) -> Vec<LibraryFile> {
                 size: fs::metadata(&item.file).map(|m| m.len()).unwrap_or(0),
                 name: item.name,
                 kind: item.kind,
+                category: item.category,
+                sorted_at: Some(item.sorted_at),
             })
         })
         .collect()
@@ -110,7 +127,7 @@ impl PcSync {
             .ok_or_else(|| invalid("invalid file"))?;
         let (_, dir) = self.sound_dirs()?;
         if dir.join(&name).is_file() {
-            return Ok(());
+            return file.sort_in(&dir).map_err(conflict);
         }
         let sha = &name[..64];
         let blob = blobs.blob_file(sha).ok_or_else(|| {
@@ -121,7 +138,7 @@ impl PcSync {
             ))
         })?;
         store::import(&dir, &blob, file.kind, Some(&file.name)).map_err(conflict)?;
-        Ok(())
+        file.sort_in(&dir).map_err(conflict)
     }
 
     /// `PUT /api/sync/presets/<id>`: a device's version of a preset becomes the PC's. Answers
@@ -270,6 +287,20 @@ impl Run<'_> {
         }
     }
 
+    /// Names a library file to the PC, which takes it from what was uploaded or, when it has the
+    /// file, takes over the category.
+    fn send_library_file(&self, file: &LibraryFile) -> Result<(), String> {
+        Pc::answer(
+            self.pc
+                .request(reqwest::Method::POST, "/api/sync/library")
+                .header("Content-Type", "application/json")
+                .body(serde_json::to_string(file).map_err(|e| e.to_string())?)
+                .send()
+                .map_err(|e| self.pc.away(e))?,
+        )?;
+        Ok(())
+    }
+
     fn sound_steps(&mut self) -> Result<(), String> {
         let presets_dir = presets_dir(self.app)?;
         let library_dir = library_dir(self.app)?;
@@ -310,6 +341,7 @@ impl Run<'_> {
                 &target,
             )?;
             store::import(&library_dir, &target, file.kind, Some(&file.name))?;
+            file.sort_in(&library_dir)?;
         }
         for file in here
             .iter()
@@ -326,14 +358,21 @@ impl Run<'_> {
             );
             self.pc
                 .upload(&library_dir.join(&file.file), &file.file[..64])?;
-            Pc::answer(
-                self.pc
-                    .request(reqwest::Method::POST, "/api/sync/library")
-                    .header("Content-Type", "application/json")
-                    .body(serde_json::to_string(file).map_err(|e| e.to_string())?)
-                    .send()
-                    .map_err(|e| self.pc.away(e))?,
-            )?;
+            self.send_library_file(file)?;
+        }
+        // Files both have: the category chosen last holds on both.
+        for file in &here {
+            let Some(theirs) = remote.library.iter().find(|f| f.file == file.file) else {
+                continue;
+            };
+            let Some(at) = theirs.sorted_at else {
+                continue;
+            };
+            if at > file.sorted_at.unwrap_or(0) {
+                theirs.sort_in(&library_dir)?;
+            } else if at < file.sorted_at.unwrap_or(0) {
+                self.send_library_file(file)?;
+            }
         }
 
         // The presets.

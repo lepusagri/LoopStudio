@@ -33,6 +33,10 @@ export function SoundPage({
   back?: BackToSong;
 }) {
   const [view, setView] = useState<View>(() => rememberedArea(VIEW_KEY, VIEWS));
+  const show = (id: View) => {
+    setView(id);
+    rememberArea(VIEW_KEY, id);
+  };
   const items = [
     {
       id: 'chains' as const,
@@ -61,17 +65,7 @@ export function SoundPage({
       </header>
       <div className="workspace settings-workspace">
         <SectionLayout
-          nav={
-            <SectionNav
-              label={t('Sound')}
-              groups={[{ items }]}
-              current={current.id}
-              onChoose={(id) => {
-                setView(id);
-                rememberArea(VIEW_KEY, id);
-              }}
-            />
-          }
+          nav={<SectionNav label={t('Sound')} groups={[{ items }]} current={current.id} onChoose={show} />}
         >
           <section className="heading">
             <div>
@@ -82,6 +76,7 @@ export function SoundPage({
           <SoundTool
             active
             view={current.id}
+            onChains={() => show('chains')}
             monitor={monitor}
             onMonitor={onMonitor}
             onInputs={onInputs}

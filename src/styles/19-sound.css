@@ -359,16 +359,6 @@
   border-radius: 10px;
   background: var(--panel);
 }
-.sound-library-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.sound-library-head small {
-  flex: 1;
-  color: var(--muted);
-}
 .sound-library ul {
   display: flex;
   flex-direction: column;

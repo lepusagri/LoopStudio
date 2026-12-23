@@ -2,7 +2,7 @@
 //! and impulse responses (see `store.rs`).
 
 use super::builtin::{self, BuiltinInfo};
-use super::store::{self, FileKind, LibraryItem, Preset};
+use super::store::{self, Candidate, Category, Chosen, FileKind, LibraryItem, Preset, Scan};
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 
@@ -63,6 +63,37 @@ pub async fn fx_library_import(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Lists what the chosen files (ZIP files too) hold for the library; imports nothing yet.
+#[tauri::command]
+pub async fn fx_library_scan(app: tauri::AppHandle, files: Vec<Chosen>) -> Result<Scan, String> {
+    let dir = library_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || store::scan(&dir, &files))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Imports files of a scan; answers with those that could not be used.
+#[tauri::command]
+pub async fn fx_library_add(
+    app: tauri::AppHandle,
+    files: Vec<Candidate>,
+) -> Result<Vec<String>, String> {
+    let dir = library_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || store::add(&dir, &files))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Puts a library file into a category (none: unsorted).
+#[tauri::command]
+pub fn fx_library_sort(
+    app: tauri::AppHandle,
+    id: String,
+    category: Option<Category>,
+) -> Result<(), String> {
+    store::sort(&library_dir(&app)?, &id, category, store::now())
 }
 
 #[tauri::command]
