@@ -2,7 +2,7 @@
 //! and impulse responses (see `store.rs`).
 
 use super::builtin::{self, BuiltinInfo};
-use super::store::{self, FileKind, LibraryItem, Preset};
+use super::store::{self, FileKind, Imported, LibraryItem, Preset};
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 
@@ -60,6 +60,22 @@ pub async fn fx_library_import(
     let dir = library_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         store::import(&dir, Path::new(&path), kind, name.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Like `fx_library_import`, but the file may be a ZIP file with several library files in it.
+#[tauri::command]
+pub async fn fx_library_import_pack(
+    app: tauri::AppHandle,
+    path: String,
+    kind: FileKind,
+    name: Option<String>,
+) -> Result<Imported, String> {
+    let dir = library_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        store::import_file_or_zip(&dir, Path::new(&path), kind, name.as_deref())
     })
     .await
     .map_err(|e| e.to_string())?

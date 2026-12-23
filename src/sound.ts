@@ -187,6 +187,20 @@ export async function importToLibrary(path: string, kind: LibraryKind, name?: st
   emit(LIBRARY_CHANGED);
   return item;
 }
+/** Like `importToLibrary`, but a ZIP file brings every file of `kind` in it. */
+export async function importPackToLibrary(
+  path: string,
+  kind: LibraryKind,
+  name?: string,
+): Promise<{ items: LibraryItem[]; failed: string[] }> {
+  const done = await invoke<{ items: LibraryItem[]; failed: string[] }>('fx_library_import_pack', {
+    path,
+    kind,
+    name: name ?? null,
+  });
+  emit(LIBRARY_CHANGED);
+  return done;
+}
 export async function removeFromLibrary(id: string): Promise<void> {
   await invoke('fx_library_remove', { id });
   emit(LIBRARY_CHANGED);

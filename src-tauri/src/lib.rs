@@ -574,6 +574,7 @@ pub fn run() {
             native_audio::fx::commands::fx_preset_delete,
             native_audio::fx::commands::fx_library,
             native_audio::fx::commands::fx_library_import,
+            native_audio::fx::commands::fx_library_import_pack,
             native_audio::fx::commands::fx_library_remove,
             native_audio::engine::native_record_start,
             native_audio::engine::native_record_stop,

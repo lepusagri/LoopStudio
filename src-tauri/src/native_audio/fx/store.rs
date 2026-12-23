@@ -8,7 +8,9 @@ use super::wav;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs,
+    io::Read,
     path::{Path, PathBuf},
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
@@ -75,6 +77,8 @@ pub struct LibraryItem {
 /// Largest file taken into the library.
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 const INDEX: &str = "library.json";
+/// Most files taken from one ZIP file.
+const MAX_PACKED: usize = 2000;
 
 /// One writer at a time for presets and the library index.
 static LOCK: Mutex<()> = Mutex::new(());
@@ -273,20 +277,31 @@ pub fn import(
         return Err(crate::tr!("The file is too large.", "Die Datei ist zu groß.").into());
     }
     let bytes = fs::read(source).map_err(error)?;
-    let detail = inspect(&bytes, kind)?;
-    let id = format!("{:x}", Sha256::digest(&bytes));
+    let name = name
+        .map(str::to_string)
+        .or_else(|| source.file_stem().map(|s| s.to_string_lossy().into_owned()));
+    import_bytes(dir, &bytes, kind, name.as_deref())
+}
+
+/// `import` for a file's content; a blank `name` becomes the start of the id.
+fn import_bytes(
+    dir: &Path,
+    bytes: &[u8],
+    kind: FileKind,
+    name: Option<&str>,
+) -> Result<LibraryItem, String> {
+    let detail = inspect(bytes, kind)?;
+    let id = format!("{:x}", Sha256::digest(bytes));
     let name = name
         .map(str::trim)
         .filter(|n| !n.is_empty())
-        .map(str::to_string)
-        .or_else(|| source.file_stem().map(|s| s.to_string_lossy().into_owned()))
         .map(|n| n.chars().take(120).collect::<String>())
         .unwrap_or_else(|| id[..8].to_string());
     let _guard = LOCK.lock().map_err(error)?;
     fs::create_dir_all(dir).map_err(error)?;
     let target: PathBuf = dir.join(format!("{id}.{}", extension(kind)));
     if !target.is_file() {
-        write_atomic(&target, &bytes)?;
+        write_atomic(&target, bytes)?;
     }
     let mut index = read_index(dir);
     let stored = match index.iter().find(|s| s.id == id && s.kind == kind) {
@@ -307,6 +322,113 @@ pub fn import(
         }
     };
     Ok(item(dir, stored))
+}
+
+/// What came of a chosen file: one library item, or several from a ZIP file.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Imported {
+    pub items: Vec<LibraryItem>,
+    /// Files in the ZIP that could not be used, each with the reason.
+    pub failed: Vec<String>,
+}
+
+/// Like `import`, but `source` may also be a ZIP file: every file of `kind` in it, in any
+/// folder, goes into the library. One that cannot be used does not stop the others. A ZIP file
+/// is told by its content, since picked files lose their name on phones and tablets.
+pub fn import_file_or_zip(
+    dir: &Path,
+    source: &Path,
+    kind: FileKind,
+    name: Option<&str>,
+) -> Result<Imported, String> {
+    let mut file = fs::File::open(source).map_err(error)?;
+    let mut start = Vec::new();
+    (&mut file).take(4).read_to_end(&mut start).map_err(error)?;
+    // The second one is an empty archive.
+    if start != b"PK\x03\x04" && start != b"PK\x05\x06" {
+        return Ok(Imported {
+            items: vec![import(dir, source, kind, name)?],
+            failed: Vec::new(),
+        });
+    }
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| {
+        crate::trf!(
+            "The ZIP file could not be read: {}",
+            "Die ZIP-Datei konnte nicht gelesen werden: {}",
+            e
+        )
+    })?;
+    let packed: Vec<(usize, String)> = (0..archive.len())
+        .filter_map(|i| Some((i, archive.name_for_index(i)?.replace('\\', "/"))))
+        .filter(|(_, path)| wanted(path, kind))
+        .collect();
+    if packed.is_empty() {
+        return Err(crate::trf!(
+            "The ZIP file contains no .{} files.",
+            "Die ZIP-Datei enthält keine .{}-Dateien.",
+            extension(kind)
+        ));
+    }
+    if packed.len() > MAX_PACKED {
+        return Err(crate::tr!(
+            "The ZIP file contains too many files.",
+            "Die ZIP-Datei enthält zu viele Dateien."
+        )
+        .into());
+    }
+    let mut same_name: HashMap<String, usize> = HashMap::new();
+    for (_, path) in &packed {
+        *same_name.entry(stem(path).to_lowercase()).or_default() += 1;
+    }
+    let mut imported = Imported::default();
+    for (index, path) in &packed {
+        // Files of one name in several folders are told apart by the folder.
+        let name = match path.rsplit('/').nth(1) {
+            Some(folder) if same_name[&stem(path).to_lowercase()] > 1 => {
+                format!("{} · {folder}", stem(path))
+            }
+            _ => stem(path).to_string(),
+        };
+        let result = unpack(&mut archive, *index)
+            .and_then(|bytes| import_bytes(dir, &bytes, kind, Some(&name)));
+        match result {
+            Ok(item) => imported.items.push(item),
+            Err(e) => imported.failed.push(format!("{path}: {e}")),
+        }
+    }
+    Ok(imported)
+}
+
+/// Whether a ZIP entry is a file of `kind`; the copies macOS adds to its archives are not.
+fn wanted(path: &str, kind: FileKind) -> bool {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    !path.split('/').any(|part| part == "__MACOSX")
+        && !file.starts_with('.')
+        && file
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case(extension(kind)))
+}
+
+/// The file name in a ZIP path, without folders and extension.
+fn stem(path: &str) -> &str {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    file.rsplit_once('.').map_or(file, |(stem, _)| stem)
+}
+
+/// One file of the archive. The size it claims is not trusted.
+fn unpack(archive: &mut zip::ZipArchive<fs::File>, index: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    archive
+        .by_index(index)
+        .map_err(error)?
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(error)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(crate::tr!("The file is too large.", "Die Datei ist zu groß.").into());
+    }
+    Ok(bytes)
 }
 
 /// Takes a file out of the library. Presets that use it then pass that link through.
@@ -456,5 +578,57 @@ mod tests {
         assert_eq!(list_library(&library).len(), 2);
         remove(&library, &model.id).unwrap();
         assert_eq!(list_library(&library), vec![ir]);
+    }
+    fn zip_file(path: &Path, files: &[(&str, &[u8])]) {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, bytes) in files {
+            zip.start_file(*name, options).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn a_zip_brings_all_its_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path().join("fx-library");
+        let a1 = fs::read(testdata("wavenet.nam")).unwrap();
+        let a2 = fs::read(testdata("slimmable_container.nam")).unwrap();
+        let mut a1_again = a1.clone();
+        a1_again.push(b' ');
+        // No extension, as staged on phones and tablets.
+        let pack = dir.path().join("staged");
+        zip_file(
+            &pack,
+            &[
+                ("Pack/Clean/Twin.nam", &a1),
+                ("Pack/Lead/Twin.nam", &a1_again),
+                ("Pack/Lead/Plexi 7.5.NAM", &a2),
+                ("Pack/broken.nam", b"{}"),
+                ("Pack/readme.txt", b"hello"),
+                ("Pack/demo.wav", b"no"),
+                ("__MACOSX/Pack/Clean/._Twin.nam", b"x"),
+                ("Pack/._Twin.nam", b"x"),
+            ],
+        );
+        let done = import_file_or_zip(&library, &pack, FileKind::Model, Some("staged")).unwrap();
+        let names: Vec<&str> = done.items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["Twin · Clean", "Twin · Lead", "Plexi 7.5"]);
+        assert_eq!(done.failed.len(), 1);
+        assert!(done.failed[0].starts_with("Pack/broken.nam: "));
+        assert_eq!(list_library(&library).len(), 3);
+        // Again: nothing doubles.
+        import_file_or_zip(&library, &pack, FileKind::Model, None).unwrap();
+        assert_eq!(list_library(&library).len(), 3);
+        // A plain file still works; a ZIP without models says so.
+        let one = import_file_or_zip(&library, &testdata("wavenet.nam"), FileKind::Model, None);
+        assert_eq!(one.unwrap().items[0].name, "Twin · Clean");
+        zip_file(&pack, &[("readme.txt", b"hello")]);
+        assert!(import_file_or_zip(&library, &pack, FileKind::Model, None).is_err());
+        fs::write(&pack, b"PK\x03\x04 cut off").unwrap();
+        assert!(import_file_or_zip(&library, &pack, FileKind::Model, None).is_err());
     }
 }

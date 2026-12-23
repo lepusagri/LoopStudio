@@ -41,6 +41,7 @@ import {
   ampSlot,
   deletePreset,
   foundPlugins,
+  importPackToLibrary,
   importToLibrary,
   linkName,
   loadPlugins,
@@ -434,7 +435,7 @@ export function SoundTool({
       multiple,
       filters: [
         kind === 'model'
-          ? { name: t('Amp model'), extensions: ['nam'] }
+          ? { name: t('Amp model'), extensions: multiple ? ['nam', 'zip'] : ['nam'] }
           : { name: t('Impulse response'), extensions: ['wav'] },
       ],
     });
@@ -462,7 +463,10 @@ export function SoundTool({
       changeLink(index, { files: { ...chain.links[index].files, [slot]: item.file } });
     });
   };
-  /** Imports every chosen file; one that cannot be read does not stop the others. */
+  /**
+   * Imports every chosen file, from a ZIP file all of its kind; one that cannot be read does not
+   * stop the others.
+   */
   const importOnly = async (kind: LibraryKind) => {
     const chosen = await pickFiles(kind, true);
     if (!chosen.length) return;
@@ -470,7 +474,7 @@ export function SoundTool({
       const failed: string[] = [];
       for (const picked of chosen) {
         try {
-          await importToLibrary(picked.path, kind, picked.name);
+          failed.push(...(await importPackToLibrary(picked.path, kind, picked.name)).failed);
         } catch (e) {
           const name = picked.name ?? picked.path.split(/[\\/]/).pop() ?? picked.path;
           failed.push(`${name}: ${String(e)}`);

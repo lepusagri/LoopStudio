@@ -611,8 +611,9 @@ Kette. **Gedrückt halten: gespeicherten Stand hören** vergleicht mit dem gespe
   auf und merken sich nur, was sie ändern (z. B. Szene 2 = mit Delay, Szene 3 = Lead mit mehr
   Gain). Umschalten zwischen Szenen geht lückenlos.
 
-Unter **Bibliothek** importierst du Amp-Modelle und Impulsantworten (auch mehrere auf einmal);
-Presets verweisen darauf. Ist ein PC-Heimdienst gekoppelt, gleichen sich Presets und Bibliothek mit
+Unter **Bibliothek** importierst du Amp-Modelle und Impulsantworten (auch mehrere auf einmal).
+Amp-Modelle gehen auch als **ZIP-Datei**: LoopStudio übernimmt alle `.nam`-Dateien darin, auch aus
+Unterordnern; was schon in der Bibliothek ist, kommt nicht doppelt hinein. Presets verweisen darauf. Ist ein PC-Heimdienst gekoppelt, gleichen sich Presets und Bibliothek mit
 dem PC ab.
 
 ### Klang pro Loop
