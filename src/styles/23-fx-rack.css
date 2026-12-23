@@ -52,11 +52,26 @@
 
 .fx-path {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  row-gap: 16px;
   padding: 24px 16px;
   background: #0f1318;
+}
+.fx-path.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  row-gap: 16px;
+}
+/* Input and output stay at the sides; the blocks between them wrap. */
+.fx-path-blocks {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  row-gap: 16px;
+}
+.fx-path-blocks > .fx-wire:last-child {
+  flex: 1;
 }
 .fx-slot {
   display: flex;
@@ -82,19 +97,6 @@
   color: var(--muted);
   font-size: 11px;
   letter-spacing: 0.08em;
-}
-.fx-out input[type='number'] {
-  width: 58px;
-  height: 28px;
-  padding: 0 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-  text-align: right;
-}
-.fx-out small {
-  letter-spacing: 0;
 }
 .fx-block {
   position: relative;
@@ -1050,12 +1052,18 @@
   width: 44px;
   height: 40px;
 }
-.fx-fold .fx-path {
+.fx-fold .fx-path,
+.fx-fold .fx-path-blocks {
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: stretch;
   row-gap: 0;
+}
+.fx-fold .fx-path {
   padding: 12px;
+}
+.fx-fold .fx-path-blocks > .fx-wire:last-child {
+  flex: none;
 }
 .fx-fold .fx-slot {
   flex-direction: column;
@@ -1146,9 +1154,6 @@
 }
 .fx-fold .fx-scene-dot {
   display: none;
-}
-.fx-fold .fx-out input[type='number'] {
-  height: 40px;
 }
 /* Phones and upright tablets: the chosen block unfolds downwards with its settings. */
 .fx-fold .fx-slot.open .fx-block {

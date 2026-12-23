@@ -2356,4 +2356,17 @@ export const de: Record<string, string> = {
     'Dieses Amp-Modell enthält schon eine Box, deshalb ist der Box-Block dahinter aus.',
   'This amp model already has a cabinet, but the cabinet block behind it is on: two in a row.':
     'Dieses Amp-Modell enthält schon eine Box, der Box-Block dahinter ist aber an: zwei Boxen hintereinander.',
+  'Input level': 'Eingangspegel',
+  'Output level': 'Ausgangspegel',
+  'Peak {level}': 'Spitze {level}',
+  'Too loud. Tap to reset.': 'Übersteuert. Antippen setzt die Anzeige zurück.',
+  '0.5 dB quieter': '0,5 dB leiser',
+  '0.5 dB louder': '0,5 dB lauter',
+  'Double-tap: 0 dB': 'Doppeltippen: 0 dB',
+  'Monitor is off, so there are no levels.': 'Mithören ist aus, deshalb kein Pegel.',
+  'The input is too loud: turn down the gain on the interface.':
+    'Eingang übersteuert: Gain am Interface zurückdrehen.',
+  'The output is too loud: turn down the output.': 'Ausgang übersteuert: Output-Regler zurückziehen.',
+  'The input is very quiet: turn up the gain on the interface.':
+    'Eingang sehr leise: Gain am Interface aufdrehen.',
 };

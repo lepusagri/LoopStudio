@@ -560,6 +560,7 @@ pub fn run() {
             native_audio::engine::native_fx_prepare,
             native_audio::engine::native_monitor,
             native_audio::engine::native_tuner,
+            native_audio::engine::native_monitor_levels,
             usb_audio::usb_audio_start,
             usb_audio::usb_audio_stop,
             usb_audio::usb_audio_status,

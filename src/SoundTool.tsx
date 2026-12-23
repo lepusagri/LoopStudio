@@ -106,6 +106,7 @@ import { mobileApp } from './platform';
 import { usePhoneLayout } from './PhoneUi';
 import { pickAndStage } from './stageMedia';
 import { LibraryOptions, SoundLibrary } from './SoundLibrary';
+import { ChainMeter, LevelNote, OutputFader, useChainLevels } from './ChainLevels';
 import { cabinetSwitch, doubleCabinet, placeInChain } from './libraryChain';
 import { t } from './i18n';
 
@@ -1019,6 +1020,8 @@ export function SoundTool({
             onWindow={pluginsHere ? (index) => void openWindow(index) : undefined}
             inputText={input === null ? t('No input') : inputLabel(input)}
             onInputs={onInputs}
+            input={input}
+            live={onMonitor && input !== null ? live : undefined}
             onSelect={tapBlock}
             fold={
               fold
@@ -1161,6 +1164,9 @@ export function SoundTool({
   );
 }
 
+/** Width from which input and output fit beside at least two blocks in a row, in px. */
+const SIDE_BY_SIDE = 600;
+
 /** The chain from input to output as blocks; a block is chosen with a click and moved by dragging. */
 function SignalPath({
   links,
@@ -1173,6 +1179,8 @@ function SignalPath({
   onWindow,
   inputText,
   onInputs,
+  input,
+  live,
   onSelect,
   fold,
   onToggle,
@@ -1197,6 +1205,10 @@ function SignalPath({
   /** The input this role hears, and where it is chosen. */
   inputText: string;
   onInputs?: () => void;
+  /** The device channel measured for the meters. */
+  input: number | null;
+  /** Whether the input is heard live (only then there are levels); undefined: it cannot be. */
+  live?: boolean;
   onSelect: (index: number) => void;
   /** Phones and upright tablets: the block `open` unfolds downwards and shows `editor`. */
   fold?: { open: number | null; editor: ReactNode; onClose: () => void };
@@ -1207,6 +1219,19 @@ function SignalPath({
   levelDb: number;
   onLevel: (levelDb: number) => void;
 }) {
+  const levels = useChainLevels(live ? input : null);
+  const frame = useRef<HTMLDivElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (!frame.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) =>
+      setNarrow(entry.borderBoxSize[0].inlineSize < SIDE_BY_SIDE),
+    );
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, []);
+  /** Input and output lie across, above and below the blocks; otherwise they stand at the sides. */
+  const across = !!fold || narrow;
   const path = useRef<HTMLDivElement | null>(null);
   const blocks = useRef<(HTMLDivElement | null)[]>([]);
   const drag = useRef<{ index: number; x: number; y: number; grip: boolean; moved: boolean } | null>(null);
@@ -1281,149 +1306,158 @@ function SignalPath({
     else choose(index);
     setTarget(null);
   };
-  return (
-    <div className="fx-path" ref={path}>
-      <button
-        className="fx-node fx-in"
-        disabled={!onInputs}
-        title={t('Inputs are chosen in the settings (Recording).')}
-        onClick={onInputs}
-      >
-        IN <small>{inputText}</small>
-      </button>
-      {links.map((link, index) => {
-        const cat = category(link.kind);
-        const on = !link.bypass;
-        const name = linkName(link, infos);
-        const skipped = warning(link);
-        const windowed = !!link.external && !!onWindow && !skipped;
-        const classes = ['fx-block'];
-        if (index === selected) classes.push('selected');
-        if (!on || skipped) classes.push('off');
-        if (marked(index)) classes.push('scene-own');
-        if (target?.from === index) classes.push('dragging');
-        if (target && target.to === index && target.from !== index) classes.push('drop-here');
-        const open = fold?.open === index;
-        return (
-          <div key={index} className={open ? 'fx-slot open' : 'fx-slot'}>
-            <span className="fx-wire" />
-            <div
-              ref={(element) => {
-                blocks.current[index] = element;
-              }}
-              className={classes.join(' ')}
-              role="button"
-              tabIndex={0}
-              aria-pressed={fold ? undefined : index === selected}
-              aria-expanded={fold ? open : undefined}
-              aria-label={`${index + 1}. ${name}${on ? '' : ` (${t('off')})`}`}
-              style={{ ['--fx-color' as string]: cat.color }}
-              onPointerDown={(event) => down(event, index)}
-              onPointerMove={moveDrag}
-              onPointerUp={(event) => up(index, event.clientY)}
-              onPointerCancel={(event) => {
-                if (swipe.current !== null) folds.current[swipe.current]?.release(event.clientY);
-                swipe.current = null;
-                drag.current = null;
-                setTarget(null);
-              }}
-              onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  choose(index);
-                }
-              }}
-            >
-              <span className="fx-stripe" />
-              <small>{cat.label}</small>
-              <strong>{name}</strong>
-              <span className="fx-detail">{detail(link)}</span>
-              {skipped && <span className="fx-plugin-note">{skipped}</span>}
-              {note(index) && <span className="fx-scene-note">{note(index)}</span>}
-              {marked(index) && <span className="fx-scene-dot" title={t('Switched in this scene')} />}
-              <span className="fx-grip" aria-hidden="true">
-                <GripVertical size={16} />
-              </span>
-              {windowed ? (
-                <button
-                  className="fx-params"
-                  aria-label={t('Open the window of {name}', { name })}
-                  title={t('Open the window of {name}', { name })}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onWindow?.(index);
-                  }}
-                >
-                  <ExternalLink size={14} />
-                </button>
-              ) : (
-                <button
-                  className="fx-params"
-                  aria-label={t('Settings of {name}', { name })}
-                  title={t('Settings of {name}', { name })}
-                  aria-expanded={fold ? open : undefined}
-                  onClick={(event) => {
-                    event.stopPropagation();
+  const source = (
+    <button
+      className="fx-node fx-in"
+      disabled={!onInputs}
+      title={t('Inputs are chosen in the settings (Recording).')}
+      onClick={onInputs}
+    >
+      IN <small>{inputText}</small>
+    </button>
+  );
+  const chainPath = (
+    <div className={across ? 'fx-path stacked' : 'fx-path'} ref={frame}>
+      {live === undefined ? (
+        source
+      ) : (
+        <ChainMeter levels={levels} side="before" across={across} label={t('Input level')}>
+          {source}
+        </ChainMeter>
+      )}
+      <div className="fx-path-blocks" ref={path}>
+        {links.map((link, index) => {
+          const cat = category(link.kind);
+          const on = !link.bypass;
+          const name = linkName(link, infos);
+          const skipped = warning(link);
+          const windowed = !!link.external && !!onWindow && !skipped;
+          const classes = ['fx-block'];
+          if (index === selected) classes.push('selected');
+          if (!on || skipped) classes.push('off');
+          if (marked(index)) classes.push('scene-own');
+          if (target?.from === index) classes.push('dragging');
+          if (target && target.to === index && target.from !== index) classes.push('drop-here');
+          const open = fold?.open === index;
+          return (
+            <div key={index} className={open ? 'fx-slot open' : 'fx-slot'}>
+              <span className="fx-wire" />
+              <div
+                ref={(element) => {
+                  blocks.current[index] = element;
+                }}
+                className={classes.join(' ')}
+                role="button"
+                tabIndex={0}
+                aria-pressed={fold ? undefined : index === selected}
+                aria-expanded={fold ? open : undefined}
+                aria-label={`${index + 1}. ${name}${on ? '' : ` (${t('off')})`}`}
+                style={{ ['--fx-color' as string]: cat.color }}
+                onPointerDown={(event) => down(event, index)}
+                onPointerMove={moveDrag}
+                onPointerUp={(event) => up(index, event.clientY)}
+                onPointerCancel={(event) => {
+                  if (swipe.current !== null) folds.current[swipe.current]?.release(event.clientY);
+                  swipe.current = null;
+                  drag.current = null;
+                  setTarget(null);
+                }}
+                onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
                     choose(index);
+                  }
+                }}
+              >
+                <span className="fx-stripe" />
+                <small>{cat.label}</small>
+                <strong>{name}</strong>
+                <span className="fx-detail">{detail(link)}</span>
+                {skipped && <span className="fx-plugin-note">{skipped}</span>}
+                {note(index) && <span className="fx-scene-note">{note(index)}</span>}
+                {marked(index) && <span className="fx-scene-dot" title={t('Switched in this scene')} />}
+                <span className="fx-grip" aria-hidden="true">
+                  <GripVertical size={16} />
+                </span>
+                {windowed ? (
+                  <button
+                    className="fx-params"
+                    aria-label={t('Open the window of {name}', { name })}
+                    title={t('Open the window of {name}', { name })}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onWindow?.(index);
+                    }}
+                  >
+                    <ExternalLink size={14} />
+                  </button>
+                ) : (
+                  <button
+                    className="fx-params"
+                    aria-label={t('Settings of {name}', { name })}
+                    title={t('Settings of {name}', { name })}
+                    aria-expanded={fold ? open : undefined}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      choose(index);
+                    }}
+                  >
+                    <SlidersHorizontal size={14} />
+                  </button>
+                )}
+                <button
+                  className={on ? 'fx-led on' : 'fx-led'}
+                  role="switch"
+                  aria-checked={on}
+                  aria-label={t('{name} on', { name })}
+                  title={on ? t('Switch off') : t('Switch on')}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onToggle(index);
                   }}
                 >
-                  <SlidersHorizontal size={14} />
+                  <Power size={12} />
                 </button>
+              </div>
+              {fold && (
+                <FoldBody
+                  ref={(handle) => {
+                    folds.current[index] = handle;
+                  }}
+                  open={open}
+                  color={cat.color}
+                  onClose={fold.onClose}
+                >
+                  {open ? fold.editor : null}
+                </FoldBody>
               )}
-              <button
-                className={on ? 'fx-led on' : 'fx-led'}
-                role="switch"
-                aria-checked={on}
-                aria-label={t('{name} on', { name })}
-                title={on ? t('Switch off') : t('Switch on')}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onToggle(index);
-                }}
-              >
-                <Power size={12} />
-              </button>
             </div>
-            {fold && (
-              <FoldBody
-                ref={(handle) => {
-                  folds.current[index] = handle;
-                }}
-                open={open}
-                color={cat.color}
-                onClose={fold.onClose}
-              >
-                {open ? fold.editor : null}
-              </FoldBody>
-            )}
-          </div>
-        );
-      })}
-      <span className="fx-wire" />
-      <button
-        className={adding ? 'fx-add active' : 'fx-add'}
-        aria-label={t('Add effect')}
-        title={t('Add effect')}
-        onClick={onAdd}
-      >
-        <Plus size={18} />
-      </button>
-      <span className="fx-wire" />
-      <label className="fx-node fx-out">
-        OUT
-        <input
-          type="number"
-          step={0.5}
-          min={-60}
-          max={24}
-          aria-label={t('Level')}
-          title={t('Level')}
-          value={levelDb}
-          onChange={(event) => onLevel(Number(event.target.value) || 0)}
-        />
-        <small>dB</small>
-      </label>
+          );
+        })}
+        <span className="fx-wire" />
+        <button
+          className={adding ? 'fx-add active' : 'fx-add'}
+          aria-label={t('Add effect')}
+          title={t('Add effect')}
+          onClick={onAdd}
+        >
+          <Plus size={18} />
+        </button>
+        <span className="fx-wire" />
+      </div>
+      <OutputFader
+        value={levelDb}
+        onChange={onLevel}
+        across={across}
+        levels={live === undefined ? undefined : levels}
+      />
     </div>
+  );
+  return (
+    <>
+      {chainPath}
+      {live !== undefined && <LevelNote levels={levels} live={live} />}
+    </>
   );
 }
 

@@ -60,6 +60,9 @@ const RAMP_BLOCK: usize = 8192;
 pub struct Chain {
     links: Vec<Link>,
     level: f32,
+    /// The level heard now, and the frames left until it is at `level`.
+    level_now: f32,
+    level_left: usize,
     ramp_len: usize,
     /// The signal before a fading link.
     dry_left: Vec<f32>,
@@ -209,6 +212,8 @@ impl Chain {
         Ok(Self {
             links,
             level: level_gain(spec.level_db),
+            level_now: level_gain(spec.level_db),
+            level_left: 0,
             ramp_len: ((rate as f64 * RAMP_SECONDS) as usize).max(1),
             dry_left: vec![0.0; RAMP_BLOCK],
             dry_right: vec![0.0; RAMP_BLOCK],
@@ -216,7 +221,7 @@ impl Chain {
     }
 
     /// Sets switches, values and level as `state` says (made from a spec of the same structure;
-    /// any other is ignored). With `smooth` a link switched on or off fades over 10 ms; one
+    /// any other is ignored). With `smooth` a link switched on or off and the level fade over 10 ms; one
     /// switched on starts without the tails of before. No allocation: fit for the callback.
     pub fn adjust(&mut self, state: &ChainState, smooth: bool) {
         if state.links.len() != self.links.len() {
@@ -242,7 +247,10 @@ impl Chain {
                 });
             }
         }
-        self.level = state.level;
+        if self.level != state.level {
+            self.level = state.level;
+            self.level_left = if smooth { self.ramp_len } else { 0 };
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -331,6 +339,18 @@ impl Chain {
         if mono {
             right.copy_from_slice(left);
         }
+        // Turning the output while playing must not click: it moves to its new value in steps.
+        let gliding = self.level_left.min(frames);
+        for j in 0..gliding {
+            self.level_now += (self.level - self.level_now) / self.level_left as f32;
+            self.level_left -= 1;
+            left[j] *= self.level_now;
+            right[j] *= self.level_now;
+        }
+        if self.level_left == 0 {
+            self.level_now = self.level;
+        }
+        let (left, right) = (&mut left[gliding..], &mut right[gliding..]);
         if self.level != 1.0 {
             for sample in left.iter_mut().chain(right.iter_mut()) {
                 *sample *= self.level;
@@ -405,6 +425,27 @@ mod tests {
         let mut right = vec![0.0; 4];
         chain.process(&mut left, &mut right);
         assert!((left[0] - 0.5).abs() < 1e-3 && (right[3] - 0.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn turning_the_level_glides_over_10_ms() {
+        let spec = |level_db| ChainSpec {
+            links: vec![],
+            level_db,
+        };
+        let mut chain = Chain::build(&spec(0.0), 48_000).unwrap();
+        chain.adjust(&spec(-60.0).state().unwrap(), true);
+        let mut heard = Vec::new();
+        for _ in 0..10 {
+            let (mut left, mut right) = (vec![1.0; 100], vec![0.0; 100]);
+            chain.process(&mut left, &mut right);
+            assert_eq!(left, right);
+            heard.extend(left);
+        }
+        // 480 frames in even steps from 1 to 0.001, then exactly there.
+        assert!((heard[239] - 0.5).abs() < 0.01, "{}", heard[239]);
+        assert!(heard.windows(2).all(|w| (w[0] - w[1]).abs() < 0.0022));
+        assert!(heard[480..].iter().all(|v| (v - 0.001).abs() < 1e-6));
     }
 
     #[test]

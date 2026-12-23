@@ -1,0 +1,357 @@
+/* The two ends of the effect chain: meters for input and output, and the output fader. */
+.fx-end {
+  --meter-ok: #3fae5a;
+  --meter-high: #e0b030;
+  --meter-hot: #ff5d52;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.fx-end-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fx-end-head strong {
+  font-family: var(--font-head);
+  font-size: 14px;
+}
+.fx-end .fx-in {
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.fx-end .fx-in small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.fx-peak {
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fx-clip {
+  position: relative;
+  flex: none;
+  min-width: 44px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+}
+.fx-clip::after {
+  content: '';
+  position: absolute;
+  inset: -9px 0;
+}
+.fx-clip.on {
+  border-color: var(--meter-hot);
+  background: var(--meter-hot);
+  color: #2a0502;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fx-meter-bar {
+  --level: 0;
+  --peak: 0;
+  position: relative;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #090c10;
+}
+.fx-meter-bar i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    var(--meter-to),
+    var(--meter-ok) 70%,
+    var(--meter-high) 80% 90%,
+    var(--meter-hot) 95%
+  );
+}
+.fx-meter-bar u {
+  position: absolute;
+  background: var(--text);
+  opacity: 0;
+}
+.fx-meter-bar.heard u {
+  opacity: 1;
+}
+.fx-meter-scale {
+  position: relative;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.fx-meter-scale span {
+  position: absolute;
+}
+.fx-level-value {
+  color: var(--accent);
+  font-family: var(--font-head);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fx-level-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fx-level-step {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fx-level-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.fx-fader {
+  position: relative;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fx-fader:focus-visible,
+.fx-level-step:focus-visible,
+.fx-clip:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+.fx-fader span {
+  position: absolute;
+  border-radius: 3px;
+}
+.fx-fader-track {
+  background: var(--border);
+}
+.fx-fader-fill {
+  background: var(--accent);
+}
+.fx-fader-zero {
+  background: var(--muted);
+}
+.fx-fader .fx-fader-thumb {
+  border: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--text);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.fx-level-note {
+  min-height: 40px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.fx-level-note.hot {
+  color: #ff9a92;
+}
+
+/* The chain runs downwards: bars and fader lie across. */
+.fx-end.across {
+  --meter-to: 90deg;
+  padding: 10px 12px 12px;
+}
+.fx-end.across .fx-in {
+  flex-direction: row;
+  gap: 8px;
+}
+.fx-end.across .fx-peak {
+  margin-left: auto;
+}
+.fx-end.across .fx-meter-bar {
+  height: 14px;
+}
+.fx-end.across .fx-meter-bar i {
+  clip-path: inset(0 calc(100% - var(--level) * 100%) 0 0);
+}
+.fx-end.across .fx-meter-bar u {
+  top: 0;
+  bottom: 0;
+  left: min(var(--peak) * 100%, 100% - 2px);
+  width: 2px;
+}
+.fx-end.across .fx-meter-scale {
+  height: 18px;
+  margin-top: 2px;
+}
+.fx-end.across .fx-meter-scale span {
+  left: calc(var(--at) * 100%);
+  transform: translateX(-50%);
+}
+.fx-end.across .fx-meter-scale span:first-child {
+  transform: none;
+}
+.fx-end.across .fx-meter-scale span:last-child {
+  transform: translateX(-100%);
+}
+.fx-end.across .fx-end-body:empty {
+  display: none;
+}
+.fx-end.across .fx-level-value {
+  font-size: 17px;
+}
+.fx-end.across .fx-level-row {
+  gap: 14px;
+}
+.fx-end.across .fx-fader {
+  flex: 1;
+  height: 44px;
+  touch-action: pan-y;
+}
+.fx-end.across .fx-fader-track,
+.fx-end.across .fx-fader-fill {
+  top: 19px;
+  left: 0;
+  height: 6px;
+}
+.fx-end.across .fx-fader-track {
+  right: 0;
+}
+.fx-end.across .fx-fader-fill {
+  width: calc(var(--at) * 100%);
+}
+.fx-end.across .fx-fader-zero {
+  top: 10px;
+  left: calc(var(--zero) * 100% - 1px);
+  width: 2px;
+  height: 24px;
+}
+.fx-end.across .fx-fader-thumb {
+  top: 6px;
+  left: calc(var(--at) * 100% - 11px);
+  width: 22px;
+  height: 32px;
+}
+
+/* The chain runs to the right: bars and fader stand upright. */
+.fx-end.upright {
+  --meter-to: 0deg;
+}
+.fx-end.upright.before {
+  width: 112px;
+}
+.fx-end.upright.after {
+  width: 172px;
+}
+.fx-end.upright .fx-end-head {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.fx-end.upright .fx-in {
+  align-items: flex-start;
+  gap: 0;
+  text-align: left;
+}
+.fx-end.upright .fx-in small {
+  max-width: 44px;
+}
+.fx-end.upright .fx-end-body {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  height: 172px;
+}
+.fx-end.upright .fx-meter {
+  display: flex;
+  gap: 6px;
+}
+.fx-end.upright .fx-meter-bar {
+  width: 16px;
+}
+.fx-end.upright .fx-meter-bar i {
+  clip-path: inset(calc(100% - var(--level) * 100%) 0 0 0);
+}
+.fx-end.upright .fx-meter-bar u {
+  right: 0;
+  bottom: min(var(--peak) * 100%, 100% - 2px);
+  left: 0;
+  height: 2px;
+}
+.fx-end.upright .fx-meter-scale {
+  width: 28px;
+}
+.fx-end.upright .fx-meter-scale span {
+  bottom: calc(var(--at) * 100%);
+  line-height: 1;
+  transform: translateY(50%);
+}
+.fx-end.upright .fx-meter-scale span:first-child {
+  transform: none;
+}
+.fx-end.upright .fx-meter-scale span:last-child {
+  transform: translateY(100%);
+}
+.fx-end.upright > .fx-peak {
+  text-align: center;
+}
+.fx-end.upright .fx-level-value {
+  font-size: 14px;
+}
+.fx-end.upright .fx-level-row {
+  gap: 4px;
+}
+.fx-end.upright .fx-level-step {
+  width: 40px;
+}
+.fx-end.upright .fx-fader {
+  width: 48px;
+}
+.fx-end.upright .fx-fader-track,
+.fx-end.upright .fx-fader-fill {
+  bottom: 0;
+  left: 21px;
+  width: 6px;
+}
+.fx-end.upright .fx-fader-track {
+  top: 0;
+}
+.fx-end.upright .fx-fader-fill {
+  height: calc(var(--at) * 100%);
+}
+.fx-end.upright .fx-fader-zero {
+  bottom: calc(var(--zero) * 100% - 1px);
+  left: 10px;
+  width: 28px;
+  height: 2px;
+}
+.fx-end.upright .fx-fader-thumb {
+  bottom: calc(var(--at) * 100% - 11px);
+  left: 6px;
+  width: 36px;
+  height: 22px;
+}

@@ -17,7 +17,7 @@ use super::take_stretch::{self, TakeStretch};
 use super::tuner::TunerTap;
 use crate::jam_ring::Ring;
 use std::sync::{
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicU32, AtomicU64, Ordering},
     Arc,
 };
 
@@ -90,6 +90,33 @@ pub struct JamStats {
     pub skips: AtomicU64,
     /// Frames waiting from the network at the last block.
     pub buffered: AtomicU64,
+}
+
+/// The loudest sample of each monitored input before its chain and after it (level included),
+/// since last read: what the meters on the Sound page show. Lock-free, one pair per feed channel.
+#[derive(Default)]
+pub struct Meters([(AtomicU32, AtomicU32); Meters::SLOTS]);
+
+impl Meters {
+    /// Channels measured: guitar, vocals and the tuner's input, with one to spare.
+    pub const SLOTS: usize = 4;
+
+    /// The peaks of channel `slot` before and after its chain, starting over at 0.
+    pub fn take(&self, slot: usize) -> Option<(f32, f32)> {
+        let (before, after) = self.0.get(slot)?;
+        let read = |cell: &AtomicU32| f32::from_bits(cell.swap(0, Ordering::Relaxed));
+        Some((read(before), read(after)))
+    }
+
+    /// The loudest of `samples` in amount (NaN counts as silence, at most +24 dB).
+    fn loudest(samples: &[f32]) -> f32 {
+        samples.iter().fold(0f32, |m, v| m.max(v.abs())).min(16.0)
+    }
+}
+
+/// Raises the peak in `cell`. Bits of floats that are not negative order as the floats do.
+fn raise(cell: &AtomicU32, peak: f32) {
+    cell.fetch_max(peak.to_bits(), Ordering::Relaxed);
 }
 
 /// A take as the player mixes it in: mono tracks at their own rate, laid at the song time they
@@ -214,6 +241,7 @@ pub struct Player {
     monitor: Option<MonitorFeed>,
     monitor_fx: Vec<FxSlot>,
     monitor_input: Vec<f32>,
+    meters: Arc<Meters>,
     tuner: Option<TunerTap>,
     jam: Option<JamLink>,
     jam_send_song: bool,
@@ -300,6 +328,7 @@ impl Player {
             monitor: None,
             monitor_fx: Vec::new(),
             monitor_input: vec![0.0; 2 * 4096],
+            meters: Arc::default(),
             tuner: None,
             jam: None,
             jam_send_song: false,
@@ -309,6 +338,11 @@ impl Player {
             monitor_mix: Vec::new(),
             jam_input: Vec::new(),
         }
+    }
+
+    /// Measures the monitored inputs into `meters` from now on.
+    pub fn measure_into(&mut self, meters: Arc<Meters>) {
+        self.meters = meters;
     }
 
     /// Frames a chain switch fades over.
@@ -657,6 +691,10 @@ impl Player {
             for (i, sample) in left.iter_mut().enumerate() {
                 *sample = input[i * channels + c];
             }
+            let meter = self.meters.0.get(c);
+            if let Some((before, _)) = meter {
+                raise(before, Meters::loudest(left));
+            }
             let right = &mut self.fx_right[..frames];
             match self.monitor_fx.get_mut(c) {
                 Some(slot) => slot.process(
@@ -667,6 +705,9 @@ impl Player {
                     &mut self.trash,
                 ),
                 None => right.copy_from_slice(left),
+            }
+            if let Some((_, after)) = meter {
+                raise(after, Meters::loudest(left).max(Meters::loudest(right)));
             }
             for i in 0..frames {
                 out[2 * i] += left[i];
@@ -1245,6 +1286,8 @@ mod tests {
             data: Arc::new(vec![0.0; 2 * rate as usize]),
         };
         let mut player = Player::new(original, rate);
+        let meters = Arc::new(Meters::default());
+        player.measure_into(meters.clone());
         let (mut producer, consumer) = rtrb::RingBuffer::new(4096);
         player.apply(Command::Monitor(Some(MonitorFeed::new(consumer, 2))));
         let spec = super::super::fx::ChainSpec {
@@ -1267,6 +1310,12 @@ mod tests {
         player.render(&mut out);
         assert!((out[10] - 0.3).abs() < 1e-3, "{}", out[10]);
         assert!((out[11] - 0.3).abs() < 1e-3, "{}", out[11]);
+        // The meters: before the chain and after its level; reading starts over.
+        let (before, after) = meters.take(0).unwrap();
+        assert!((before - 0.4).abs() < 1e-6 && (after - 0.2).abs() < 1e-3);
+        assert_eq!(meters.take(1), Some((0.1, 0.1)));
+        assert_eq!(meters.take(0), Some((0.0, 0.0)));
+        assert_eq!(meters.take(Meters::SLOTS), None);
         // A larger input burst plays from the beginning through the same chain.
         for i in 0..1024 {
             producer.push(if i < 128 { 0.2 } else { 0.6 }).unwrap();

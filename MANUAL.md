@@ -641,6 +641,11 @@ Preset des Loops. Probierst du ein anderes, sagt LoopStudio das, und **Für {Son
 Im Panel Üben & Mix schaltest du **Mithören** pro Eingang ein: Du hörst Gitarre bzw. Gesang live
 durch ihre Kette. Schalte dabei das Direct Monitoring am Interface aus, sonst hörst du dich doppelt.
 
+Im Bereich Klang zeigen dabei zwei Anzeigen den Pegel: **IN** vor der Kette, **OUT** dahinter. Leuchtet
+**Clip**, war das Signal zu laut (antippen setzt zurück): bei IN den Gain am Interface zurückdrehen,
+bei OUT den Output-Regler. Den Output stellst du mit dem Schieberegler oder in 0,5-dB-Schritten mit
+**−** und **+**; Doppeltippen auf den Regler stellt 0 dB ein.
+
 ### Stimmgerät
 
 Die **Stimmgabel** oben rechts im Song (am Handy im ⋯-Menü, im Bereich Klang als Knopf, per MIDI

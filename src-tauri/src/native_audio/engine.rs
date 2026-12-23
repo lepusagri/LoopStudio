@@ -8,7 +8,7 @@ use super::feed::Feed;
 use super::fx::switch::{self, prepared, FxSlot, Switch};
 use super::fx::{Chain, ChainSpec};
 use super::monitor::MonitorFeed;
-use super::player::{Command, JamLink, Original, Player, StemSource, TakeSound};
+use super::player::{Command, JamLink, Meters, Original, Player, StemSource, TakeSound};
 use super::recorder::{self, Anchor, MonitorTap, Recorder, TapSlot, Timeline};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
@@ -46,6 +46,8 @@ struct Control {
     peak: AtomicU64,
     /// Chains the callback is done with; freed here, never on the audio thread.
     trash: Mutex<Vec<Chain>>,
+    /// The monitored inputs' levels before and after their chains.
+    meters: Arc<Meters>,
 }
 
 impl Control {
@@ -748,6 +750,7 @@ fn duplex_work(
     rate: u32,
     latency: f64,
 ) -> Box<dyn FnMut(&[f32], usize, &mut [f32], usize) + Send> {
+    player.measure_into(control.meters.clone());
     let mut stereo = vec![0f32; 2 * 8192];
     Box::new(
         move |input: &[f32], in_channels: usize, out: &mut [f32], out_channels: usize| {
@@ -816,6 +819,7 @@ fn build<T: SizedSample + FromSample<f32>>(
 ) -> Result<cpal::Stream, String> {
     let channels = config.channels as usize;
     let rate = config.sample_rate as f64;
+    player.measure_into(control.meters.clone());
     let mut stereo = vec![0f32; 2 * 4096];
     let errors = control.clone();
     device
@@ -959,6 +963,7 @@ pub async fn native_engine_open(
         audio_us: AtomicU64::new(0),
         peak: AtomicU64::new(0),
         trash: Mutex::new(Vec::with_capacity(16)),
+        meters: Arc::default(),
     });
     let (stop_tx, stop_rx) = mpsc::channel();
     let (opened_tx, opened_rx) = mpsc::channel();
@@ -1615,6 +1620,27 @@ pub fn native_engine_status(app: tauri::AppHandle) -> Result<serde_json::Value, 
         "dropouts": dropouts,
         "accelerate": accelerate,
     }))
+}
+
+/// The live inputs' levels since the last call, for the meters: `input` (0 = input 1) with the
+/// loudest sample before its chain and after it (1 = full scale). Empty without monitoring.
+#[tauri::command]
+pub fn native_monitor_levels(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let state = app.state::<NativeEngineState>();
+    let engine = state.0.lock().map_err(|e| e.to_string())?;
+    let Some(engine) = engine.as_ref() else {
+        return Ok(serde_json::json!([]));
+    };
+    let levels: Vec<_> = engine
+        .fed
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, input)| {
+            let (before, after) = engine.control.meters.take(slot)?;
+            Some(serde_json::json!({ "input": input, "before": before, "after": after }))
+        })
+        .collect();
+    Ok(serde_json::Value::Array(levels))
 }
 
 /// iPhone: NAM's convolutions through Apple's Accelerate (true) or the app's own kernel, at
