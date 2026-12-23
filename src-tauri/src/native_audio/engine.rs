@@ -487,6 +487,15 @@ fn stream_error(e: impl std::fmt::Display) -> String {
     )
 }
 
+/// The player for this system: on Android the song is computed ahead, so that the callback has
+/// its time for the guitar's effects.
+fn song_player(original: Original, rate: u32) -> Player {
+    #[cfg(target_os = "android")]
+    return Player::ahead(original, rate);
+    #[cfg(not(target_os = "android"))]
+    Player::new(original, rate)
+}
+
 /// Runs `player` on the device in `settings`, on a thread that owns the stream until `stop`.
 fn run_stream(
     settings: AudioSettings,
@@ -552,7 +561,7 @@ fn run_stream(
                 .map(cpal::BufferSize::Fixed)
                 .unwrap_or(cpal::BufferSize::Default),
         };
-        let player = Player::new(original, rate);
+        let player = song_player(original, rate);
         let duration = player.duration();
         let output = (settings.output as usize).min(channels as usize - 2);
         let stream = match default.sample_format() {
@@ -680,7 +689,7 @@ fn run_usb(
 ) {
     let rate = settings.sample_rate.unwrap_or(48_000);
     let (packets, transfers) = devices::usb_buffer(&settings.usb_buffer);
-    let player = Player::new(original, rate);
+    let player = song_player(original, rate);
     let duration = player.duration();
     let tap: UsbTap = UsbTap::default();
     // What is queued for the device: the transfers in flight (no device timestamps here).
@@ -1574,8 +1583,8 @@ pub fn jam_command(app: &tauri::AppHandle, command: Command) {
 
 /// What the open engine really runs at, and its load since the last call: frames per
 /// callback, rate, the mean and the busiest callback in percent of the audio's time, whether
-/// input and output share one callback, and (iPhone) callbacks without input and whether NAM
-/// uses Accelerate. Null without an engine.
+/// input and output share one callback, dropouts (iPhone: callbacks without input; Android:
+/// times the song computed ahead was not ready) and (iPhone) whether NAM uses Accelerate. Null without an engine.
 #[tauri::command]
 pub fn native_engine_status(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
     let state = app.state::<NativeEngineState>();
@@ -1592,7 +1601,10 @@ pub fn native_engine_status(app: tauri::AppHandle) -> Result<serde_json::Value, 
         Some(super::ios_duplex::DROPOUTS.load(Ordering::Relaxed)),
         Some(nam_rs::blas::enabled()),
     );
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_os = "android")]
+    let (dropouts, accelerate): (Option<u64>, Option<bool>) =
+        (Some(super::ahead::GAPS.load(Ordering::Relaxed)), None);
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     let (dropouts, accelerate): (Option<u64>, Option<bool>) = (None, None);
     Ok(serde_json::json!({
         "sampleRate": engine.sample_rate,
