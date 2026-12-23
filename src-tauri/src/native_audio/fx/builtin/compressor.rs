@@ -93,6 +93,21 @@ impl Compressor {
         self.makeup = db_to_gain(self.values[4]) as f32;
     }
 
+    /// The gain for a sample of amount `level`.
+    #[inline]
+    fn tick(&mut self, level: f32) -> f32 {
+        let db = 20.0 * level.max(1e-6).log10();
+        let want = self.target(db);
+        // Reduction grows with the attack time and falls back with the release time.
+        let speed = if want < self.reduction {
+            self.attack
+        } else {
+            self.release
+        };
+        self.reduction = want + (self.reduction - want) * speed;
+        10f32.powf(self.reduction / 20.0) * self.makeup
+    }
+
     /// Gain reduction in dB the static curve wants for a level of `db`.
     fn target(&self, db: f32) -> f32 {
         let threshold = self.values[0] as f32;
@@ -137,16 +152,15 @@ impl Plugin for Compressor {
     }
     fn process(&mut self, left: &mut [f32], _right: &mut [f32]) {
         for sample in left.iter_mut() {
-            let db = 20.0 * sample.abs().max(1e-6).log10();
-            let want = self.target(db);
-            // Reduction grows with the attack time and falls back with the release time.
-            let speed = if want < self.reduction {
-                self.attack
-            } else {
-                self.release
-            };
-            self.reduction = want + (self.reduction - want) * speed;
-            *sample *= 10f32.powf(self.reduction / 20.0) * self.makeup;
+            *sample *= self.tick(sample.abs());
+        }
+    }
+    /// Both sides are turned down alike, by the louder one, so the sound stays in its place.
+    fn process_sides(&mut self, left: &mut [f32], right: &mut [f32]) {
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let gain = self.tick(l.abs().max(r.abs()));
+            *l *= gain;
+            *r *= gain;
         }
     }
 }

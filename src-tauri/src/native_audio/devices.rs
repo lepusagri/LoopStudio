@@ -28,6 +28,8 @@ pub struct AudioSettings {
     pub buffer_size: Option<u32>,
     /// First channel of the output pair (0 = outputs 1/2).
     pub output: u16,
+    /// Both sides go out mixed into one, for a single speaker.
+    pub mono: bool,
     /// Recording: the input device (Native; with ASIO the output's driver records); none = the
     /// system default.
     pub input_device: Option<String>,
@@ -60,12 +62,21 @@ impl Default for AudioSettings {
             sample_rate: None,
             buffer_size: None,
             output: 0,
+            mono: false,
             input_device: None,
             inputs: vec![0],
             input_names: Vec::new(),
             record_offset_ms: 0.0,
             usb_buffer: "medium".into(),
         }
+    }
+}
+
+impl AudioSettings {
+    /// Whether the engine mixes both sides into one. Not with the browser's playback: the song
+    /// does not go through the engine there, and the switch is not offered.
+    pub fn mixes_to_mono(&self) -> bool {
+        self.mono && self.mode != Mode::Browser
     }
 }
 
@@ -107,7 +118,9 @@ pub fn set_native_audio_settings(
         path,
         serde_json::to_vec_pretty(&settings).map_err(|e| e.to_string())?,
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    super::engine::apply_mono(&app);
+    Ok(())
 }
 
 /// Whether this build can talk to ASIO drivers.

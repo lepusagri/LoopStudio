@@ -60,6 +60,8 @@ pub const PARAMS: &[ParamInfo] = &[
 
 /// How fast the heard time follows a new one: a time constant in seconds.
 const GLIDE: f64 = 0.06;
+/// How long switching ping-pong on or off fades, in seconds.
+const BOUNCE_GLIDE: f64 = 0.01;
 /// The repeats' high cut at tone 0 % and 100 %, in Hz (spaced evenly in pitch).
 const DARK_HZ: f64 = 1_200.0;
 const BRIGHT_HZ: f64 = 16_000.0;
@@ -110,6 +112,11 @@ pub struct Delay {
     tone: f64,
     modulation: f64,
     pingpong: f64,
+    /// Heard on a single speaker: ping-pong would lose half of every repeat there.
+    mono: bool,
+    /// How far the repeats bounce now (0: each side its own, 1: ping-pong), gliding to the
+    /// switch so that turning it does not click.
+    bounce: f32,
     sample_rate: f64,
     /// The wow's position per side, in turns (0 to 1).
     wow: [f64; 2],
@@ -127,6 +134,8 @@ impl Default for Delay {
             tone: PARAMS[3].default,
             modulation: PARAMS[4].default,
             pingpong: PARAMS[5].default,
+            mono: false,
+            bounce: 0.0,
             sample_rate: 0.0,
             wow: [0.0, 0.25],
             heard: 0.0,
@@ -138,6 +147,15 @@ impl Default for Delay {
 impl Delay {
     fn wanted(&self) -> f64 {
         self.time / 1000.0 * self.sample_rate
+    }
+
+    /// Where `bounce` glides to.
+    fn wanted_bounce(&self) -> f32 {
+        if self.pingpong >= 0.5 && !self.mono {
+            1.0
+        } else {
+            0.0
+        }
     }
 }
 
@@ -187,6 +205,7 @@ impl Plugin for Delay {
             },
         ];
         self.heard = self.wanted();
+        self.bounce = self.wanted_bounce();
         Ok(())
     }
     fn reset(&mut self) {
@@ -195,6 +214,10 @@ impl Plugin for Delay {
             line.low = 0.0;
         }
         self.heard = self.wanted();
+        self.bounce = self.wanted_bounce();
+    }
+    fn set_mono(&mut self, mono: bool) {
+        self.mono = mono;
     }
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         if self.lines[0].buffer.is_empty() {
@@ -209,7 +232,8 @@ impl Plugin for Delay {
         let cut = (1.0 - (-TAU * hz / self.sample_rate).exp()) as f32;
         let glide = 1.0 - (-1.0 / (GLIDE * self.sample_rate)).exp();
         let target = self.wanted();
-        let pingpong = self.pingpong >= 0.5;
+        let bounce_to = self.wanted_bounce();
+        let bounce_step = (1.0 / (BOUNCE_GLIDE * self.sample_rate)) as f32;
         let sway = WOW * self.sample_rate * self.modulation / 100.0;
         let steps = WOW_HZ.map(|hz| hz / self.sample_rate);
         let [l_line, r_line] = &mut self.lines;
@@ -225,14 +249,15 @@ impl Plugin for Delay {
             }
             let out_l = soft_clip(l_line.darken(l_line.read(at[0]), cut));
             let out_r = soft_clip(r_line.darken(r_line.read(at[1]), cut));
-            if pingpong {
-                // One input enters on the left; each side's repeat feeds the other side.
-                l_line.write((*l + *r) * 0.5 + out_r * feedback);
-                r_line.write(out_l * feedback);
-            } else {
-                l_line.write(*l + out_l * feedback);
-                r_line.write(*r + out_r * feedback);
+            if self.bounce != bounce_to {
+                let left_to_go = bounce_to - self.bounce;
+                self.bounce += left_to_go.clamp(-bounce_step, bounce_step);
             }
+            // Ping-pong: one input enters on the left; each side's repeat feeds the other side.
+            // Otherwise each side keeps to itself.
+            let (b, own) = (self.bounce, 1.0 - self.bounce);
+            l_line.write(((*l + *r) * 0.5 + out_r * feedback) * b + (*l + out_l * feedback) * own);
+            r_line.write(out_l * feedback * b + (*r + out_r * feedback) * own);
             *l = *l * dry + out_l * wet;
             *r = *r * dry + out_r * wet;
         }
@@ -322,5 +347,39 @@ mod tests {
         delay.set_param("time", 800.0);
         delay.process(&mut left, &mut right);
         assert!(delay.heard > before && delay.heard < before + 0.1 * before);
+    }
+
+    /// Peaks on both sides around the `n`th repeat of a click that entered both sides alike.
+    fn repeat(left: &[f32], right: &[f32], n: usize) -> (f32, f32) {
+        let around = n * 4_800 - 200..n * 4_800 + 400;
+        let peak = |s: &[f32]| s.iter().fold(0f32, |m, v| m.max(v.abs()));
+        (peak(&left[around.clone()]), peak(&right[around]))
+    }
+
+    #[test]
+    fn on_one_speaker_ping_pong_repeats_on_both_sides_at_full_strength() {
+        let run = |pingpong: f64, mono: bool| {
+            let mut delay = Delay::default();
+            for (id, value) in [("time", 100.0), ("modulation", 0.0), ("pingpong", pingpong)] {
+                delay.set_param(id, value);
+            }
+            delay.activate(48_000).unwrap();
+            delay.set_mono(mono);
+            // The bounce has settled before anything sounds.
+            let mut quiet = [vec![0f32; 960], vec![0f32; 960]];
+            let [l, r] = &mut quiet;
+            delay.process(l, r);
+            let mut left = vec![0f32; 24_000];
+            left[0] = 1.0;
+            let mut right = left.clone();
+            delay.process(&mut left, &mut right);
+            (left, right)
+        };
+        let (l, r) = run(1.0, false);
+        assert!(repeat(&l, &r, 1).1 < 1e-6 && repeat(&l, &r, 2).0 < 1e-6);
+        let (mono_l, mono_r) = run(1.0, true);
+        let (plain_l, plain_r) = run(0.0, false);
+        assert!(mono_l == plain_l && mono_r == plain_r && mono_l == mono_r);
+        assert!((repeat(&mono_l, &mono_r, 1).0 - repeat(&l, &r, 1).0).abs() < 1e-6);
     }
 }

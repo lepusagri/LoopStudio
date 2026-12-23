@@ -56,6 +56,8 @@ pub enum Command {
     SwitchMonitorFx(Vec<Switch>),
     /// Silences the recording and the tracks (to hear the take alone).
     SongMuted(bool),
+    /// Mixes both sides into one for a single speaker (or stops doing so).
+    Mono(bool),
     /// The tuner's end of a monitored input (none: the tuner is closed).
     Tuner(Option<TunerTap>),
     /// A jam session's rings (see `crate::jam`), or none. Not sent on Android yet.
@@ -243,6 +245,9 @@ pub struct Player {
     monitor_input: Vec<f32>,
     meters: Arc<Meters>,
     tuner: Option<TunerTap>,
+    /// Whether both sides go out mixed into one, and how far they are now (0 to 1).
+    mono: bool,
+    mono_now: f32,
     jam: Option<JamLink>,
     jam_send_song: bool,
     jam_gain: f32,
@@ -253,6 +258,9 @@ pub struct Player {
     monitor_mix: Vec<f32>,
     jam_input: Vec<f32>,
 }
+
+/// How long switching the mono output fades, in seconds.
+const MONO_FADE_SECONDS: f32 = 0.01;
 
 fn grow(buffer: &mut Vec<f32>, len: usize) {
     if buffer.len() < len {
@@ -330,6 +338,8 @@ impl Player {
             monitor_input: vec![0.0; 2 * 4096],
             meters: Arc::default(),
             tuner: None,
+            mono: false,
+            mono_now: 0.0,
             jam: None,
             jam_send_song: false,
             jam_gain: 1.0,
@@ -481,6 +491,7 @@ impl Player {
                 apply_switches(&mut self.monitor_fx, switches, len, &mut self.trash);
             }
             Command::SongMuted(muted) => self.levels.muted = muted,
+            Command::Mono(on) => self.mono = on,
             Command::Tuner(tap) => self.tuner = tap,
             Command::Jam(link) => {
                 if link.is_some() {
@@ -569,8 +580,31 @@ impl Player {
         }
     }
 
-    /// Renders `frames` frames of interleaved stereo into `out`.
+    /// Renders `frames` frames of interleaved stereo into `out`; with [`Command::Mono`] both
+    /// sides are the same.
     pub fn render(&mut self, out: &mut [f32]) {
+        self.render_stereo(out);
+        self.mix_to_mono(out);
+    }
+
+    /// Mixes the sides as far as `mono_now` says, gliding to where `mono` wants it. The mean of
+    /// both: what sounds in the middle stays as loud, and nothing can clip that did not before.
+    fn mix_to_mono(&mut self, out: &mut [f32]) {
+        let to = if self.mono { 1.0 } else { 0.0 };
+        if self.mono_now == to && to == 0.0 {
+            return;
+        }
+        let step = 1.0 / (MONO_FADE_SECONDS * self.device_rate as f32);
+        for frame in out.chunks_exact_mut(2) {
+            self.mono_now += (to - self.mono_now).clamp(-step, step);
+            // Half the way at 1: then both sides are the mean.
+            let over = (frame[1] - frame[0]) * 0.5 * self.mono_now;
+            frame[0] += over;
+            frame[1] -= over;
+        }
+    }
+
+    fn render_stereo(&mut self, out: &mut [f32]) {
         out.fill(0.0);
         if self.count_in.is_some() {
             let done = self.render_count_in(out);
@@ -697,13 +731,16 @@ impl Player {
             }
             let right = &mut self.fx_right[..frames];
             match self.monitor_fx.get_mut(c) {
-                Some(slot) => slot.process(
-                    left,
-                    right,
-                    &mut self.fx_old_left,
-                    &mut self.fx_old_right,
-                    &mut self.trash,
-                ),
+                Some(slot) => {
+                    slot.set_mono(self.mono);
+                    slot.process(
+                        left,
+                        right,
+                        &mut self.fx_old_left,
+                        &mut self.fx_old_right,
+                        &mut self.trash,
+                    )
+                }
                 None => right.copy_from_slice(left),
             }
             if let Some((_, after)) = meter {
@@ -864,13 +901,16 @@ impl Player {
             }
             let right = &mut self.fx_right[..frames];
             match self.take_fx.get_mut(t) {
-                Some(slot) => slot.process(
-                    left,
-                    right,
-                    &mut self.fx_old_left,
-                    &mut self.fx_old_right,
-                    &mut self.trash,
-                ),
+                Some(slot) => {
+                    slot.set_mono(self.mono);
+                    slot.process(
+                        left,
+                        right,
+                        &mut self.fx_old_left,
+                        &mut self.fx_old_right,
+                        &mut self.trash,
+                    )
+                }
                 None => right.copy_from_slice(left),
             }
             for i in 0..frames {
@@ -1327,6 +1367,39 @@ mod tests {
         player.apply(Command::Monitor(None));
         player.render(&mut out);
         assert!(out.iter().all(|v| *v == 0.0));
+    }
+
+    #[test]
+    fn the_mono_output_fades_both_sides_into_one() {
+        let rate = 48_000;
+        // A recording that sounds on the right only.
+        let original = Original {
+            rate,
+            data: Arc::new([0.0, 0.5].repeat(rate as usize)),
+        };
+        let mut player = Player::new(original, rate);
+        player.apply(Command::Play(0.0));
+        let mut out = vec![0f32; 2 * 9_600];
+        let play = |player: &mut Player, out: &mut Vec<f32>| {
+            for block in out.chunks_mut(2 * 128) {
+                player.render(block);
+            }
+        };
+        play(&mut player, &mut out);
+        let (l, r) = (out[18_000], out[18_001]);
+        assert!(l.abs() < 0.01 && r > 0.4, "{l} {r}");
+        player.apply(Command::Mono(true));
+        play(&mut player, &mut out);
+        // No jump at the switch: 0.25 over 10 ms.
+        let step = out.chunks(2).zip(out.chunks(2).skip(1)).take(1_000);
+        assert!(step.map(|(a, b)| (a[0] - b[0]).abs()).fold(0.0, f32::max) < 0.01);
+        for frame in out.chunks(2).skip(600) {
+            assert!((frame[0] - frame[1]).abs() < 1e-5, "{frame:?}");
+            assert!((frame[0] - r / 2.0).abs() < 0.02, "{frame:?}");
+        }
+        player.apply(Command::Mono(false));
+        play(&mut player, &mut out);
+        assert!(out[18_000].abs() < 0.01 && (out[18_001] - r).abs() < 0.02);
     }
 
     #[test]

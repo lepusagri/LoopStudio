@@ -76,7 +76,7 @@ import {
   type Preset,
   type Role,
 } from './sound';
-import { inputName } from './nativeAudio';
+import { inputName, mixesToMono } from './nativeAudio';
 import { createTapper } from './tapTempo';
 import {
   applyScene,
@@ -670,6 +670,7 @@ export function SoundTool({
       key={`${role}-${chosen}`}
       index={chosen}
       link={link}
+      mono={mixesToMono(fx.settings)}
       info={fx.infos.find((i) => i.kind === link.kind)}
       last={chosen === chain.links.length - 1}
       library={byKind}
@@ -1036,6 +1037,7 @@ export function SoundTool({
               setAdding(true);
             }}
             levelDb={chain.levelDb ?? 0}
+            mono={mixesToMono(fx.settings)}
             onLevel={(levelDb) =>
               scene > 1
                 ? setScenes(setSceneLevel(base, scenes, scene, levelDb))
@@ -1189,6 +1191,7 @@ function SignalPath({
   onAdd,
   levelDb,
   onLevel,
+  mono,
 }: {
   links: LinkSpec[];
   /** Whether the chosen scene switches link `index` (shown with a dot). */
@@ -1218,6 +1221,8 @@ function SignalPath({
   onAdd: () => void;
   levelDb: number;
   onLevel: (levelDb: number) => void;
+  /** Whether left and right go out mixed into one. */
+  mono: boolean;
 }) {
   const levels = useChainLevels(live ? input : null);
   const frame = useRef<HTMLDivElement | null>(null);
@@ -1450,6 +1455,7 @@ function SignalPath({
         onChange={onLevel}
         across={across}
         levels={live === undefined ? undefined : levels}
+        mono={mono}
       />
     </div>
   );
@@ -1788,6 +1794,7 @@ function LinkEditor({
   onChooseFile,
   scene,
   cabinet,
+  mono,
   onRemoveAmpModel,
   warning,
   windowOpen,
@@ -1823,6 +1830,8 @@ function LinkEditor({
   onRemoveAmpModel: (n: number) => void;
   /** The chosen amp model has a cabinet of its own: whether the cabinet block behind it is on. */
   cabinet: 'on' | 'off' | null;
+  /** Whether left and right go out mixed into one: then ping-pong does not bounce. */
+  mono: boolean;
 }) {
   const on = !link.bypass;
   const name = link.external?.name ?? nativeText(info?.name ?? link.kind);
@@ -1971,6 +1980,9 @@ function LinkEditor({
             </div>
           );
         })}
+      {mono && link.kind === 'delay' && (link.params?.pingpong ?? 0) >= 0.5 && (
+        <small className="muted">{t('Mono output is on: the repeats stay in the middle.')}</small>
+      )}
       <div className="fx-switches">
         {info?.params.map((param) => {
           const v = value(param);

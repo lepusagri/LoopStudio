@@ -264,6 +264,13 @@ impl Chain {
         }
     }
 
+    /// Tells the links whether both sides are heard mixed into one (see [`Plugin::set_mono`]).
+    pub fn set_mono(&mut self, mono: bool) {
+        for link in &mut self.links {
+            link.plugin.set_mono(mono);
+        }
+    }
+
     /// Forgets tails and envelopes.
     pub fn reset(&mut self) {
         for link in &mut self.links {
@@ -308,15 +315,25 @@ impl Chain {
             if link.bypass && link.ramp.is_none() {
                 continue;
             }
-            if mono && link.plugin.stereo() {
+            let stereo = link.plugin.stereo();
+            if mono && stereo {
                 right.copy_from_slice(left);
                 mono = false;
             }
+            // A mono plugin behind a stereo one still has both sides to care for.
+            let sides = !stereo && !mono;
+            let mut process = |left: &mut [f32], right: &mut [f32]| {
+                if sides {
+                    link.plugin.process_sides(left, right);
+                } else {
+                    link.plugin.process(left, right);
+                }
+            };
             let Some(ramp) = link.ramp.as_mut().filter(|_| frames <= RAMP_BLOCK) else {
                 // No fade, or a block too long for one: the switch holds at once.
                 link.ramp = None;
                 if !link.bypass {
-                    around(i, &mut || link.plugin.process(left, right));
+                    around(i, &mut || process(left, right));
                 }
                 continue;
             };
@@ -324,7 +341,7 @@ impl Chain {
                 (&mut self.dry_left[..frames], &mut self.dry_right[..frames]);
             dry_left.copy_from_slice(left);
             dry_right.copy_from_slice(right);
-            around(i, &mut || link.plugin.process(left, right));
+            around(i, &mut || process(left, right));
             for j in 0..frames {
                 let x = ((ramp.done + j + 1) as f32 / ramp_len as f32).min(1.0);
                 let wet = if ramp.on { x } else { 1.0 - x };
@@ -485,6 +502,62 @@ mod tests {
         // A state of another structure is ignored.
         chain.adjust(&ChainSpec::default().state().unwrap(), true);
         assert_eq!(chain.links.len(), 2);
+    }
+
+    /// A stereo chorus in front, then `kind`: what comes out on both sides for a tone.
+    fn behind_a_chorus(kind: &str, params: &[(&str, f64)]) -> (Vec<f32>, Vec<f32>) {
+        let spec = ChainSpec {
+            links: vec![link("chorus", &[("mix", 100.0)]), link(kind, params)],
+            level_db: 0.0,
+        };
+        let mut chain = Chain::build(&spec, 48_000).unwrap();
+        let mut left: Vec<f32> = (0..24_000).map(|i| (i as f32 * 0.05).sin() * 0.4).collect();
+        let mut right = vec![0.0; left.len()];
+        for (l, r) in left.chunks_mut(256).zip(right.chunks_mut(256)) {
+            chain.process(l, r);
+        }
+        (left.split_off(4_800), right.split_off(4_800))
+    }
+
+    fn loudness(samples: &[f32]) -> f32 {
+        (samples.iter().map(|v| v * v).sum::<f32>() / samples.len() as f32).sqrt()
+    }
+
+    #[test]
+    fn a_mono_effect_behind_a_stereo_one_works_on_both_sides() {
+        let (dry_l, dry_r) = behind_a_chorus("eq", &[]);
+        assert!(dry_l != dry_r);
+        // EQ, compressor and gate keep the sides apart and treat them alike.
+        for (kind, params) in [
+            (
+                "eq",
+                vec![("bass", -12.0), ("mid", -12.0), ("treble", -12.0)],
+            ),
+            (
+                "compressor",
+                vec![("threshold", -40.0), ("ratio", 10.0), ("makeup", 0.0)],
+            ),
+            ("gate", vec![("threshold", 0.0)]),
+        ] {
+            let (l, r) = behind_a_chorus(kind, &params);
+            let (by_l, by_r) = (
+                loudness(&l) / loudness(&dry_l),
+                loudness(&r) / loudness(&dry_r),
+            );
+            assert!(by_l < 0.6, "{kind}: left {by_l}");
+            assert!((by_l - by_r).abs() < 0.05, "{kind}: {by_l} {by_r}");
+            assert!(kind == "gate" || l != r, "{kind} keeps the width");
+        }
+        // Cabinet, amp and pitch have one input, like the real thing: nothing passes them dry.
+        for (kind, params) in [
+            ("cabinet", vec![("level", -12.0)]),
+            ("nam", vec![]),
+            ("pitch", vec![("semitones", -12.0)]),
+        ] {
+            let (l, r) = behind_a_chorus(kind, &params);
+            assert!(l == r, "{kind}");
+            assert!(loudness(&l) > 0.0, "{kind}");
+        }
     }
 
     #[test]

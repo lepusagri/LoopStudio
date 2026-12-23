@@ -19,6 +19,8 @@ export type AudioSettings = {
   bufferSize: number | null;
   /** First channel of the output pair (0 = outputs 1/2). */
   output: number;
+  /** Both sides go out mixed into one, for a single speaker (not with the browser's playback). */
+  mono: boolean;
   /** Recording: input device (Native; with ASIO the output's driver records); null = default. */
   inputDevice: string | null;
   /** Input channels recorded (0 = input 1). */
@@ -59,6 +61,7 @@ export const defaultAudioSettings: AudioSettings = {
   sampleRate: null,
   bufferSize: null,
   output: 0,
+  mono: false,
   inputDevice: null,
   inputs: [0],
   inputNames: [],
@@ -66,7 +69,15 @@ export const defaultAudioSettings: AudioSettings = {
   usbBuffer: 'medium',
 };
 
-/** The settings that need the device opened again when they change (not the recording ones). */
+/** Whether the native engine mixes both sides into one now; the browser's playback stays stereo. */
+export function mixesToMono(settings: AudioSettings | null): boolean {
+  return !!settings?.mono && settings.mode !== 'browser';
+}
+
+/**
+ * The settings that need the device opened again when they change (not the recording ones, nor
+ * mono: the engine takes that while it plays).
+ */
 export function playbackSettingsKey(settings: AudioSettings): string {
   const { mode, device, sampleRate, bufferSize, output, usbBuffer } = settings;
   return JSON.stringify({ mode, device, sampleRate, bufferSize, output, usbBuffer });

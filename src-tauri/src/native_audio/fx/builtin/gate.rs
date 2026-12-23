@@ -82,6 +82,32 @@ impl Gate {
         self.peak_fall = coefficient(10.0, self.rate);
         self.hold_frames = (HOLD_MS * 0.001 * self.rate) as u32;
     }
+
+    /// The gain for a sample of amount `level`.
+    #[inline]
+    fn tick(&mut self, level: f32) -> f32 {
+        self.peak = if level > self.peak {
+            level
+        } else {
+            level + (self.peak - level) * self.peak_fall
+        };
+        if self.peak >= self.open_at {
+            self.open = true;
+            self.held = 0;
+        } else if self.open && self.peak < self.close_at {
+            self.held += 1;
+            if self.held > self.hold_frames {
+                self.open = false;
+            }
+        }
+        let (target, speed) = if self.open {
+            (1.0, self.attack)
+        } else {
+            (0.0, self.release)
+        };
+        self.gain = target + (self.gain - target) * speed;
+        self.gain
+    }
 }
 
 impl Plugin for Gate {
@@ -120,28 +146,15 @@ impl Plugin for Gate {
     }
     fn process(&mut self, left: &mut [f32], _right: &mut [f32]) {
         for sample in left.iter_mut() {
-            let level = sample.abs();
-            self.peak = if level > self.peak {
-                level
-            } else {
-                level + (self.peak - level) * self.peak_fall
-            };
-            if self.peak >= self.open_at {
-                self.open = true;
-                self.held = 0;
-            } else if self.open && self.peak < self.close_at {
-                self.held += 1;
-                if self.held > self.hold_frames {
-                    self.open = false;
-                }
-            }
-            let (target, speed) = if self.open {
-                (1.0, self.attack)
-            } else {
-                (0.0, self.release)
-            };
-            self.gain = target + (self.gain - target) * speed;
-            *sample *= self.gain;
+            *sample *= self.tick(sample.abs());
+        }
+    }
+    /// The louder side opens the gate for both, so the sound does not jump between them.
+    fn process_sides(&mut self, left: &mut [f32], right: &mut [f32]) {
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let gain = self.tick(l.abs().max(r.abs()));
+            *l *= gain;
+            *r *= gain;
         }
     }
 }

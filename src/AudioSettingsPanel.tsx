@@ -10,6 +10,7 @@ import {
 import { t } from './i18n';
 import { UsbPlaybackSettings, useUsbStatus } from './UsbSettings';
 import { EngineStatus } from './EngineStatus';
+import { MonoSwitch } from './MonoSwitch';
 import { detachUsbAudio, usbAudioAvailable, usbAudioDevices } from './usbAudio';
 
 type Props = {
@@ -241,6 +242,7 @@ export function AudioSettingsPanel({ part, engineEnabled, onEngineEnabled, setti
                     ))}
                   </select>
                 </label>
+                <MonoSwitch on={settings.mono} onChange={(mono) => change({ mono })} />
                 <EngineStatus />
               </>
             )}

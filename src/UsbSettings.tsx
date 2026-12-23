@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AudioSettings, UsbBuffer } from './nativeAudio';
 import { t } from './i18n';
+import { MonoSwitch } from './MonoSwitch';
 import { loadBuiltins, nativeText } from './sound';
 import { usbAudioDevices, usbAudioStatus, type UsbAudioStatus } from './usbAudio';
 
@@ -132,6 +133,7 @@ export function UsbPlaybackSettings({ settings, change, status }: Props) {
           ))}
         </select>
       </label>
+      <MonoSwitch on={settings.mono} onChange={(mono) => change({ mono })} />
       <p className={running ? 'usb-status usb-status-running' : 'usb-status'}>
         {running
           ? t('Running · latency ≈ {ms} ms · real time {realtime} · effects load {load} %', {

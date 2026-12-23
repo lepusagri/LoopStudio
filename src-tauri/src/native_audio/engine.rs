@@ -903,6 +903,17 @@ fn build<T: SizedSample + FromSample<f32>>(
         .map_err(stream_error)
 }
 
+/// Tells the open engine, if there is one, whether the saved settings want both sides mixed into
+/// one. Takes effect while it plays, without opening the device again.
+pub fn apply_mono(app: &tauri::AppHandle) {
+    let mono = devices::load(app).mixes_to_mono();
+    if let Ok(engine) = app.state::<NativeEngineState>().0.lock() {
+        if let Some(engine) = engine.as_ref() {
+            engine.control.send(Command::Mono(mono));
+        }
+    }
+}
+
 /// The rate of the silence an engine without a song plays (one second, stereo).
 const SILENCE_RATE: u32 = 48_000;
 
@@ -1011,6 +1022,7 @@ pub async fn native_engine_open(
         monitor_specs: Vec::new(),
         take_specs: Vec::new(),
     });
+    apply_mono(&app);
     // A running jam goes on with the new song.
     crate::jam::engine_opened(&app);
     // The position for the interface, until the engine is closed.

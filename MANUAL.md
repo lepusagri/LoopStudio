@@ -556,6 +556,11 @@ Bei Nativ und ASIO wählst du **Treiber**, **Gerät**, **Samplerate** und **Puff
 heißt weniger Verzögerung, aber mehr Risiko für Aussetzer. Geht das Gerät verloren, wechselt die
 Wiedergabe zurück auf den Player und meldet das.
 
+**Mono-Ausgang** (bei Nativ, ASIO und USB direkt) ist für eine einzelne Box: Links und rechts
+werden zusammengemischt und kommen auf beiden Ausgängen gleich heraus, Song und Gitarre. Der
+Schalter gilt für dieses Gerät und ändert keine Presets. Ping-Pong im Delay spielt so lange als
+normales Delay, damit kein Echo leiser wird. Im Bereich Klang steht dann **Mono** am Ende der Kette.
+
 ### Takes aufnehmen
 
 Unter **Globale Einstellungen → Aufnahme** den **Eingang** wählen (z. B. Gitarre oder Gesang am

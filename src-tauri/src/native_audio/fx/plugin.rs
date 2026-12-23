@@ -39,6 +39,7 @@ pub struct FileSlot {
 ///
 /// The chain starts mono (one guitar) and becomes stereo at the first plugin that says so.
 /// A mono plugin works on `left` alone and leaves `right` untouched; a stereo plugin gets both.
+/// Behind a stereo plugin a mono one runs through [`Plugin::process_sides`].
 pub trait Plugin: Send {
     /// The plugin's kind as stored in presets ("gate", "eq", …).
     fn kind(&self) -> &'static str;
@@ -71,6 +72,21 @@ pub trait Plugin: Send {
     fn reset(&mut self);
     /// Processes one block in place. `left` and `right` have the same length.
     fn process(&mut self, left: &mut [f32], right: &mut [f32]);
+    /// A mono plugin's block once the chain is stereo. As with a mono pedal or amp behind a
+    /// stereo one, both sides go in mixed and come out the same, unless the plugin knows how to
+    /// keep them apart.
+    fn process_sides(&mut self, left: &mut [f32], right: &mut [f32]) {
+        for (l, r) in left.iter_mut().zip(right.iter()) {
+            *l = (*l + *r) * 0.5;
+        }
+        self.process(left, right);
+        right.copy_from_slice(left);
+    }
+    /// Whether both sides are heard mixed into one (a single speaker): effects that throw the
+    /// sound from side to side stay in the middle then. Called in the callback, every block.
+    fn set_mono(&mut self, mono: bool) {
+        let _ = mono;
+    }
     /// Its chain was put into a slot of the callback (it is heard, not only kept ready).
     /// Called in the callback: no locks, no allocation.
     fn placed(&self) {}

@@ -183,11 +183,14 @@ export function OutputFader({
   onChange,
   across,
   levels,
+  mono,
 }: {
   value: number;
   onChange: (db: number) => void;
   across: boolean;
   levels?: ChainLevelSource;
+  /** Both sides go out mixed into one: said here, so that it is not forgotten with headphones. */
+  mono?: boolean;
 }) {
   const drag = useRef<{ x: number; y: number; share: number; moved: boolean } | null>(null);
   const lastTap = useRef(-Infinity);
@@ -293,6 +296,11 @@ export function OutputFader({
       foot={row(across ? slider : shown)}
     >
       <strong>OUT</strong>
+      {mono && (
+        <span className="fx-mono" title={t('Mono output is on (settings → Playback).')}>
+          {t('Mono')}
+        </span>
+      )}
       {across && shown}
     </ChainMeter>
   );

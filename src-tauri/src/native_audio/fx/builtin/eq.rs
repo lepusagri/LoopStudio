@@ -122,6 +122,8 @@ pub struct Eq {
     gains: [f64; 3],
     rate: f64,
     bands: [Biquad; 3],
+    /// The same bands for the right side, behind a stereo plugin.
+    right: [Biquad; 3],
 }
 
 impl Default for Eq {
@@ -130,6 +132,7 @@ impl Default for Eq {
             gains: [0.0; 3],
             rate: 48_000.0,
             bands: [Biquad::default(); 3],
+            right: [Biquad::default(); 3],
         };
         eq.update();
         eq
@@ -139,9 +142,11 @@ impl Default for Eq {
 impl Eq {
     fn update(&mut self) {
         let rate = self.rate;
-        self.bands[0].set(Shape::LowShelf, BASS_HZ, self.gains[0], rate);
-        self.bands[1].set(Shape::Peak(MID_Q), MID_HZ, self.gains[1], rate);
-        self.bands[2].set(Shape::HighShelf, TREBLE_HZ, self.gains[2], rate);
+        for bands in [&mut self.bands, &mut self.right] {
+            bands[0].set(Shape::LowShelf, BASS_HZ, self.gains[0], rate);
+            bands[1].set(Shape::Peak(MID_Q), MID_HZ, self.gains[1], rate);
+            bands[2].set(Shape::HighShelf, TREBLE_HZ, self.gains[2], rate);
+        }
     }
 }
 
@@ -172,7 +177,7 @@ impl Plugin for Eq {
         Ok(())
     }
     fn reset(&mut self) {
-        for band in &mut self.bands {
+        for band in self.bands.iter_mut().chain(&mut self.right) {
             band.reset();
         }
     }
@@ -180,13 +185,26 @@ impl Plugin for Eq {
         if self.gains.iter().all(|g| *g == 0.0) {
             return;
         }
-        for sample in left.iter_mut() {
-            let mut x = *sample;
-            for band in &mut self.bands {
-                x = band.tick(x);
-            }
-            *sample = x;
+        run(&mut self.bands, left);
+        // Both sides were the same so far: the right one goes on from here.
+        self.right = self.bands;
+    }
+    fn process_sides(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if self.gains.iter().all(|g| *g == 0.0) {
+            return;
         }
+        run(&mut self.bands, left);
+        run(&mut self.right, right);
+    }
+}
+
+fn run(bands: &mut [Biquad; 3], samples: &mut [f32]) {
+    for sample in samples {
+        let mut x = *sample;
+        for band in bands.iter_mut() {
+            x = band.tick(x);
+        }
+        *sample = x;
     }
 }
 

@@ -122,6 +122,14 @@ impl FxSlot {
         });
     }
 
+    /// Tells the chains whether both sides are heard mixed into one.
+    pub fn set_mono(&mut self, mono: bool) {
+        let fading = self.fade.as_mut().and_then(|fade| fade.from.as_mut());
+        for chain in self.chain.iter_mut().chain(fading) {
+            chain.set_mono(mono);
+        }
+    }
+
     /// Runs the mono signal in `left` through the slot; `right` gets the second channel. During a
     /// fade the old chain runs on `old_left` and `old_right` (at least as long as `left`); when
     /// the fade ends, the old chain goes to `trash`.

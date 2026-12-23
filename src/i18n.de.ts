@@ -1330,6 +1330,13 @@ export const de: Record<string, string> = {
   '{frames} samples': '{frames} Samples',
   Output: 'Ausgang',
   'Outputs {a}/{b}': 'Ausgang {a}/{b}',
+  'Mono output': 'Mono-Ausgang',
+  'For a single speaker: left and right are mixed. Applies to song and guitar on this device.':
+    'Für eine einzelne Box: links und rechts werden gemischt. Gilt für Song und Gitarre auf diesem Gerät.',
+  Mono: 'Mono',
+  'Mono output is on (settings → Playback).': 'Der Mono-Ausgang ist an (Einstellungen → Wiedergabe).',
+  'Mono output is on: the repeats stay in the middle.':
+    'Der Mono-Ausgang ist an: Die Echos bleiben in der Mitte.',
   'With ASIO the driver often sets the buffer itself (in its own control panel). If the device is lost, playback goes back to the player and says so.':
     'Bei ASIO stellt oft der Treiber den Puffer selbst ein (in seinem eigenen Bedienfeld). Geht das Gerät verloren, spielt der Player weiter und sagt es.',
   'If the device is lost, playback goes back to the player and says so.':
