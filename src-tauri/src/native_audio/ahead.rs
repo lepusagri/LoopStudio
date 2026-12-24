@@ -1,4 +1,4 @@
-//! The song computed ahead (Android): the recording and the tracks run through their stretchers
+//! The song computed ahead (everywhere but on the iPhone): the recording and the tracks run through their stretchers
 //! on a thread of their own, a quarter of a second before they are heard, and the audio callback
 //! only mixes the finished blocks. The stretcher works in bursts far longer than a callback of
 //! 1 to 2 ms; beside a guitar chain in the same callback they were heard as crackling.
@@ -503,9 +503,35 @@ fn core() -> i32 {
     -1
 }
 
-/// Android: ahead of the interface's threads, behind the audio callback's, and on the fast
+/// Ahead of the interface's threads, behind the audio callback's; on Android also on the fast
 /// cores like the USB driver.
 fn prefer_audio() {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn pthread_set_qos_class_self_np(
+                class: u32,
+                relative: std::ffi::c_int,
+            ) -> std::ffi::c_int;
+        }
+        const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
+        // SAFETY: a plain system call for this thread; a refusal leaves its class as it was.
+        unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) };
+    }
+    #[cfg(target_os = "windows")]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetCurrentThread() -> *mut std::ffi::c_void;
+            fn SetThreadPriority(
+                thread: *mut std::ffi::c_void,
+                priority: std::ffi::c_int,
+            ) -> std::ffi::c_int;
+        }
+        const THREAD_PRIORITY_HIGHEST: std::ffi::c_int = 2;
+        // SAFETY: a plain system call for this thread; a refusal leaves its priority as it was.
+        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
+    }
     #[cfg(target_os = "android")]
     {
         extern "C" {

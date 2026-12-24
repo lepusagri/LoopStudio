@@ -489,12 +489,13 @@ fn stream_error(e: impl std::fmt::Display) -> String {
     )
 }
 
-/// The player for this system: on Android the song is computed ahead, so that the callback has
-/// its time for the guitar's effects.
+/// The player for this system: the song is computed ahead, so that small buffers do with the
+/// stretchers' bursts and the callback has its time for the guitar's effects. Not on the iPhone
+/// yet (not tried there).
 fn song_player(original: Original, rate: u32) -> Player {
-    #[cfg(target_os = "android")]
+    #[cfg(not(target_os = "ios"))]
     return Player::ahead(original, rate);
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "ios")]
     Player::new(original, rate)
 }
 

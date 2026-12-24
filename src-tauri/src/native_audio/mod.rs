@@ -19,13 +19,31 @@ mod take_stretch;
 pub mod takes;
 mod tuner;
 
-/// AAudio keeps both streams running after an xrun or a denied low-latency request.
+/// A late callback (xrun) or a refused real-time priority is a report, not the stream's end: the
+/// stream goes on, on every system. CoreAudio reports an xrun each time a callback takes too long.
 fn stream_still_running(error: &cpal::Error) -> bool {
-    cfg!(target_os = "android")
-        && matches!(
-            error.kind(),
-            cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied
-        )
+    matches!(
+        error.kind(),
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stream_still_running;
+    use cpal::{Error, ErrorKind};
+
+    #[test]
+    fn a_late_callback_does_not_end_the_stream_but_a_lost_device_does() {
+        assert!(stream_still_running(&Error::new(ErrorKind::Xrun)));
+        assert!(stream_still_running(&Error::new(ErrorKind::RealtimeDenied)));
+        assert!(!stream_still_running(&Error::new(
+            ErrorKind::DeviceNotAvailable
+        )));
+        assert!(!stream_still_running(&Error::new(
+            ErrorKind::StreamInvalidated
+        )));
+    }
 }
 
 /// For jam sessions (`crate::jam`; not on Android yet, where the plugin cannot be started).

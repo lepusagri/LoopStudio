@@ -184,7 +184,11 @@ export function useMediaPlayer({
         engine.current = next;
         // A lost device: back to the player's own sound, with the reason.
         next.setFailureHandler((message) => {
-          if (!controller.signal.aborted) fail(message);
+          if (controller.signal.aborted) return;
+          fail(message);
+          // Closed for good: left open, it would go on beside the player and hold the device.
+          if (engine.current === next) engine.current = null;
+          next.dispose();
         });
         setLoaded({ audio: engineSource, status: { state: 'ready' }, engine: next });
       })

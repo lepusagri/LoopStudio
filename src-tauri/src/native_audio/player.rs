@@ -289,7 +289,7 @@ fn apply_switches(slots: &mut [FxSlot], switches: Vec<Switch>, len: usize, trash
 
 impl Player {
     /// Computes the song in `render`.
-    #[cfg_attr(target_os = "android", allow(dead_code))]
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub fn new(original: Original, device_rate: u32) -> Self {
         let duration = original.duration();
         let song = Song::new(original, device_rate, None);
@@ -297,7 +297,7 @@ impl Player {
     }
 
     /// Computes the song ahead, on a thread of its own.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    #[cfg_attr(target_os = "ios", allow(dead_code))]
     pub fn ahead(original: Original, device_rate: u32) -> Self {
         let duration = original.duration();
         let song = Ahead::new(original, device_rate);
