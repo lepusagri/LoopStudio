@@ -124,10 +124,14 @@ laufen auch im Browser auf WebKit (`iosDevice`); Handy-Oberfläche in `PhoneUi.t
 
 ## GitHub Actions
 
-Alle Workflows starten nur von Hand, es gibt keine Auslöser für push oder pull_request. „Build
+Alle Workflows starten nur von Hand. Ausnahme: Die Linux-Prüfungen der CI (Frontend und
+Rust-Crates, ohne den Windows-Job) laufen bei jedem Push auf `main` und bei Pull Requests. „Build
 installers“ hat ein Häkchen pro Plattform (standardmäßig nur Windows); Android und iPhone haben
 eigene Workflows (`android.yml`, `ios-device.yml`), der Mac ebenfalls (`macos.yml`, DMG für
 Apple Silicon und Intel, siehe `MACOS.md`). Das gilt auch für BandSession.
+`scripts/prepare-installer.py` versucht Downloads bei Netzfehlern und 5xx bis zu fünfmal und legt
+jede geprüfte Datei nach SHA-256 in `.runtime-downloads/installer/sha256` ab; Windows- und
+Mac-Builds halten diesen Ordner im Actions-Cache.
 
 ## Regeln im Code
 

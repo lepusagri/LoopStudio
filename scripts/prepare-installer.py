@@ -5,6 +5,7 @@ does not change the machine's Python installation. --models adds standard models
 """
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,8 @@ import platform
 import shutil
 import subprocess
 import tarfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -28,19 +31,49 @@ PYTHON = {
     False: ("x86_64-unknown-linux-gnu", "ce4f6d0a6cfdb3bed6e44c2f9affd85943c76a42e25ad3a259002f31d6fb8a20"),
 }
 
+# Waits between download attempts. Mirrors such as gyan.dev answer 503 now and then; a retry
+# saves a whole installer build.
+RETRY_DELAYS = (10, 30, 60, 120)
+
 def download(url, destination, checksum):
     destination = Path(destination)
+    checksum = checksum.lower()
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.is_file() and digest(destination) == checksum.lower():
+    if destination.is_file() and digest(destination) == checksum:
+        return destination
+    # Every verified download is also kept in CACHE by its SHA-256, including files staged
+    # outside CACHE (models, scripts). CI restores CACHE between runs, so a build still works
+    # while a source is down or a release asset is gone.
+    stored = CACHE / "sha256" / checksum
+    if stored.is_file() and digest(stored) == checksum:
+        copy(stored, destination)
         return destination
     part = destination.with_name(destination.name + ".part")
     request = urllib.request.Request(url, headers={"User-Agent": "LoopStudio-installer-build"})
-    with urllib.request.urlopen(request, timeout=120) as response, part.open("wb") as target:
-        shutil.copyfileobj(response, target)
-    if digest(part) != checksum.lower():
+    for attempt, delay in enumerate((*RETRY_DELAYS, None), start=1):
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response, part.open("wb") as target:
+                shutil.copyfileobj(response, target)
+            break
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
+            part.unlink(missing_ok=True)
+            if delay is None or not transient(error):
+                raise
+            print(f"Download failed ({error}), attempt {attempt}, retrying in {delay} s: {url}", flush=True)
+            time.sleep(delay)
+    if digest(part) != checksum:
+        part.unlink()
         raise ValueError(f"SHA256 mismatch: {destination.name}")
     part.replace(destination)
+    if not destination.resolve().is_relative_to(CACHE):
+        copy(destination, stored)
     return destination
+
+def transient(error):
+    # A missing file (404) or a refused request does not change on the next attempt.
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in (408, 429) or error.code >= 500
+    return True
 
 def digest(path):
     with Path(path).open("rb") as source:

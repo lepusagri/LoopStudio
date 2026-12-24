@@ -47,6 +47,10 @@ notfalls mit `tccutil reset Microphone local.loopstudio.desktop` zurücksetzen u
 - `release.yml` baut die beiden DMGs mit (Häkchen „macos“) und hängt sie ans Release.
 - `scripts/prepare-macos.py`: legt Hilfsprogramme, ONNX Runtime, PDFium, FFmpeg und Modelle nach
   `.installer/macos/resources` und schreibt `.installer/tauri-macos-offline.json`.
+- Die Tab-OMR-Modelle (`encoder.onnx`, `decoder.onnx`, `manifest.json`) liegen im Release
+  `models-omr-1` dieses Repos. **Dieses Release nie löschen**, ohne es baut der Mac nicht.
+  `release.yml` prüft es gleich zu Beginn; `macos.yml` hält alle Downloads zusätzlich im
+  Actions-Cache (nach SHA-256), damit ein kurzer Ausfall einer Quelle den Build nicht stoppt.
 - `src-tauri/Entitlements.macos.plist` und `hardenedRuntime: false`: Mit der gehärteten Laufzeit
   (Tauri-Standard) bekommt die App ohne Berechtigung `audio-input` nur Stille vom Eingang, das
   Mithören blieb stumm (19.12.).

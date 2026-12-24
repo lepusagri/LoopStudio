@@ -1,12 +1,18 @@
 name: CI
 on:
-  # Only started by hand (no push or pull-request trigger).
+  # The Linux checks (frontend and Rust crates) run on every push to main and on pull requests,
+  # so mistakes show up before a release. The Windows app job only runs when started by hand or
+  # from release.yml.
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
   # Also called by release.yml before anything is published.
   workflow_call:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The event is part of the group: a push to main must not cancel the CI of a running release.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,8 +24,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -39,7 +45,7 @@ jobs:
       matrix:
         crate: [native-analysis, native-tab-tools, native-omr, native-jam]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -53,11 +59,12 @@ jobs:
 
   app:
     name: Tauri-App (Windows)
+    if: ${{ github.event_name != 'push' && github.event_name != 'pull_request' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm

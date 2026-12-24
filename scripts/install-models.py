@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import shutil
 import sys
+import time
+import urllib.error
 import urllib.request
 
 MODELS = [
@@ -27,8 +29,17 @@ def main():
         path.parent.mkdir(parents=True,exist_ok=True)
         part=path.with_name(path.name+".part")
         print(f"Downloading: {path.name}",flush=True)
-        with urllib.request.urlopen(url,timeout=120) as response, part.open("wb") as output:
-            shutil.copyfileobj(response,output)
+        for delay in (10,30,60,None):
+            try:
+                with urllib.request.urlopen(url,timeout=120) as response, part.open("wb") as output:
+                    shutil.copyfileobj(response,output)
+                break
+            except (urllib.error.URLError,OSError) as error:
+                part.unlink(missing_ok=True)
+                # A missing file (404) does not change on the next attempt.
+                if delay is None or (isinstance(error,urllib.error.HTTPError) and error.code<500 and error.code not in (408,429)):raise
+                print(f"Download failed ({error}), retrying in {delay} s",flush=True)
+                time.sleep(delay)
         if digest(part)!=sha:raise ValueError(f"SHA256 mismatch: {path.name}")
         part.replace(path)
     print("Standard models ready. Restart LoopStudio.",flush=True)

@@ -56,11 +56,11 @@ jobs:
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
@@ -85,6 +85,13 @@ jobs:
           cargo build --manifest-path native-analysis/Cargo.toml --release --locked
           cargo build --manifest-path native-tab-tools/Cargo.toml --release --locked
           cargo build --manifest-path native-jam/Cargo.toml --release --locked
+      # Downloads (Python, ONNX Runtime, FFmpeg, models) by SHA-256, so a build still works while
+      # a mirror is down. The files are checked against their pinned checksums on every use.
+      - uses: actions/cache@v5
+        with:
+          path: .runtime-downloads/installer
+          key: downloads-windows-${{ hashFiles('scripts/prepare-installer.py', 'scripts/install-models.py') }}
+          restore-keys: downloads-windows-
       - name: Stage light runtime and test original OCR
         run: python scripts/prepare-installer.py
       - name: Build light Setup.exe
@@ -113,7 +120,7 @@ jobs:
           Get-ChildItem installers -Recurse -File -Filter *.exe | ForEach-Object {
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Directory.Name)/$($_.Name)"
           } | Set-Content installers/SHA256SUMS.txt -Encoding utf8
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: LoopStudio-Windows-x64-installers
@@ -130,7 +137,7 @@ jobs:
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
       NO_STRIP: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       # The runner's preinstalled SDKs leave too little room for two AppImages and two DEBs.
       - name: Free disk space
         run: |
@@ -138,10 +145,10 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
           sudo docker image prune --all --force > /dev/null || true
           df -h /
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
@@ -220,7 +227,7 @@ jobs:
           cp .installer/debian/report-*.json installers/
       - name: Package checksums
         run: find installers -type f ! -name SHA256SUMS.txt -exec sha256sum '{}' \; > installers/SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: LoopStudio-Linux-x64-installers
@@ -238,11 +245,11 @@ jobs:
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
@@ -277,7 +284,7 @@ jobs:
           /usr/lib/LoopStudio/LoopStudio-runtime/runtime/ffmpeg -hide_banner -version | head -1
       - name: Package checksums
         run: cd installers && sha256sum *.deb > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: LoopStudio-Linux-ARM64-installers
@@ -292,8 +299,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
         with:
           path: dist
       - name: Publish GitHub release
