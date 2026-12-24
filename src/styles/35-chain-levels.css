@@ -154,6 +154,18 @@
   position: absolute;
   border-radius: 3px;
 }
+/* The fader's own scale, beside it, in its colour: not the meter's. */
+.fx-fader small {
+  position: absolute;
+  color: color-mix(in srgb, var(--accent) 60%, var(--muted));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.fx-fader small.zero {
+  color: var(--accent);
+  font-weight: 600;
+}
 .fx-fader-track {
   background: var(--border);
 }
@@ -258,15 +270,35 @@
   height: 32px;
 }
 
+.fx-end.across .fx-level-row {
+  padding-bottom: 14px;
+}
+.fx-end.across .fx-fader small {
+  top: 45px;
+  left: calc(var(--mark) * 100%);
+  transform: translateX(-50%);
+}
+.fx-end.across .fx-fader small:first-of-type {
+  transform: none;
+}
+.fx-end.across .fx-fader small:last-of-type {
+  transform: translateX(-100%);
+}
+
 /* The chain runs to the right: bars and fader stand upright. */
 .fx-end.upright {
   --meter-to: 0deg;
 }
+/* With many rows the line enters at the top row and leaves at the bottom one. */
 .fx-end.upright.before {
+  align-self: flex-start;
   width: 112px;
+  min-height: 280px;
 }
 .fx-end.upright.after {
+  align-self: flex-end;
   width: 172px;
+  min-height: 280px;
 }
 .fx-end.upright .fx-end-head {
   align-items: flex-start;
@@ -329,7 +361,18 @@
   width: 40px;
 }
 .fx-end.upright .fx-fader {
-  width: 48px;
+  width: 76px;
+}
+.fx-end.upright .fx-fader small {
+  bottom: calc(var(--mark) * 100%);
+  left: 48px;
+  transform: translateY(50%);
+}
+.fx-end.upright .fx-fader small:first-of-type {
+  transform: none;
+}
+.fx-end.upright .fx-fader small:last-of-type {
+  transform: translateY(100%);
 }
 .fx-end.upright .fx-fader-track,
 .fx-end.upright .fx-fader-fill {

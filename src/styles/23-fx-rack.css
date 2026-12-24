@@ -2,6 +2,19 @@
 .sound-page .settings-content {
   max-width: 1100px;
 }
+/* The chains use a wide window: about eight blocks fit in one row. */
+.sound-page .settings-workspace:has(.fx-rack) {
+  max-width: 2200px;
+}
+.sound-page .settings-content:has(.fx-rack) {
+  max-width: none;
+}
+.fx-rack .fx-editor > * {
+  max-width: 960px;
+}
+.fx-rack .fx-editor > .fx-editor-head {
+  max-width: none;
+}
 .fx-rack {
   /* What a scene (2 to 8) changes is shown in this colour. */
   --scene-color: #58a6ff;
@@ -63,15 +76,32 @@
 }
 /* Input and output stay at the sides; the blocks between them wrap. */
 .fx-path-blocks {
+  position: relative;
+  /* Room for the line's way back to the next row. */
+  padding-right: 14px;
   flex: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  row-gap: 16px;
+  row-gap: 20px;
 }
-.fx-path-blocks > .fx-wire:last-child {
-  flex: 1;
+/* One line through all rows, drawn behind the blocks (ChainWire.tsx). */
+.fx-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.fx-wires path {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 2;
+}
+.fx-path-blocks:has(> .fx-wires) .fx-wire {
+  background: none;
 }
 .fx-slot {
   display: flex;
@@ -205,6 +235,7 @@
   box-shadow: 0 0 8px rgba(123, 216, 143, 0.35);
 }
 .fx-add {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -213,7 +244,7 @@
   height: 44px;
   border: 1px dashed var(--border-strong);
   border-radius: 10px;
-  background: transparent;
+  background: #0f1318;
   color: var(--text-2);
   cursor: pointer;
 }
@@ -1062,8 +1093,8 @@
 .fx-fold .fx-path {
   padding: 12px;
 }
-.fx-fold .fx-path-blocks > .fx-wire:last-child {
-  flex: none;
+.fx-fold .fx-path-blocks {
+  padding-right: 0;
 }
 .fx-fold .fx-slot {
   flex-direction: column;

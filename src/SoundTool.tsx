@@ -111,6 +111,7 @@ import { usePhoneLayout } from './PhoneUi';
 import { pickAndStage } from './stageMedia';
 import { LibraryOptions, SoundLibrary } from './SoundLibrary';
 import { ChainMeter, LevelNote, OutputFader, useChainLevels } from './ChainLevels';
+import { ChainWire } from './ChainWire';
 import { cabinetSwitch, doubleCabinet, placeInChain } from './libraryChain';
 import { t } from './i18n';
 
@@ -1363,6 +1364,16 @@ function SignalPath({
       IN <small>{inputText}</small>
     </button>
   );
+  const add = (
+    <button
+      className={adding ? 'fx-add active' : 'fx-add'}
+      aria-label={t('Add effect')}
+      title={t('Add effect')}
+      onClick={onAdd}
+    >
+      <Plus size={18} />
+    </button>
+  );
   const chainPath = (
     <div className={across ? 'fx-path stacked' : 'fx-path'} ref={frame}>
       {live === undefined ? (
@@ -1373,6 +1384,7 @@ function SignalPath({
         </ChainMeter>
       )}
       <div className="fx-path-blocks" ref={path}>
+        {!fold && <ChainWire container={path} stacked={narrow} />}
         {links.map((link, index) => {
           const cat = category(link.kind);
           const on = !link.bypass;
@@ -1478,19 +1490,23 @@ function SignalPath({
                   {open ? fold.editor : null}
                 </FoldBody>
               )}
+              {!fold && index === links.length - 1 && (
+                // In one piece with the last block: "+" never wraps alone.
+                <>
+                  <span className="fx-wire" />
+                  {add}
+                </>
+              )}
             </div>
           );
         })}
-        <span className="fx-wire" />
-        <button
-          className={adding ? 'fx-add active' : 'fx-add'}
-          aria-label={t('Add effect')}
-          title={t('Add effect')}
-          onClick={onAdd}
-        >
-          <Plus size={18} />
-        </button>
-        <span className="fx-wire" />
+        {(fold || !links.length) && (
+          <>
+            <span className="fx-wire" />
+            {add}
+          </>
+        )}
+        {fold && <span className="fx-wire" />}
       </div>
       <OutputFader
         value={levelDb}

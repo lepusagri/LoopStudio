@@ -172,6 +172,9 @@ export function ChainMeter({
   );
 }
 
+/** The fader's own scale: it reaches beyond 0 dB, the meter does not. */
+const FADER_MARKS = [LEVEL_MIN, -30, -12, 0, LEVEL_MAX];
+
 /** Two taps on the fader within this time set 0 dB. */
 const DOUBLE_TAP_MS = 320;
 /** How far a finger may wander and still tap, in px. */
@@ -277,6 +280,16 @@ export function OutputFader({
       <span className="fx-fader-fill" />
       <span className="fx-fader-zero" />
       <span className="fx-fader-thumb" />
+      {FADER_MARKS.map((db) => (
+        <small
+          key={db}
+          className={db === 0 ? 'zero' : undefined}
+          aria-hidden="true"
+          style={{ '--mark': dbToFader(db) } as CSSProperties}
+        >
+          {db > 0 ? `+${db}` : String(db).replace('-', '−')}
+        </small>
+      ))}
     </div>
   );
   const row = (middle: ReactNode) => (
