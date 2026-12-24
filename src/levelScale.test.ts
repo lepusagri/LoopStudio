@@ -9,7 +9,7 @@ import {
   roundLevel,
   stepMeter,
   toDb,
-} from './chainLevels';
+} from './levelScale';
 
 it('puts 0 dB at three quarters of the fader and finds every value again', () => {
   expect(dbToFader(0)).toBe(0.75);
