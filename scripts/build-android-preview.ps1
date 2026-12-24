@@ -9,7 +9,7 @@ Push-Location $root
 # The variables set below change the calling PowerShell session; they are put back at the end,
 # or a later "tauri dev" in the same window builds into this folder's target (CARGO_TARGET_DIR).
 $savedEnv=@{}
-foreach($name in 'JAVA_HOME','ANDROID_HOME','ANDROID_SDK_ROOT','NDK_HOME','GRADLE_USER_HOME','Path','CARGO_BUILD_JOBS','CARGO_TARGET_DIR','ANDROID_USER_HOME'){
+foreach($name in 'JAVA_HOME','ANDROID_HOME','ANDROID_SDK_ROOT','NDK_HOME','GRADLE_USER_HOME','Path','CARGO_BUILD_JOBS','CARGO_TARGET_DIR','ANDROID_USER_HOME','CARGO_PROFILE_DEV_OPT_LEVEL','CARGO_PROFILE_DEV_DEBUG_ASSERTIONS','CARGO_PROFILE_DEV_OVERFLOW_CHECKS','CARGO_PROFILE_DEV_DEBUG'){
     $savedEnv[$name]=[Environment]::GetEnvironmentVariable($name,'Process')
 }
 try {
@@ -22,6 +22,13 @@ try {
     $env:GRADLE_USER_HOME=Join-Path $root '.installer/android/gradle'
     $env:Path="$env:JAVA_HOME/bin;$env:Path"
     $env:CARGO_BUILD_JOBS='4'
+    # The APK stays a debug build (debug-signed, installable over the last one), but its Rust code
+    # is compiled like a release: optimised and without debug checks. The audio callback (player,
+    # time stretching, effects) could not keep up with 1 ms transfers otherwise.
+    $env:CARGO_PROFILE_DEV_OPT_LEVEL='3'
+    $env:CARGO_PROFILE_DEV_DEBUG_ASSERTIONS='false'
+    $env:CARGO_PROFILE_DEV_OVERFLOW_CHECKS='false'
+    $env:CARGO_PROFILE_DEV_DEBUG='0'
     $env:CARGO_TARGET_DIR=Join-Path $root 'src-tauri/target'
     $env:ANDROID_USER_HOME=Join-Path $root '.installer/android/user'
     if(-not(Test-Path "$env:JAVA_HOME/bin/java.exe") -or -not(Test-Path "$env:NDK_HOME/source.properties")){throw 'Java 17+ and Android NDK 28.2.13676358 are required. See ANDROID.md.'}
