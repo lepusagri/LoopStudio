@@ -1,4 +1,5 @@
 import type { ChainSpec, LinkSpec, Preset } from './sound';
+import { normalizeTags, normalizeTones, type Tone } from './tones';
 
 /**
  * Preset places and scenes. Guitar presets have a place from 1 to 99 that MIDI program changes
@@ -11,8 +12,10 @@ export const SCENE_COUNT = 8;
 
 /** What a scene changes in one link; missing values are the preset's. */
 export type SceneLink = { bypass?: boolean; params?: Record<string, number> };
-/** A scene: its name and what it changes, link by link in the chain's order. */
-export type Scene = { name?: string; links?: (SceneLink | null)[]; levelDb?: number };
+/** What the user says about how a scene sounds, to find it by (see tones.ts). */
+export type SceneInfo = { tones?: Tone[]; tags?: string[]; fav?: boolean };
+/** A scene: its name, how it sounds and what it changes, link by link in the chain's order. */
+export type Scene = { name?: string; links?: (SceneLink | null)[]; levelDb?: number } & SceneInfo;
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -24,6 +27,9 @@ export function normalizeScenes(value: unknown): Scene[] | undefined {
     const scene: Scene = {};
     if (typeof v.name === 'string' && v.name.trim()) scene.name = v.name.trim().slice(0, 40);
     if (finite(v.levelDb)) scene.levelDb = v.levelDb;
+    scene.tones = normalizeTones(v.tones);
+    scene.tags = normalizeTags(v.tags);
+    if (v.fav === true) scene.fav = true;
     if (Array.isArray(v.links))
       scene.links = v.links.slice(0, 32).map((l) => {
         if (!l || typeof l !== 'object') return null;
@@ -41,6 +47,8 @@ export function normalizeScenes(value: unknown): Scene[] | undefined {
   return tidy(scenes);
 }
 
+const described = (scene: Scene) => !!(scene.tones?.length || scene.tags?.length || scene.fav);
+
 /** Without empty scenes at the end and empty link entries; undefined when nothing is left. */
 function tidy(scenes: Scene[]): Scene[] | undefined {
   const out = scenes.map((scene) => {
@@ -49,9 +57,12 @@ function tidy(scenes: Scene[]): Scene[] | undefined {
     const next: Scene = { ...scene };
     if (links?.length) next.links = links;
     else delete next.links;
+    if (!next.tones?.length) delete next.tones;
+    if (!next.tags?.length) delete next.tags;
+    if (!next.fav) delete next.fav;
     return next;
   });
-  const empty = (s: Scene) => !s.name && !s.links && s.levelDb === undefined;
+  const empty = (s: Scene) => !s.name && !s.links && s.levelDb === undefined && !described(s);
   while (out.length && empty(out[out.length - 1])) out.pop();
   return out.length ? out : undefined;
 }
@@ -79,11 +90,14 @@ export function sceneName(scenes: Scene[] | undefined, n: number): string {
   return scenes?.[n - 1]?.name ?? '';
 }
 
-/** Whether scene `n` exists: scene 1 always, the others when named or changing something. */
+/** Whether scene `n` exists: scene 1 always, the others when named, described or changing something. */
 export function sceneUsed(scenes: Scene[] | undefined, n: number): boolean {
   if (n === 1) return true;
   const scene = scenes?.[n - 1];
-  return !!scene && (!!scene.name || !!scene.links?.some(Boolean) || scene.levelDb !== undefined);
+  return (
+    !!scene &&
+    (!!scene.name || !!scene.links?.some(Boolean) || scene.levelDb !== undefined || described(scene))
+  );
 }
 
 /** The scenes of `preset` that exist, by number. */
@@ -220,13 +234,24 @@ export function renameScene(scenes: Scene[] | undefined, n: number, name: string
   });
 }
 
-/** Scene `to` changes the same as scene `from` (1 = nothing); its own name stays. */
+/** Says how scene `n` (1 to 8) sounds: its tones, tags or whether it is a favourite. */
+export function describeScene(scenes: Scene[] | undefined, n: number, info: SceneInfo): Scene[] | undefined {
+  return withScene(scenes, n, (scene) => ({ ...scene, ...info }));
+}
+
+/**
+ * Scene `to` changes the same as scene `from` (1 = nothing) and so has its tones; its own name,
+ * tags and star stay.
+ */
 export function copyScene(scenes: Scene[] | undefined, from: number, to: number): Scene[] | undefined {
   if (to < 2 || from === to) return scenes;
   const source = from > 1 ? scenes?.[from - 1] : undefined;
   return withScene(scenes, to, (scene) => {
     const next: Scene = {};
     if (scene.name) next.name = scene.name;
+    if (scene.tags) next.tags = scene.tags;
+    if (scene.fav) next.fav = true;
+    if (source?.tones) next.tones = [...source.tones];
     if (source?.links)
       next.links = source.links.map((l) => (l ? { ...l, params: l.params && { ...l.params } } : null));
     if (source?.levelDb !== undefined) next.levelDb = source.levelDb;

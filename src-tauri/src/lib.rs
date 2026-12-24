@@ -575,6 +575,7 @@ pub fn run() {
             native_audio::fx::commands::fx_presets,
             native_audio::fx::commands::fx_preset_save,
             native_audio::fx::commands::fx_preset_delete,
+            native_audio::fx::commands::fx_tones,
             native_audio::fx::commands::fx_library,
             native_audio::fx::commands::fx_library_import,
             native_audio::fx::commands::fx_library_scan,

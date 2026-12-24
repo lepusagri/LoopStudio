@@ -13,6 +13,7 @@ import {
   stepScene,
   type Scene,
 } from './presetBank';
+import type { Tone } from './tones';
 import { createTapper, withDelayTime } from './tapTempo';
 import { useIdleEngine } from './useIdleEngine';
 
@@ -185,6 +186,14 @@ export async function savePreset(preset: Preset): Promise<Preset> {
   const saved = await invoke<Preset>('fx_preset_save', { preset });
   emit(PRESETS_CHANGED);
   return saved;
+}
+/**
+ * How the chains sound, measured: "clean", "edge", "crunch" or "highgain" by how much they
+ * distort; null where nothing can be said (no amp model that is on, a plugin, a missing file).
+ */
+export async function measureTones(chains: ChainSpec[]): Promise<(Tone | null)[]> {
+  if (!isTauri() || !chains.length) return chains.map(() => null);
+  return invoke<(Tone | null)[]>('fx_tones', { chains });
 }
 export async function deletePreset(id: string): Promise<void> {
   await invoke('fx_preset_delete', { id });
