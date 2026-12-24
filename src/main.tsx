@@ -312,7 +312,8 @@ function App() {
     };
   }, []);
   function showSettings() {
-    player.pause();
+    // With USB direct the song plays on: its load shows there, and what is changed is heard.
+    if (audioSettings.mode !== 'usb') player.pause();
     setDragging(false);
     setArea('settings');
   }

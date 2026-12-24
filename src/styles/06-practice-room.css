@@ -321,6 +321,16 @@
 .settings-fields .usb-details {
   font-size: 13px;
 }
+.settings-fields .usb-details .check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+.settings-fields .usb-details .check input {
+  width: auto;
+  padding: 0;
+}
 .settings-fields .usb-details summary {
   cursor: pointer;
 }
