@@ -9,6 +9,8 @@ const FIRST_PIECE = STEM_RATE / 2;
 /** Seconds of tape kept ready ahead of the playhead, and behind it. */
 const AHEAD = 10;
 const BEHIND = 1;
+/** After a start the node reports the old place for a moment (ms). */
+const SETTLE = 350;
 /** At the loop end the tape fades into the frames before A, so the jump back makes no click. */
 const FADE = Math.round(STEM_RATE / 100);
 
@@ -51,6 +53,9 @@ export class StemTape {
   private end = 0;
   private generation = 0;
   private filling: Promise<void> | null = null;
+  /** A start is still writing its first piece; when the last one was done (ms). */
+  private resetting = false;
+  private resetAt = -Infinity;
   private timer: ReturnType<typeof setInterval> | null = null;
   private failed: ((error: unknown) => void) | null = null;
 
@@ -76,10 +81,19 @@ export class StemTape {
     const frames = loop && { start: this.frameOf(loop.start), end: this.frameOf(loop.end) };
     this.loop = frames && frames.end - frames.start >= STEM_RATE / 20 ? frames : null;
     if (this.loop && (this.next < this.loop.start || this.next >= this.loop.end)) this.next = this.loop.start;
-    await this.node.dropBuffers();
-    this.end = 0;
-    if (generation !== this.generation) return;
-    await this.append(generation, FIRST_PIECE);
+    // Nothing else may write to the tape meanwhile: the piece would be there twice.
+    this.resetting = true;
+    try {
+      await this.node.dropBuffers();
+      if (generation !== this.generation) return;
+      this.end = 0;
+      await this.append(generation, FIRST_PIECE);
+    } finally {
+      if (generation === this.generation) {
+        this.resetting = false;
+        this.resetAt = performance.now();
+      }
+    }
   }
 
   /** Keeps the tape filled while the node plays. */
@@ -95,9 +109,10 @@ export class StemTape {
   }
 
   private async fill(): Promise<void> {
-    if (this.filling) return;
+    if (this.filling || this.resetting) return;
     const generation = this.generation;
-    const playing = this.node.inputTime;
+    // The new tape starts at 0. Going by the old place would drop it unheard.
+    const playing = performance.now() - this.resetAt < SETTLE ? 0 : this.node.inputTime;
     if (this.end - playing >= AHEAD) return;
     this.filling = (async () => {
       try {

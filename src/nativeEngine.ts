@@ -34,6 +34,9 @@ export class NativeEngine implements PlaybackEngine {
   private rate = 1;
   private stems = '';
   private gains = '';
+  /** The last switch of the tracks still under way, and the volumes to send once it is done. */
+  private stemsPending: Promise<void> | null = null;
+  private waitingGains: number[] | null = null;
   private onStemError: ((error: unknown) => void) | null = null;
   private onFailure: ((message: string) => void) | null = null;
   private unlisten: UnlistenFn[] = [];
@@ -157,14 +160,43 @@ export class NativeEngine implements PlaybackEngine {
   setVolume(volume: number): void {
     this.send({ type: 'volume', volume });
   }
+  /**
+   * Commands may reach the engine in another order than sent, and the engine starts new tracks
+   * silent. So switches go one after the other, and volumes wait for the switch before them:
+   * volumes that arrived first would be lost and the tracks stay silent.
+   */
   async setStems(source: StemSource | null): Promise<void> {
     const key = source ? JSON.stringify(source) : '';
     if (key === this.stems || this.closed) return;
     this.stems = key;
     this.gains = '';
+    this.waitingGains = null;
+    const change = this.switchStems(this.stemsPending, key, source);
+    this.stemsPending = change;
+    try {
+      await change;
+    } finally {
+      if (this.stemsPending === change) {
+        this.stemsPending = null;
+        const gains = this.waitingGains;
+        this.waitingGains = null;
+        if (gains) this.setStemGains(gains);
+      }
+    }
+  }
+  private async switchStems(earlier: Promise<void> | null, key: string, source: StemSource | null) {
+    if (earlier) {
+      await earlier.catch(() => undefined);
+      // Meanwhile something else is wanted, or the engine is gone.
+      if (this.closed || this.stems !== key) return;
+    }
     await invoke('native_engine_stems', { paths: source?.paths ?? null, origin: source?.origin ?? 0 });
   }
   setStemGains(volumes: number[]): void {
+    if (this.stemsPending) {
+      this.waitingGains = volumes;
+      return;
+    }
     const key = volumes.map((volume) => volume.toFixed(3)).join(',');
     if (key === this.gains) return;
     this.gains = key;

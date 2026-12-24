@@ -84,6 +84,25 @@ describe('stem tape', () => {
     expect(tape.length).toBe(STEM_RATE / 2);
   });
 
+  it('a start while playing neither writes a piece twice nor drops the new tape', async () => {
+    const { node, tape, dropped } = fakeNode();
+    // Reading takes longer than the pause between two refills; the node still reports the old place.
+    const slow: StemReader = async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return reader(...args);
+    };
+    const tapeOf = new StemTape(node, { paths: ['a'], origin: 0 }, slow);
+    node.inputTime = 50;
+    tapeOf.start(() => {});
+    await tapeOf.reset(3, null);
+    node.inputTime = 0.05;
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    tapeOf.stop();
+    expect(dropped()).toBe(0);
+    expect(tape.length).toBeGreaterThan(STEM_RATE);
+    expect(tape.findIndex((frame, i) => frame !== 3 * STEM_RATE + i)).toBe(-1);
+  });
+
   it('keeps only a little behind the playhead', async () => {
     const { node, dropped } = fakeNode();
     const tapeOf = new StemTape(node, { paths: ['a'], origin: 0 }, reader);
