@@ -17,6 +17,12 @@ fn main() {
         println!("cargo:rustc-link-lib=c++abi");
     }
     build.compile("signalsmith_stretch");
+    // The sample-rate conversion beside it (src/native_audio/direct.rs), optimised the same way.
+    println!("cargo:rerun-if-changed=csrc");
+    cc::Build::new()
+        .file("csrc/weighted_sum.c")
+        .opt_level(3)
+        .compile("weighted_sum");
     // Android: libusb (LGPL-2.1) and the USB audio driver on it (src/usb_audio.rs).
     if target == "android" {
         println!("cargo:rerun-if-changed=vendor/libusb");

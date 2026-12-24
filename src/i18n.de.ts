@@ -1619,6 +1619,13 @@ export const de: Record<string, string> = {
   all: 'alle',
   'Effects load {mean} % (peak {peak} %)': 'Effekt-Last {mean} % (Spitze {peak} %)',
   '{mean} % (peak {peak} %)': '{mean} % (Spitze {peak} %)',
+  'Song and tracks: load shown while playing': 'Song und Spuren: Last erscheint beim Abspielen',
+  'Song and tracks: {load} % of one core · core {core} · {mhz} MHz · gaps {gaps} · {way}':
+    'Song und Spuren: {load} % eines Kerns · Kern {core} · {mhz} MHz · Lücken {gaps} · {way}',
+  'without tempo calculation': 'ohne Tempo-Berechnung',
+  'with tempo calculation': 'mit Tempo-Berechnung',
+  'Skip the tempo calculation at original tempo (trial)':
+    'Bei Originaltempo die Tempo-Berechnung überspringen (Versuch)',
   '{value} from the input': '{value} vom Eingang',
   'USB direct': 'USB direkt',
   Details: 'Details',

@@ -2,6 +2,7 @@
 //! each other. The player runs it in the audio callback, or (Android) `ahead` does on a thread
 //! of its own.
 
+use super::direct::Direct;
 use super::feed::STEM_RATE;
 use super::stretch::Stretch;
 use std::{
@@ -57,10 +58,147 @@ const FADE_SECONDS: f64 = 0.01;
 /// How long a start waits for the tracks' first piece before it goes ahead without them.
 const STEM_WAIT_SECONDS: f64 = 0.3;
 
+/// One stretcher and, computed ahead, the way around it.
+struct Voice {
+    stretch: Stretch,
+    channels: usize,
+    rate: u32,
+    device_rate: u32,
+    /// None: always through the stretcher.
+    direct: Option<Direct>,
+    /// Whether the last block went around the stretcher (its state is out of date then).
+    around: bool,
+    scratch: Vec<f32>,
+}
+
+impl Voice {
+    fn new(channels: usize, rate: u32, device_rate: u32, direct: bool) -> Self {
+        let stretch = Stretch::new(channels, rate);
+        // What a start gives the stretcher: pre-roll and output latency (at any tempo).
+        let keep = 3 * stretch.input_latency()
+            + (4.0 * stretch.output_latency() as f64 * rate as f64 / device_rate as f64) as usize
+            + rate as usize / 10;
+        Self {
+            stretch,
+            channels,
+            rate,
+            device_rate,
+            direct: direct.then(|| Direct::new(channels, rate, device_rate, keep)),
+            around: false,
+            scratch: Vec::new(),
+        }
+    }
+
+    /// Input frames that make up the output latency at `tempo`.
+    fn lead(&self, tempo: f64) -> usize {
+        (self.stretch.output_latency() as f64 * tempo * self.rate as f64 / self.device_rate as f64)
+            .round() as usize
+    }
+
+    fn reset(&mut self) {
+        self.stretch.reset();
+        if let Some(direct) = &mut self.direct {
+            direct.clear();
+        }
+    }
+
+    /// A start: the pre-roll (interleaved) up to where the input goes on.
+    fn seek(&mut self, input: &mut [f32], tempo: f64, around: bool) {
+        self.around = around && self.direct.is_some();
+        if let Some(direct) = &mut self.direct {
+            direct.push(input);
+        }
+        if !self.around {
+            self.stretch.seek(input, tempo);
+        }
+    }
+
+    /// After `seek`: the input for the output latency, whose output is dropped.
+    fn prime(&mut self, input: &mut [f32]) {
+        if let Some(direct) = &mut self.direct {
+            direct.push(input);
+        }
+        if !self.around {
+            let len = self.stretch.output_latency() * self.channels;
+            grow(&mut self.scratch, len);
+            self.stretch.process(input, &mut self.scratch[..len]);
+        }
+    }
+
+    /// The next block; `due` is the fraction of an input frame left over before it. With
+    /// `around` (own tempo and pitch) the stretcher rests. A change fades over the block.
+    fn process(&mut self, input: &mut [f32], out: &mut [f32], due: f64, tempo: f64, around: bool) {
+        if self.direct.is_none() {
+            self.stretch.process(input, out);
+            return;
+        }
+        if self.around && !around {
+            // The stretcher takes over: as after a start at this place.
+            let lead = self.lead(tempo);
+            let pre = 3 * self.stretch.input_latency();
+            let mut recent = self
+                .direct
+                .as_ref()
+                .map(|d| d.recent(pre + lead))
+                .unwrap_or_default();
+            self.stretch.reset();
+            let (roll, rest) = recent.split_at_mut(pre * self.channels);
+            self.stretch.seek(roll, tempo);
+            let len = self.stretch.output_latency() * self.channels;
+            grow(&mut self.scratch, len);
+            self.stretch.process(rest, &mut self.scratch[..len]);
+            return self.process_fading(input, out, due, true);
+        }
+        if around && !self.around {
+            return self.process_fading(input, out, due, false);
+        }
+        let back = self.back(input.len(), due);
+        if let Some(direct) = &mut self.direct {
+            direct.push(input);
+            if around {
+                direct.render(back, out);
+                return;
+            }
+        }
+        self.stretch.process(input, out);
+    }
+
+    /// How far before the end of the input (with this block's) the block's first frame is heard.
+    fn back(&self, input: usize, due: f64) -> f64 {
+        let latency = self.stretch.input_latency() as f64
+            + self.stretch.output_latency() as f64 * self.rate as f64 / self.device_rate as f64;
+        latency + (input / self.channels) as f64 - due
+    }
+
+    /// A block through both ways, fading to the stretcher or away from it.
+    fn process_fading(&mut self, input: &mut [f32], out: &mut [f32], due: f64, to_stretch: bool) {
+        self.around = !to_stretch;
+        let back = self.back(input.len(), due);
+        grow(&mut self.scratch, out.len());
+        if let Some(direct) = &mut self.direct {
+            direct.push(input);
+            direct.render(back, &mut self.scratch[..out.len()]);
+        }
+        self.stretch.process(input, out);
+        let frames = (out.len() / self.channels) as f32;
+        for (i, (frame, other)) in out
+            .chunks_exact_mut(self.channels)
+            .zip(self.scratch.chunks_exact(self.channels))
+            .enumerate()
+        {
+            let w = (i as f32 + 0.5) / frames;
+            let stretched = if to_stretch { w } else { 1.0 - w };
+            for (sample, direct) in frame.iter_mut().zip(other) {
+                *sample = *sample * stretched + direct * (1.0 - stretched);
+            }
+        }
+    }
+}
+
 struct Stems {
     source: Arc<dyn StemSource>,
     origin: f64,
-    stretch: Stretch,
+    voice: Voice,
     chunk: Vec<f32>,
     chunk_pos: usize,
     /// Frames the callback went on without (an empty tape); dropped when they arrive.
@@ -84,7 +222,7 @@ pub struct Block<'a> {
 pub struct Song {
     device_rate: u32,
     original: Original,
-    stretch: Stretch,
+    voice: Voice,
     stems: Option<Stems>,
     pub rate: f64,
     pub semitones: f64,
@@ -100,6 +238,8 @@ pub struct Song {
     stem_output: Vec<f32>,
     /// Off the audio thread: wait for tracks still being read, until this is set. None: never.
     patience: Option<Arc<AtomicBool>>,
+    /// Go around the stretcher at the song's own tempo and pitch (computed ahead only).
+    pub direct: bool,
 }
 
 fn grow(buffer: &mut Vec<f32>, len: usize) {
@@ -112,7 +252,7 @@ impl Song {
     pub fn new(original: Original, device_rate: u32, patience: Option<Arc<AtomicBool>>) -> Self {
         let mut song = Self {
             device_rate,
-            stretch: Stretch::new(2, original.rate),
+            voice: Voice::new(2, original.rate, device_rate, patience.is_some()),
             original,
             stems: None,
             rate: 1.0,
@@ -126,19 +266,25 @@ impl Song {
             stem_input: Vec::new(),
             stem_output: Vec::new(),
             patience,
+            direct: false,
         };
         song.transpose();
         song
     }
 
+    /// Whether nothing is to be stretched now.
+    pub fn around(&self) -> bool {
+        self.direct && self.rate == 1.0 && self.semitones == 0.0
+    }
+
     fn latency(&self) -> f64 {
-        self.stretch.input_latency() as f64 / self.original.rate as f64
+        self.voice.stretch.input_latency() as f64 / self.original.rate as f64
     }
 
     /// The song time being heard (without the device's own latency).
     pub fn position(&self) -> f64 {
         let lag = self.latency()
-            + self.stretch.output_latency() as f64 / self.device_rate as f64 * self.rate;
+            + self.voice.stretch.output_latency() as f64 / self.device_rate as f64 * self.rate;
         let mut time = self.cursor - lag;
         if let Some((a, b)) = self.loop_range {
             if time < a && self.cursor >= a && self.cursor <= b + lag {
@@ -151,10 +297,12 @@ impl Song {
     fn transpose(&mut self) {
         let shift = 2f64.powf(self.semitones / 12.0);
         let device = self.device_rate as f64;
-        self.stretch
+        self.voice
+            .stretch
             .set_transpose((shift * self.original.rate as f64 / device) as f32);
         if let Some(stems) = &mut self.stems {
             stems
+                .voice
                 .stretch
                 .set_transpose((shift * STEM_RATE as f64 / device) as f32);
         }
@@ -178,7 +326,7 @@ impl Song {
         if changed {
             let playhead = self.cursor - self.latency();
             if let Some(stems) = &mut self.stems {
-                let latency = stems.stretch.input_latency() as f64 / STEM_RATE as f64;
+                let latency = stems.voice.stretch.input_latency() as f64 / STEM_RATE as f64;
                 let at = playhead + latency;
                 Self::reset_tape(stems, at, self.loop_range);
             }
@@ -187,8 +335,9 @@ impl Song {
 
     /// The tracks (song time of their first frame), or none. While playing, `start` again.
     pub fn set_stems(&mut self, source: Option<(Arc<dyn StemSource>, f64)>) {
+        let (device_rate, ahead) = (self.device_rate, self.patience.is_some());
         self.stems = source.map(|(source, origin)| Stems {
-            stretch: Stretch::new(2 * source.tracks(), STEM_RATE),
+            voice: Voice::new(2 * source.tracks(), STEM_RATE, device_rate, ahead),
             source,
             origin,
             chunk: Vec::new(),
@@ -220,22 +369,23 @@ impl Song {
         let latency = self.latency();
         self.cursor = time + latency;
         self.due = 0.0;
-        self.stretch.reset();
-        let pre = 3 * self.stretch.input_latency();
+        let around = self.around();
+        self.voice.reset();
+        let pre = 3 * self.voice.stretch.input_latency();
         grow(&mut self.input, 2 * pre);
         let end = (self.cursor * self.original.rate as f64).round() as i64;
         let mut input = std::mem::take(&mut self.input);
         self.read_original(end - pre as i64, &mut input[..2 * pre], false);
-        self.stretch.seek(&mut input[..2 * pre], self.rate);
+        self.voice.seek(&mut input[..2 * pre], self.rate, around);
         self.input = input;
         self.prime_original();
         self.waited = 0.0;
         let loop_range = self.loop_range;
         if let Some(stems) = &mut self.stems {
-            stems.stretch.reset();
+            stems.voice.reset();
             stems.due = 0.0;
-            let latency = stems.stretch.input_latency() as f64 / STEM_RATE as f64;
-            let pre = 3 * stems.stretch.input_latency();
+            let latency = stems.voice.stretch.input_latency() as f64 / STEM_RATE as f64;
+            let pre = 3 * stems.voice.stretch.input_latency();
             // The tape starts with the pre-roll; it may reach back before A, which is fine.
             let at = time + latency;
             let frames =
@@ -253,19 +403,13 @@ impl Song {
     /// Runs the recording's stretcher through its output latency and drops that output, so the
     /// first block heard is the start position, not the stretcher's silence.
     fn prime_original(&mut self) {
-        let frames = self.stretch.output_latency();
-        let take = (frames as f64 * self.rate * self.original.rate as f64 / self.device_rate as f64)
-            .round() as usize;
+        let take = self.voice.lead(self.rate);
         grow(&mut self.input, 2 * take);
-        grow(&mut self.output, 2 * frames);
         let frame = (self.cursor * self.original.rate as f64).round() as i64;
         let mut input = std::mem::take(&mut self.input);
         let next = self.read_original(frame, &mut input[..2 * take], true);
-        let mut output = std::mem::take(&mut self.output);
-        self.stretch
-            .process(&mut input[..2 * take], &mut output[..2 * frames]);
+        self.voice.prime(&mut input[..2 * take]);
         self.input = input;
-        self.output = output;
         self.cursor = next as f64 / self.original.rate as f64;
     }
 
@@ -364,33 +508,27 @@ impl Song {
     /// Computes the next `frames` frames (see [`Self::block`]). False while a start waits for
     /// the tracks' first piece; `waiting` is how many seconds that call stands for.
     pub fn render(&mut self, frames: usize, waiting: f64) -> bool {
+        let around = self.around();
         // A start waits a moment for the tracks' first piece, so they begin together.
         if let Some(stems) = &mut self.stems {
             if stems.pending_start.is_some() {
-                let pre = 3 * stems.stretch.input_latency();
+                let pre = 3 * stems.voice.stretch.input_latency();
                 let block = 2 * stems.source.tracks() * pre;
                 if stems.source.ready() > pre {
                     grow(&mut self.stem_input, block);
                     let mut pre_roll = std::mem::take(&mut self.stem_input);
                     Self::take_stems(stems, self.patience.as_deref(), &mut pre_roll[..block]);
-                    stems.stretch.seek(&mut pre_roll[..block], self.rate);
+                    stems.voice.seek(&mut pre_roll[..block], self.rate, around);
                     // Like the recording: run through the output latency and drop it.
                     let channels = 2 * stems.source.tracks();
-                    let out_frames = stems.stretch.output_latency();
-                    let take = (out_frames as f64 * self.rate * STEM_RATE as f64
-                        / self.device_rate as f64)
-                        .round() as usize;
+                    let take = stems.voice.lead(self.rate);
                     grow(&mut pre_roll, channels * take);
-                    grow(&mut self.stem_output, channels * out_frames);
                     Self::take_stems(
                         stems,
                         self.patience.as_deref(),
                         &mut pre_roll[..channels * take],
                     );
-                    stems.stretch.process(
-                        &mut pre_roll[..channels * take],
-                        &mut self.stem_output[..channels * out_frames],
-                    );
+                    stems.voice.prime(&mut pre_roll[..channels * take]);
                     self.stem_input = pre_roll;
                     stems.pending_start = None;
                 } else if self.waited < STEM_WAIT_SECONDS {
@@ -406,6 +544,7 @@ impl Song {
         let step = frames as f64 * self.rate / self.device_rate as f64;
 
         // The recording.
+        let due = self.due;
         self.due += step * self.original.rate as f64;
         let take = self.due.floor() as usize;
         self.due -= take as f64;
@@ -415,8 +554,13 @@ impl Song {
         let mut input = std::mem::take(&mut self.input);
         let next = self.read_original(frame, &mut input[..2 * take], true);
         let mut output = std::mem::take(&mut self.output);
-        self.stretch
-            .process(&mut input[..2 * take], &mut output[..2 * frames]);
+        self.voice.process(
+            &mut input[..2 * take],
+            &mut output[..2 * frames],
+            due,
+            self.rate,
+            around,
+        );
         self.input = input;
         self.cursor = next as f64 / self.original.rate as f64;
         self.output = output;
@@ -425,6 +569,7 @@ impl Song {
         if let Some(stems) = &mut self.stems {
             let tracks = stems.source.tracks();
             let channels = 2 * tracks;
+            let due = stems.due;
             stems.due += step * STEM_RATE as f64;
             let take = stems.due.floor() as usize;
             stems.due -= take as f64;
@@ -435,9 +580,12 @@ impl Song {
                 self.patience.as_deref(),
                 &mut self.stem_input[..channels * take],
             );
-            stems.stretch.process(
+            stems.voice.process(
                 &mut self.stem_input[..channels * take],
                 &mut self.stem_output[..channels * frames],
+                due,
+                self.rate,
+                around,
             );
         }
         true

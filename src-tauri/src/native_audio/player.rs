@@ -1586,6 +1586,43 @@ mod tests {
         assert!((0.45..0.75).contains(&(last - before)), "{}", last - before);
     }
 
+    /// The way around the stretcher and the stretcher sound at the same time, also right after
+    /// changing from one to the other, for the recording and the tracks.
+    #[test]
+    fn computed_ahead_leaving_the_own_tempo_and_coming_back_keeps_the_time() {
+        for (volume, gain) in [(1.0, 0.0), (0.0, 1.0)] {
+            let rate = 44_100;
+            let data = clicks(rate as usize * 12, rate);
+            let original = Original {
+                rate,
+                data: Arc::new(data.clone()),
+            };
+            let mut player = Player::ahead(original, 48_000);
+            let stems: Arc<dyn StemSource> = Arc::new(FakeStems {
+                data,
+                tape: Mutex::new((0, None, VecDeque::new())),
+            });
+            player.apply(Command::Stems(Some((stems, 0.0))));
+            player.apply(Command::Volume(volume));
+            player.apply(Command::StemGains(vec![gain]));
+            player.apply(Command::Play(1.0));
+            // A hair above the own pitch: through the stretcher, but in the same time.
+            let mut out = run(&mut player, 2.1, 96);
+            player.apply(Command::Semitones(0.01));
+            out.extend(run(&mut player, 2.0, 96));
+            player.apply(Command::Semitones(0.0));
+            out.extend(run(&mut player, 2.0, 96));
+            let found = onsets(&out, 48_000);
+            assert!(found.len() >= 24, "{found:?}");
+            for (k, t) in found.iter().enumerate() {
+                assert!(
+                    (t - 0.25 * k as f64).abs() < 0.006,
+                    "click {k} at {t}: {found:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn computed_ahead_a_loop_far_away_does_not_interrupt_and_a_near_one_holds() {
         let mut player = ahead_playing(1.0);
@@ -1651,6 +1688,19 @@ mod bench {
     fn callback_load_with_six_tracks() {
         load("in the callback", Player::new);
         load("ahead", Player::ahead);
+        // What the thread itself costs, through the stretcher and around it.
+        ahead_cost(false);
+        ahead_cost(true);
+    }
+
+    fn ahead_cost(direct: bool) {
+        use super::super::ahead;
+        ahead::DIRECT.store(direct, Ordering::Relaxed);
+        ahead::load();
+        load("", Player::ahead);
+        let load = serde_json::to_string(&ahead::load()).unwrap();
+        ahead::DIRECT.store(true, Ordering::Relaxed);
+        eprintln!("thread, around the stretcher {direct}: {load}");
     }
 
     fn load(name: &str, new: fn(Original, u32) -> Player) {
@@ -1686,8 +1736,10 @@ mod bench {
             0.0,
         ))));
         player.apply(Command::StemGains(vec![1.0; 6]));
-        player.apply(Command::Rate(0.8));
-        player.apply(Command::Semitones(-2.0));
+        if !name.is_empty() {
+            player.apply(Command::Rate(0.8));
+            player.apply(Command::Semitones(-2.0));
+        }
         player.apply(Command::Play(0.0));
         // "USB direct", large: 2 ms per callback, in real time.
         let frames = 96;
@@ -1695,7 +1747,7 @@ mod bench {
         let mut out = vec![0f32; 2 * frames];
         let mut loads = Vec::new();
         let started = std::time::Instant::now();
-        for i in 0..5000u32 {
+        for i in 0..3000u32 {
             if let Some(wait) = (block * i).checked_sub(started.elapsed()) {
                 std::thread::sleep(wait);
             }

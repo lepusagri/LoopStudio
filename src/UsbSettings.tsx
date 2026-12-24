@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import type { AudioSettings, UsbBuffer } from './nativeAudio';
 import { t } from './i18n';
 import { MonoSwitch } from './MonoSwitch';
@@ -12,6 +13,64 @@ const buffers: { id: UsbBuffer; label: () => string }[] = [
   { id: 'medium', label: () => t('medium · ≈ 4 ms') },
   { id: 'large', label: () => t('large · ≈ 10 ms') },
 ];
+
+type Ahead = {
+  percent: number | null;
+  core: number;
+  mhz: number | null;
+  gaps: number;
+  direct: boolean;
+  around: boolean;
+};
+
+/**
+ * What computing the song and the tracks ahead costs, once a second, with the switch to compare:
+ * at the song's own tempo and pitch around the tempo calculation, or through it.
+ */
+function AheadLoad() {
+  const [ahead, setAhead] = useState<Ahead | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const read = () =>
+      void invoke<Ahead | null>('native_ahead_load')
+        .then((next) => alive && setAhead(next))
+        .catch(() => {});
+    read();
+    const timer = setInterval(read, 1000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+  if (!ahead) return null;
+  return (
+    <>
+      <p role="status">
+        {ahead.percent === null
+          ? t('Song and tracks: load shown while playing')
+          : t('Song and tracks: {load} % of one core · core {core} · {mhz} MHz · gaps {gaps} · {way}', {
+              load: ahead.percent.toFixed(1),
+              core: ahead.core,
+              mhz: ahead.mhz ?? '–',
+              gaps: ahead.gaps,
+              way: ahead.around ? t('without tempo calculation') : t('with tempo calculation'),
+            })}
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={ahead.direct}
+          onChange={(event) => {
+            const on = event.target.checked;
+            setAhead({ ...ahead, direct: on });
+            void invoke('native_ahead_direct', { on }).catch(() => {});
+          }}
+        />
+        {t('Skip the tempo calculation at original tempo (trial)')}
+      </label>
+    </>
+  );
+}
 
 /** Why the driver did not get a real-time thread, with what AAudio gave. */
 function realtimeWhy(status: UsbAudioStatus): string {
@@ -186,6 +245,7 @@ export function UsbPlaybackSettings({ settings, change, status }: Props) {
               })}
             </p>
           )}
+          <AheadLoad />
           {status.links.length > 0 && (
             <ul>
               {status.links.map((link, i) => (

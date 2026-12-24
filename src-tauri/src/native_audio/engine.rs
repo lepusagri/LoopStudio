@@ -1655,6 +1655,19 @@ pub fn native_monitor_levels(app: tauri::AppHandle) -> Result<serde_json::Value,
     Ok(serde_json::Value::Array(levels))
 }
 
+/// Android: what the song computed ahead costs since the last call. Null elsewhere.
+#[tauri::command]
+pub fn native_ahead_load() -> Option<super::ahead::Load> {
+    cfg!(target_os = "android").then(super::ahead::load)
+}
+
+/// Android: whether a song at its own tempo and pitch goes around the stretcher (true) or
+/// through it as at any other tempo; at once.
+#[tauri::command]
+pub fn native_ahead_direct(on: bool) {
+    super::ahead::DIRECT.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// iPhone: NAM's convolutions through Apple's Accelerate (true) or the app's own kernel, at
 /// once and for every chain; elsewhere nothing to switch.
 #[tauri::command]
