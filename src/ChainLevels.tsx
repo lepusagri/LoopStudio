@@ -21,7 +21,7 @@ import {
   stepMeter,
   toDb,
   type Meter,
-} from './chainLevels';
+} from './levelScale';
 import { t } from './i18n';
 
 type Side = 'before' | 'after';
