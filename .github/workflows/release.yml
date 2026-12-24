@@ -1,7 +1,7 @@
 name: Release
 # One GitHub release with the Android APK (signed with the shared key, so it
 # installs over the existing app), the unsigned iPhone IPA and, if ticked, the offline Windows Setup (with the standard models)
-# and the Mac DMGs for Apple Silicon and Intel (offline, with the models).
+# and the Mac DMGs for Apple Silicon and Intel (offline, with the models) and the Raspberry Pi 5 DEB (light).
 # Started by hand only. The tag is v<version> from package.json and must not exist yet.
 on:
   workflow_dispatch:
@@ -17,6 +17,10 @@ on:
         default: true
       macos:
         description: Include the Mac DMGs (Apple Silicon and Intel, offline, with the models)
+        type: boolean
+        default: true
+      raspberry:
+        description: Include the Raspberry Pi 5 package (DEB, ARM64, light)
         type: boolean
         default: true
 permissions:
@@ -101,9 +105,21 @@ jobs:
     with:
       apple_silicon: true
       intel: true
+  raspberry:
+    needs: check-tag
+    if: ${{ inputs.raspberry }}
+    uses: ./.github/workflows/installers.yml
+    permissions:
+      contents: write
+    with:
+      windows: false
+      windows_offline: false
+      linux: false
+      linux_arm64: true
+      release: none
   publish:
-    needs: [check-tag, ci, android, ios, windows, macos]
-    # Runs when the Windows or Mac build was left out (skipped), not when anything failed.
+    needs: [check-tag, ci, android, ios, windows, macos, raspberry]
+    # Runs when the Windows, Mac or Raspberry Pi build was left out (skipped), not when anything failed.
     if: ${{ always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && needs.android.result == 'success' && needs.ios.result == 'success' && needs.ci.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -117,6 +133,7 @@ jobs:
           VERSION: ${{ needs.check-tag.outputs.version }}
           WINDOWS: ${{ inputs.windows }}
           MACOS: ${{ inputs.macos }}
+          RASPBERRY: ${{ inputs.raspberry }}
         run: |
           find dist -type f | sort
           mkdir upload
@@ -137,6 +154,10 @@ jobs:
             pick '*-macOS-Intel.dmg' "LoopStudio-$VERSION-macOS-Intel.dmg"
             expected=$((expected + 2))
           fi
+          if [ "$RASPBERRY" = true ]; then
+            pick '*.deb' "LoopStudio-$VERSION-RaspberryPi5-arm64.deb"
+            expected=$((expected + 1))
+          fi
           (cd upload && sha256sum * && ls -la)
           [ "$(ls upload | wc -l)" = "$expected" ]
       - name: Publish GitHub release
@@ -146,6 +167,7 @@ jobs:
           KIND: ${{ inputs.kind }}
           WINDOWS: ${{ inputs.windows }}
           MACOS: ${{ inputs.macos }}
+          RASPBERRY: ${{ inputs.raspberry }}
         run: |
           flags=()
           [ "$KIND" = prerelease ] && flags+=(--prerelease)
@@ -154,6 +176,8 @@ jobs:
           "
           [ "$WINDOWS" = true ] && notes="${notes}Windows: LoopStudio-$VERSION-Windows-x64-Setup.exe.
           "
-          [ "$MACOS" = true ] && notes="${notes}Mac: LoopStudio-$VERSION-macOS-Apple-Silicon.dmg (M1 and newer) or LoopStudio-$VERSION-macOS-Intel.dmg (first start, see MACOS.md)."
+          [ "$MACOS" = true ] && notes="${notes}Mac: LoopStudio-$VERSION-macOS-Apple-Silicon.dmg (M1 and newer) or LoopStudio-$VERSION-macOS-Intel.dmg (first start, see MACOS.md).
+          "
+          [ "$RASPBERRY" = true ] && notes="${notes}Raspberry Pi 5 (Raspberry Pi OS 64-bit): LoopStudio-$VERSION-RaspberryPi5-arm64.deb (sudo apt install ./ and the file name)."
           gh release create "v$VERSION" upload/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "LoopStudio $VERSION" --notes "$notes" --generate-notes "${flags[@]}"
