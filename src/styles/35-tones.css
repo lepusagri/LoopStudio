@@ -298,6 +298,52 @@ svg.lucide-star.tone-star {
 .tone-sheet footer .button {
   width: 100%;
 }
+/* Choosing a library file: the size stays while filtering. */
+.library-picker {
+  height: min(760px, 100%);
+}
+.library-picker-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 16px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.library-picker-filter input {
+  flex: none;
+}
+.library-picker .tone-list {
+  padding-top: 10px;
+}
+.tone-row .library-name {
+  align-items: flex-start;
+  flex-flow: column;
+  gap: 1px;
+}
+.tone-sheet footer .button + .button {
+  margin-top: 8px;
+}
+.library-facts dl {
+  margin: 0 4px;
+}
+.library-facts dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  padding: 5px 0;
+}
+.library-facts dt {
+  color: var(--muted);
+}
+.library-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.library-facts h3 {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
 @container (max-width: 520px) {
   .loop-sound-choice .tone-button {
     width: 100%;

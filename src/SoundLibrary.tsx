@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { Plus, Trash2, Upload } from 'lucide-react';
 import {
   addToLibrary,
-  hearLibraryFile,
   removeFromLibrary,
   scanForLibrary,
   sortInLibrary,
@@ -23,6 +22,7 @@ import {
   toneOf,
 } from './libraryChain';
 import { GAINS, toneName, type Tone } from './tones';
+import { LibraryInfoButton, useHearing } from './LibraryPicker';
 import { DropZone } from './DropZone';
 import { pickAndStageMany } from './stageMedia';
 import { mobileApp } from './platform';
@@ -117,7 +117,6 @@ export function SoundLibrary({
   const [shown, setShown] = useState<LibraryCategory | 'all' | null>('all');
   const [asked, setAsked] = useState<Review | null>(null);
   const [tone, setTone] = useState<Tone | null>(null);
-  const [unheard, setUnheard] = useState<string[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
   const groups = byCategory(library);
@@ -130,17 +129,7 @@ export function SoundLibrary({
   const wanted = tones.some(({ gain }) => gain === tone) ? tone : null;
   const visible = wanted ? sorted.filter((item) => toneOf(item) === wanted) : sorted;
 
-  // While the page is open, amp models not measured yet are, one after the other.
-  const waiting = library.filter((item) => hasTone(item) && !item.measured && !unheard.includes(item.id));
-  const next = waiting[0]?.id;
-  useEffect(() => {
-    if (!next) return;
-    let alive = true;
-    hearLibraryFile(next).catch(() => alive && setUnheard((old) => [...old, next]));
-    return () => {
-      alive = false;
-    };
-  }, [next]);
+  const { waiting, unheard } = useHearing(library);
 
   /** Looks into the files `get` answers; the choosing itself does not lock the page. */
   const look = async (get: () => Promise<Chosen[]>) => {
@@ -304,9 +293,9 @@ export function SoundLibrary({
               ))}
             </div>
           )}
-          {waiting.length > 0 && (
+          {waiting > 0 && (
             <p className="library-notice" role="status">
-              {t('Measuring how the amp models sound, {n} to go …', { n: waiting.length })}
+              {t('Measuring how the amp models sound, {n} to go …', { n: waiting })}
             </p>
           )}
           <ul>
@@ -343,6 +332,7 @@ export function SoundLibrary({
                     <CategoryOptions kind={item.kind} />
                   </select>
                 </span>
+                <LibraryInfoButton item={item} />
                 <button
                   className="icon-button"
                   disabled={busy}
@@ -368,22 +358,4 @@ export function SoundLibrary({
       )}
     </section>
   );
-}
-
-/** The library's files as options of a choice, under their categories and with their tones. */
-export function LibraryOptions({ items }: { items: LibraryItem[] }) {
-  const options = (list: LibraryItem[]) =>
-    list.map((item) => (
-      <option key={item.id} value={item.file}>
-        {item.name}
-        {toneOf(item) && ` · ${toneName(toneOf(item)!)}`}
-      </option>
-    ));
-  const groups = byCategory(items);
-  if (groups.length < 2) return options(items);
-  return groups.map(({ category, items: list }) => (
-    <optgroup key={category ?? 'none'} label={category ? categoryName(category, true) : t('Unsorted')}>
-      {options(list)}
-    </optgroup>
-  ));
 }

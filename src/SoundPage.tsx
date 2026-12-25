@@ -77,6 +77,7 @@ export function SoundPage({
             active
             view={current.id}
             onChains={() => show('chains')}
+            onLibrary={() => show('library')}
             monitor={monitor}
             onMonitor={onMonitor}
             onInputs={onInputs}

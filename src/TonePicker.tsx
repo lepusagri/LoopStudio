@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState, type ReactNode } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { Check, Star, X } from 'lucide-react';
+import { Check, Star } from 'lucide-react';
+import { Chip, Sheet } from './Sheet';
 import { t } from './i18n';
 import { presetLabel, sceneName, type Scene, type SceneInfo } from './presetBank';
 import { measureTones, savePreset, useFx, type ChainSpec, type LibraryItem, type Preset } from './sound';
@@ -71,72 +71,6 @@ export function ToneBadges({
   );
 }
 
-/** A sheet from below on phones, a window on larger screens. */
-function ToneSheet({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  });
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    const onKey = (event: KeyboardEvent) => {
-      // Not further to the app's own shortcuts (space, loops, leaving a view).
-      event.stopPropagation();
-      if (event.key === 'Escape') close.current();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      before?.focus?.();
-    };
-  }, []);
-  // In the body: a container query around the caller would hold a fixed box inside it.
-  return createPortal(
-    <div className="tone-backdrop" onClick={onClose}>
-      <section
-        className="tone-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header>
-          <h2>{title}</h2>
-          <button
-            autoFocus
-            className="icon-button"
-            aria-label={t('Close')}
-            title={t('Close')}
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
-        </header>
-        {children}
-      </section>
-    </div>,
-    document.body,
-  );
-}
-
-function Chip({ on, count, onClick, children }: ChipProps) {
-  return (
-    <button className={on ? 'tone-chip on' : 'tone-chip'} aria-pressed={on} onClick={onClick}>
-      {children}
-      {count !== undefined && <span>{count}</span>}
-    </button>
-  );
-}
-type ChipProps = { on: boolean; count?: number; onClick: () => void; children: ReactNode };
-
 /** The filter stays as it was while the app runs: choosing for one loop after another. */
 let lastFilter: ToneFilter = noFilter;
 
@@ -184,7 +118,7 @@ export function TonePicker({ title, presets, current, onPick, none, suggest = tr
   };
   if (suggesting) return <SuggestSheet presets={presets} onClose={() => setSuggesting(false)} />;
   return (
-    <ToneSheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <div className="tone-chips" role="group" aria-label={t('Filter by sound')}>
         {TONES.map((tone) =>
           chip(tone, toneName(tone), active.tones.includes(tone), count({ tones: [tone] }), {
@@ -255,7 +189,7 @@ export function TonePicker({ title, presets, current, onPick, none, suggest = tr
           </button>
         )}
       </div>
-    </ToneSheet>
+    </Sheet>
   );
 }
 
@@ -291,7 +225,7 @@ function SuggestSheet({ presets, onClose }: { presets: Preset[]; onClose: () => 
     }
   };
   return (
-    <ToneSheet title={t('Suggested tones')} onClose={onClose}>
+    <Sheet title={t('Suggested tones')} onClose={onClose}>
       <p className="tone-note">
         {t(
           'From the scene’s name, else measured by how much it distorts. Tap a scene to leave it out; every tone can be changed later.',
@@ -338,7 +272,7 @@ function SuggestSheet({ presets, onClose }: { presets: Preset[]; onClose: () => 
           {t('Take over {n}', { n: taken.length })}
         </button>
       </footer>
-    </ToneSheet>
+    </Sheet>
   );
 }
 
@@ -474,7 +408,7 @@ function TellSheet({
     }
   };
   return (
-    <ToneSheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <div className="tone-list">
         <h3>{t('Tone, more than one if you like')}</h3>
         <div className="tone-chips">
@@ -545,6 +479,6 @@ function TellSheet({
           {t('Done')}
         </button>
       </footer>
-    </ToneSheet>
+    </Sheet>
   );
 }

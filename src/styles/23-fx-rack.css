@@ -353,7 +353,7 @@
   font-size: 13px;
 }
 .sound-page .sound-library li {
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
 }
 .library-choices {
   display: flex;
@@ -439,7 +439,7 @@
 }
 @media (max-width: 520px) {
   .sound-page .sound-library li {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
   }
   .sound-page .sound-library .library-review li {
     grid-template-columns: minmax(0, 1fr);

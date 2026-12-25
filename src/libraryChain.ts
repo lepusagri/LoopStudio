@@ -1,8 +1,10 @@
 import {
+  ampModels,
   ampSlot,
   isLibraryFile,
   newLink,
   type BuiltinInfo,
+  type FileFacts,
   type LibraryCategory,
   type LibraryItem,
   type LibraryKind,
@@ -42,6 +44,40 @@ export const hasTone = (item: Pick<LibraryItem, 'kind' | 'category'>) =>
 /** How an amp model sounds: as the user says, else as measured; null: not known. */
 export const toneOf = (item: LibraryItem): Tone | null =>
   hasTone(item) ? (item.tone ?? item.heard ?? null) : null;
+
+/**
+ * The files of a category and tone (null: any) whose name, gear or maker holds every word of
+ * `query`.
+ */
+export function findInLibrary(
+  items: LibraryItem[],
+  { category, tone, query }: { category: LibraryCategory | null; tone: Tone | null; query: string },
+  facts: Record<string, FileFacts> = {},
+): LibraryItem[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return items.filter((item) => {
+    if (category && categoryOf(item) !== category) return false;
+    if (tone && toneOf(item) !== tone) return false;
+    const said = facts[item.id];
+    const text = [item.name, said?.name, said?.gear, said?.modeledBy].join(' ').toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}
+
+/**
+ * A NAM block without amp model `n`. Where that one sounded, the first one left does: the
+ * preset must not point to an empty slot.
+ */
+export function withoutAmpModel(link: LinkSpec, n: number): LinkSpec {
+  const files = Object.fromEntries(Object.entries(link.files ?? {}).filter(([slot]) => slot !== ampSlot(n)));
+  const params = { ...link.params };
+  const left = ampModels({ files });
+  if (Math.round(params.model ?? 1) === n) {
+    if (left.length && left[0] !== 1) params.model = left[0];
+    else delete params.model;
+  }
+  return { ...link, files, params };
+}
 
 /** The category most of the files suggest; the first of the kind when none does. */
 export function commonCategory(
@@ -109,6 +145,20 @@ export function cabinetSwitch(
   if (now === 'rig' && !off) return { index: cabinet, bypass: true };
   if (now === 'head' && was === 'rig' && off) return { index: cabinet, bypass: false };
   return null;
+}
+
+/** The chain with `item` in `slot` of block `index`, and the cabinet behind it switched to match. */
+export function withFile(
+  links: LinkSpec[],
+  index: number,
+  slot: string,
+  item: LibraryItem,
+  library: LibraryItem[],
+): LinkSpec[] {
+  const next = links.map((l, i) => (i === index ? { ...l, files: { ...l.files, [slot]: item.file } } : l));
+  const cabinet = cabinetSwitch(links, next, index, library);
+  if (cabinet) next[cabinet.index] = { ...next[cabinet.index], bypass: cabinet.bypass };
+  return next;
 }
 
 /** Whether block `index` brings its own cabinet, and what the cabinet block behind it does. */

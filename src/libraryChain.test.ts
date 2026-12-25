@@ -5,8 +5,11 @@ import {
   cabinetSwitch,
   commonCategory,
   doubleCabinet,
+  findInLibrary,
   placeInChain,
   soundingCategory,
+  withFile,
+  withoutAmpModel,
 } from './libraryChain';
 import { sortDropped } from './fileDrag';
 
@@ -103,5 +106,56 @@ it('dropped files are told apart by their ending', () => {
   expect(sortDropped(files, ['nam', 'zip'])).toEqual({
     fitting: [files[0], files[1]],
     others: [files[2]],
+  });
+});
+
+it('finds files by category, tone and words, also in what the files say', () => {
+  const files = [{ ...head, heard: 'crunch' as const }, { ...rig, heard: 'clean' as const }, drive];
+  const facts = {
+    head: {
+      name: null,
+      gear: 'PEAVEY 6505 PLUS',
+      modeledBy: 'someone',
+      gearType: null,
+      toneType: 'clean',
+      date: null,
+      trainer: null,
+      gain: null,
+      loudness: null,
+      esr: null,
+    },
+  };
+  const find = (category: LibraryCategory | null, tone: 'clean' | 'crunch' | null, query = '') =>
+    findInLibrary(files, { category, tone, query }, facts).map((i) => i.id);
+  expect(find(null, null)).toEqual(['head', 'rig', 'drive']);
+  expect(find('pedal', null)).toEqual(['drive']);
+  // The measured tone counts, not the file's label.
+  expect(find(null, 'clean')).toEqual(['rig']);
+  expect(find('head', 'clean')).toEqual([]);
+  expect(find(null, null, ' 6505  Someone')).toEqual(['head']);
+  expect(find(null, null, '6505 rig')).toEqual([]);
+});
+
+it('puts a file into a block and switches the cabinet behind it', () => {
+  const links = [nam(head), box(cab)];
+  const next = withFile(links, 0, 'model', rig, library);
+  expect(next[0].files).toEqual({ model: rig.file });
+  expect(next[1].bypass).toBe(true);
+  // Another model that does not sound changes nothing else.
+  expect(withFile(links, 0, 'model2', rig, library)[1]).toBe(links[1]);
+});
+
+it('lets the first amp model left sound when the sounding one is taken out', () => {
+  const files = { model: head.file, model2: rig.file, model3: loose.file };
+  const link = (model?: number): LinkSpec => ({ kind: 'nam', files, params: model ? { model } : {} });
+  expect(withoutAmpModel(link(), 1)).toMatchObject({ params: { model: 2 } });
+  expect(withoutAmpModel(link(3), 3).params).toEqual({});
+  expect(withoutAmpModel(link(3), 2)).toMatchObject({
+    files: { model: head.file, model3: loose.file },
+    params: { model: 3 },
+  });
+  expect(withoutAmpModel({ kind: 'nam', files: { model: head.file } }, 1)).toMatchObject({
+    files: {},
+    params: {},
   });
 });

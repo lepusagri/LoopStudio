@@ -628,6 +628,15 @@ fest, einmal für alle und bei Ausnahmen einzeln: **Pedal**, **Amp-Head**, **Amp
 Vorschlag. Mit **+** kommt eine Datei in die Kette, ein Pedal vor den Amp. Enthält ein Amp-Modell
 schon eine Box (**Amp + Cab**), schaltet LoopStudio den Box-Block dahinter aus.
 
+Der **Info-Knopf** (i) neben einer Datei zeigt, was in ihr steht: Gerät, Ersteller, Datum,
+Gain-Wert und mehr, dazu den in LoopStudio gemessenen Klang.
+
+**Datei für einen Block wählen:** Ein neuer Amp- oder Box-Block öffnet gleich die Auswahl aus der
+Bibliothek, mit Suche nach Name, Gerät oder Ersteller und Filtern nach Rubrik und Klang. Ein Tipp
+setzt die Datei sofort ein; die Liste bleibt offen, damit du beim Spielen vergleichen kannst. Ein
+Amp-Block fasst bis zu 8 Amp-Modelle: Ein Tipp auf ein Modell lässt es in der gezeigten Szene
+klingen, die Pfeile tauschen es gegen eine andere Datei.
+
 Ist ein PC-Heimdienst gekoppelt, gleichen sich Presets und Bibliothek mit
 dem PC ab.
 

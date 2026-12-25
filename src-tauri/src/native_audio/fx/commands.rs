@@ -3,9 +3,10 @@
 
 use super::builtin::{self, BuiltinInfo};
 use super::chain::ChainSpec;
-use super::store::{self, Candidate, Category, Chosen, FileKind, LibraryItem, Preset, Scan};
+use super::facts::{self, Facts};
+use super::store::{self, Candidate, Category, Chosen, LibraryItem, Preset, Scan};
 use super::tone::{self, Tone};
-use std::path::{Path, PathBuf};
+use std::{collections::HashMap, path::PathBuf};
 use tauri::Manager;
 
 pub(crate) fn presets_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -59,20 +60,13 @@ pub fn fx_library(app: tauri::AppHandle) -> Result<Vec<LibraryItem>, String> {
     Ok(store::list_library(&library_dir(&app)?))
 }
 
-/// Checks the file at `path` and copies it into the library.
+/// What the library's amp models say about themselves, by id.
 #[tauri::command]
-pub async fn fx_library_import(
-    app: tauri::AppHandle,
-    path: String,
-    kind: FileKind,
-    name: Option<String>,
-) -> Result<LibraryItem, String> {
+pub async fn fx_library_facts(app: tauri::AppHandle) -> Result<HashMap<String, Facts>, String> {
     let dir = library_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        store::import(&dir, Path::new(&path), kind, name.as_deref())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || facts::of_library(&dir))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Lists what the chosen files (ZIP files too) hold for the library; imports nothing yet.

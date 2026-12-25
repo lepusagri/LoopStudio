@@ -79,6 +79,10 @@ export function ampSlot(n: number): string {
 export function isAmpSlot(slot: string): boolean {
   return /^model\d?$/.test(slot);
 }
+/** Which amp model (1 to 8) a file slot holds; 0 for an impulse response. */
+export function ampModelOf(slot: string): number {
+  return isAmpSlot(slot) ? Number(slot.slice(5) || 1) : 0;
+}
 /** Numbers of the amp models a NAM block holds, in order. */
 export function ampModels(link: Pick<LinkSpec, 'files'>): number[] {
   const list: number[] = [];
@@ -143,6 +147,20 @@ export type LibraryItem = {
   heard?: Tone | null;
   measured?: boolean;
   file: string;
+};
+/** What an amp model's file says about itself, as written there; much of it may be missing. */
+export type FileFacts = {
+  name: string | null;
+  gear: string | null;
+  modeledBy: string | null;
+  gearType: string | null;
+  toneType: string | null;
+  /** YYYY-MM-DD */
+  date: string | null;
+  trainer: string | null;
+  gain: number | null;
+  loudness: number | null;
+  esr: number | null;
 };
 /** A file that can go into the library: a chosen one, or one inside a chosen ZIP file. */
 export type LibraryCandidate = {
@@ -216,11 +234,11 @@ export function isLibraryFile(item: LibraryItem, path: string | undefined): bool
   return item.file === path || name(item.file) === name(path);
 }
 
-export async function importToLibrary(path: string, kind: LibraryKind, name?: string): Promise<LibraryItem> {
-  const item = await invoke<LibraryItem>('fx_library_import', { path, kind, name: name ?? null });
-  emit(LIBRARY_CHANGED);
-  return item;
+/** What the library's amp models say about themselves, by id. */
+export async function loadFileFacts(): Promise<Record<string, FileFacts>> {
+  return isTauri() ? invoke('fx_library_facts') : {};
 }
+
 /** What the chosen files, ZIP files too, hold for the library; nothing is imported yet. */
 export async function scanForLibrary(
   files: { path: string; name?: string }[],
