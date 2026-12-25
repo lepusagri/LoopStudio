@@ -1,9 +1,9 @@
 use crate::{
-    inference::{Config, CoreMl, Device},
+    inference::{Config, Device},
     intel_gpu,
 };
 use anyhow::{Result, ensure};
-use ort::{environment::Environment, session::Session, value::TensorRef};
+use ort::{environment::Environment, ep::coreml::ComputeUnits, session::Session, value::TensorRef};
 use std::{path::Path, time::Instant};
 
 // StemSplit six-stem export: drums, bass, other, vocals, guitar, piano.
@@ -36,7 +36,12 @@ pub fn stems(
     let mut device = config.device;
     let mut session = match device {
         Device::Openvino => None,
-        Device::Coreml => match coreml_session(environment, model, config) {
+        Device::Coreml => match config.coreml_demucs(
+            environment,
+            model,
+            ComputeUnits::All,
+            &config.cache.with_file_name("coreml"),
+        ) {
             Ok(session) => Some(session),
             Err(error) => {
                 eprintln!("  CoreML is not usable, computing on the processor: {error:#}");
@@ -102,13 +107,6 @@ pub fn stems(
         config.finish_profile(session)?;
     }
     Ok((result, device))
-}
-
-fn coreml_session(environment: &Environment, model: &Path, config: &Config) -> Result<Session> {
-    let cache = config.cache.with_file_name("coreml");
-    Ok(config
-        .coreml_builder(environment, "demucs", CoreMl::default(), &cache)?
-        .commit_from_file(model)?)
 }
 
 /// Six stereo stems of one segment, channel after channel.

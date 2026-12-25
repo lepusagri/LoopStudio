@@ -22,10 +22,6 @@ on:
         description: Measure stem separation on the Apple Silicon runner (processor, CoreML)
         type: boolean
         default: false
-      coreml_check:
-        description: Only look for operations CoreML computes wrongly (no DMG)
-        type: boolean
-        default: false
   # Also called by release.yml.
   workflow_call:
     inputs:
@@ -38,7 +34,6 @@ on:
 jobs:
   # Only the ticked processors get a Mac runner.
   plan:
-    if: ${{ !inputs.coreml_check }}
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -55,34 +50,6 @@ jobs:
           matrix="{\"include\":[$(IFS=,; echo "${items[*]}")]}"
           echo "$matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-  coreml-check:
-    if: ${{ inputs.coreml_check }}
-    strategy:
-      fail-fast: false
-      matrix:
-        onnxruntime: ['1.23.2', '1.32.0']
-    runs-on: macos-15
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - run: |
-          pip install -q onnx numpy "onnxruntime==${{ matrix.onnxruntime }}"
-          python - <<'EOF'
-          import importlib.util
-          from pathlib import Path
-          spec = importlib.util.spec_from_file_location("m", "scripts/install-models.py")
-          m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-          import hashlib, urllib.request
-          _, url, checksum = next(x for x in m.MODELS if x[0].endswith("htdemucs_6s.onnx"))
-          urllib.request.urlretrieve(url, "demucs.onnx")
-          assert hashlib.sha256(Path("demucs.onnx").read_bytes()).hexdigest() == checksum
-          EOF
-          python scripts/coreml-check.py demucs.onnx --full
   dmg:
     needs: plan
     strategy:
