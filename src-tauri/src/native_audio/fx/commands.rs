@@ -106,6 +106,25 @@ pub fn fx_library_sort(
     store::sort(&library_dir(&app)?, &id, category, store::now())
 }
 
+/// Says how an amp model of the library sounds (none: as measured).
+#[tauri::command]
+pub fn fx_library_tell(
+    app: tauri::AppHandle,
+    id: String,
+    tone: Option<Tone>,
+) -> Result<(), String> {
+    store::tell(&library_dir(&app)?, &id, tone, store::now())
+}
+
+/// Measures how an amp model of the library sounds and keeps it there.
+#[tauri::command]
+pub async fn fx_library_hear(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let dir = library_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || store::hear(&dir, &id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub fn fx_library_remove(app: tauri::AppHandle, id: String) -> Result<(), String> {
     store::remove(&library_dir(&app)?, &id)

@@ -1050,6 +1050,7 @@ export function SoundTool({
               onInfo={(info) => setScenes(describeScene(scenes, sceneNo, info))}
               chain={chain}
               presets={fx.presets}
+              library={fx.library}
             />
           )}
 
@@ -2512,6 +2513,7 @@ function SceneBar({
   onInfo,
   chain,
   presets,
+  library,
 }: {
   scenes: Scene[] | undefined;
   scene: number;
@@ -2528,6 +2530,7 @@ function SceneBar({
   /** The chain as the scene makes it. */
   chain: ChainSpec;
   presets: Preset[];
+  library: LibraryItem[];
 }) {
   const name = sceneName(scenes, scene);
   const fav = !!scenes?.[scene - 1]?.fav;
@@ -2650,7 +2653,14 @@ function SceneBar({
           )}
         </div>
       </div>
-      <SceneTones scenes={scenes} n={scene} chain={chain} presets={presets} onInfo={onInfo} />
+      <SceneTones
+        scenes={scenes}
+        n={scene}
+        chain={chain}
+        presets={presets}
+        library={library}
+        onInfo={onInfo}
+      />
     </div>
   );
 }

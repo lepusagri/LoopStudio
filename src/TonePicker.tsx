@@ -4,8 +4,12 @@ import { isTauri } from '@tauri-apps/api/core';
 import { Check, Star, X } from 'lucide-react';
 import { t } from './i18n';
 import { presetLabel, sceneName, type Scene, type SceneInfo } from './presetBank';
-import { measureTones, savePreset, type ChainSpec, type Preset } from './sound';
+import { measureTones, savePreset, useFx, type ChainSpec, type LibraryItem, type Preset } from './sound';
+import { chainTone } from './libraryChain';
 import {
+  effectName,
+  EFFECTS,
+  effectsIn,
   filtering,
   matches,
   noFilter,
@@ -19,6 +23,7 @@ import {
   toneFromName,
   toneName,
   TONES,
+  type Effect,
   type Suggestion,
   type Tone,
   type ToneFilter,
@@ -28,14 +33,33 @@ import {
 const sceneText = (scenes: Scene[] | undefined, n: number) =>
   sceneName(scenes, n) || t('Scene {number}', { number: n });
 
-/** A scene's tones and tags as small labels. */
-export function ToneBadges({ scene }: { scene: Scene | undefined }) {
+/** A scene's tones, effects and tags as small labels. */
+export function ToneBadges({
+  scene,
+  amp,
+  effects = [],
+}: {
+  scene: Scene | undefined;
+  /** The amp model's tone, shown while the scene has none of its own. */
+  amp?: Tone | null;
+  effects?: Effect[];
+}) {
   const { tones = [], tags = [] } = scene ?? {};
   return (
     <>
       {tones.map((tone) => (
         <span key={tone} className="tone-badge">
           {toneName(tone)}
+        </span>
+      ))}
+      {!tones.length && amp && (
+        <span className="tone-badge auto" title={t('From the amp model')}>
+          {toneName(amp)}
+        </span>
+      )}
+      {effects.map((effect) => (
+        <span key={`+${effect}`} className="tone-badge effect">
+          {effectName(effect)}
         </span>
       ))}
       {tags.map((tag) => (
@@ -137,7 +161,8 @@ export function TonePicker({ title, presets, current, onPick, none, suggest = tr
   }, [filter]);
   const [suggesting, setSuggesting] = useState(false);
   const setFilter = (change: Partial<ToneFilter>) => setWholeFilter({ ...filter, ...change });
-  const entries = sceneEntries(presets);
+  const { library } = useFx();
+  const entries = sceneEntries(presets, library);
   const tags = tagsInUse(entries);
   // Tags that no scene has any more do not filter.
   const active = { ...filter, tags: filter.tags.filter((tag) => tags.includes(tag)) };
@@ -145,6 +170,8 @@ export function TonePicker({ title, presets, current, onPick, none, suggest = tr
   const count = (only: Partial<ToneFilter>) =>
     entries.filter((entry) => matches(entry, { ...noFilter, ...only })).length;
   const untold = count({ untold: true });
+  /** Scenes without a tone of their own, whatever their amp model says. */
+  const open = entries.filter((entry) => !entry.scene.tones?.length).length;
   const chip = (key: string, label: string, on: boolean, found: number, change: Partial<ToneFilter>) =>
     (found > 0 || on) && (
       <Chip key={key} on={on} count={found} onClick={() => setFilter(change)}>
@@ -166,6 +193,17 @@ export function TonePicker({ title, presets, current, onPick, none, suggest = tr
         )}
         {untold < entries.length &&
           chip('untold', t('Without a tone'), active.untold, untold, { untold: !filter.untold })}
+        {EFFECTS.map((effect) =>
+          chip(
+            `+${effect}`,
+            effectName(effect),
+            active.effects.includes(effect),
+            count({ effects: [effect] }),
+            {
+              effects: toggled(filter.effects, effect),
+            },
+          ),
+        )}
         {chip('fav', t('Favorites'), active.fav, count({ fav: true }), { fav: !filter.fav })}
         {tags.map((tag) =>
           chip(`#${tag}`, tag, active.tags.includes(tag), count({ tags: [tag] }), {
@@ -190,7 +228,7 @@ export function TonePicker({ title, presets, current, onPick, none, suggest = tr
             <span>{none.label}</span>
           </button>
         )}
-        {shown.map(({ preset, n, scene }, i) => {
+        {shown.map(({ preset, n, scene, amp, effects }, i) => {
           const on = current?.preset === preset.id && current.scene === n;
           return (
             <div key={`${preset.id}/${n}`}>
@@ -203,7 +241,7 @@ export function TonePicker({ title, presets, current, onPick, none, suggest = tr
                 <em>{n}</em>
                 <span>
                   {sceneText(preset.scenes, n)}
-                  <ToneBadges scene={scene} />
+                  <ToneBadges scene={scene} amp={amp} effects={effects} />
                 </span>
                 {scene.fav && <Star size={15} className="tone-star" aria-label={t('Favorite')} />}
               </button>
@@ -211,9 +249,9 @@ export function TonePicker({ title, presets, current, onPick, none, suggest = tr
           );
         })}
         {!shown.length && <p>{t('No scene fits all the chosen filters.')}</p>}
-        {suggest && untold > 0 && isTauri() && (
+        {suggest && open > 0 && isTauri() && (
           <button className="button subtle tone-suggest" onClick={() => setSuggesting(true)}>
-            {t('Suggest tones for scenes without one ({n})', { n: untold })}
+            {t('Suggest tones for scenes without one ({n})', { n: open })}
           </button>
         )}
       </div>
@@ -348,6 +386,7 @@ export function SceneTones({
   n,
   chain,
   presets,
+  library,
   onInfo,
 }: {
   scenes: Scene[] | undefined;
@@ -356,17 +395,21 @@ export function SceneTones({
   chain: ChainSpec;
   /** For the tags already in use. */
   presets: Preset[];
+  library: LibraryItem[];
   onInfo: (info: SceneInfo) => void;
 }) {
   const [open, setOpen] = useState(false);
   const scene = scenes?.[n - 1];
   const tones = scene?.tones ?? [];
+  const amp = chainTone(chain.links, library);
+  const effects = effectsIn(chain);
   const named = tones.length ? undefined : toneFromName(scene?.name);
   return (
     <div className="scene-tones">
       <button className="tone-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <span>
-          {tones.length || scene?.tags?.length ? <ToneBadges scene={scene} /> : t('No tone chosen')}
+          {!tones.length && !amp && t('No tone chosen')}
+          <ToneBadges scene={scene} amp={amp} effects={effects} />
         </span>
       </button>
       {named && (

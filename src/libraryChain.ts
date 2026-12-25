@@ -9,6 +9,7 @@ import {
   type LinkSpec,
 } from './sound';
 import { t } from './i18n';
+import type { Tone } from './tones';
 
 /** The library's categories in the order of a signal path. */
 export const CATEGORIES: LibraryCategory[] = ['pedal', 'head', 'rig', 'cab'];
@@ -34,6 +35,14 @@ export function categoryName(category: LibraryCategory, many = false): string {
 export const categoryOf = (item: Pick<LibraryItem, 'kind' | 'category'>): LibraryCategory | null =>
   item.category ?? (item.kind === 'ir' ? 'cab' : null);
 
+/** Whether a file has a tone: amp models do; pedals say little about the sound they end up in. */
+export const hasTone = (item: Pick<LibraryItem, 'kind' | 'category'>) =>
+  item.kind === 'model' && item.category !== 'pedal';
+
+/** How an amp model sounds: as the user says, else as measured; null: not known. */
+export const toneOf = (item: LibraryItem): Tone | null =>
+  hasTone(item) ? (item.tone ?? item.heard ?? null) : null;
+
 /** The category most of the files suggest; the first of the kind when none does. */
 export function commonCategory(
   files: { kind: LibraryKind; category: LibraryCategory | null }[],
@@ -52,12 +61,27 @@ export function byCategory(items: LibraryItem[]) {
     .filter((group) => group.items.length > 0);
 }
 
-/** The category of the file that sounds in a block; undefined without a library file. */
-export function soundingCategory(link: LinkSpec | undefined, library: LibraryItem[]) {
+/** The library file that sounds in a block. */
+function soundingFile(link: LinkSpec | undefined, library: LibraryItem[]) {
   if (!link || (link.kind !== 'nam' && link.kind !== 'cabinet')) return undefined;
   const slot = link.kind === 'nam' ? ampSlot(Math.round(link.params?.model ?? 1)) : 'ir';
-  const item = library.find((i) => isLibraryFile(i, link.files?.[slot]));
+  return library.find((i) => isLibraryFile(i, link.files?.[slot]));
+}
+
+/** The category of the file that sounds in a block; undefined without a library file. */
+export function soundingCategory(link: LinkSpec | undefined, library: LibraryItem[]) {
+  const item = soundingFile(link, library);
   return item && categoryOf(item);
+}
+
+/** The tone a chain has from its amp model: the last one that is on and no pedal. */
+export function chainTone(links: LinkSpec[], library: LibraryItem[]): Tone | null {
+  const amps = links
+    .filter((link) => link.kind === 'nam' && !link.bypass)
+    .map((link) => soundingFile(link, library))
+    .filter((item) => item && hasTone(item));
+  const amp = amps[amps.length - 1];
+  return amp ? toneOf(amp) : null;
 }
 
 /** The cabinet block behind block `index`, passing over pedals that are impulse responses. */

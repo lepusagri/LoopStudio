@@ -1781,6 +1781,11 @@ export const de: Record<string, string> = {
   'Guitar effects on / off': 'Gitarren-Effekte an / aus',
   'Tap tempo (delay)': 'Tap-Tempo (Delay)',
   // How scenes sound (filters)
+  'From the amp model': 'Vom Amp-Modell',
+  'Tone of {name}': 'Klang von {name}',
+  'Auto: {tone}': 'Auto: {tone}',
+  'Choose a tone': 'Klang angeben',
+  'Measuring how the amp models sound, {n} to go …': 'Klang der Amp-Modelle wird gemessen, noch {n} …',
   Clean: 'Clean',
   Edge: 'Edge',
   Crunch: 'Crunch',

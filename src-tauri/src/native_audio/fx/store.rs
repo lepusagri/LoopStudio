@@ -4,6 +4,7 @@
 //! absolute path, so a chain loads without looking anything up.
 
 use super::chain::ChainSpec;
+use super::tone::{self, Tone};
 use super::wav;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -87,6 +88,17 @@ struct Stored {
     /// When the category was chosen, in milliseconds since 1970: between devices the later wins.
     #[serde(default)]
     sorted_at: u64,
+    /// The tone the user chose for an amp model; none: as measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tone: Option<Tone>,
+    /// When the tone was chosen, like `sorted_at`.
+    #[serde(default)]
+    told_at: u64,
+    /// The measured tone (none: it cannot be judged) and the measurement's version (0: not yet).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    heard: Option<Tone>,
+    #[serde(default)]
+    heard_by: u32,
 }
 
 /// A library file as the interface lists it.
@@ -99,6 +111,12 @@ pub struct LibraryItem {
     pub detail: String,
     pub category: Option<Category>,
     pub sorted_at: u64,
+    /// The tone the user chose; none: `heard` holds.
+    pub tone: Option<Tone>,
+    pub told_at: u64,
+    pub heard: Option<Tone>,
+    /// Whether the file was measured; `heard` is none where nothing could be said.
+    pub measured: bool,
     /// Absolute path, for presets.
     pub file: String,
 }
@@ -247,6 +265,10 @@ fn item(dir: &Path, stored: Stored) -> LibraryItem {
         detail: stored.detail,
         category: stored.category,
         sorted_at: stored.sorted_at,
+        tone: stored.tone,
+        told_at: stored.told_at,
+        heard: stored.heard,
+        measured: stored.heard_by == tone::VERSION,
     }
 }
 
@@ -343,6 +365,10 @@ fn import_bytes(
                 detail,
                 category: None,
                 sorted_at: 0,
+                tone: None,
+                told_at: 0,
+                heard: None,
+                heard_by: 0,
             };
             index.push(stored.clone());
             write_atomic(
@@ -597,6 +623,53 @@ pub fn sort(dir: &Path, id: &str, category: Option<Category>, at: u64) -> Result
         &dir.join(INDEX),
         &serde_json::to_vec_pretty(&index).map_err(error)?,
     )
+}
+
+/// Changes what the index says about file `id`, if it is (still) there.
+fn change(dir: &Path, id: &str, edit: impl FnOnce(&mut Stored)) -> Result<bool, String> {
+    let _guard = LOCK.lock().map_err(error)?;
+    let mut index = read_index(dir);
+    let Some(stored) = index.iter_mut().find(|s| s.id == id) else {
+        return Ok(false);
+    };
+    edit(stored);
+    write_atomic(
+        &dir.join(INDEX),
+        &serde_json::to_vec_pretty(&index).map_err(error)?,
+    )?;
+    Ok(true)
+}
+
+/// Says how an amp model sounds (none: as measured). As with [`sort`], the later decision holds.
+pub fn tell(dir: &Path, id: &str, tone: Option<Tone>, at: u64) -> Result<(), String> {
+    let known = change(dir, id, |stored| {
+        if at >= stored.told_at {
+            stored.tone = tone.filter(|_| stored.kind == FileKind::Model);
+            stored.told_at = at;
+        }
+    })?;
+    if known {
+        Ok(())
+    } else {
+        Err(crate::tr!("Unknown file", "Unbekannte Datei").into())
+    }
+}
+
+/// Measures the amp model `id` and keeps the result. Slow; the index is not locked meanwhile, and
+/// a file removed in the meantime is no error.
+pub fn hear(dir: &Path, id: &str) -> Result<(), String> {
+    let Some(model) = list_library(dir)
+        .into_iter()
+        .find(|item| item.id == id && item.kind == FileKind::Model)
+    else {
+        return Ok(());
+    };
+    let heard = tone::measure_model(Path::new(&model.file));
+    change(dir, id, |stored| {
+        stored.heard = heard;
+        stored.heard_by = tone::VERSION;
+    })?;
+    Ok(())
 }
 
 /// What a ZIP entry is by its ending; none for anything else, and for the copies macOS adds to
@@ -890,6 +963,27 @@ mod tests {
     }
 
     #[test]
+    fn an_amp_model_is_measured_once_and_the_users_tone_is_kept_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let item = import(dir.path(), &testdata("wavenet.nam"), FileKind::Model, None).unwrap();
+        let now_in = || list_library(dir.path()).remove(0);
+        assert!(!now_in().measured);
+        hear(dir.path(), &item.id).unwrap();
+        let heard = now_in();
+        assert!(heard.measured && heard.heard.is_some());
+        tell(dir.path(), &item.id, Some(Tone::Edge), 20).unwrap();
+        tell(dir.path(), &item.id, Some(Tone::Clean), 10).unwrap();
+        assert_eq!(
+            (now_in().tone, now_in().heard),
+            (Some(Tone::Edge), heard.heard)
+        );
+        tell(dir.path(), &item.id, None, 30).unwrap();
+        assert_eq!(now_in().tone, None);
+        assert!(tell(dir.path(), "nothing", None, 40).is_err());
+        hear(dir.path(), "nothing").unwrap();
+    }
+
+    #[test]
     fn an_index_without_categories_still_reads() {
         let dir = tempfile::tempdir().unwrap();
         let old = r#"[{"id":"a","name":"Old","kind":"model","detail":"A1"}]"#;
@@ -897,5 +991,6 @@ mod tests {
         fs::write(dir.path().join("a.nam"), b"{}").unwrap();
         let items = list_library(dir.path());
         assert_eq!((items.len(), items[0].category), (1, None));
+        assert!(!items[0].measured);
     }
 }

@@ -6,6 +6,7 @@
 //! On request the pack also carries the sound: the effect presets the projects use and their amp
 //! models and impulse responses under `sound/` (see the section "Sound" below).
 use crate::native_audio::fx::store::{self, Category, FileKind, Preset};
+use crate::native_audio::fx::tone::Tone;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -159,6 +160,9 @@ pub struct PackSoundFile {
     kind: FileKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     category: Option<Category>,
+    /// The tone the user chose for an amp model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tone: Option<Tone>,
     size: u64,
     sha256: String,
 }
@@ -348,6 +352,7 @@ fn sound_parts(dirs: &SoundDirs, manifests: &[&Path]) -> SoundParts {
                                 name: item.name.clone(),
                                 kind: item.kind,
                                 category: item.category,
+                                tone: item.tone,
                                 size,
                                 sha256: String::new(),
                             },
@@ -464,6 +469,9 @@ fn import_sound(
             let item = store::import(&dirs.library, &target, file.kind, Some(&file.name))?;
             if file.category.is_some() {
                 store::sort(&dirs.library, &item.id, file.category, store::now())?;
+            }
+            if file.tone.is_some() {
+                store::tell(&dirs.library, &item.id, file.tone, store::now())?;
             }
         }
     }

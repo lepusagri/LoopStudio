@@ -16,6 +16,7 @@ use super::*;
 use crate::native_audio::fx::{
     commands::{library_dir, presets_dir},
     store::{self, Category, FileKind, Preset},
+    tone::Tone,
 };
 use crate::project_exchange::{library_file_name, portable};
 
@@ -52,15 +53,32 @@ pub(super) struct LibraryFile {
     /// When the category was chosen; none from a version that knows no categories.
     #[serde(default)]
     sorted_at: Option<u64>,
+    /// The tone the user chose for an amp model, and when; what is measured stays on each device.
+    #[serde(default)]
+    tone: Option<Tone>,
+    #[serde(default)]
+    told_at: Option<u64>,
 }
 
 impl LibraryFile {
-    /// Takes this file's category over in the library in `dir`, unless a later one is kept there.
+    /// Takes this file's category and tone over in the library in `dir`, unless later ones are
+    /// kept there.
     fn sort_in(&self, dir: &Path) -> Result<(), String> {
-        match self.sorted_at {
-            Some(at) if at > 0 => store::sort(dir, &self.file[..64], self.category, at),
-            _ => Ok(()),
+        let id = &self.file[..64];
+        if let Some(at) = self.sorted_at.filter(|&at| at > 0) {
+            store::sort(dir, id, self.category, at)?;
         }
+        if let Some(at) = self.told_at.filter(|&at| at > 0) {
+            store::tell(dir, id, self.tone, at)?;
+        }
+        Ok(())
+    }
+
+    /// Whether this side's category or tone was chosen later than `other`'s. A side that does not
+    /// know one of them (an older version) has nothing to take over or to be told.
+    fn later_than(&self, other: &LibraryFile) -> bool {
+        let later = |a: Option<u64>, b: Option<u64>| matches!((a, b), (Some(a), Some(b)) if a > b);
+        later(self.sorted_at, other.sorted_at) || later(self.told_at, other.told_at)
     }
 }
 
@@ -75,6 +93,8 @@ fn library(dir: &Path) -> Vec<LibraryFile> {
                 kind: item.kind,
                 category: item.category,
                 sorted_at: Some(item.sorted_at),
+                tone: item.tone,
+                told_at: Some(item.told_at),
             })
         })
         .collect()
@@ -360,18 +380,16 @@ impl Run<'_> {
                 .upload(&library_dir.join(&file.file), &file.file[..64])?;
             self.send_library_file(file)?;
         }
-        // Files both have: the category chosen last holds on both.
+        // Files both have: the category and the tone chosen last hold on both.
         for file in &here {
             let Some(theirs) = remote.library.iter().find(|f| f.file == file.file) else {
                 continue;
             };
-            let Some(at) = theirs.sorted_at else {
-                continue;
-            };
-            if at > file.sorted_at.unwrap_or(0) {
-                theirs.sort_in(&library_dir)?;
-            } else if at < file.sorted_at.unwrap_or(0) {
+            if file.later_than(theirs) {
                 self.send_library_file(file)?;
+            }
+            if theirs.later_than(file) {
+                theirs.sort_in(&library_dir)?;
             }
         }
 
@@ -529,6 +547,25 @@ impl Run<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_later_choice_goes_over_and_unknown_ones_do_not() {
+        let file = |sorted_at, told_at| LibraryFile {
+            file: String::new(),
+            name: String::new(),
+            kind: FileKind::Model,
+            size: 0,
+            category: None,
+            sorted_at,
+            tone: None,
+            told_at,
+        };
+        let (a, b) = (file(Some(5), Some(1)), file(Some(2), Some(9)));
+        assert!(a.later_than(&b) && b.later_than(&a), "one choice each");
+        assert!(!a.later_than(&a));
+        let old = file(Some(5), None);
+        assert!(!b.later_than(&file(Some(2), None)) && !old.later_than(&a));
+    }
 
     #[test]
     fn preset_steps_follow_the_last_sync() {

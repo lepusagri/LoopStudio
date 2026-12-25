@@ -1,17 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { Plus, Trash2, Upload } from 'lucide-react';
 import {
   addToLibrary,
+  hearLibraryFile,
   removeFromLibrary,
   scanForLibrary,
   sortInLibrary,
+  tellLibraryTone,
   type LibraryCandidate,
   type LibraryCategory,
   type LibraryItem,
   type LibraryKind,
 } from './sound';
-import { byCategory, categoriesOf, categoryName, categoryOf, commonCategory } from './libraryChain';
+import {
+  byCategory,
+  categoriesOf,
+  categoryName,
+  categoryOf,
+  commonCategory,
+  hasTone,
+  toneOf,
+} from './libraryChain';
+import { GAINS, toneName, type Tone } from './tones';
 import { DropZone } from './DropZone';
 import { pickAndStageMany } from './stageMedia';
 import { mobileApp } from './platform';
@@ -49,6 +60,42 @@ function CategoryOptions({ kind }: { kind: LibraryKind }) {
   ));
 }
 
+/** How an amp model sounds: measured, or as the user says. */
+function ToneChoice({
+  item,
+  unheard,
+  disabled,
+  onTell,
+}: {
+  item: LibraryItem;
+  /** Measuring it failed. */
+  unheard: boolean;
+  disabled: boolean;
+  onTell: (tone: Tone | null) => void;
+}) {
+  return (
+    <select
+      disabled={disabled}
+      aria-label={t('Tone of {name}', { name: item.name })}
+      value={item.tone ?? ''}
+      onChange={(event) => onTell((event.target.value || null) as Tone | null)}
+    >
+      <option value="">
+        {item.heard
+          ? t('Auto: {tone}', { tone: toneName(item.heard) })
+          : item.measured || unheard
+            ? t('Choose a tone')
+            : t('Measuring …')}
+      </option>
+      {GAINS.map((tone) => (
+        <option key={tone} value={tone}>
+          {toneName(tone)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /**
  * The library of captures and impulse responses, sorted into pedals, amp heads, amps with a
  * cabinet and cabinets. Files and whole ZIP files are looked into first, so that their category
@@ -69,10 +116,31 @@ export function SoundLibrary({
 }) {
   const [shown, setShown] = useState<LibraryCategory | 'all' | null>('all');
   const [asked, setAsked] = useState<Review | null>(null);
+  const [tone, setTone] = useState<Tone | null>(null);
+  const [unheard, setUnheard] = useState<string[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
   const groups = byCategory(library);
-  const visible = shown === 'all' ? library : (groups.find((group) => group.category === shown)?.items ?? []);
+  const sorted = shown === 'all' ? library : (groups.find((group) => group.category === shown)?.items ?? []);
+  const tones = GAINS.map((gain) => ({
+    gain,
+    count: sorted.filter((item) => toneOf(item) === gain).length,
+  })).filter(({ count }) => count > 0);
+  // A tone that nothing here has any more does not filter.
+  const wanted = tones.some(({ gain }) => gain === tone) ? tone : null;
+  const visible = wanted ? sorted.filter((item) => toneOf(item) === wanted) : sorted;
+
+  // While the page is open, amp models not measured yet are, one after the other.
+  const waiting = library.filter((item) => hasTone(item) && !item.measured && !unheard.includes(item.id));
+  const next = waiting[0]?.id;
+  useEffect(() => {
+    if (!next) return;
+    let alive = true;
+    hearLibraryFile(next).catch(() => alive && setUnheard((old) => [...old, next]));
+    return () => {
+      alive = false;
+    };
+  }, [next]);
 
   /** Looks into the files `get` answers; the choosing itself does not lock the page. */
   const look = async (get: () => Promise<Chosen[]>) => {
@@ -223,6 +291,24 @@ export function SoundLibrary({
               </button>
             ))}
           </div>
+          {tones.length > 0 && (
+            <div className="library-filter" role="group" aria-label={t('Filter by sound')}>
+              {tones.map(({ gain, count }) => (
+                <button
+                  key={gain}
+                  aria-pressed={wanted === gain}
+                  onClick={() => setTone(wanted === gain ? null : gain)}
+                >
+                  {toneName(gain)} <small>{count}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {waiting.length > 0 && (
+            <p className="library-notice" role="status">
+              {t('Measuring how the amp models sound, {n} to go …', { n: waiting.length })}
+            </p>
+          )}
           <ul>
             {visible.map((item) => (
               <li key={item.id}>
@@ -232,21 +318,31 @@ export function SoundLibrary({
                     {item.kind === 'model' ? '.nam' : '.wav'} · {item.detail}
                   </small>
                 </span>
-                <select
-                  className={categoryOf(item) ? '' : 'unsorted'}
-                  disabled={busy}
-                  aria-label={t('Category of {name}', { name: item.name })}
-                  value={categoryOf(item) ?? ''}
-                  onChange={(event) => {
-                    const category = event.target.value as LibraryCategory;
-                    // The last file of a category leaves its list empty.
-                    if (visible.length === 1) setShown('all');
-                    void run(() => sortInLibrary(item.id, category));
-                  }}
-                >
-                  {!categoryOf(item) && <option value="">{t('Choose category')}</option>}
-                  <CategoryOptions kind={item.kind} />
-                </select>
+                <span className="library-choices">
+                  {hasTone(item) && (
+                    <ToneChoice
+                      item={item}
+                      unheard={unheard.includes(item.id)}
+                      disabled={busy}
+                      onTell={(told) => void run(() => tellLibraryTone(item.id, told))}
+                    />
+                  )}
+                  <select
+                    className={categoryOf(item) ? '' : 'unsorted'}
+                    disabled={busy}
+                    aria-label={t('Category of {name}', { name: item.name })}
+                    value={categoryOf(item) ?? ''}
+                    onChange={(event) => {
+                      const category = event.target.value as LibraryCategory;
+                      // The last file of a category leaves its list empty.
+                      if (sorted.length === 1) setShown('all');
+                      void run(() => sortInLibrary(item.id, category));
+                    }}
+                  >
+                    {!categoryOf(item) && <option value="">{t('Choose category')}</option>}
+                    <CategoryOptions kind={item.kind} />
+                  </select>
+                </span>
                 <button
                   className="icon-button"
                   disabled={busy}
@@ -274,12 +370,13 @@ export function SoundLibrary({
   );
 }
 
-/** The library's files as options of a choice, under their categories. */
+/** The library's files as options of a choice, under their categories and with their tones. */
 export function LibraryOptions({ items }: { items: LibraryItem[] }) {
   const options = (list: LibraryItem[]) =>
     list.map((item) => (
       <option key={item.id} value={item.file}>
         {item.name}
+        {toneOf(item) && ` · ${toneName(toneOf(item)!)}`}
       </option>
     ));
   const groups = byCategory(items);

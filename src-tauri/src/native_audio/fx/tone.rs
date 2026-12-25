@@ -6,10 +6,10 @@
 //! acoustic and bass sounds do not show in the distortion at all.
 
 use super::chain::{Chain, ChainSpec};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The names are the interface's (`src/tones.ts`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Tone {
     Clean,
@@ -17,6 +17,9 @@ pub enum Tone {
     Crunch,
     HighGain,
 }
+
+/// Goes up when the measurement or its borders change: the library then measures its files again.
+pub const VERSION: u32 = 1;
 
 /// The rate amp models are made for.
 const RATE: u32 = 48_000;
@@ -53,6 +56,19 @@ pub fn measure(specs: &[ChainSpec]) -> Vec<Option<Tone>> {
             Some(judge(|db| overtones(chain, db)))
         })
         .collect()
+}
+
+/// The tone of one amp model by itself, as a new block plays it.
+pub fn measure_model(file: &std::path::Path) -> Option<Tone> {
+    let link = super::chain::LinkSpec {
+        kind: "nam".into(),
+        files: [("model".to_string(), file.display().to_string())].into(),
+        ..Default::default()
+    };
+    measure(&[ChainSpec {
+        links: vec![link],
+        level_db: 0.0,
+    }])[0]
 }
 
 /// `spec` with only the effects that make or drive distortion: gates would swallow the soft

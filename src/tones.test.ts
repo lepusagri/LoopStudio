@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { clearScene, copyScene, describeScene, normalizeScenes, usedScenes } from './presetBank';
-import type { Preset } from './sound';
+import type { LibraryItem, Preset } from './sound';
 import {
   matches,
   noFilter,
@@ -61,6 +61,56 @@ it('finds scenes by any of the tones, narrowed by tags and stars', () => {
   expect(found({ untold: true, tones: ['clean'] })).toEqual(['a2', 'a3', 'b1']);
   expect(found({ tags: ['song'] })).toEqual(['b2']);
   expect(tagsInUse(sceneEntries(presets))).toEqual(['Song']);
+});
+
+it('finds scenes by the tone of their amp model and by the effects that are on', () => {
+  const file = (id: string, more: Partial<LibraryItem>): LibraryItem => ({
+    id,
+    name: id,
+    kind: 'model',
+    detail: '',
+    category: 'head',
+    file: `/library/${id}.nam`,
+    ...more,
+  });
+  const library = [
+    file('boost', { category: 'pedal', heard: 'highgain' }),
+    file('amp', { heard: 'crunch', measured: true }),
+    file('hot', { heard: 'crunch', tone: 'highgain' }),
+  ];
+  const nam = (id: string, bypass = false) => ({
+    kind: 'nam',
+    bypass,
+    files: { model: `/elsewhere/${id}.nam` },
+  });
+  const rig: Preset = {
+    ...preset('r', 1, [
+      {},
+      { links: [null, { bypass: true }, { bypass: false }, { bypass: false }] },
+      { name: 'Own', tones: ['lead'], links: [null, null, null, null, { params: { mix: 0 } }] },
+    ]),
+    chain: {
+      links: [
+        nam('amp'),
+        nam('hot'),
+        nam('boost', true),
+        { kind: 'delay', bypass: true },
+        { kind: 'reverb' },
+      ],
+    },
+  };
+  const entries = sceneEntries([rig], library);
+  expect(entries.map(({ amp, effects }) => [amp, effects])).toEqual([
+    ['highgain', ['reverb']],
+    ['crunch', ['delay', 'reverb']],
+    ['highgain', []],
+  ]);
+  const by = (filter: Partial<ToneFilter>) =>
+    entries.filter((entry) => matches(entry, { ...noFilter, ...filter })).map((entry) => entry.n);
+  expect(by({ tones: ['highgain'] })).toEqual([1]);
+  expect(by({ tones: ['lead'] })).toEqual([3]);
+  expect(by({ effects: ['delay', 'reverb'] })).toEqual([2]);
+  expect(by({ untold: true })).toEqual([]);
 });
 
 it('reads tones from whole words in names only', () => {

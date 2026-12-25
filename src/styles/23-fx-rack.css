@@ -353,7 +353,15 @@
   font-size: 13px;
 }
 .sound-page .sound-library li {
-  grid-template-columns: minmax(0, 1fr) 170px auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+}
+.library-choices {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.library-choices select {
+  width: 170px;
 }
 .sound-page .sound-library .library-review li {
   grid-template-columns: minmax(0, 1fr) 170px;
@@ -436,9 +444,18 @@
   .sound-page .sound-library .library-review li {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sound-page .sound-library li select {
+  .sound-page .sound-library .library-review li select {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+  .library-choices {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .library-choices select {
+    flex: 1;
+    width: 0;
+    min-width: 0;
   }
 }
 

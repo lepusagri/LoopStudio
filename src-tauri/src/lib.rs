@@ -581,6 +581,8 @@ pub fn run() {
             native_audio::fx::commands::fx_library_scan,
             native_audio::fx::commands::fx_library_add,
             native_audio::fx::commands::fx_library_sort,
+            native_audio::fx::commands::fx_library_tell,
+            native_audio::fx::commands::fx_library_hear,
             native_audio::fx::commands::fx_library_remove,
             native_audio::engine::native_record_start,
             native_audio::engine::native_record_stop,

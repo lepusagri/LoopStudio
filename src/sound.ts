@@ -138,6 +138,10 @@ export type LibraryItem = {
   kind: LibraryKind;
   detail: string;
   category: LibraryCategory | null;
+  /** Amp models: the tone the user chose, else what was measured (null: cannot be judged). */
+  tone?: Tone | null;
+  heard?: Tone | null;
+  measured?: boolean;
   file: string;
 };
 /** A file that can go into the library: a chosen one, or one inside a chosen ZIP file. */
@@ -231,6 +235,16 @@ export async function addToLibrary(files: LibraryCandidate[]): Promise<string[]>
 }
 export async function sortInLibrary(id: string, category: LibraryCategory): Promise<void> {
   await invoke('fx_library_sort', { id, category });
+  emit(LIBRARY_CHANGED);
+}
+/** Says how an amp model sounds; null: as measured. */
+export async function tellLibraryTone(id: string, tone: Tone | null): Promise<void> {
+  await invoke('fx_library_tell', { id, tone });
+  emit(LIBRARY_CHANGED);
+}
+/** Measures an amp model of the library and keeps what it sounds like. */
+export async function hearLibraryFile(id: string): Promise<void> {
+  await invoke('fx_library_hear', { id });
   emit(LIBRARY_CHANGED);
 }
 export async function removeFromLibrary(id: string): Promise<void> {
