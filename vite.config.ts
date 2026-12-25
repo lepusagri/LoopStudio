@@ -1,11 +1,27 @@
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import pkg from './package.json' with { type: 'json' };
+// The interface comes from these folders only. Without the limit Vite watches the whole checkout:
+// on the developer PC .installer, .runtime-downloads and .wt hold about 100,000 files, and the
+// window stayed white for minutes at every start.
+const watched = ['index.html', 'package.json', 'public', 'shared', 'src', 'vendor'];
+function unwatched(path: string) {
+  const [first] = relative(import.meta.dirname, path).split(/[\\/]/);
+  return (
+    first !== '' &&
+    first !== '..' &&
+    !/^(\.env|tsconfig|vite\.config)/.test(first) &&
+    !watched.includes(first)
+  );
+}
 export default defineConfig({
-  plugins: [react()],
+  // The dependency cache lies outside node_modules (see cacheDir); Babel need not rewrite it.
+  plugins: [react({ exclude: [/\/node_modules\//, /\/loopstudio-vite-/] })],
+  // Only this page, not every HTML file in the checkout.
+  optimizeDeps: { entries: ['index.html'] },
   // Single source for the version shown in the app: package.json.
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   // Keep Vite's dependency cache outside the repository: on Windows, scanners or folder sync
@@ -20,6 +36,6 @@ export default defineConfig({
         .slice(0, 8),
   ),
   clearScreen: false,
-  server: { host: '127.0.0.1', port: 1420, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } },
+  server: { host: '127.0.0.1', port: 1420, strictPort: true, watch: { ignored: [unwatched] } },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
 });
