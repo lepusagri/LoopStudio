@@ -12,6 +12,7 @@ pub mod engraved;
 pub mod gp5;
 pub mod metadata;
 pub mod model;
+pub mod notation;
 pub mod reader;
 pub mod rhythm;
 pub mod rhythm_marks;

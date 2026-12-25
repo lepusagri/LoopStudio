@@ -2,6 +2,7 @@
 //! Pro, MuseScore, TuxGuitar and similar editors.
 use super::common::{max, min, runs, shared_bars, split_fret_number, text_of};
 use super::model::{Direction, Harmonic, Link, Side, Source, TabEvent, TabSystem};
+use super::notation;
 use super::reader::{Char, Page, Segment, group_lines};
 use super::rhythm_marks::{self, Frame, drawn_y, glyph_ys};
 use super::{annotations, bar_signs};
@@ -43,6 +44,7 @@ fn staff_lines(page: &Page) -> Vec<StaffLine> {
     let mut horizontals: Vec<_> = page
         .segments
         .iter()
+        .chain(page.curves.iter().filter(|s| !s.curved))
         .filter(|s| s.is_horizontal() && s.width() > 0.02 * page.width)
         .collect();
     let row = |s: &Segment| (s.yc() * 10.).round_ties_even();
@@ -120,6 +122,7 @@ fn numbers_on_staff(page: &Page, staff: &Staff) -> Vec<TabEvent> {
         .iter()
         .filter(|c| {
             (f.x0..=f.x1).contains(&c.xc())
+                && (f.top - 0.5 * f.spacing..=f.bottom + 0.5 * f.spacing).contains(&c.yc())
                 && (c.is_digit() || "xX()".contains(c.text))
                 && c.height() <= 1.6 * f.spacing
         })
@@ -278,6 +281,46 @@ fn apply_legato_marks(page: &Page, staff: &Staff, events: &mut [TabEvent]) {
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, i)) = best {
             events[i].link = Some(link);
+        }
+    }
+}
+/// Arcs between neighbouring numbers of a string: a tie when the fret repeats, else a hammer-on
+/// or pull-off. MuseScore and LilyPond print them without letters or parentheses.
+fn apply_slurs(curves: &[Segment], staff: &Staff, events: &mut [TabEvent]) {
+    let s = staff.frame.spacing;
+    for arc in curves
+        .iter()
+        .filter(|c| c.height() < 0.8 * s && c.width() > 0.5 * s)
+    {
+        // The arc runs above its numbers; under the lowest string it can also run below.
+        let pair = (1..=staff.lines.len() as u8).find_map(|string| {
+            let height = staff.y(string) - arc.yc();
+            let lowest = usize::from(string) == staff.lines.len();
+            if !(0.2 * s..=1.2 * s).contains(&height)
+                && !(lowest && (0.2 * s..=1.2 * s).contains(&-height))
+            {
+                return None;
+            }
+            let near = |x: f64, end: f64| (x - end).abs() <= 1.2 * s;
+            let mut on_string: Vec<usize> = (0..events.len())
+                .filter(|&i| events[i].string == string && !events[i].grace)
+                .collect();
+            on_string.sort_by(|&a, &b| events[a].x.total_cmp(&events[b].x));
+            on_string
+                .windows(2)
+                .map(|w| (w[0], w[1]))
+                .find(|&(a, b)| near(events[a].x, arc.x0) && near(events[b].x, arc.x1))
+        });
+        let Some((a, b)) = pair else {
+            continue;
+        };
+        let (Some(from), Some(to)) = (events[a].fret, events[b].fret) else {
+            continue;
+        };
+        if from == to {
+            events[b].parenthesized = true;
+        } else if events[b].link.is_none() {
+            events[b].link = Some(if to > from { Link::Hammer } else { Link::Pull });
         }
     }
 }
@@ -643,9 +686,15 @@ fn apply_bends(page: &Page, staff: &Staff, events: &mut Vec<TabEvent>, stems: &[
     let mut releases: Vec<&Segment> = vec![];
     for head in heads {
         let covers = |l: &Segment| (l.x0 - 0.2 * s..=l.x1 + 0.2 * s).contains(&head.xc());
+        // The stroke can end at the base of the head or go on into it.
+        let starts_in_head = |l: &Segment| {
+            (head.top - 0.2 * s..=head.bottom + 0.2 * s).contains(&l.top)
+                && l.bottom > head.bottom + 0.5 * s
+        };
         let up = strokes
             .iter()
-            .find(|l| (l.top - head.bottom).abs() <= 0.2 * s && covers(l));
+            .find(|l| (l.top - head.bottom).abs() <= 0.2 * s && covers(l))
+            .or_else(|| strokes.iter().find(|l| starts_in_head(l) && covers(l)));
         let Some(up) = up else {
             let down = strokes
                 .iter()
@@ -836,8 +885,12 @@ fn trim_margins(
     let empty = |start: f64, end: f64| {
         end - start < 6. * spacing && !events.iter().any(|e| (start..end).contains(&e.x))
     };
-    if bars.len() >= 3 && repeat_starts.contains(&bars[1]) && empty(bars[0], bars[1]) {
-        bars.remove(0);
+    // The thick and the thin stroke of the repeat can count as two bar lines.
+    let opening = (1..bars.len().saturating_sub(1))
+        .take(2)
+        .find(|&i| repeat_starts.contains(&bars[i]) && empty(bars[0], bars[i]));
+    if let Some(i) = opening {
+        bars.drain(..i);
     }
     let last = bars.len() - 1;
     if last >= 2
@@ -849,7 +902,27 @@ fn trim_margins(
     }
 }
 
-fn read_staff(page: &Page, staff: &Staff, tops: &[f64], source: Source) -> TabSystem {
+/// The staff of standard notation printed with a tab staff: five narrower lines of the same
+/// length above it. Returns its frame and the lower end of what is printed above it.
+fn notation_above(staves: &[Staff], tab: usize) -> Option<(Frame, f64)> {
+    let (above, f) = (staves.get(tab.checked_sub(1)?)?, staves[tab].frame);
+    let n = above.frame;
+    let paired = above.lines.len() == 5
+        && n.spacing < 0.9 * f.spacing
+        && f.top - n.bottom <= 20. * n.spacing
+        && (n.x0 - f.x0).abs() <= n.spacing
+        && (n.x1 - f.x1).abs() <= n.spacing;
+    let ceiling = tab.checked_sub(2).map_or(0., |i| staves[i].frame.bottom);
+    paired.then_some((n, ceiling))
+}
+
+fn read_staff(
+    page: &Page,
+    staff: &Staff,
+    notation: Option<(Frame, f64)>,
+    tops: &[f64],
+    source: Source,
+) -> TabSystem {
     let f = staff.frame;
     let s = f.spacing;
     let mut events = numbers_on_staff(page, staff);
@@ -859,6 +932,7 @@ fn read_staff(page: &Page, staff: &Staff, tops: &[f64], source: Source) -> TabSy
     let stems: Vec<f64> = rhythm.iter().filter(|m| !m.is_rest).map(|m| m.x).collect();
     apply_bends(page, staff, &mut events, &stems);
     apply_slides(page, staff, &mut events);
+    apply_slurs(&page.curves, staff, &mut events);
     let vibrato = apply_vibrato(page, tops, &f, &mut events);
     apply_staccato(page, &f, &mut events);
     let (mut events, grace_columns) = attach_grace_notes(events, s);
@@ -891,6 +965,17 @@ fn read_staff(page: &Page, staff: &Staff, tops: &[f64], source: Source) -> TabSy
         bars.push(f.x1);
     }
     let mut time_signatures = bar_signs::time_signatures(page, &f);
+    if let Some((n, ceiling)) = notation {
+        if time_signatures.is_empty() {
+            time_signatures = bar_signs::time_signatures(page, &n);
+        }
+        let mut written = notation::read(page, &n, ceiling, f.top - 0.5 * s);
+        if !written.is_empty() {
+            let columns: Vec<f64> = events.iter().map(|e| e.x).collect();
+            notation::align(&mut written, &columns, 1.2 * s);
+            rhythm = written;
+        }
+    }
     let (starts, ends) = bar_signs::repeat_signs(page, &f, &drawn);
     trim_margins(&mut bars, &mut time_signatures, &starts, &events, s);
     let (signs, jumps) = bar_signs::navigation_marks(page, &f);
@@ -928,10 +1013,20 @@ fn read_staff(page: &Page, staff: &Staff, tops: &[f64], source: Source) -> TabSy
 pub fn extract(page: &Page, source: Source) -> Vec<TabSystem> {
     let staves = staves(staff_lines(page));
     let tops: Vec<f64> = staves.iter().map(|s| s.frame.top).collect();
+    let notation: Vec<Option<(Frame, f64)>> = (0..staves.len())
+        .map(|i| notation_above(&staves, i))
+        .collect();
     let mut placed: Vec<(TabSystem, Staff)> = staves
         .into_iter()
-        .map(|staff| (read_staff(page, &staff, &tops, source), staff))
+        .zip(&notation)
+        .map(|(staff, above)| (read_staff(page, &staff, *above, &tops, source), staff))
         .collect();
+    // Standard notation is no empty bass tab.
+    let mut i = 0;
+    placed.retain(|(system, _)| {
+        i += 1;
+        !system.events.is_empty() || notation.get(i).is_none_or(Option::is_none)
+    });
     apply_effect_ranges(page, &mut placed);
     let mut systems: Vec<TabSystem> = placed.into_iter().map(|p| p.0).collect();
     // MuseScore draws every tie as an arc and puts ghost notes in parentheses, so there a

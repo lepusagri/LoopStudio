@@ -62,6 +62,7 @@ impl Sheet<'_> {
             bottom: bottom * self.unit,
             font: 0,
             bold: false,
+            baseline: None,
             italic: false,
         }
     }
@@ -82,6 +83,7 @@ impl Sheet<'_> {
             top: top * self.unit,
             bottom: bottom * self.unit,
             rising: None,
+            curved: false,
         }
     }
     fn outline(&self, area: Rect) -> Segment {

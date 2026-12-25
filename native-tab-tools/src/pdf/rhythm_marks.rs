@@ -5,7 +5,7 @@ use super::model::RhythmMark;
 use super::reader::{Char, Page, Segment};
 use std::collections::BTreeSet;
 
-fn rest_units(c: char) -> Option<u32> {
+pub fn rest_units(c: char) -> Option<u32> {
     Some(match c {
         '\u{e4e3}' => 32,
         '\u{e4e4}' => 16,
@@ -16,7 +16,7 @@ fn rest_units(c: char) -> Option<u32> {
         _ => return None,
     })
 }
-fn flag_units(c: char) -> Option<u32> {
+pub fn flag_units(c: char) -> Option<u32> {
     Some(match c {
         '\u{e240}' | '\u{e241}' => 4,
         '\u{e242}' | '\u{e243}' => 2,
@@ -51,8 +51,8 @@ fn near(c: &Char, y: f64, tolerance: f64) -> bool {
     glyph_ys(c).iter().any(|v| (v - y).abs() <= tolerance)
 }
 
-struct Stems<'a> {
-    stems: Vec<&'a Segment>,
+struct Stems {
+    stems: Vec<Segment>,
     below: bool,
     /// The stems hang from the numbers themselves, as tab books print them.
     hanging: bool,
@@ -62,7 +62,7 @@ struct Stems<'a> {
 ///
 /// An editor ends every stem on one line; requiring that common end keeps out other ticks. A
 /// tab book hangs each stem from the chord's lowest number, so they end where they may.
-fn find_stems<'a>(page: &'a Page, f: &Frame) -> Stems<'a> {
+fn find_stems(page: &Page, f: &Frame) -> Stems {
     let start = |s: &Segment, below: bool| {
         if below {
             s.top - f.bottom
@@ -70,16 +70,29 @@ fn find_stems<'a>(page: &'a Page, f: &Frame) -> Stems<'a> {
             f.top - s.bottom
         }
     };
-    let candidates = |below: bool| -> Stems<'a> {
-        let found: Vec<&Segment> = page
+    let candidates = |below: bool| -> Stems {
+        // Guitar Pro draws the stems from the numbers on their strings: only the part beside the
+        // staff counts here.
+        let outside = |s: &Segment| {
+            let mut stem = *s;
+            if below && (f.top - 0.6 * f.spacing..=f.bottom).contains(&s.top) {
+                stem.top = f.bottom + 0.1 * f.spacing;
+            } else if !below && (f.top..=f.bottom + 0.6 * f.spacing).contains(&s.bottom) {
+                stem.bottom = f.top - 0.1 * f.spacing;
+            }
+            stem
+        };
+        let found: Vec<Segment> = page
             .segments
             .iter()
+            .filter(|s| s.is_vertical())
+            .map(outside)
             .filter(|s| {
                 s.is_vertical()
                     && s.x0 > f.x0
                     && s.x0 < f.x1
                     && (0.5 * f.spacing..=4. * f.spacing).contains(&s.height())
-                    && (0.1 * f.spacing..=3. * f.spacing).contains(&start(s, below))
+                    && (0.09 * f.spacing..=3. * f.spacing).contains(&start(s, below))
             })
             .collect();
         let close = found
@@ -135,25 +148,66 @@ fn find_stems<'a>(page: &'a Page, f: &Frame) -> Stems<'a> {
     }
 }
 
-/// The span of a triplet / sextuplet bracket: a "3" or "6" between two horizontal strokes.
-fn tuplet_span(page: &Page, digit: &Char, spacing: f64) -> Option<(f64, f64)> {
-    if !"36".contains(digit.text) {
+/// Number of a tuplet, as text or in a music font.
+pub fn tuplet_number(c: char) -> Option<u32> {
+    c.to_digit(10).or_else(|| {
+        ('\u{e880}'..='\u{e889}')
+            .contains(&c)
+            .then(|| c as u32 - 0xe880)
+    })
+}
+/// The span of a triplet / sextuplet bracket: a "3" or "6" between two strokes, straight or
+/// with a hook at the end.
+pub fn tuplet_span(page: &Page, digit: &Char, spacing: f64) -> Option<(f64, f64)> {
+    if !matches!(tuplet_number(digit.text), Some(3 | 6)) {
         return None;
     }
-    let arms = || {
-        page.segments.iter().filter(|s| {
-            s.is_horizontal()
-                && (s.yc() - digit.yc()).abs() <= 0.6 * spacing
-                && s.width() <= 8. * spacing
-        })
+    // The box of a music glyph is taller than what is drawn, near its top.
+    let level = |y: f64| {
+        if digit.is_music() {
+            (digit.top - spacing..=digit.yc() + spacing).contains(&y)
+        } else {
+            (y - digit.yc()).abs() <= 0.6 * spacing
+        }
     };
+    let arms = || {
+        let hooks = page
+            .curves
+            .iter()
+            .filter(|s| s.height() <= spacing && s.width() >= 0.5 * spacing);
+        let straight = page.segments.iter().filter(|s| s.is_horizontal());
+        straight
+            .chain(hooks)
+            .filter(|s| level(s.yc()) && s.width() <= 8. * spacing)
+    };
+    let gap = 1.5 * spacing;
     let left = min(arms()
-        .filter(|s| (digit.x0 - spacing..=digit.x0 + 1.).contains(&s.x1))
+        .filter(|s| (digit.x0 - gap..=digit.x0 + 1.).contains(&s.x1))
         .map(|s| s.x0))?;
     let right = max(arms()
-        .filter(|s| (digit.x1 - 1.0..=digit.x1 + spacing).contains(&s.x0))
+        .filter(|s| (digit.x1 - 1.0..=digit.x1 + gap).contains(&s.x0))
         .map(|s| s.x1))?;
     Some((left, right))
+}
+
+/// Without a bracket the number stands at the middle of a beam over exactly that many stems.
+fn beamed_tuplet(
+    beams: &[&Segment],
+    stems: &[Segment],
+    digit: &Char,
+    spacing: f64,
+) -> Option<(f64, f64)> {
+    let number = tuplet_number(digit.text).filter(|n| matches!(n, 3 | 6))?;
+    beams
+        .iter()
+        .filter(|b| (b.xc() - digit.xc()).abs() <= spacing)
+        .map(|b| (b.x0, b.x1))
+        .find(|(x0, x1)| {
+            let covered = stems
+                .iter()
+                .filter(|s| (x0 - 2.0..=x1 + 2.).contains(&s.xc()));
+            covered.count() == number as usize
+        })
 }
 
 /// Dot glyphs and small filled shapes.
@@ -192,7 +246,7 @@ impl<'a> Dots<'a> {
         })
     }
 }
-fn with_dot(units: Option<u32>, dotted: bool) -> Option<u32> {
+pub fn with_dot(units: Option<u32>, dotted: bool) -> Option<u32> {
     match units {
         Some(1) if dotted => None,
         Some(u) if dotted => Some(u * 3 / 2),
@@ -246,13 +300,15 @@ pub fn read(page: &Page, f: &Frame) -> Vec<RhythmMark> {
     let mut spans = vec![];
     let mut unknown = vec![];
     for c in &page.chars {
-        if c.is_digit()
+        if tuplet_number(c.text).is_some()
             && c.xc() > f.x0
             && c.xc() < f.x1
             && c.bottom >= zone_top
             && c.top <= zone_bottom
         {
-            match tuplet_span(page, c, spacing) {
+            match tuplet_span(page, c, spacing)
+                .or_else(|| beamed_tuplet(&beams, &stems, c, spacing))
+            {
                 Some(span) => spans.push(span),
                 None => unknown.push(c.xc()),
             }

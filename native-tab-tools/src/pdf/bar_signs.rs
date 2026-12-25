@@ -13,7 +13,16 @@ pattern!(VOLTA, r"^\d(?:[.,]*\d)*\.$"); // "1.", "2.", "1.,2."
 pub fn time_signatures(page: &Page, f: &Frame) -> Vec<(f64, u8, u8)> {
     let on_staff = |c: &&Char| {
         (f.x0 - f.spacing..=f.x1).contains(&c.xc())
-            && (f.top - f.spacing..=f.bottom + f.spacing).contains(&drawn_y(c))
+            && glyph_ys(c)
+                .iter()
+                .any(|y| (f.top - f.spacing..=f.bottom + f.spacing).contains(y))
+    };
+    // LilyPond's music font holds the digits as plain text; frets are only one space tall.
+    let plain = |c: &Char| {
+        let font = page.fonts.get(c.font);
+        c.is_digit()
+            && c.height() > 1.6 * f.spacing
+            && font.is_some_and(|name| name.starts_with("Emmentaler"))
     };
     let mut signs = vec![];
     let mut digits = vec![];
@@ -21,7 +30,7 @@ pub fn time_signatures(page: &Page, f: &Frame) -> Vec<(f64, u8, u8)> {
         match c.text {
             COMMON_TIME => signs.push((c.x0, 4, 4)),
             CUT_TIME => signs.push((c.x0, 2, 2)),
-            t if time_digit(t).is_some() => digits.push(c),
+            t if time_digit(t).is_some() || plain(c) => digits.push(c),
             _ => {}
         }
     }
@@ -41,6 +50,18 @@ pub fn time_signatures(page: &Page, f: &Frame) -> Vec<(f64, u8, u8)> {
             && crate::score::validate_meter(n, d).is_ok()
         {
             signs.push((x, n, d));
+        } else if let [row] = rows.as_slice()
+            && let [digit] = row.as_slice()
+            && let Some(n @ (2 | 4)) = time_digit(digit.text)
+            && digit.baseline.is_some_and(|y| {
+                let middle = (f.top + f.bottom) / 2.;
+                (f.top + 0.3 * f.spacing..=f.bottom - 0.3 * f.spacing).contains(&y)
+                    && (y - middle).abs() >= 0.5 * f.spacing
+            })
+        {
+            // PDFium leaves out the second of two equal digits so close to each other. The
+            // number of bars of a long rest stands above the staff or at its middle.
+            signs.push((x, n as u8, n as u8));
         }
     }
     signs.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -85,6 +106,14 @@ pub fn repeat_signs(page: &Page, f: &Frame, bars: &[f64]) -> (Vec<f64>, Vec<f64>
                             && (o.yc() + s.yc() - 2. * middle).abs() <= 0.3 * spacing
                             && (o.yc() - s.yc()).abs() >= 0.8 * spacing
                             && (o.width() - s.width()).abs() <= 0.1 * s.width()
+                    })
+                    // More than two are the dots of a dotted chord.
+                    && !page.curves.iter().any(|o| {
+                        (o.xc() - s.xc()).abs() <= 0.1 * spacing
+                            && (o.width() - s.width()).abs() <= 0.1 * s.width()
+                            && (f.top - spacing..=f.bottom + spacing).contains(&o.yc())
+                            && ((o.yc() - middle).abs() - (s.yc() - middle).abs()).abs()
+                                > 0.3 * spacing
                     })
             })
             .map(|s| s.xc()),

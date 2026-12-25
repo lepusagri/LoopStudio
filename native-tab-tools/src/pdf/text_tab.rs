@@ -552,6 +552,7 @@ mod tests {
                     bottom: top + 10.,
                     font: 0,
                     bold: false,
+                    baseline: None,
                     italic: false,
                 });
             }

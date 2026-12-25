@@ -10,6 +10,8 @@ pub struct Char {
     pub x1: f64,
     pub top: f64,
     pub bottom: f64,
+    /// Height of the baseline on the page; not known in pictures.
+    pub baseline: Option<f64>,
     /// Font name without the subset prefix, shared index into `Page::fonts`.
     pub font: usize,
     pub bold: bool,
@@ -49,6 +51,8 @@ pub struct Segment {
     pub bottom: f64,
     /// Straight oblique stroke: `Some(true)` when it goes up from left to right.
     pub rising: Option<bool>,
+    /// Drawn with a round outline (slurs, arcs), not with straight edges.
+    pub curved: bool,
 }
 impl Segment {
     pub fn width(&self) -> f64 {
@@ -233,6 +237,26 @@ fn read_chars(page: &PdfPage, place: Placement, result: &mut Page) -> Result<()>
         let Some(symbol) = char.unicode_char() else {
             continue;
         };
+        // LilyPond's music font names no characters; its dots are recognised by their shape.
+        if symbol.is_control()
+            && !char.is_generated().unwrap_or(false)
+            && let Ok(b) = char.tight_bounds()
+        {
+            let point = |x: PdfPoints, y: PdfPoints| (f64::from(x.value), f64::from(y.value));
+            let (x0, x1, top, bottom) =
+                place.bounds([point(b.left(), b.bottom()), point(b.right(), b.top())]);
+            let (w, h) = (x1 - x0, bottom - top);
+            if w > 0. && (w - h).abs() <= 0.1 * w {
+                result.curves.push(Segment {
+                    x0,
+                    x1,
+                    top,
+                    bottom,
+                    rising: None,
+                    curved: true,
+                });
+            }
+        }
         if symbol.is_whitespace() || symbol.is_control() || char.is_generated().unwrap_or(false) {
             continue;
         }
@@ -294,7 +318,9 @@ fn read_chars(page: &PdfPage, place: Placement, result: &mut Page) -> Result<()>
             (x0, x1) = (centre - half, centre + half);
         }
         let lower = result.fonts[font].to_lowercase();
+        let baseline = Some(place.point(ox, oy).1);
         result.chars.push(Char {
+            baseline,
             text: normalize(symbol),
             x0,
             x1,
@@ -311,7 +337,10 @@ fn read_chars(page: &PdfPage, place: Placement, result: &mut Page) -> Result<()>
 /// Typographic dashes some PDF producers put in place of hyphens.
 fn normalize(c: char) -> char {
     match c {
+        '×' => 'x',
         '‐' | '‑' | '‒' | '–' | '—' | '―' | '−' | '─' | '\u{2}' => '-',
+        // Circled string numbers of music fonts.
+        '\u{e834}'..='\u{e83a}' => char::from_u32('①' as u32 + c as u32 - 0xe834).unwrap_or(c),
         c => c,
     }
 }
@@ -386,6 +415,7 @@ fn add_path(points: &[(f64, f64)], curved: bool, closed: bool, page: &mut Page) 
         top: f64::MAX,
         bottom: f64::MIN,
         rising: None,
+        curved,
     };
     for (x, y) in &points {
         segment.x0 = segment.x0.min(*x);
@@ -405,7 +435,7 @@ fn add_path(points: &[(f64, f64)], curved: bool, closed: bool, page: &mut Page) 
         return;
     }
     let straight =
-        |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-3 || (a.1 - b.1).abs() < 1e-3;
+        |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 0.01 || (a.1 - b.1).abs() < 0.01;
     let rectangle = !curved
         && points.len() == 4
         && closed

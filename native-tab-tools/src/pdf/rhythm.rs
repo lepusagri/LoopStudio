@@ -258,6 +258,7 @@ fn notated_items(
     cols: &[&Column],
     marks: &[&RhythmMark],
     units: u32,
+    end: f64,
     tolerance: f64,
 ) -> Option<Vec<Item>> {
     let stems: Vec<_> = marks.iter().filter(|m| !m.is_rest).collect();
@@ -302,11 +303,43 @@ fn notated_items(
             },
         ));
     }
-    if entries.iter().map(|e| e.1.thirds()).sum::<u32>() != 3 * units {
+    entries.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let filled: u32 = entries.iter().map(|e| e.1.thirds()).sum();
+    if filled < 3 * units {
+        lengthen_halves(&mut entries, 3 * units - filled, end)?;
+    } else if filled > 3 * units {
         return None;
     }
-    entries.sort_by(|a, b| a.0.total_cmp(&b.0));
     Some(entries.into_iter().map(|e| e.1).collect())
+}
+/// Some editors draw half notes like quarter notes. Where a bar lacks exactly that length, the
+/// quarter notes with clearly the most room after them are half notes.
+fn lengthen_halves(entries: &mut [(f64, Item)], missing: u32, end: f64) -> Option<()> {
+    const QUARTER: u32 = 8;
+    let count = (missing / (3 * QUARTER)) as usize;
+    let room = |i: usize| entries.get(i + 1).map_or(end, |e| e.0) - entries[i].0;
+    let mut quarters: Vec<(usize, f64)> = (0..entries.len())
+        .filter(|i| {
+            let item = &entries[*i].1;
+            let sounds = !matches!(&item.content, Content::Notes(notes) if notes.is_empty());
+            item.units == QUARTER && !item.triplet && sounds
+        })
+        .map(|i| (i, room(i)))
+        .collect();
+    if missing % (3 * QUARTER) != 0 || count > quarters.len() {
+        return None;
+    }
+    quarters.sort_by(|a, b| b.1.total_cmp(&a.1));
+    if quarters
+        .get(count)
+        .is_some_and(|next| quarters[count - 1].1 < 1.2 * next.1)
+    {
+        return None;
+    }
+    for (i, _) in &quarters[..count] {
+        entries[*i].1.units = 2 * QUARTER;
+    }
+    Some(())
 }
 
 /// Bars an empty bar stands for when "xN" is printed over it, else 1.
@@ -342,7 +375,19 @@ impl Line<'_> {
             .iter()
             .filter(|c| (start..end).contains(&c.x))
             .collect();
+        let marks: Vec<_> = system
+            .rhythm
+            .iter()
+            .filter(|m| (start..end).contains(&m.x))
+            .collect();
         if cols.is_empty() {
+            // Only tied notes, printed in the notation but not in the tab.
+            if marks.iter().any(|m| !m.is_rest)
+                && let Some(items) = notated_items(&[], &marks, units, end, unit)
+            {
+                stats.notated += 1;
+                return sequence(items, units);
+            }
             if system.tied_bars.iter().any(|x| (start - x).abs() <= unit) {
                 return sequence(
                     vec![Item::new(Content::TiePrevious { vibrato: false }, units)],
@@ -358,13 +403,8 @@ impl Line<'_> {
             };
             return (0..span).map(|_| rest_bar(units)).collect();
         }
-        let marks: Vec<_> = system
-            .rhythm
-            .iter()
-            .filter(|m| (start..end).contains(&m.x))
-            .collect();
         let notated = if !system.rhythm.is_empty() {
-            notated_items(&cols, &marks, units, 0.6 * unit)
+            notated_items(&cols, &marks, units, end, 0.6 * unit)
         } else if self.track_has_rhythm && cols.len() == 1 {
             // The part prints rhythm, but this line has no stems: a lone note is a whole note.
             Some(vec![Item::new(cols[0].notes(), units)])

@@ -75,9 +75,10 @@ pub fn time_digit(c: char) -> Option<u32> {
 pub fn number_of(row: &[&Char]) -> Option<u8> {
     let mut row = row.to_vec();
     row.sort_by(|a, b| a.x0.total_cmp(&b.x0));
-    let value = row
-        .iter()
-        .try_fold(0u32, |n, c| Some(n.checked_mul(10)? + time_digit(c.text)?))?;
+    let value = row.iter().try_fold(0u32, |n, c| {
+        let digit = time_digit(c.text).or_else(|| c.text.to_digit(10))?;
+        Some(n.checked_mul(10)? + digit)
+    })?;
     u8::try_from(value).ok()
 }
 
@@ -233,7 +234,9 @@ fn visual_title(page: &Page, lines: &[TextLine]) -> (Option<String>, Option<Stri
     let Some(largest) = max(candidates.iter().map(|(l, _)| l.height())) else {
         return (None, None);
     };
-    if largest < 1.3 * median(lines.iter().map(|(l, _)| l.height())) {
+    // Lines of music glyphs are tall without being text.
+    let words = lines.iter().filter(|(_, text)| !text.chars().any(is_music));
+    if largest < 1.3 * median(words.map(|(l, _)| l.height())) {
         return (None, None); // one size of text: nothing marks the title
     }
     let Some((title, title_text)) = candidates.iter().find(|(l, _)| l.height() == largest) else {
