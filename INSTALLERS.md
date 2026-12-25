@@ -13,9 +13,9 @@ MuScriptor-Modelle sind in beiden Varianten ein separater, optionaler Download. 
 
 ## Installation
 
-Windows: die jeweilige `Setup.exe` starten. Die Installation erfolgt für den aktuellen Benutzer. Wer über eine Version bis 0.9.7 installiert, wird deren mitgelieferte Python-Laufzeit dabei los.
+Windows: die jeweilige `Setup.exe` starten. Die Installation erfolgt für den aktuellen Benutzer. Wer über eine Version bis 0.9.8 installiert, wird deren mitgelieferte Python-Laufzeit dabei los.
 
-Linux: Das Debian-Paket richtet die Anwendung samt Desktop-Eintrag ein. Auf Ubuntu 24.04 beispielsweise `sudo apt install ./LoopStudio-0.9.7-Linux-x64-Light.deb` verwenden. Alternativ das AppImage ausführbar machen und starten (`chmod +x LoopStudio*.AppImage`). AppImages benötigen FUSE 2 oder können mit `--appimage-extract-and-run` gestartet werden. Die Pakete werden auf Ubuntu 24.04 gebaut; ältere Distributionen sind nicht zugesichert.
+Linux: Das Debian-Paket richtet die Anwendung samt Desktop-Eintrag ein. Auf Ubuntu 24.04 beispielsweise `sudo apt install ./LoopStudio-0.9.8-Linux-x64-Light.deb` verwenden. Alternativ das AppImage ausführbar machen und starten (`chmod +x LoopStudio*.AppImage`). AppImages benötigen FUSE 2 oder können mit `--appimage-extract-and-run` gestartet werden. Die Pakete werden auf Ubuntu 24.04 gebaut; ältere Distributionen sind nicht zugesichert.
 
 AppImage und DEB enthalten dieselben Programme, Bibliotheken, FFmpeg und Modelle. Das DEB nimmt nur die Bibliotheken für Oberfläche, Audio und OpenCL aus Ubuntu-Paketen; `apt` installiert sie automatisch. Für die Erstinstallation müssen sie über Internet, einen lokalen Paketspiegel oder einen Paketcache verfügbar sein. In einem Paket-Installationsskript wird nichts heruntergeladen.
 

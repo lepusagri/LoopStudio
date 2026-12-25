@@ -1,7 +1,7 @@
 {
   "productName": "LoopStudio",
   "identifier": "local.loopstudio.ios",
-  "version": "0.9.7",
+  "version": "0.9.8",
   "bundle": {
     "active": false,
     "iOS": {
