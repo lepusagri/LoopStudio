@@ -81,7 +81,8 @@ npm ci
 ```
 
 Zum Entwickeln: `.\scripts\dev.ps1` (setzt die Laufzeitpfade, richtet ASIO ein und startet
-`tauri dev`; `-NoAsio` ohne ASIO, `-Install` führt vorher `npm ci` aus).
+`tauri dev`, der Rust-Code voll optimiert; `-Fast` baut schneller, aber ohne volle Optimierung,
+`-NoAsio` ohne ASIO, `-Install` führt vorher `npm ci` aus).
 
 Laufzeitordner neben der EXE, alternativ über Umgebungsvariablen:
 

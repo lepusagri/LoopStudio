@@ -67,11 +67,13 @@ Im Arbeitsordner (ohne eigene `node_modules` über die des Hauptordners, `../../
 
 ```powershell
 cd C:\Repositories\LoopStudio\.wt\<name>
-.\scripts\dev.ps1            # -Install für npm ci, -NoAsio ohne ASIO
+.\scripts\dev.ps1            # -Install für npm ci, -NoAsio ohne ASIO, -Fast ohne volle Optimierung
 ```
 
 `scripts\dev.ps1` setzt `LOOPSTUDIO_RUNTIME` und `LOOPSTUDIO_TOOLS_RUNTIME` auf die Laufzeiten im
-Hauptordner, richtet ASIO ein und startet `npm.cmd run tauri dev -- --features asio`.
+Hauptordner, richtet ASIO ein und startet `npm.cmd run tauri dev -- --features asio`. Der Rust-Code
+wird dabei mit opt-level 3 gebaut (über `CARGO_PROFILE_DEV_*`), damit sich Ton und Last beurteilen
+lassen; `-Fast` baut wie früher mit opt-level 1.
 Auf dem PC wird immer mit ASIO gebaut (Rust-Feature `asio`): auch `build-local.ps1`,
 `build-windows-installer.ps1` und der Windows-Teil von `installers.yml`; abschalten mit `-NoAsio`.
 Voraussetzung einmalig: `winget install LLVM.LLVM`. `scripts\setup-asio.ps1` lädt das ASIO-SDK
