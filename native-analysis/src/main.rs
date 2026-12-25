@@ -278,7 +278,11 @@ fn run(args: Args) -> Result<()> {
     );
     fs::create_dir_all(&args.output)?;
     let ffmpeg = tools::find_ffmpeg(&args.home)?;
-    let device = args.device.resolve(&args.home);
+    let openvino_library = args
+        .home
+        .join("runtime/openvino-2026.4.1")
+        .join(crate::platform_paths::library("openvino_c"));
+    let device = args.device.resolve(&openvino_library);
     let config = inference::Config {
         device,
         gpu_id: 0,
@@ -286,10 +290,7 @@ fn run(args: Args) -> Result<()> {
         threads: 4,
         cache: args.home.join(".cache/openvino"),
         profiles: None,
-        openvino_library: args
-            .home
-            .join("runtime/openvino-2026.4.1")
-            .join(crate::platform_paths::library("openvino_c")),
+        openvino_library,
     };
     let detects = !matches!(args.instruments, InstrumentSelection::None);
     if detects && args.transcriber.variant().is_some() {
