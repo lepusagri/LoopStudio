@@ -91,7 +91,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: .runtime-downloads/installer
-          key: downloads-macos-${{ matrix.arch }}-${{ hashFiles('scripts/prepare-installer.py', 'scripts/prepare-macos.py', 'scripts/install-models.py') }}
+          key: downloads-macos-${{ matrix.arch }}-${{ hashFiles('scripts/prepare-installer.py', 'scripts/prepare-macos.py') }}
           restore-keys: downloads-macos-${{ matrix.arch }}-
       - name: Stage runtime and models
         run: python scripts/prepare-macos.py --models

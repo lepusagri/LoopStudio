@@ -14,7 +14,7 @@ param(
     [ValidateSet('Both', 'Light', 'Offline')][string]$Variant = 'Both',
     # npm ci auslassen (node_modules sind aktuell).
     [switch]$SkipNpm,
-    # Analyse- und Tab-Programme nicht neu bauen (native-analysis, native-tab-tools unveraendert).
+    # Hilfsprogramme nicht neu bauen (native-analysis, native-tab-tools, native-omr, native-jam unveraendert).
     [switch]$SkipNative,
     # Ohne ASIO bauen (sonst immer mit ASIO; braucht LLVM, das ASIO-SDK wird einmal geladen).
     [switch]$NoAsio
@@ -41,16 +41,18 @@ try {
     $version = (Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
     $python = if (Get-Command python -ErrorAction SilentlyContinue) { 'python' } else { 'py' }
 
-    $features = 'python-tab-tools'
+    # npm.cmd instead of npm below: the PowerShell shim (npm.ps1) swallows the first "--".
+    $features = @()
     if (-not $NoAsio) {
         . (Join-Path $root 'scripts/setup-asio.ps1')
-        $features += ',asio'
+        $features = @('--features', 'asio')
     }
 
     if (-not $SkipNpm) { Invoke-Step 'npm ci' { npm.cmd ci } }
     if (-not $SkipNative) {
         Invoke-Step 'Analyseprogramm bauen' { cargo build --manifest-path native-analysis/Cargo.toml --release --locked }
         Invoke-Step 'Tab-Werkzeuge bauen' { cargo build --manifest-path native-tab-tools/Cargo.toml --release --locked }
+        Invoke-Step 'Notenerkennung bauen' { cargo build --manifest-path native-omr/Cargo.toml --release --locked }
         Invoke-Step 'Jam-Plugin bauen' { cargo build --manifest-path native-jam/Cargo.toml --release --locked }
     }
 
@@ -67,9 +69,8 @@ try {
         }
         # Both variants produce the same file name; start from an empty bundle folder.
         if (Test-Path $bundle) { Remove-Item (Join-Path $bundle '*.exe') -ErrorAction SilentlyContinue }
-        # npm.cmd instead of npm: the PowerShell shim (npm.ps1) swallows the first "--".
         Invoke-Step "Setup bauen ($name)" {
-            npm.cmd run tauri build -- --config ".installer/tauri-$flavor.json" --features $features -- --locked
+            npm.cmd run tauri build -- --config ".installer/tauri-$flavor.json" @features -- --locked
         }
         $setup = Get-ChildItem (Join-Path $bundle '*.exe') -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $setup) { throw "Kein Setup in $bundle gefunden." }

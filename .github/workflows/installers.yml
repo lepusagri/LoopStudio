@@ -13,7 +13,7 @@ on:
         type: boolean
         default: true
       linux:
-        description: Linux x64 (AppImage, DEB, RPM)
+        description: Linux x64 (AppImage, DEB)
         type: boolean
         default: false
       linux_arm64:
@@ -71,6 +71,7 @@ jobs:
             src-tauri
             native-analysis -> ../src-tauri/target
             native-tab-tools -> ../src-tauri/target
+            native-omr -> ../src-tauri/target
             native-jam -> ../src-tauri/target
       - run: npm ci
       - name: Set up ASIO (SDK and LLVM for the native audio engine)
@@ -84,32 +85,33 @@ jobs:
         run: |
           cargo build --manifest-path native-analysis/Cargo.toml --release --locked
           cargo build --manifest-path native-tab-tools/Cargo.toml --release --locked
+          cargo build --manifest-path native-omr/Cargo.toml --release --locked
           cargo build --manifest-path native-jam/Cargo.toml --release --locked
-      # Downloads (Python, ONNX Runtime, FFmpeg, models) by SHA-256, so a build still works while
+      # Downloads (ONNX Runtime, OpenVINO, FFmpeg, models) by SHA-256, so a build still works while
       # a mirror is down. The files are checked against their pinned checksums on every use.
       - uses: actions/cache@v5
         with:
           path: .runtime-downloads/installer
-          key: downloads-windows-${{ hashFiles('scripts/prepare-installer.py', 'scripts/install-models.py') }}
+          key: downloads-windows-${{ hashFiles('scripts/prepare-installer.py') }}
           restore-keys: downloads-windows-
-      - name: Stage light runtime and test original OCR
+      - name: Stage light runtime and test the programs
         run: python scripts/prepare-installer.py
       - name: Build light Setup.exe
         run: |
-          npm run tauri build -- --verbose --config .installer/tauri-light.json --features python-tab-tools,asio -- --locked
+          npm run tauri build -- --verbose --config .installer/tauri-light.json --features asio -- --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory -Force installers/light | Out-Null
           $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
           Copy-Item $setup.FullName "installers/light/LoopStudio-$version-Windows-x64-Light-Setup.exe"
           Remove-Item src-tauri/target/release/bundle/nsis/*.exe
-      - name: Add standard models
+      - name: Add standard models and test the programs
         if: ${{ inputs.windows_offline }}
         run: python scripts/prepare-installer.py --models
       - name: Build offline Setup.exe
         if: ${{ inputs.windows_offline }}
         run: |
-          npm run tauri build -- --verbose --config .installer/tauri-offline.json --features python-tab-tools,asio -- --locked
+          npm run tauri build -- --verbose --config .installer/tauri-offline.json --features asio -- --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory -Force installers/offline | Out-Null
@@ -159,72 +161,59 @@ jobs:
             src-tauri
             native-analysis -> ../src-tauri/target
             native-tab-tools -> ../src-tauri/target
+            native-omr -> ../src-tauri/target
             native-jam -> ../src-tauri/target
       - name: Linux prerequisites
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libgl1 libfuse2t64 libasound2t64 libasound2-dev ocl-icd-libopencl1
       - run: npm ci
-      - name: Debian managed runtime dependencies
-        run: |
-          sudo apt-get install -y --no-install-recommends python3-numpy python3-pil python3-opencv python3-yaml python3-shapely python3-pyclipper python3-packaging python3-networkx python3-jinja2 python3-filelock python3-fsspec python3-requests python3-charset-normalizer python3-tqdm python3-typing-extensions ffmpeg
-          # The runner image ships pip copies in /usr/local (e.g. filelock) that shadow the apt
-          # modules; prepare-debian.py requires every system module from /usr/lib/python3/dist-packages.
-          for module in numpy PIL cv2 yaml shapely pyclipper packaging networkx jinja2 filelock fsspec requests tqdm typing_extensions; do
-            path="$(/usr/bin/python3 -c "import importlib.util as u, sys; s = u.find_spec(sys.argv[1]); print(s.origin if s else '')" "$module")"
-            case "$path" in
-              /usr/local/*)
-                echo "Removing shadowing pip copy of $module: $path"
-                if [ "$(basename "$path")" = "__init__.py" ]; then target="$(dirname "$path")"; else target="$path"; fi
-                sudo rm -rf "$target" "$(dirname "$target")"/${module}-*.dist-info ;;
-            esac
-          done
-      - name: Verify default PDF-to-GP5 backend
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked standard_build_uses_pdf_to_gp5_backend
       - name: Build native workers
         run: |
           cargo build --manifest-path native-analysis/Cargo.toml --release --locked
           cargo build --manifest-path native-tab-tools/Cargo.toml --release --locked
+          cargo build --manifest-path native-omr/Cargo.toml --release --locked
           cargo build --manifest-path native-jam/Cargo.toml --release --locked
-      - name: Stage light runtime and test original OCR
+      - name: Stage light runtime and test the programs
         run: python scripts/prepare-installer.py
-      - name: Build portable light AppImage
+      - name: Build light AppImage and DEB
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           export LD_LIBRARY_PATH="$(find "$PWD/.installer/resources" -type f -name '*.so*' -printf '%h\n' | sort -u | paste -sd:):${LD_LIBRARY_PATH:-}"
-          npm run tauri build -- --verbose --bundles appimage --config .installer/tauri-light.json --features python-tab-tools -- --locked
+          npm run tauri build -- --verbose --config .installer/tauri-light.json -- --locked
           mkdir -p installers/light
-          cp src-tauri/target/release/bundle/appimage/*.AppImage installers/light/
-      - name: Build light DEB with apt dependencies
-        run: |
-          python scripts/prepare-debian.py
-          npm run tauri build -- --config .installer/debian/tauri-deb-light.json --features python-tab-tools -- --locked
-          cp src-tauri/target/release/bundle/deb/*.deb installers/light/
+          cp src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb installers/light/
       - name: Verify installed light DEB
         run: |
-          sudo apt-get install -y ./installers/light/*.deb
-          /usr/lib/LoopStudio/LoopStudio-tools-runtime/bin/python3 tooling/tab_worker.py --engine pdf --source native-tab-tools/tests/fixtures/tab.png --runtime /usr/lib/LoopStudio/LoopStudio-tools-runtime --output .installer/debian/installed-light-smoke
-      - name: Add standard models
+          sudo apt-get install -y --reinstall ./installers/light/*.deb
+          home=/usr/lib/LoopStudio
+          if find "$home" -iname 'python*' -o -name '*.py' | grep . || dpkg-deb -f installers/light/*.deb Depends | grep -i python; then
+            echo "::error::The package still contains or needs Python"; exit 1
+          fi
+          "$home/LoopStudio-tools-runtime/loopstudio-tab-tools" --engine pdf --source native-tab-tools/tests/fixtures/tab.png --runtime "$home/LoopStudio-tools-runtime" --output .installer/installed-light
+          test -s .installer/installed-light/result.gp5
+      - name: Add standard models and test the programs
         run: python scripts/prepare-installer.py --models
-      - name: Build portable offline AppImage
+      - name: Build offline AppImage and DEB
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           export LD_LIBRARY_PATH="$(find "$PWD/.installer/resources" -type f -name '*.so*' -printf '%h\n' | sort -u | paste -sd:):${LD_LIBRARY_PATH:-}"
-          npm run tauri build -- --verbose --bundles appimage --config .installer/tauri-offline.json --features python-tab-tools -- --locked
+          npm run tauri build -- --verbose --config .installer/tauri-offline.json -- --locked
           mkdir -p installers/offline
-          cp src-tauri/target/release/bundle/appimage/*.AppImage installers/offline/
-      - name: Build offline DEB with apt dependencies
-        run: |
-          python scripts/prepare-debian.py --models
-          npm run tauri build -- --config .installer/debian/tauri-deb-offline.json --features python-tab-tools -- --locked
-          cp src-tauri/target/release/bundle/deb/*.deb installers/offline/
-      - name: Verify installed offline DEB and models
+          cp src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb installers/offline/
+      - name: Verify installed offline DEB
         run: |
           sudo apt-get install -y --reinstall ./installers/offline/*.deb
-          /usr/lib/LoopStudio/LoopStudio-tools-runtime/bin/python3 -c "import torch, torchvision, timm, rapidocr_onnxruntime, pdfplumber, guitarpro; print('Installed OCR/OMR imports verified')"
-          test -f /usr/lib/LoopStudio/LoopStudio-runtime/models/htdemucs_6s.onnx
-          test -f /usr/lib/LoopStudio/LoopStudio-tools-runtime/omr/model/best.pt
-          cp .installer/debian/report-*.json installers/
+          home=/usr/lib/LoopStudio
+          if find "$home" -iname 'python*' -o -name '*.py' | grep . || dpkg-deb -f installers/offline/*.deb Depends | grep -i python; then
+            echo "::error::The package still contains or needs Python"; exit 1
+          fi
+          "$home/LoopStudio-tools-runtime/loopstudio-tab-tools" --engine pdf --source native-tab-tools/tests/fixtures/tab.png --runtime "$home/LoopStudio-tools-runtime" --output .installer/installed-offline
+          test -s .installer/installed-offline/result.gp5
+          test -f "$home/LoopStudio-runtime/models/htdemucs_6s.onnx"
+          "$home/LoopStudio-omr-runtime/loopstudio-omr" transcribe native-omr/tests/fixtures/synth.pdf --out .installer/installed-notes.musicxml \
+            --models "$home/LoopStudio-omr-runtime/models" --onnxruntime "$home/LoopStudio-omr-runtime/runtime/libonnxruntime.so" --pdfium "$home/LoopStudio-omr-runtime/runtime/libpdfium.so"
+          test -s .installer/installed-notes.musicxml
       - name: Package checksums
         run: find installers -type f ! -name SHA256SUMS.txt -exec sha256sum '{}' \; > installers/SHA256SUMS.txt
       - uses: actions/upload-artifact@v6

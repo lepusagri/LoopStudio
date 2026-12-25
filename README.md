@@ -64,7 +64,7 @@ GitHub-Release) oder lokal:
 | Linux DEB / AppImage | GitHub Actions, siehe [INSTALLERS.md](INSTALLERS.md) |
 
 **Light** lädt die großen Analysemodelle bei Bedarf nach (Globale Einstellungen → Modelle und
-Erkennung → Standardmodelle einrichten, etwa 450 MB). **Offline** enthält sie bereits. Details:
+Erkennung → Standardmodelle einrichten). **Offline** enthält sie bereits. Details:
 [INSTALLERS.md](INSTALLERS.md), Android: [ANDROID.md](ANDROID.md).
 
 ## Aus dem Quellcode starten (Windows)

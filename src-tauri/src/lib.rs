@@ -31,7 +31,7 @@ mod lyrics_align;
 mod midi;
 mod native_audio;
 mod notes_ocr;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(not(target_os = "ios"), test))]
 mod notes_ocr_mobile;
 #[path = "../../shared/platform_paths.rs"]
 mod platform_paths;
@@ -529,7 +529,7 @@ pub fn run() {
             jellyfin::jellyfin_cache_size,
             jellyfin::jellyfin_clear_cache,
             notes_ocr::notes_ocr_status,
-            #[cfg(target_os = "android")]
+            #[cfg(not(target_os = "ios"))]
             notes_ocr::install_notes_ocr_models,
             notes_ocr::run_notes_ocr,
             notes_ocr::cancel_notes_ocr,

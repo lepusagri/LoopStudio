@@ -163,6 +163,7 @@ pub fn ascii_pdf(
     title: &str,
     bpm: u16,
     meter: Option<(u8, u8)>,
+    strings: Option<u8>,
 ) -> Result<Option<crate::score::Score>> {
     let pdfium = pdfium(runtime)?;
     let document = pdfium.load_pdf_from_file(path, None)?;
@@ -171,21 +172,15 @@ pub fn ascii_pdf(
         "{}",
         crate::trf!("At most 15 PDF pages.", "Maximal 15 PDF-Seiten.")
     );
-    let mut score = None;
+    // Every page must hold text tablature; otherwise the pages are read as images.
+    let mut blocks = vec![];
     for page in document.pages().iter() {
-        let text = page.text()?.all();
-        let Some(mut part) = crate::ascii::parse(&text, title, bpm, meter)? else {
+        let found = crate::ascii::blocks(&page.text()?.all());
+        if found.is_empty() {
             return Ok(None);
-        };
-        if let Some(score) = score.as_mut() {
-            let score: &mut crate::score::Score = score;
-            score.bars.append(&mut part.bars);
-        } else {
-            score = Some(part);
         }
+        blocks.extend(found);
     }
-    if let Some(score) = &score {
-        score.validate()?;
-    }
+    let score = crate::ascii::build(&blocks, title, bpm, meter, strings)?;
     Ok(score)
 }

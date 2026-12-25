@@ -62,19 +62,35 @@ fn lines(image: &GrayImage) -> Vec<Line> {
     result.retain(|l| l.bottom - l.top <= 4);
     result
 }
-fn systems(image: &GrayImage) -> Vec<[Line; 6]> {
+/// Groups of evenly spaced lines (at least four). Five-line music staves are found as well; which
+/// line count is the tablature is decided later for the whole job (`score::choose_strings`).
+fn systems(image: &GrayImage) -> Vec<Vec<Line>> {
     let candidates = lines(image);
     let mut result = vec![];
     let mut i = 0;
-    while i + 5 < candidates.len() {
-        let group = &candidates[i..i + 6];
-        let spacing = (group[5].y - group[0].y) as f64 / 5.;
-        if spacing >= 5.
-            && (1..6)
+    while i + 1 < candidates.len() {
+        let first = (candidates[i + 1].y - candidates[i].y) as f64;
+        let mut end = i + 1;
+        if first >= 5. {
+            // Extend while the gaps stay close to the running mean spacing.
+            while end + 1 < candidates.len() {
+                let spacing = (candidates[end].y - candidates[i].y) as f64 / (end - i) as f64;
+                let gap = (candidates[end + 1].y - candidates[end].y) as f64;
+                if (gap - spacing).abs() > spacing * 0.22 {
+                    break;
+                }
+                end += 1;
+            }
+        }
+        let group = &candidates[i..=end];
+        let spacing = (group[group.len() - 1].y - group[0].y) as f64 / (group.len() - 1) as f64;
+        if group.len() >= 4
+            && spacing >= 5.
+            && (1..group.len())
                 .all(|j| ((group[j].y - group[j - 1].y) as f64 - spacing).abs() <= spacing * 0.22)
         {
-            result.push(std::array::from_fn(|j| group[j].clone()));
-            i += 6;
+            result.push(group.to_vec());
+            i = end + 1;
         } else {
             i += 1;
         }
@@ -177,10 +193,11 @@ struct Event {
     notes: Vec<Note>,
 }
 /// Stem below the last string near `x`: (column, lower end).
-fn stem_below(image: &GrayImage, x: f64, staff: &[Line; 6], spacing: f64) -> Option<(u32, u32)> {
+fn stem_below(image: &GrayImage, x: f64, staff: &[Line], spacing: f64) -> Option<(u32, u32)> {
     let (w, h) = image.dimensions();
-    let y0 = staff[5].bottom + 3;
-    let y1 = (staff[5].y as f64 + 0.8 * spacing) as u32;
+    let last = &staff[staff.len() - 1];
+    let y0 = last.bottom + 3;
+    let y1 = (last.y as f64 + 0.8 * spacing) as u32;
     if w < 3 || y1 >= h || y1 <= y0 {
         return None;
     }
@@ -273,7 +290,7 @@ fn note_value(quarters: f64) -> Option<(u8, bool)> {
 /// rests and share the rest of the bar. Returns None unless the bar adds up exactly.
 fn drawn_rhythm(
     image: &GrayImage,
-    staff: &[Line; 6],
+    staff: &[Line],
     spacing: f64,
     events: &[Event],
     n: u8,
@@ -355,23 +372,42 @@ pub fn recognize(
     title: &str,
     bpm: u16,
     meter: Option<(u8, u8)>,
+    strings: Option<u8>,
     mut progress: impl FnMut(u32),
 ) -> Result<Score> {
     let mut score = Score::new(title, bpm)?;
     let (n, d) = meter.unwrap_or((4, 4));
     crate::score::validate_meter(n, d)?;
+    // Find all systems first: the string count is chosen once for the whole job.
+    let pages: Vec<_> = images
+        .iter()
+        .map(|image| {
+            let gray = image.to_luma8();
+            let found = systems(&gray);
+            (gray, found)
+        })
+        .collect();
+    let counts: Vec<_> = pages
+        .iter()
+        .flat_map(|(_, s)| s.iter().map(Vec::len))
+        .collect();
+    let (chosen, ignored) = crate::score::choose_strings(&counts, strings)?;
+    score.strings = chosen;
+    score
+        .warnings
+        .extend(crate::score::ignored_warning(chosen, ignored));
     let mut rejected = 0;
     let (mut drawn, mut estimated) = (0, 0);
-    for (page, image) in images.iter().enumerate() {
-        let gray = image.to_luma8();
-        for staff in systems(&gray) {
-            let spacing = (staff[5].y - staff[0].y) as f64 / 5.;
+    for (page, (gray, found)) in pages.iter().enumerate() {
+        for staff in found.iter().filter(|s| s.len() == chosen as usize) {
+            let last = staff.len() - 1;
+            let spacing = (staff[last].y - staff[0].y) as f64 / last as f64;
             let left = staff.iter().map(|l| l.left).max().unwrap();
             let right = staff.iter().map(|l| l.right).min().unwrap();
             let vertical: Vec<_> = (left..=right)
                 .filter(|&x| {
-                    let total = staff[5].y - staff[0].y + 1;
-                    let dark = (staff[0].y..=staff[5].y)
+                    let total = staff[last].y - staff[0].y + 1;
+                    let dark = (staff[0].y..=staff[last].y)
                         .filter(|&y| gray.get_pixel(x, y)[0] < 180)
                         .count();
                     dark as f64 / total as f64 > 0.85
@@ -395,7 +431,7 @@ pub fn recognize(
                 let occupied: Vec<_> = (left + 2..right.saturating_sub(2))
                     .filter(|&x| {
                         !bars.iter().any(|&b| x.abs_diff(b) <= 2)
-                            && strong_column(&gray, x, line, top, bottom)
+                            && strong_column(gray, x, line, top, bottom)
                     })
                     .collect();
                 for (a, b) in clusters(&occupied, (spacing * 0.42).max(2.) as u32) {
@@ -403,7 +439,7 @@ pub fn recognize(
                         continue;
                     }
                     // Stems drawn through empty strings look like a "1" but are longer than any digit.
-                    if is_stem(&gray, a, b, line, spacing) {
+                    if is_stem(gray, a, b, line, spacing) {
                         continue;
                     }
                     let pad = (spacing * 0.28).max(3.) as u32;
@@ -436,7 +472,7 @@ pub fn recognize(
                     .filter(|_| confidence >= 0.5);
                     // Rest marks have a tall stroke; thin flat pieces (tie arcs) are ignored.
                     let tall = (a..=b)
-                        .map(|x| longest_run(&gray, x, top, bottom))
+                        .map(|x| longest_run(gray, x, top, bottom))
                         .max()
                         .unwrap_or(0) as f64
                         >= spacing * 0.4;
@@ -484,7 +520,7 @@ pub fn recognize(
                     event.strings.push(symbol.string);
                     event.notes.extend(symbol.note);
                 }
-                let beats = match drawn_rhythm(&gray, &staff, spacing, &events, n, d) {
+                let beats = match drawn_rhythm(gray, staff, spacing, &events, n, d) {
                     Some(beats) => {
                         drawn += 1;
                         beats
@@ -523,7 +559,7 @@ pub fn recognize(
                 );
             }
         }
-        progress(15 + ((page + 1) * 70 / images.len()) as u32);
+        progress(15 + ((page + 1) * 70 / pages.len()) as u32);
     }
     if estimated > 0 {
         score.warnings.push(crate::tr!("Native OCR: note values were estimated evenly within the recognised bars. Rests, drawn rhythm symbols, playing techniques and repeats must be checked against the original and added in the editor if needed.", "Native OCR: Notenwerte wurden gleichmäßig innerhalb der erkannten Takte geschätzt. Pausen, gezeichnete Rhythmuszeichen, Spieltechniken und Wiederholungen müssen gegen die Vorlage geprüft und bei Bedarf im Editor ergänzt werden.").into());
@@ -534,7 +570,7 @@ pub fn recognize(
     if rejected > 0 {
         score.warnings.push(crate::trf!("{rejected} image symbols could not be read reliably as fret numbers and were left out.", "{rejected} Bildzeichen konnten nicht sicher als Bundzahl gelesen werden und wurden ausgelassen."));
     }
-    score.validate().map_err(|_|anyhow::anyhow!(crate::tr!("No sufficiently reliable tablature recognised. Please crop all six lines including the numbers and a little free margin.", "Keine ausreichend sichere Tabulatur erkannt. Bitte die vollständigen sechs Linien einschließlich Zahlen und etwas freien Randes ausschneiden.")))?;
+    score.validate().map_err(|_|anyhow::anyhow!(crate::tr!("No sufficiently reliable tablature recognised. Please crop all string lines including the numbers and a little free margin.", "Keine ausreichend sichere Tabulatur erkannt. Bitte alle Saitenlinien einschließlich Zahlen und etwas freien Randes ausschneiden.")))?;
     Ok(score)
 }
 
@@ -556,6 +592,42 @@ mod tests {
                 image.put_pixel(x, 230 + string * 10, Luma([0]));
             }
         }
-        assert_eq!(systems(&image).len(), 2);
+        let found = systems(&image);
+        assert_eq!(
+            found.iter().map(Vec::len).collect::<Vec<_>>(),
+            vec![6, 6, 5]
+        );
+        assert_eq!(
+            crate::score::choose_strings(&[6, 6, 5], Some(6)).unwrap(),
+            (6, 1)
+        );
+    }
+    fn staff(image: &mut GrayImage, top: u32, lines: u32, gap: u32) {
+        for string in 0..lines {
+            for x in 30..570 {
+                image.put_pixel(x, top + string * gap, Luma([0]));
+            }
+        }
+    }
+    #[test]
+    fn finds_bass_and_seven_string_systems() {
+        let mut image = GrayImage::from_pixel(600, 420, Luma([255]));
+        staff(&mut image, 20, 4, 14);
+        staff(&mut image, 120, 5, 12);
+        staff(&mut image, 230, 7, 11);
+        let found = systems(&image);
+        assert_eq!(
+            found.iter().map(Vec::len).collect::<Vec<_>>(),
+            vec![4, 5, 7]
+        );
+    }
+    #[test]
+    fn staff_directly_above_tab_stays_separate() {
+        // A five-line staff (gap 10) followed by a six-line tab (gap 13) with a 30-pixel gap.
+        let mut image = GrayImage::from_pixel(600, 200, Luma([255]));
+        staff(&mut image, 20, 5, 10);
+        staff(&mut image, 90, 6, 13);
+        let found = systems(&image);
+        assert_eq!(found.iter().map(Vec::len).collect::<Vec<_>>(), vec![5, 6]);
     }
 }

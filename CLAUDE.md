@@ -132,7 +132,8 @@ installers“ hat ein Häkchen pro Plattform (standardmäßig nur Windows); Andr
 eigene Workflows (`android.yml`, `ios-device.yml`), der Mac ebenfalls (`macos.yml`, DMG für
 Apple Silicon und Intel, siehe `MACOS.md`). Das gilt auch für BandSession.
 `scripts/prepare-installer.py` versucht Downloads bei Netzfehlern und 5xx bis zu fünfmal und legt
-jede geprüfte Datei nach SHA-256 in `.runtime-downloads/installer/sha256` ab; Windows- und
+jede geprüfte Datei nach SHA-256 in `.runtime-downloads/installer/sha256` ab. Die Installer
+enthalten kein Python (das Skript prüft es); Python läuft nur beim Bauen. Windows- und
 Mac-Builds halten diesen Ordner im Actions-Cache.
 
 ## Regeln im Code

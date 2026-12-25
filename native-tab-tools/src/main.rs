@@ -29,6 +29,9 @@ struct Args {
     numerator: Option<u8>,
     #[arg(long)]
     denominator: Option<u8>,
+    /// Strings of the tablature: 0 = automatic, 4 or 5 = bass, 6 or 7 = guitar.
+    #[arg(long, default_value_t = 0)]
+    strings: u8,
 }
 #[derive(Subcommand)]
 enum Action {
@@ -74,6 +77,10 @@ fn run(args: Args) -> Result<()> {
         loopstudio_tab_tools::trf!("Incomplete time signature.", "Unvollständige Taktart.")
     );
     let meter = args.numerator.zip(args.denominator);
+    let strings = (args.strings != 0).then_some(args.strings);
+    if let Some(s) = strings {
+        score::validate_strings(s)?;
+    }
     if let Some((n, d)) = meter {
         score::validate_meter(n, d)?;
     }
@@ -160,7 +167,7 @@ fn run(args: Args) -> Result<()> {
         report["tokenCount"] = json!(recognized.len());
         (score, report)
     } else if let Some(score) = if bytes.starts_with(b"%PDF-") {
-        document::ascii_pdf(&args.runtime, source, title, args.bpm, meter)?
+        document::ascii_pdf(&args.runtime, source, title, args.bpm, meter, strings)?
     } else {
         None
     } {
@@ -186,7 +193,7 @@ fn run(args: Args) -> Result<()> {
             )
         };
         let score = match loopstudio_tab_tools::raster::recognize(
-            &images, &mut ocr, title, args.bpm, meter, reading,
+            &images, &mut ocr, title, args.bpm, meter, strings, reading,
         ) {
             Ok(score) => score,
             // Tight video crops can cut off the white margin needed to find the string lines.
@@ -200,7 +207,7 @@ fn run(args: Args) -> Result<()> {
                 );
                 let padded = [document::with_margin(&images[0])];
                 loopstudio_tab_tools::raster::recognize(
-                    &padded, &mut ocr, title, args.bpm, meter, reading,
+                    &padded, &mut ocr, title, args.bpm, meter, strings, reading,
                 )
                 .map_err(|_| first)?
             }
@@ -221,6 +228,11 @@ fn run(args: Args) -> Result<()> {
     report["tempoInput"] = json!(args.bpm);
     report["engineRevision"] = json!("rust-0.8.0");
     report["backend"] = json!("native-rust");
+    report["stringCount"] = json!(score.strings);
+    report["stringCountInput"] = match strings {
+        Some(s) => json!(s),
+        None => json!("auto"),
+    };
     fs::write(args.output.join("result.gp5"), &gp5)?;
     fs::write(
         args.output.join("result.json"),

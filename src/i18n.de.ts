@@ -254,8 +254,8 @@ export const de: Record<string, string> = {
   'Fit the loop duration to the score': 'Loopdauer an Partitur anpassen',
   'Follow recording': 'Aufnahme folgen',
   'follows the video': 'folgt dem Video',
-  'For the light installation: download stem separation, tab OMR and fingering (about 450 MB). The offline installation already contains these models. MuScriptor stays separate.':
-    'Für die Light-Installation: Audio-Trennung, Tab-OMR und Griffzuordnung herunterladen (etwa 450 MB). Die Offline-Installation enthält diese Modelle bereits. MuScriptor bleibt separat.',
+  'For the light installation: download the stem separation and fingering models. The offline installation already contains them; tab recognition is included in every installation. MuScriptor stays separate.':
+    'Für die Light-Installation: Modelle für Audio-Trennung und Griffzuordnung herunterladen. Die Offline-Installation enthält sie bereits; die Tab-Erkennung ist in jeder Installation enthalten. MuScriptor bleibt separat.',
   'Forward 5 seconds (→)': '5 Sekunden vor (→)',
   'Found a good passage?': 'Eine gute Passage?',
   'Frame at {seconds} s': 'Standbild bei {seconds} s',
@@ -422,12 +422,11 @@ export const de: Record<string, string> = {
   'Play (space)': 'Abspielen (Leertaste)',
   'Play / pause': 'Abspielen / Pause',
   'Play notes': 'Noten abspielen',
-  'Play the video above or move the slider to the tablature. Cut out whole bars with all six strings. Each clip is recognised on its own and the results are joined in order; bars repeated at the joins are left out.':
-    'Video oben abspielen oder mit dem Schieber zur Tabulatur gehen. Ganze Takte mit allen sechs Saiten ausschneiden. Jeder Ausschnitt wird einzeln erkannt, die Ergebnisse werden der Reihe nach verbunden; an den Übergängen wiederholte Takte werden weggelassen.',
+  'Play the video above or move the slider to the tablature. Cut out whole bars with all string lines. Each clip is recognised on its own and the results are joined in order; bars repeated at the joins are left out.':
+    'Video oben abspielen oder mit dem Schieber zur Tabulatur gehen. Ganze Takte mit allen Saitenlinien ausschneiden. Jeder Ausschnitt wird einzeln erkannt, die Ergebnisse werden der Reihe nach verbunden; an den Übergängen wiederholte Takte werden weggelassen.',
   'Clip {n} of {total}': 'Ausschnitt {n} von {total}',
   '{skipped} repeated bars between the clips were left out.':
     '{skipped} wiederholte Takte zwischen den Ausschnitten wurden weggelassen.',
-  'Native recognition reads 6-string tablature.': 'Die native Erkennung liest 6-saitige Tabulaturen.',
   'Play, choose a sound and correct single notes in the editor. The MusicXML can also be opened in MuseScore or Guitar Pro.':
     'Abspielen, Klang wählen und einzelne Noten im Editor korrigieren. Das MusicXML lässt sich auch in MuseScore oder Guitar Pro öffnen.',
   'Playback speed': 'Wiedergabegeschwindigkeit',

@@ -35,7 +35,7 @@ jobs:
       - id: version
         env:
           GH_TOKEN: ${{ github.token }}
-          MACOS: ${{ inputs.macos }}
+          DESKTOP: ${{ inputs.windows || inputs.macos || inputs.raspberry }}
         run: |
           version="$(node -p "require('./package.json').version")"
           for file in src-tauri/tauri.conf.json src-tauri/tauri.ios.conf.json src-tauri/tauri.android.conf.json; do
@@ -52,13 +52,13 @@ jobs:
             echo "::error::Tag v$version already exists without a release. Delete the tag or raise the version."
             exit 1
           fi
-          # The Mac build needs the release models-omr-1 (tab recognition models). Check it now
+          # The desktop builds need the release models-omr-1 (tab recognition models). Check it now
           # instead of failing after the other builds have run.
-          if [ "$MACOS" = true ]; then
-            base="$(sed -n 's/^TAB_OMR = "\(.*\)"$/\1/p' scripts/prepare-macos.py)"
+          if [ "$DESKTOP" = true ]; then
+            base="$(sed -n 's/^TAB_OMR = "\(.*\)"$/\1/p' scripts/prepare-installer.py)"
             for file in manifest.json encoder.onnx decoder.onnx; do
               curl -fsSL -r 0-0 -o /dev/null "$base/$file" || {
-                echo "::error::$base/$file is missing. The Mac build needs the release models-omr-1; never delete it (see MACOS.md)."
+                echo "::error::$base/$file is missing. The desktop builds need the release models-omr-1; never delete it (see MACOS.md)."
                 exit 1
               }
             done

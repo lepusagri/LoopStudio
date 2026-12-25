@@ -89,10 +89,15 @@ fn native_pdfium(home: &Path) -> PathBuf {
     crate::platform_paths::native(home, "pdfium")
 }
 
-fn native_ready(home: &Path) -> bool {
+/// Program and libraries are there; the light installation comes without the models.
+fn native_installed(home: &Path) -> bool {
     home.join("ready.txt").is_file()
         && native_program(home).is_file()
         && crate::platform_paths::native(home, "onnxruntime").is_file()
+}
+
+fn native_ready(home: &Path) -> bool {
+    native_installed(home)
         && NATIVE_MODELS
             .iter()
             .all(|m| home.join("models").join(m).is_file())
@@ -103,7 +108,24 @@ fn native_runtime() -> Option<PathBuf> {
     native_candidates().into_iter().find(|p| native_ready(p))
 }
 
+/// Installed without its models: the app downloads them on request.
+fn native_without_models() -> Option<PathBuf> {
+    if native_runtime().is_some() {
+        return None;
+    }
+    native_candidates()
+        .into_iter()
+        .find(|p| native_installed(p))
+}
+
 fn missing() -> String {
+    if native_without_models().is_some() {
+        return crate::tr!(
+            "The recognition models are not downloaded yet.",
+            "Die Erkennungsmodelle sind noch nicht geladen."
+        )
+        .into();
+    }
     crate::tr!(
         "Sheet music recognition missing. Run setup-notes-ocr.ps1 once.",
         "Notenerkennung fehlt. Einmal setup-notes-ocr.ps1 ausführen."
@@ -123,9 +145,17 @@ fn jobs_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .join("notes-ocr/jobs"))
 }
 
-/// Android: where the downloaded homr models live.
+/// Where the downloaded homr models live.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn downloaded_models(_app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(native_without_models()
+        .or_else(native_runtime)
+        .ok_or_else(missing)?
+        .join("models"))
+}
+
 #[cfg(target_os = "android")]
-fn mobile_models(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+fn downloaded_models(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_data_dir()
@@ -137,7 +167,7 @@ fn mobile_models(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn notes_ocr_status(app: tauri::AppHandle) -> Value {
     use crate::notes_ocr_mobile::{download_megabytes, ready, MODELS};
-    let ready = mobile_models(&app).is_ok_and(|dir| ready(&dir, &MODELS));
+    let ready = downloaded_models(&app).is_ok_and(|dir| ready(&dir, &MODELS));
     json!({
         "ready": ready,
         "engine": "native",
@@ -153,7 +183,15 @@ pub fn notes_ocr_status(app: tauri::AppHandle) -> Value {
 pub fn notes_ocr_status() -> Value {
     let native = native_runtime();
     let python = python_runtime().is_some();
+    #[cfg(not(target_os = "ios"))]
+    let download = native_without_models().map(|_| {
+        use crate::notes_ocr_mobile::{download_megabytes, MODELS};
+        json!({ "megabytes": download_megabytes(&MODELS) })
+    });
+    #[cfg(target_os = "ios")]
+    let download: Option<Value> = None;
     json!({
+        "download": download,
         "ready": native.is_some() || python,
         "engine": if native.is_some() { "native" } else if python { "python" } else { "" },
         "pdf": native.as_deref().is_some_and(|h| native_pdfium(h).is_file()) || python,
@@ -299,8 +337,9 @@ impl Progress {
     }
 }
 
-/// Android: downloads and verifies the homr models once (about 140 MB).
-#[cfg(target_os = "android")]
+/// Android and the light desktop installation: downloads and verifies the homr models once
+/// (about 140 MB).
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub async fn install_notes_ocr_models(app: tauri::AppHandle, job_id: String) -> Result<(), String> {
     use crate::notes_ocr_mobile::{install, url, Model, MODELS};
@@ -322,7 +361,7 @@ pub async fn install_notes_ocr_models(app: tauri::AppHandle, job_id: String) -> 
     }
     let task_app = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let dir = mobile_models(&task_app)?;
+        let dir = downloaded_models(&task_app)?;
         let client = reqwest::blocking::Client::builder()
             .connect_timeout(Duration::from_secs(20))
             .timeout(Duration::from_secs(1800))
@@ -432,7 +471,7 @@ fn run(
         .map_err(|e| e.to_string())?
         .join("tab-tools/inputs");
     let inputs = validate_inputs(&staged, sources)?;
-    let models = mobile_models(app)?;
+    let models = downloaded_models(app)?;
     if !ready(&models, &MODELS) {
         return Err(crate::tr!(
             "The recognition models are not downloaded yet.",
@@ -517,8 +556,9 @@ fn run(
         .join("tab-tools/inputs");
     let inputs = validate_inputs(&staged, sources)?;
     let has_pdf = inputs.iter().any(|(_, ext)| ext == "pdf");
-    // Fotos und Scans liest die Rust-Portierung, PDFs braucht homr in Python.
-    let native = if has_pdf { None } else { native_runtime() };
+    // Die Rust-Portierung liest Fotos, Scans und (mit PDFium) PDFs; homr in Python ist nur noch
+    // der Ausweichweg, wenn sie nicht eingerichtet ist.
+    let native = native_runtime().filter(|home| !has_pdf || native_pdfium(home).is_file());
     let python = if native.is_some() {
         None
     } else {
@@ -527,8 +567,8 @@ fn run(
     if native.is_none() && python.is_none() {
         return Err(if has_pdf && native_runtime().is_some() {
             crate::tr!(
-                "PDFs need the Python sheet music recognition: run setup-notes-ocr.ps1 -WithPython once, or choose images of the pages.",
-                "PDFs brauchen die Python-Notenerkennung: einmal setup-notes-ocr.ps1 -WithPython ausführen oder Bilder der Seiten wählen."
+                "PDFium is missing for PDFs: run setup-notes-ocr.ps1 once more, or choose images of the pages.",
+                "Für PDFs fehlt PDFium: setup-notes-ocr.ps1 noch einmal ausführen oder Bilder der Seiten wählen."
             )
             .into()
         } else {
@@ -755,7 +795,7 @@ mod tests {
         for model in &NATIVE_MODELS[..2] {
             fs::write(h.join("models").join(model), "x").unwrap();
         }
-        assert!(!native_ready(h));
+        assert!(native_installed(h) && !native_ready(h));
         fs::write(h.join("models").join(NATIVE_MODELS[2]), "x").unwrap();
         assert!(native_ready(h));
     }

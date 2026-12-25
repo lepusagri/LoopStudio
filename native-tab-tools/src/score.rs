@@ -48,8 +48,84 @@ pub struct Score {
     pub title: String,
     pub tempo: u16,
     pub capo: u8,
+    /// Number of strings (lines) of the tablature: 4 or 5 for bass, 6 or 7 for guitar.
+    #[serde(default = "six")]
+    pub strings: u8,
     pub bars: Vec<Bar>,
     pub warnings: Vec<String>,
+}
+fn six() -> u8 {
+    6
+}
+/// Standard tuning as MIDI notes, highest string first.
+pub fn tuning(strings: u8) -> &'static [i32] {
+    match strings {
+        4 => &[43, 38, 33, 28],
+        5 => &[43, 38, 33, 28, 23],
+        7 => &[64, 59, 55, 50, 45, 40, 35],
+        _ => &[64, 59, 55, 50, 45, 40],
+    }
+}
+/// Bass tablature (4 or 5 strings)?
+pub fn is_bass(strings: u8) -> bool {
+    strings <= 5
+}
+/// Choose the line count of the tablature from the systems found (`found`, one entry per
+/// system). With a fixed choice only systems with exactly that many lines are kept; automatic
+/// detection takes the most frequent count (ties: 6, 7, 4, 5). Returns the count and how many
+/// systems were left out. Never invents a missing string.
+pub fn choose_strings(found: &[usize], wanted: Option<u8>) -> Result<(u8, usize)> {
+    let usable = |n: usize| (4..=7).contains(&n);
+    let chosen = match wanted {
+        Some(w) => {
+            validate_strings(w)?;
+            w
+        }
+        None => {
+            let Some(best) = [6u8, 7, 4, 5]
+                .into_iter()
+                .map(|s| (s, found.iter().filter(|&&n| n == s as usize).count()))
+                .filter(|(_, count)| *count > 0)
+                .max_by_key(|(s, count)| (*count, [5u8, 4, 7, 6].iter().position(|p| p == s)))
+            else {
+                bail!(crate::tr!(
+                    "No tablature recognised. Please crop all string lines including the numbers and a little free margin.",
+                    "Keine Tabulatur erkannt. Bitte alle Saitenlinien einschließlich Zahlen und etwas freien Randes ausschneiden."
+                ));
+            };
+            best.0
+        }
+    };
+    let kept = found.iter().filter(|&&n| n == chosen as usize).count();
+    if kept == 0 {
+        bail!(crate::trf!(
+            "No tablature with {chosen} strings found. Please crop all string lines completely or change the string choice.",
+            "Keine Tabulatur mit {chosen} Saiten gefunden. Bitte alle Saitenlinien vollständig ausschneiden oder die Saitenauswahl ändern."
+        ));
+    }
+    let ignored = found
+        .iter()
+        .filter(|&&n| usable(n) && n != chosen as usize)
+        .count();
+    Ok((chosen, ignored))
+}
+pub fn validate_strings(strings: u8) -> Result<()> {
+    ensure!(
+        (4..=7).contains(&strings),
+        "{}",
+        crate::trf!(
+            "Please choose automatic detection or 4 to 7 strings.",
+            "Bitte automatische Erkennung oder 4 bis 7 Saiten wählen."
+        )
+    );
+    Ok(())
+}
+/// Warning for systems with another line count that were left out.
+pub fn ignored_warning(strings: u8, ignored: usize) -> Option<String> {
+    (ignored > 0).then(|| crate::trf!(
+        "{strings} strings: {ignored} systems with a different number of lines left out (e.g. normal staves).",
+        "{strings} Saiten: {ignored} Systeme mit anderer Linienzahl ausgeschlossen (z. B. normale Notensysteme)."
+    ))
 }
 impl Score {
     pub fn new(title: &str, tempo: u16) -> Result<Self> {
@@ -65,6 +141,7 @@ impl Score {
             title: title.into(),
             tempo,
             capo: 0,
+            strings: 6,
             bars: vec![],
             warnings: vec![],
         })
@@ -86,7 +163,7 @@ impl Score {
             )
         );
         ensure!(
-            (20..=400).contains(&self.tempo) && self.capo <= 24,
+            (20..=400).contains(&self.tempo) && self.capo <= 24 && (4..=7).contains(&self.strings),
             "{}",
             crate::trf!(
                 "Invalid tempo or capo.",
@@ -143,7 +220,7 @@ impl Score {
                 let mut used = BTreeSet::new();
                 for note in &beat.notes {
                     ensure!(
-                        (1..=6).contains(&note.string)
+                        (1..=self.strings).contains(&note.string)
                             && note.fret <= 36
                             && used.insert(note.string),
                         "{}",
@@ -394,6 +471,30 @@ mod tests {
         let warnings = s.report()["warnings"].to_string();
         assert!(warnings.contains("not filled correctly"));
         assert!(warnings.contains("NTECH_SLIDE"));
+    }
+    #[test]
+    fn string_count_choice() {
+        // Fixed choice keeps only matching systems; a five-line staff is left out.
+        assert_eq!(choose_strings(&[6, 5, 6], Some(6)).unwrap(), (6, 1));
+        assert_eq!(choose_strings(&[4, 5, 4], Some(4)).unwrap(), (4, 1));
+        assert!(choose_strings(&[6, 5], Some(7)).is_err());
+        assert!(choose_strings(&[6], Some(3)).is_err());
+        // Automatic: majority, ties prefer guitar (6, then 7) over bass.
+        assert_eq!(choose_strings(&[7, 7, 5], None).unwrap(), (7, 1));
+        assert_eq!(choose_strings(&[5, 6], None).unwrap(), (6, 1));
+        assert_eq!(choose_strings(&[5, 4], None).unwrap(), (4, 1));
+        assert_eq!(choose_strings(&[5, 5, 9], None).unwrap(), (5, 0));
+        assert!(choose_strings(&[3, 9], None).is_err());
+    }
+    #[test]
+    fn notes_must_fit_the_string_count() {
+        let mut s = parse("BAR BEAT DUR_1 N_S1_F3 END_BAR").unwrap();
+        s.strings = 4;
+        assert!(s.validate().is_err(), "string 6 on a four-string bass");
+        s.bars[0].beats[0].notes[0].string = 4;
+        assert!(s.validate().is_ok());
+        s.strings = 8;
+        assert!(s.validate().is_err());
     }
     #[test]
     fn meter_and_tuplets() {

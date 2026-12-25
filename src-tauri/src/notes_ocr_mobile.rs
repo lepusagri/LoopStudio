@@ -1,13 +1,12 @@
-//! Sheet music recognition inside the app (Android): `loopstudio-omr` runs in-process,
-//! because Android allows no helper programs from the app's writable folders. The three
-//! homr models (about 150 MB) are downloaded once from homr's releases and verified.
+//! The three homr models for sheet music recognition (about 140 MB), downloaded once from
+//! homr's releases and verified: on Android and in the light desktop installation. On Android
+//! `loopstudio-omr` also runs in-process, because Android allows no helper programs from the
+//! app's writable folders.
 use anyhow::{ensure, Context, Result};
 use sha2::{Digest, Sha256};
-use std::{
-    fs,
-    io::Read,
-    path::{Path, PathBuf},
-};
+#[cfg(any(target_os = "android", test))]
+use std::path::PathBuf;
+use std::{fs, io::Read, path::Path};
 
 /// A homr model: the release archive and the SHA-256 of the archive itself.
 pub struct Model {
@@ -48,6 +47,7 @@ pub fn download_megabytes(models: &[Model]) -> u64 {
         .div_ceil(1_000_000)
 }
 
+#[cfg(any(target_os = "android", test))]
 pub fn ready(dir: &Path, models: &[Model]) -> bool {
     dir.join(MARKER).is_file()
         && models
@@ -120,6 +120,7 @@ pub fn install(
 
 /// Reads the pages to MusicXML in this process. `log` receives homr's log lines (used for
 /// progress); returning an error from it cancels between steps.
+#[cfg(any(target_os = "android", test))]
 pub fn transcribe(
     pages: &[PathBuf],
     models: &Path,

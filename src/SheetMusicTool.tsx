@@ -23,8 +23,8 @@ type Status = {
   ready: boolean;
   supported: boolean;
   setupScript: string;
-  /** Android: the models are downloaded inside the app instead of by a setup script. */
-  download?: { megabytes: number };
+  /** Android and light installation: the models are downloaded inside the app, no setup script. */
+  download?: { megabytes: number } | null;
 };
 const MAX_PAGES = 8;
 const INSTRUMENT_KEY = 'loopstudio.sheetMusic.instrument';
@@ -204,7 +204,7 @@ export function SheetMusicTool({
     }
   }
 
-  /** Android: download and verify the recognition models once. */
+  /** Download and verify the recognition models once (Android, light installation). */
   async function downloadModels() {
     const id = crypto.randomUUID();
     job.current = id;

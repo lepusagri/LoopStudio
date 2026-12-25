@@ -16,7 +16,8 @@ fn native_image_pdf_and_composition_preserve_strings_and_two_digit_frets() {
     ];
     for name in ["tab.png", "tab.pdf"] {
         let pages = document::pages(&runtime, &fixtures.join(name)).unwrap();
-        let score = raster::recognize(&pages, &mut ocr, "Test", 120, Some((4, 4)), |_| {}).unwrap();
+        let score =
+            raster::recognize(&pages, &mut ocr, "Test", 120, Some((4, 4)), None, |_| {}).unwrap();
         let notes: Vec<Vec<_>> = score
             .bars
             .iter()
@@ -39,8 +40,16 @@ fn native_image_pdf_and_composition_preserve_strings_and_two_digit_frets() {
     image.save(&clip).unwrap();
     document::compose(&runtime, &[clip.clone(), clip], &composed).unwrap();
     let pages = document::pages(&runtime, &composed).unwrap();
-    let score =
-        raster::recognize(&pages, &mut ocr, "Composition", 90, Some((3, 4)), |_| {}).unwrap();
+    let score = raster::recognize(
+        &pages,
+        &mut ocr,
+        "Composition",
+        90,
+        Some((3, 4)),
+        None,
+        |_| {},
+    )
+    .unwrap();
     assert_eq!(score.bars.len(), 4);
     assert_eq!(score.note_count(), 8);
     assert!(
@@ -63,7 +72,8 @@ fn video_clip_reads_drawn_rhythm_rests_ties_and_ignores_stems() {
     let environment = recognition::environment(&runtime).unwrap();
     let mut ocr = recognition::Ocr::new(&environment, &runtime).unwrap();
     let pages = document::pages(&runtime, &clip).unwrap();
-    let score = raster::recognize(&pages, &mut ocr, "Clip", 120, Some((4, 4)), |_| {}).unwrap();
+    let score =
+        raster::recognize(&pages, &mut ocr, "Clip", 120, Some((4, 4)), None, |_| {}).unwrap();
     // (value, dotted, notes as (string, fret, tied)); rests have no notes.
     let bars: Vec<Vec<_>> = score
         .bars

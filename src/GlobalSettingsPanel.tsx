@@ -256,7 +256,7 @@ export function GlobalSettingsPanel({
                 </div>
                 <p>
                   {t(
-                    'For the light installation: download stem separation, tab OMR and fingering (about 450 MB). The offline installation already contains these models. MuScriptor stays separate.',
+                    'For the light installation: download the stem separation and fingering models. The offline installation already contains them; tab recognition is included in every installation. MuScriptor stays separate.',
                   )}
                 </p>
                 <button

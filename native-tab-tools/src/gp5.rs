@@ -1,6 +1,7 @@
-//! Minimal GP5.00 serializer for the validated single-guitar recognition result.
+//! Minimal GP5.00 serializer for the validated single-track recognition result (guitar with
+//! 6 or 7 strings, bass with 4 or 5).
 //! Binary layout follows the PyGuitarPro GP3/GP5 format reference (LGPL-3.0).
-use crate::score::{Beat, Score};
+use crate::score::{Beat, Score, is_bass, tuning};
 use anyhow::Result;
 
 #[derive(Default)]
@@ -55,7 +56,7 @@ impl Writer {
                 .iter()
                 .fold(0, |mask, n| mask | (1 << (7 - n.string))),
         );
-        for string in 1..=6 {
+        for string in 1..=7 {
             if let Some(n) = b.notes.iter().find(|n| n.string == string) {
                 self.byte(0x30);
                 self.byte(if n.dead {
@@ -100,8 +101,10 @@ pub fn write(score: &Score) -> Result<Vec<u8>> {
     w.int(score.tempo as i32);
     w.byte(0);
     w.int(0);
+    // MIDI program: acoustic steel guitar (25) or electric bass, finger (33).
+    let program = if is_bass(score.strings) { 33 } else { 25 };
     for channel in 0..64 {
-        w.int(if channel < 2 { 25 } else { 0 });
+        w.int(if channel < 2 { program } else { 0 });
         w.0.extend([12, 8, 0, 0, 0, 0, 0, 0]);
     }
     for _ in 0..19 {
@@ -128,9 +131,21 @@ pub fn write(score: &Score) -> Result<Vec<u8>> {
     }
     w.byte(0);
     w.byte(8);
-    w.fixed("Guitar Tab", 40);
-    w.int(6);
-    for v in [64, 59, 55, 50, 45, 40, 0, 1, 1, 2, 36, score.capo as i32] {
+    w.fixed(
+        if is_bass(score.strings) {
+            "Bass Tab"
+        } else {
+            "Guitar Tab"
+        },
+        40,
+    );
+    let tuning = tuning(score.strings);
+    w.int(tuning.len() as i32);
+    // Seven tuning slots, unused ones are 0.
+    for slot in 0..7 {
+        w.int(tuning.get(slot).copied().unwrap_or(0));
+    }
+    for v in [1, 1, 2, 36, score.capo as i32] {
         w.int(v);
     }
     w.0.extend([29, 78, 216, 0]);

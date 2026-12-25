@@ -67,8 +67,7 @@ export function LoopTabTool({
     drag = useRef<{ x: number; y: number } | null>(null);
   const [target, setTarget] = useState('all'),
     [useFirstBeat, setUseFirstBeat] = useState(false);
-  const [strings, setStrings] = useState(6),
-    [backend, setBackend] = useState('');
+  const [strings, setStrings] = useState(6);
   const [appendTrack, setAppendTrack] = useState(0);
   const candidate = draft.candidate ? restoreScore(draft.candidate) : null;
   const fit = candidate ? loopScoreFit(candidate, loop) : null;
@@ -97,11 +96,9 @@ export function LoopTabTool({
 
   useEffect(() => {
     alive.current = true;
-    void invoke<{ pdf: boolean; backend?: string }>('tab_tools_status')
+    void invoke<{ pdf: boolean }>('tab_tools_status')
       .then((v) => {
-        if (!alive.current) return;
-        setReady(v.pdf);
-        setBackend(v.backend ?? '');
+        if (alive.current) setReady(v.pdf);
       })
       .catch(() => {});
     return () => {
@@ -358,7 +355,7 @@ export function LoopTabTool({
         <>
           <p className="analysis-hint score-description">
             {t(
-              'Play the video above or move the slider to the tablature. Cut out whole bars with all six strings. Each clip is recognised on its own and the results are joined in order; bars repeated at the joins are left out.',
+              'Play the video above or move the slider to the tablature. Cut out whole bars with all string lines. Each clip is recognised on its own and the results are joined in order; bars repeated at the joins are left out.',
             )}
           </p>
           <div className="score-controls">
@@ -392,11 +389,7 @@ export function LoopTabTool({
             )}
           </div>
           <div className="score-controls">
-            {backend === 'Python' ? (
-              <TabStringSelection value={strings} onChange={setStrings} disabled={busy} />
-            ) : (
-              <span className="analysis-hint">{t('Native recognition reads 6-string tablature.')}</span>
-            )}
+            <TabStringSelection value={strings} onChange={setStrings} disabled={busy} />
           </div>
           {!loop.rhythm?.bpm && (
             <p className="analysis-hint score-description">
