@@ -214,7 +214,7 @@ impl Writer {
         let t = &note.technique;
         let bend = !note.dead && t.bend_semitones > 0;
         let grace = t.grace_fret.filter(|_| !note.dead);
-        let slides = u8::from(note.slide) * 2
+        let slides = (u8::from(note.slide) * 2)
             | u8::from(note.slide_shift && !note.slide)
             | match t.slide_out {
                 Some(Direction::Down) => 4,

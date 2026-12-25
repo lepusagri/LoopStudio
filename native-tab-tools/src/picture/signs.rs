@@ -3,7 +3,7 @@ use super::Sheet;
 use super::numbers::{DIGITS, clean, for_model, number_picture};
 use super::ops::{Mask, Rect, bordered, gray_crop, px};
 use super::staves::Staff;
-use crate::pdf::reader::Char;
+use crate::pdf::reader::{Char, Segment};
 use crate::recognition::Ocr;
 use anyhow::Result;
 use image::GrayImage;
@@ -109,6 +109,51 @@ fn signature_boxes(sheet: &Sheet, staff: &Staff, bars: &[f64], glyphs: &Mask) ->
     }
     found
 }
+/// Pairs of round dots beside a bar line, taken out of `glyphs`.
+pub fn repeat_dots(sheet: &Sheet, glyphs: &mut Mask, bars: &[Vec<f64>]) -> Vec<Segment> {
+    let s = sheet.spacing;
+    let mut found = vec![];
+    for (staff, bars) in sheet.staves.iter().zip(bars) {
+        let middle = (staff.top() + staff.bottom()) / 2.;
+        for bar in bars {
+            let area = Rect::span(
+                (bar - 1.8 * s) as i32,
+                (bar + 1.8 * s) as i32,
+                px(staff.top()),
+                px(staff.bottom()),
+            );
+            let blobs = glyphs.crop(area).blobs().list;
+            let dots: Vec<Rect> = blobs
+                .iter()
+                .filter(|b| {
+                    let (w, h) = (f64::from(b.rect.w), f64::from(b.rect.h));
+                    let round = (0.2 * s..=0.55 * s).contains(&w) && (w - h).abs() <= 0.12 * s;
+                    round && f64::from(b.area) >= 0.65 * w * h
+                })
+                .map(|b| b.rect.moved(area.x, area.y))
+                .collect();
+            let mirrored = |a: &Rect, b: &Rect| {
+                (a.xc() - b.xc()).abs() <= 0.12 * s
+                    && (a.yc() + b.yc() - 2. * middle).abs() <= 0.3 * s
+                    && (0.8 * s..=3.2 * s).contains(&(b.yc() - a.yc()))
+            };
+            let pair = dots
+                .iter()
+                .find_map(|a| Some((*a, *dots.iter().find(|b| mirrored(a, b))?)));
+            let Some((upper, lower)) = pair else {
+                continue;
+            };
+            let x = (upper.xc() + lower.xc()) / 2.;
+            for dot in [upper, lower] {
+                let (y, r) = (dot.yc(), 0.2 * s);
+                found.push(sheet.segment(x - r, x + r, y - r, y + r));
+                glyphs.fill(dot, false);
+            }
+        }
+    }
+    found
+}
+
 /// Time signatures as the music font digits of a printed PDF.
 pub fn time_signatures(
     sheet: &Sheet,

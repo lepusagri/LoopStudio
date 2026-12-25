@@ -211,6 +211,8 @@ fn read_sheet(gray: &GrayImage, number: usize, heading: bool, ocr: &mut Ocr) -> 
     } = lines(&sheet);
     page.segments = segments;
     let mut glyphs = sheet.dark.zip(&ink, |dark, line| dark && !line);
+    page.curves
+        .extend(signs::repeat_dots(&sheet, &mut glyphs, &bars));
     let rings = numbers::rings(&sheet, &mut glyphs); // also takes the rings out of the glyphs
     let frets = numbers::frets(&sheet, &glyphs, ocr)?;
     let signatures = signs::time_signatures(&sheet, &glyphs, &bars, ocr)?;
@@ -299,7 +301,13 @@ fn lines(sheet: &Sheet) -> Lines {
             (x0..x1).map(|x| f64::from(dark.column_count(x, top, bottom + 1)) >= 0.92 * height);
         let mut bars: Vec<f64> = vec![];
         for (a, b) in runs(full) {
-            if f64::from(b - a) > (0.35 * spacing).max(3.) {
+            // The thick stroke of a repeat or of the end is solid from top to bottom.
+            let thick = f64::from(b - a) > (0.35 * spacing).max(3.);
+            let solid = || {
+                let area = Rect::span(x0 + a, x0 + b, top, bottom + 1);
+                f64::from(dark.crop(area).count()) >= 0.96 * f64::from(area.w * area.h)
+            };
+            if thick && (f64::from(b - a) > 0.9 * spacing || !solid()) {
                 continue;
             }
             let Some(kind) = column_kind(sheet, staff, x0 + a, x0 + b - 1) else {

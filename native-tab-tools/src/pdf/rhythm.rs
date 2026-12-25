@@ -326,7 +326,7 @@ fn lengthen_halves(entries: &mut [(f64, Item)], missing: u32, end: f64) -> Optio
         })
         .map(|i| (i, room(i)))
         .collect();
-    if missing % (3 * QUARTER) != 0 || count > quarters.len() {
+    if !missing.is_multiple_of(3 * QUARTER) || count > quarters.len() {
         return None;
     }
     quarters.sort_by(|a, b| b.1.total_cmp(&a.1));

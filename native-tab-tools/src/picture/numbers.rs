@@ -239,6 +239,36 @@ fn split_chord(
     kept
 }
 
+/// Between numbers close together the string line is too short to count as one and joins them.
+/// In such a wide piece the columns that hold nothing but the line are taken out.
+fn cut_bridges(glyphs: &mut Mask, lines: &[(Line, i32, i32)], spacing: f64) {
+    for blob in glyphs.blobs().list {
+        let area = blob.rect;
+        let (w, h) = (f64::from(area.w), f64::from(area.h));
+        if w <= h.max(spacing) || !(0.45 * spacing..=1.25 * spacing).contains(&h) {
+            continue;
+        }
+        let Some((line, ..)) = lines
+            .iter()
+            .find(|l| (l.0.y - area.yc()).abs() <= 0.3 * spacing)
+        else {
+            continue;
+        };
+        let bridge: Vec<bool> = (area.x..area.right())
+            .map(|x| {
+                let on_line = glyphs.column_count(x, line.top - 1, line.bottom + 2);
+                on_line > 0 && glyphs.column_count(x, area.y, area.bottom()) == on_line
+            })
+            .collect();
+        for (a, b) in runs(bridge) {
+            if b - a >= px(0.12 * spacing).max(2) {
+                let gap = Rect::span(area.x + a, area.x + b, line.top - 1, line.bottom + 2);
+                glyphs.fill(gap, false);
+            }
+        }
+    }
+}
+
 /// Digit-sized pieces on the string lines, grouped into numbers.
 fn groups(sheet: &Sheet, glyphs: &Mask) -> Vec<Vec<Piece>> {
     let spacing = sheet.spacing;
@@ -260,6 +290,7 @@ fn groups(sheet: &Sheet, glyphs: &Mask) -> Vec<Vec<Piece>> {
         .flat_map(|s| s.lines.iter().map(|l| (*l, s.x0(), s.x1())))
         .collect();
     let ys: Vec<f64> = lines.iter().map(|l| l.0.y).collect();
+    cut_bridges(&mut glyphs, &lines, spacing);
     let mut pieces: Vec<Piece> = vec![];
     for blob in glyphs.blobs().list {
         if blob.area < 4 {

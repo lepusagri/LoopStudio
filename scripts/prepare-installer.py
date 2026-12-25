@@ -158,6 +158,8 @@ def stage_tab_models(tools):
     copy(unpacked / "rapidocr_onnxruntime/models/ch_PP-OCRv4_rec_infer.onnx", tools / "models/ocr/recognizer.onnx")
     # The wheel has no license file; its metadata states Apache-2.0.
     copy(unpacked / "rapidocr_onnxruntime-1.4.4.dist-info/METADATA", tools / "runtime/licenses/rapidocr/METADATA.txt")
+    # The tab reader of loopstudio-tab-tools is a port of PDF-to-GP5 (MIT).
+    copy(ROOT / "native-tab-tools/licenses/PDF-to-GP5.txt", tools / "runtime/licenses/pdf-to-gp5/LICENSE.txt")
     for name, checksum in TAB_OMR_FILES.items():
         download(f"{TAB_OMR}/{name}", tools / "models/omr" / name, checksum)
 

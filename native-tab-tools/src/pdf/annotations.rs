@@ -100,7 +100,7 @@ pub fn lyrics(page: &Page, f: &Frame) -> Vec<(f64, String, bool)> {
 }
 /// Drops "let ring" / "P.M." marks and lone "H" / "P" printed on the line of the lyrics, and a
 /// line of nothing but bend amounts: it belongs to the staff below.
-fn without_techniques<'a>(words: Vec<Vec<&'a Char>>) -> Vec<Vec<&'a Char>> {
+fn without_techniques(words: Vec<Vec<&Char>>) -> Vec<Vec<&Char>> {
     let keys: Vec<String> = words
         .iter()
         .map(|w| text_of(w).replace(['.', '-'], "").to_lowercase())

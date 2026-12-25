@@ -268,7 +268,7 @@ pub fn read(page: &Page, f: &Frame) -> Vec<RhythmMark> {
     let end = |s: &Segment| if below { s.bottom } else { s.top };
     // Half notes have shorter stems (about two staff spaces are usual).
     let typical = median(stems.iter().map(|s| s.height())).max(1.5 * spacing);
-    let usual_end = median(stems.iter().map(|s| end(s)));
+    let usual_end = median(stems.iter().map(end));
     let beams: Vec<_> = page
         .curves
         .iter()
