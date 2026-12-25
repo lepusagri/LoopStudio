@@ -39,22 +39,33 @@ pub struct Config {
 }
 
 impl Device {
-    pub fn resolve(self, home: &Path) -> Self {
+    /// The device to compute on; `openvino` is the bundled OpenVINO library.
+    pub fn resolve(self, openvino: &Path) -> Self {
         if self != Self::Auto {
             return self;
         }
         // Linux installations must work on machines without an Intel render device.
         #[cfg(not(windows))]
-        return Self::Cpu;
-        #[cfg(windows)]
-        if home
-            .join("runtime/openvino-2026.4.1")
-            .join(crate::platform_paths::library("openvino_c"))
-            .is_file()
         {
-            Self::Openvino
-        } else {
+            let _ = openvino;
             Self::Cpu
+        }
+        #[cfg(windows)]
+        Self::choose(openvino, crate::intel_gpu::available)
+    }
+
+    /// The Intel GPU when OpenVINO is there and can use one, else the processor.
+    #[cfg(any(windows, test))]
+    fn choose(openvino: &Path, gpu: impl FnOnce(&Path) -> Result<()>) -> Self {
+        if !openvino.is_file() {
+            return Self::Cpu;
+        }
+        match gpu(openvino) {
+            Ok(()) => Self::Openvino,
+            Err(error) => {
+                eprintln!("  No usable Intel GPU, computing on the processor: {error:#}");
+                Self::Cpu
+            }
         }
     }
 
@@ -148,5 +159,48 @@ impl Backend for PitchBackend {
             )?)
         })();
         result.map_err(|error| basic_pitch::Error::backend("autotab-onnx", error.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Any file that exists stands in for the OpenVINO library.
+    fn library() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")
+    }
+
+    #[test]
+    fn auto_falls_back_to_the_processor_without_an_intel_gpu() {
+        let none = |_: &Path| Err(anyhow::anyhow!("no supported devices found"));
+        assert_eq!(Device::choose(&library(), none), Device::Cpu);
+        assert_eq!(Device::choose(&library(), |_| Ok(())), Device::Openvino);
+    }
+
+    #[test]
+    fn auto_does_not_look_for_a_gpu_without_openvino() {
+        let gpu = |_: &Path| -> Result<()> { panic!("must not be asked") };
+        assert_eq!(Device::choose(Path::new("missing"), gpu), Device::Cpu);
+    }
+
+    #[test]
+    fn a_chosen_device_is_kept() {
+        for device in [Device::Cpu, Device::Openvino] {
+            assert_eq!(device.resolve(&library()), device);
+        }
+    }
+
+    #[test]
+    #[ignore = "Requires the native OpenVINO runtime and a machine without an Intel GPU"]
+    fn real_openvino_without_a_gpu_falls_back() {
+        let library = PathBuf::from(std::env::var("LOOPSTUDIO_TEST_RUNTIME").unwrap())
+            .join("runtime/openvino-2026.4.1")
+            .join(crate::platform_paths::library("openvino_c"));
+        assert!(library.is_file());
+        assert_eq!(
+            Device::choose(&library, crate::intel_gpu::available),
+            Device::Cpu
+        );
     }
 }

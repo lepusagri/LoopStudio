@@ -124,6 +124,61 @@ fn intel_driver_versions() -> Result<String> {
     Ok(versions.join(","))
 }
 
+/// OpenVINO with an Intel GPU it can use. The core is released before the libraries.
+struct Gpu {
+    core: Handle<ov::ov_core_t>,
+    device: CString,
+    name: String,
+    driver: String,
+    #[cfg(windows)]
+    dependencies: libloading::os::windows::Library,
+}
+
+impl Gpu {
+    /// Fails when the PC has no Intel GPU or OpenVINO cannot use it (e.g. missing driver).
+    fn open(library: &Path, gpu_id: u16) -> Result<Self> {
+        #[cfg(windows)]
+        // SAFETY: setup installs this pinned DLL and its sibling dependencies.
+        // The handle outlives every API object; PATH is never changed.
+        let dependencies = unsafe {
+            libloading::os::windows::Library::load_with_flags(
+                library
+                    .parent()
+                    .context("Missing runtime directory")?
+                    .join("openvino.dll"),
+                libloading::os::windows::LOAD_WITH_ALTERED_SEARCH_PATH,
+            )?
+        };
+        openvino_sys::library::load_from(library.to_path_buf()).map_err(|e| anyhow::anyhow!(e))?;
+        let mut core = Handle::new(ov::ov_core_free);
+        // SAFETY: the output slot starts null and is owned by core on success.
+        status(unsafe { ov::ov_core_create(&mut core.ptr) })?;
+        let device = CString::new(format!("GPU.{gpu_id}"))?;
+        let name = core_property(&core, &device, c"FULL_DEVICE_NAME")?;
+        // GPU_DRIVER_VERSION is no longer public in OpenVINO 2026. Query the
+        // installed Intel display drivers using Windows' native registry API.
+        #[cfg(windows)]
+        let driver = intel_driver_versions().context("Cannot query Intel GPU driver version")?;
+        #[cfg(not(windows))]
+        let driver = core_property(&core, &device, c"GPU_DRIVER_VERSION")
+            .unwrap_or_else(|_| "not reported".into());
+        Ok(Self {
+            core,
+            device,
+            name,
+            driver,
+            #[cfg(windows)]
+            dependencies,
+        })
+    }
+}
+
+/// Whether the first Intel GPU can be used; the error says why not.
+#[cfg(any(windows, test))]
+pub fn available(library: &Path) -> Result<()> {
+    Gpu::open(library, 0).map(drop)
+}
+
 /// Request/tensors are dropped before their dependencies. Retaining imported bytes
 /// also makes the input buffer lifetime independent of runtime import internals.
 pub struct Demucs {
@@ -138,33 +193,14 @@ pub struct Demucs {
 
 impl Demucs {
     pub fn new(model: &Path, config: &Config, segment: usize) -> Result<Self> {
-        #[cfg(windows)]
-        // SAFETY: setup installs this pinned DLL and its sibling dependencies.
-        // The handle outlives every API object; PATH is never changed.
-        let dependencies = unsafe {
-            libloading::os::windows::Library::load_with_flags(
-                config
-                    .openvino_library
-                    .parent()
-                    .context("Missing runtime directory")?
-                    .join("openvino.dll"),
-                libloading::os::windows::LOAD_WITH_ALTERED_SEARCH_PATH,
-            )?
-        };
-        openvino_sys::library::load_from(config.openvino_library.clone())
-            .map_err(|e| anyhow::anyhow!(e))?;
-        let mut core = Handle::new(ov::ov_core_free);
-        // SAFETY: the output slot starts null and is owned by core on success.
-        status(unsafe { ov::ov_core_create(&mut core.ptr) })?;
-        let device = CString::new(format!("GPU.{}", config.gpu_id))?;
-        let name = core_property(&core, &device, c"FULL_DEVICE_NAME")?;
-        // GPU_DRIVER_VERSION is no longer public in OpenVINO 2026. Query the
-        // installed Intel display drivers using Windows' native registry API.
-        #[cfg(windows)]
-        let driver = intel_driver_versions().context("Cannot query Intel GPU driver version")?;
-        #[cfg(not(windows))]
-        let driver = core_property(&core, &device, c"GPU_DRIVER_VERSION")
-            .unwrap_or_else(|_| "not reported".into());
+        let Gpu {
+            core,
+            device,
+            name,
+            driver,
+            #[cfg(windows)]
+            dependencies,
+        } = Gpu::open(&config.openvino_library, config.gpu_id)?;
         println!(
             "  Intel GPU: {name} ({}), driver {driver}",
             device.to_string_lossy()
