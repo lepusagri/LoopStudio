@@ -249,8 +249,8 @@ def check(models):
             raise SystemExit("Sheet music recognition wrote no MusicXML")
         tone = smoke / "tone.wav"
         run(ANALYSIS / f"runtime/ffmpeg{SUFFIX}", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=196:duration=10", "-ac", "2", "-ar", "44100", tone)
-        # "auto" means the Intel GPU on Windows; build machines have none.
-        run(ANALYSIS / f"loopstudio-analysis{SUFFIX}", "--source", tone, "--start", "0", "--end", "10", "--output", smoke / "analysis", "--home", ANALYSIS, "--instruments", "none", "--device", "cpu")
+        # Build machines have no Intel GPU: "auto" must fall back to the processor.
+        run(ANALYSIS / f"loopstudio-analysis{SUFFIX}", "--source", tone, "--start", "0", "--end", "10", "--output", smoke / "analysis", "--home", ANALYSIS, "--instruments", "none", "--device", "auto")
     python = [path for path in RES.rglob("*") if path.name.lower().startswith("python") or path.suffix in (".py", ".pyd")]
     if python:
         raise SystemExit(f"Python files in the package: {python[:5]}")
