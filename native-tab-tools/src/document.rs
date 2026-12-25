@@ -1,20 +1,9 @@
 use anyhow::{Context, Result, ensure};
-use image::{DynamicImage, ImageReader, Rgb, RgbImage};
+use image::{DynamicImage, ImageDecoder, ImageReader, Rgb, RgbImage};
 use pdfium_render::prelude::*;
 use std::path::{Path, PathBuf};
 
 pub const MAX_PIXELS: u64 = 20_000_000;
-/// White border above and below an image, so string lines at the crop edge can be found.
-pub fn with_margin(image: &DynamicImage) -> DynamicImage {
-    let margin = (image.height() / 8).clamp(24, 64);
-    let mut canvas = RgbImage::from_pixel(
-        image.width(),
-        image.height() + 2 * margin,
-        Rgb([255, 255, 255]),
-    );
-    image::imageops::overlay(&mut canvas, &image.to_rgb8(), 0, i64::from(margin));
-    DynamicImage::ImageRgb8(canvas)
-}
 pub fn load_image(path: &Path) -> Result<DynamicImage> {
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
     let mut limits = image::Limits::default();
@@ -31,16 +20,24 @@ pub fn load_image(path: &Path) -> Result<DynamicImage> {
             "Das Bild überschreitet 20 Megapixel."
         )
     );
-    let image = reader.decode()?;
+    // Phones store photos lying on their side, with a note on how to turn them.
+    let mut decoder = reader.into_decoder()?;
+    let orientation = decoder.orientation()?;
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
     // Composite transparency onto white rather than interpreting it as black.
     let rgba = image.to_rgba8();
-    Ok(DynamicImage::ImageRgb8(RgbImage::from_fn(w, h, |x, y| {
-        let p = rgba.get_pixel(x, y);
-        let a = p[3] as u32;
-        Rgb(std::array::from_fn(|c| {
-            ((p[c] as u32 * a + 255 * (255 - a)) / 255) as u8
-        }))
-    })))
+    Ok(DynamicImage::ImageRgb8(RgbImage::from_fn(
+        rgba.width(),
+        rgba.height(),
+        |x, y| {
+            let p = rgba.get_pixel(x, y);
+            let a = p[3] as u32;
+            Rgb(std::array::from_fn(|c| {
+                ((p[c] as u32 * a + 255 * (255 - a)) / 255) as u8
+            }))
+        },
+    )))
 }
 pub fn pdfium(runtime: &Path) -> Result<Pdfium> {
     Ok(Pdfium::new(
@@ -109,78 +106,4 @@ pub fn compose(runtime: &Path, paths: &[PathBuf], output: &Path) -> Result<()> {
     }
     document.save_to_file(output)?;
     Ok(())
-}
-pub fn pages(runtime: &Path, path: &Path) -> Result<Vec<DynamicImage>> {
-    if !std::fs::read(path)?.starts_with(b"%PDF-") {
-        return Ok(vec![load_image(path)?]);
-    }
-    let pdfium = pdfium(runtime)?;
-    let document = pdfium.load_pdf_from_file(path, None)?;
-    ensure!(
-        !document.pages().is_empty() && document.pages().len() <= 15,
-        "{}",
-        crate::trf!("At most 15 PDF pages.", "Maximal 15 PDF-Seiten.")
-    );
-    // Process images one page at a time in callers when this limit changes.
-    ensure!(
-        document.pages().len() <= 8,
-        "{}",
-        crate::trf!(
-            "At most 8 PDF image pages per job.",
-            "Maximal 8 PDF-Bildseiten pro Auftrag."
-        )
-    );
-    let mut images = Vec::new();
-    for page in document.pages().iter() {
-        let ratio = page.height().value / page.width().value;
-        ensure!(
-            ratio.is_finite() && ratio > 0. && ratio < 100.,
-            "{}",
-            crate::trf!("Invalid PDF page size.", "Ungültige PDF-Seitengröße.")
-        );
-        let width = 1800_i32
-            .min((MAX_PIXELS as f64 / ratio as f64).sqrt() as i32)
-            .max(1);
-        let bitmap = page.render_with_config(
-            &PdfRenderConfig::new()
-                .set_target_width(width)
-                .set_maximum_height(6000),
-        )?;
-        let image = bitmap.as_image();
-        ensure!(
-            image.width() as u64 * image.height() as u64 <= MAX_PIXELS,
-            "{}",
-            crate::trf!("PDF page too large.", "PDF-Seite zu groß.")
-        );
-        images.push(image);
-    }
-    Ok(images)
-}
-
-pub fn ascii_pdf(
-    runtime: &Path,
-    path: &Path,
-    title: &str,
-    bpm: u16,
-    meter: Option<(u8, u8)>,
-    strings: Option<u8>,
-) -> Result<Option<crate::score::Score>> {
-    let pdfium = pdfium(runtime)?;
-    let document = pdfium.load_pdf_from_file(path, None)?;
-    ensure!(
-        !document.pages().is_empty() && document.pages().len() <= 15,
-        "{}",
-        crate::trf!("At most 15 PDF pages.", "Maximal 15 PDF-Seiten.")
-    );
-    // Every page must hold text tablature; otherwise the pages are read as images.
-    let mut blocks = vec![];
-    for page in document.pages().iter() {
-        let found = crate::ascii::blocks(&page.text()?.all());
-        if found.is_empty() {
-            return Ok(None);
-        }
-        blocks.extend(found);
-    }
-    let score = crate::ascii::build(&blocks, title, bpm, meter, strings)?;
-    Ok(score)
 }

@@ -51,54 +51,140 @@ impl Ocr {
             characters,
         })
     }
-    pub fn read(&mut self, image: &GrayImage) -> Result<(String, f32)> {
-        let width = (48. * image.width() as f64 / image.height().max(1) as f64).ceil() as u32;
-        let width = width.clamp(1, 2048);
-        let padded = width.max(320);
-        let resized = image::imageops::resize(image, width, 48, FilterType::Triangle);
-        let mut values = vec![0.; 3 * 48 * padded as usize];
-        for c in 0..3 {
-            for y in 0..48 {
-                for x in 0..width {
-                    values[(c * 48 + y as usize) * padded as usize + x as usize] =
-                        resized.get_pixel(x, y)[0] as f32 / 127.5 - 1.;
-                }
+    /// Reads each picture of one line of text (black on white).
+    pub fn read_all(&mut self, crops: &[GrayImage]) -> Result<Vec<Line>> {
+        let mut lines = self.read_batches(crops, None)?;
+        // A lone digit without room around it can come back empty: once more on a full line.
+        for (line, crop) in lines.iter_mut().zip(crops) {
+            if line.text.trim().is_empty() {
+                let ratio = ratio(crop).max(FULL_LINE);
+                *line = self.run(&[crop], ratio, None)?.remove(0);
             }
         }
-        let tensor = TensorRef::from_array_view(([1, 3, 48, padded as usize], values.as_slice()))?;
+        Ok(lines)
+    }
+    /// Reads each picture with only the characters of `alphabet` allowed.
+    pub fn read_only(&mut self, crops: &[GrayImage], alphabet: &str) -> Result<Vec<String>> {
+        let lines = self.read_batches(crops, Some(alphabet))?;
+        Ok(lines.into_iter().map(|line| line.text).collect())
+    }
+    /// Pictures of similar width are read together, padded to the widest of them.
+    fn read_batches(&mut self, crops: &[GrayImage], alphabet: Option<&str>) -> Result<Vec<Line>> {
+        let allowed = alphabet.map(|alphabet| self.numbers_of(alphabet));
+        let mut order: Vec<usize> = (0..crops.len()).collect();
+        order.sort_by(|a, b| ratio(&crops[*a]).total_cmp(&ratio(&crops[*b])));
+        let mut result = vec![Line::default(); crops.len()];
+        for batch in order.chunks(BATCH) {
+            let pictures: Vec<&GrayImage> = batch.iter().map(|i| &crops[*i]).collect();
+            let mut widest = pictures.iter().map(|p| ratio(p)).fold(0., f64::max);
+            if allowed.is_some() {
+                widest = widest.max(FULL_LINE); // lone digits are read best on a full line
+            }
+            let lines = self.run(&pictures, widest, allowed.as_deref())?;
+            for (index, line) in batch.iter().zip(lines) {
+                result[*index] = line;
+            }
+        }
+        Ok(result)
+    }
+    /// The model's class numbers of some characters, with the blank first.
+    fn numbers_of(&self, alphabet: &str) -> Vec<usize> {
+        let class = |c: char| {
+            let text = c.to_string();
+            self.characters.iter().position(|known| *known == text)
+        };
+        std::iter::once(0)
+            .chain(alphabet.chars().filter_map(class))
+            .collect()
+    }
+    /// Reads pictures side by side on lines `widest` times as wide as high.
+    fn run(
+        &mut self,
+        pictures: &[&GrayImage],
+        widest: f64,
+        allowed: Option<&[usize]>,
+    ) -> Result<Vec<Line>> {
+        let width = ((48. * widest) as usize).clamp(8, 4096);
+        let plane = 48 * width;
+        let mut values = vec![0f32; pictures.len() * 3 * plane];
+        let mut widths = vec![];
+        for (picture, area) in pictures.iter().zip(values.chunks_exact_mut(3 * plane)) {
+            let resized = crate::picture::ops::to_height(picture, 48);
+            let used = (resized.width() as usize).min(width);
+            for (y, row) in resized.rows().enumerate() {
+                for (x, pixel) in row.take(used).enumerate() {
+                    area[y * width + x] = f32::from(pixel[0]) / 127.5 - 1.;
+                }
+            }
+            let (first, others) = area.split_at_mut(plane);
+            others[..plane].copy_from_slice(first);
+            others[plane..].copy_from_slice(first);
+            widths.push(used);
+        }
+        let shape = [pictures.len(), 3, 48, width];
+        let tensor = TensorRef::from_array_view((shape, values.as_slice()))?;
         let output = self.session.run(ort::inputs![tensor])?;
         let (shape, data) = output[0].try_extract_tensor::<f32>()?;
+        let classes = self.characters.len();
         ensure!(
-            shape.len() == 3 && shape[0] == 1 && shape[2] as usize == self.characters.len(),
+            shape.len() == 3
+                && shape[0] as usize == pictures.len()
+                && shape[1] > 0
+                && shape[2] as usize == classes,
             "{}",
             crate::trf!("Invalid OCR model output.", "Ungültige OCR-Modellausgabe.")
         );
-        let mut result = String::new();
-        let mut confidence = 0.;
-        let mut count = 0;
-        let mut previous = usize::MAX;
-        for frame in data.chunks_exact(self.characters.len()) {
-            let (index, &prob) = frame
-                .iter()
-                .enumerate()
-                .max_by(|a, b| a.1.total_cmp(b.1))
-                .context(crate::tr!("Empty OCR output", "Leere OCR-Ausgabe"))?;
-            if index != 0 && index != previous {
-                result.push_str(&self.characters[index]);
-                confidence += prob;
-                count += 1;
-            }
-            previous = index;
-        }
-        Ok((
-            result,
-            if count > 0 {
-                confidence / count as f32
-            } else {
-                0.
-            },
-        ))
+        let characters = &self.characters;
+        let steps = shape[1] as usize;
+        let lines = data.chunks_exact(steps * classes).zip(widths);
+        Ok(lines
+            .map(|(scores, used)| {
+                let scale = width as f64 / steps as f64 / used.max(1) as f64;
+                decode(characters, scores, scale, allowed)
+            })
+            .collect())
     }
+}
+/// The best character at each step, without blanks and repetitions.
+fn decode(characters: &[String], scores: &[f32], scale: f64, allowed: Option<&[usize]>) -> Line {
+    let mut line = Line::default();
+    let mut previous = 0;
+    for (step, frame) in scores.chunks_exact(characters.len()).enumerate() {
+        let better = |best: usize, class: usize| {
+            if frame[class] > frame[best] {
+                class
+            } else {
+                best
+            }
+        };
+        let class = match allowed {
+            Some(allowed) => allowed.iter().copied().fold(0, better),
+            None => (0..frame.len()).fold(0, better),
+        };
+        if class != 0 && class != previous {
+            line.text.push_str(&characters[class]);
+            line.columns.push(step as f64 * scale);
+            line.score += frame[class];
+        }
+        previous = class;
+    }
+    line.score /= line.columns.len().max(1) as f32;
+    line
+}
+/// Width of the line the model was trained on, in heights.
+const FULL_LINE: f64 = 320. / 48.;
+const BATCH: usize = 16;
+fn ratio(picture: &GrayImage) -> f64 {
+    f64::from(picture.width()) / f64::from(picture.height().max(1))
+}
+/// One line of text read from a picture.
+#[derive(Clone, Debug, Default)]
+pub struct Line {
+    pub text: String,
+    /// Mean certainty of the characters, 0 to 1.
+    pub score: f32,
+    /// Where each character stands, as a share of the picture's width.
+    pub columns: Vec<f64>,
 }
 
 #[derive(Deserialize)]
