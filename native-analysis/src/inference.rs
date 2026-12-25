@@ -3,6 +3,7 @@ use basic_pitch::{Posteriorgram, Posteriorgrams, constants::*, model::Backend};
 use clap::ValueEnum;
 use ort::{
     environment::Environment,
+    ep::{self, coreml::ComputeUnits, coreml::ModelFormat},
     session::{
         Session,
         builder::{AutoDevicePolicy, SessionBuilder},
@@ -20,6 +21,49 @@ pub enum Device {
     Auto,
     Cpu,
     Openvino,
+    /// Apple graphics and Neural Engine; the processor takes over when that fails.
+    Coreml,
+}
+
+/// How CoreML gets the model and which parts of the Apple chip it may use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CoreMl {
+    pub format: ModelFormat,
+    pub units: ComputeUnits,
+}
+
+impl Default for CoreMl {
+    fn default() -> Self {
+        Self {
+            format: ModelFormat::MLProgram,
+            units: ComputeUnits::All,
+        }
+    }
+}
+
+/// Threads for ONNX Runtime on the processor: all performance cores of an Apple chip (the
+/// efficiency cores would slow the others down), four everywhere else.
+pub fn cpu_threads() -> usize {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if let Some(cores) = sysctl("hw.perflevel0.physicalcpu").and_then(|v| v.parse().ok()) {
+        return DEFAULT_THREADS.max(cores);
+    }
+    DEFAULT_THREADS
+}
+
+pub const DEFAULT_THREADS: usize = 4;
+
+/// A value of the macOS system information, `None` on other systems.
+pub fn sysctl(name: &str) -> Option<String> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let output = std::process::Command::new("/usr/sbin/sysctl")
+        .args(["-n", name])
+        .output()
+        .ok()?;
+    let value = String::from_utf8(output.stdout).ok()?.trim().to_owned();
+    (output.status.success() && !value.is_empty()).then_some(value)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -77,12 +121,44 @@ impl Device {
 
 impl Config {
     pub fn builder(&self, environment: &Environment, model: &str) -> Result<SessionBuilder> {
-        let mut builder = Session::builder(environment)?
-            .with_intra_threads(self.threads)
-            .map_err(builder_error)?;
-        builder = builder
+        let builder = self
+            .base(environment)?
             .with_auto_device(AutoDevicePolicy::PreferCPU)
             .map_err(builder_error)?;
+        self.profiled(builder, model)
+    }
+
+    /// Like `builder`, with CoreML for every part of the model it supports. Compiled models are
+    /// kept in `cache`: compiling takes far longer than loading.
+    pub fn coreml_builder(
+        &self,
+        environment: &Environment,
+        model: &str,
+        coreml: CoreMl,
+        cache: &Path,
+    ) -> Result<SessionBuilder> {
+        fs::create_dir_all(cache)?;
+        let provider = ep::CoreML::default()
+            .with_model_format(coreml.format)
+            .with_compute_units(coreml.units)
+            .with_static_input_shapes(true)
+            .with_model_cache_dir(cache.display())
+            .build()
+            .error_on_failure();
+        let builder = self
+            .base(environment)?
+            .with_execution_providers([provider])
+            .map_err(builder_error)?;
+        self.profiled(builder, model)
+    }
+
+    fn base(&self, environment: &Environment) -> Result<SessionBuilder> {
+        Session::builder(environment)?
+            .with_intra_threads(self.threads)
+            .map_err(builder_error)
+    }
+
+    fn profiled(&self, mut builder: SessionBuilder, model: &str) -> Result<SessionBuilder> {
         if let Some(directory) = &self.profiles {
             fs::create_dir_all(directory)?;
             builder = builder
@@ -186,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_chosen_device_is_kept() {
-        for device in [Device::Cpu, Device::Openvino] {
+        for device in [Device::Cpu, Device::Openvino, Device::Coreml] {
             assert_eq!(device.resolve(&library()), device);
         }
     }

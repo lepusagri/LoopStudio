@@ -73,6 +73,24 @@ notfalls mit `tccutil reset Microphone local.loopstudio.desktop` zurücksetzen u
 - Zustand einer Audio Unit: ihre `ClassInfo` als binäre plist (Base64 im Preset).
 - Hardened Runtime bleibt aus, sonst dürften fremde Plugins nicht geladen werden.
 
+## Spurentrennen: Geschwindigkeit messen
+
+Demucs rechnet auf Macs mit Apple-Chip auf dem Prozessor, mit allen Leistungskernen (mindestens
+vier Threads). CoreML (Grafik und Neural Engine) kann das Analyseprogramm mit `--device coreml`,
+bei Fehlern übernimmt der Prozessor. „Automatisch“ nutzt CoreML erst, wenn Messungen auf echten
+Macs zeigen, dass es schneller ist und gleich klingt.
+
+Die Messung vergleicht alle Wege mit dem bisherigen (vier Threads) und braucht keine Musikdatei.
+Mit installierter App im Terminal, LoopStudio dabei schließen und das Netzteil anstecken:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/LoopStudio.app
+LOOPSTUDIO_LANGUAGE=de /Applications/LoopStudio.app/Contents/Resources/LoopStudio-runtime/loopstudio-analysis bench --report ~/Desktop/LoopStudio-Messung.txt
+```
+
+Der Bericht liegt danach auf dem Schreibtisch. `macos.yml` misst mit dem Häkchen „bench“ auch auf
+dem virtuellen Mac von GitHub; das zeigt nur, was läuft, nicht das Tempo echter Macs.
+
 ## Lokal auf einem Mac bauen
 
 Die Hilfsprogramme in einen eigenen Ordner (`target-workers`) bauen: macOS unterscheidet keine
