@@ -71,34 +71,10 @@
 .loop-sound-choice .tone-button {
   width: 340px;
 }
-.fx-preset .tone-button {
-  min-width: 180px;
-  height: 32px;
-  min-height: 32px;
-}
-.fx-preset .tone-button > span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fx-preset .tone-button strong {
-  font-family: var(--font-head);
-  font-weight: 600;
-}
-.scene-tones {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.scene-tones .tone-button {
-  flex: 1 1 220px;
-  max-width: 420px;
-}
-.fx-scene-band .scene-star {
+.scene-star {
   color: var(--muted);
 }
-.fx-scene-band .scene-star.on,
+.scene-star.on,
 .tone-star {
   color: var(--accent);
 }
@@ -364,15 +340,6 @@ svg.lucide-star.tone-star {
 }
 .phone .tone-button {
   min-height: 44px;
-}
-/* No width of its own: a long name is cut off and does not widen the page. */
-.phone .fx-preset .tone-button {
-  flex: 1;
-  gap: 4px;
-  width: 0;
-  padding: 4px 10px 4px 8px;
-  min-width: 0;
-  height: 44px;
 }
 .scene-mark-preset {
   display: flex;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SectionLayout, SectionNav, rememberArea, rememberedArea } from './SectionNav';
+import { rememberArea, rememberedArea } from './SectionNav';
 import { SoundTool, type SongSound } from './SoundTool';
 import { BackToSongButton, type BackToSong } from './BackToSong';
 import { t } from './i18n';
@@ -37,54 +37,45 @@ export function SoundPage({
     setView(id);
     rememberArea(VIEW_KEY, id);
   };
-  const items = [
-    {
-      id: 'chains' as const,
-      label: t('Effect chains'),
-      intro: t('Amp, cabinet and effects for guitar and vocals; presets per loop.'),
-    },
-    {
-      id: 'library' as const,
-      label: t('Library'),
-      intro: t('Amp models and impulse responses that the presets point to.'),
-    },
+  /** Where the shown view puts its own buttons in the top bar. */
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const tabs = [
+    { id: 'chains' as const, label: t('Effect chains') },
+    { id: 'library' as const, label: t('Library') },
   ];
-  const current = items.find((item) => item.id === view) ?? items[0];
   return (
     <main className="sound-page">
       <header className="topbar">
         <BackToSongButton back={back} />
-        <div className="breadcrumb">
-          {t('Sound')} <span>/</span> <strong>{current.label}</strong>
-        </div>
+        <nav className="sound-views" aria-label={t('Sound')}>
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              aria-current={tab.id === view ? 'page' : undefined}
+              onClick={() => show(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+        <div className="sound-actions" ref={setActions} />
         {onTuner && (
           <button className="button subtle" onClick={onTuner}>
             <TuningForkIcon size={18} /> {t('Tuner')}
           </button>
         )}
       </header>
-      <div className="workspace settings-workspace">
-        <SectionLayout
-          nav={<SectionNav label={t('Sound')} groups={[{ items }]} current={current.id} onChoose={show} />}
-        >
-          <section className="heading">
-            <div>
-              <h1>{current.label}</h1>
-              <p>{current.intro}</p>
-            </div>
-          </section>
-          <SoundTool
-            active
-            view={current.id}
-            onChains={() => show('chains')}
-            onLibrary={() => show('library')}
-            monitor={monitor}
-            onMonitor={onMonitor}
-            onInputs={onInputs}
-            song={song}
-          />
-        </SectionLayout>
-      </div>
+      <SoundTool
+        active
+        view={view}
+        onChains={() => show('chains')}
+        onLibrary={() => show('library')}
+        monitor={monitor}
+        onMonitor={onMonitor}
+        onInputs={onInputs}
+        song={song}
+        actions={actions}
+      />
     </main>
   );
 }

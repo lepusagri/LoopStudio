@@ -4,12 +4,10 @@ import { Check, Star } from 'lucide-react';
 import { Chip, Sheet } from './Sheet';
 import { t } from './i18n';
 import { presetLabel, sceneName, type Scene, type SceneInfo } from './presetBank';
-import { measureTones, savePreset, useFx, type ChainSpec, type LibraryItem, type Preset } from './sound';
-import { chainTone } from './libraryChain';
+import { measureTones, savePreset, useFx, type ChainSpec, type Preset } from './sound';
 import {
   effectName,
   EFFECTS,
-  effectsIn,
   filtering,
   matches,
   noFilter,
@@ -314,72 +312,21 @@ export function ToneButton({
   );
 }
 
-/** Below the scene's name on the Sound page: how it sounds, and changing that. */
-export function SceneTones({
-  scenes,
-  n,
-  chain,
-  presets,
-  library,
-  onInfo,
-}: {
-  scenes: Scene[] | undefined;
-  n: number;
-  /** The chain as the scene makes it, to measure. */
-  chain: ChainSpec;
-  /** For the tags already in use. */
-  presets: Preset[];
-  library: LibraryItem[];
-  onInfo: (info: SceneInfo) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const scene = scenes?.[n - 1];
-  const tones = scene?.tones ?? [];
-  const amp = chainTone(chain.links, library);
-  const effects = effectsIn(chain);
-  const named = tones.length ? undefined : toneFromName(scene?.name);
-  return (
-    <div className="scene-tones">
-      <button className="tone-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span>
-          {!tones.length && !amp && t('No tone chosen')}
-          <ToneBadges scene={scene} amp={amp} effects={effects} />
-        </span>
-      </button>
-      {named && (
-        <button className="button subtle small" onClick={() => onInfo({ tones: [named] })}>
-          {t('Use “{tone}” from the name', { tone: toneName(named) })}
-        </button>
-      )}
-      {open && (
-        <TellSheet
-          title={sceneText(scenes, n)}
-          scene={scene ?? {}}
-          chain={chain}
-          known={tagsInUse(sceneEntries(presets))}
-          onInfo={onInfo}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </div>
-  );
-}
-
-function TellSheet({
-  title,
+/** Tells how a scene sounds: its tones, chosen or measured, and tags of one's own. */
+export function ToneEditor({
   scene,
   chain,
   known,
   onInfo,
-  onClose,
 }: {
-  title: string;
   scene: Scene;
+  /** The chain as the scene makes it, to measure. */
   chain: ChainSpec;
+  /** The tags already in use. */
   known: string[];
   onInfo: (info: SceneInfo) => void;
-  onClose: () => void;
 }) {
+  const named = scene.tones?.length ? undefined : toneFromName(scene.name);
   const [tag, setTag] = useState('');
   const [made, setMade] = useState<string[]>([]);
   const [heard, setHeard] = useState<Tone | null | 'busy' | undefined>();
@@ -408,77 +355,75 @@ function TellSheet({
     }
   };
   return (
-    <Sheet title={title} onClose={onClose}>
-      <div className="tone-list">
-        <h3>{t('Tone, more than one if you like')}</h3>
-        <div className="tone-chips">
-          {TONES.map((tone) => (
-            <Chip
-              key={tone}
-              on={tones.includes(tone)}
-              onClick={() => onInfo({ tones: TONES.filter((x) => toggled(tones, tone).includes(x)) })}
-            >
-              {toneName(tone)}
-            </Chip>
-          ))}
-        </div>
-        {isTauri() && (
-          <div className="tone-measure">
-            <button className="button subtle" disabled={heard === 'busy'} onClick={() => void measure()}>
-              {heard === 'busy' ? t('Measuring …') : t('Measure')}
-            </button>
-            <span role="status">
-              {heard === null
-                ? t('Cannot be judged: no amp model that is on, a plugin or a missing file.')
-                : heard && heard !== 'busy'
-                  ? t('Sounds like {tone}', { tone: toneName(heard) })
-                  : heard === undefined && t('By how much it distorts')}
-            </span>
-            {heard && heard !== 'busy' && !tones.includes(heard) && (
-              <button
-                className="button light"
-                onClick={() => onInfo({ tones: TONES.filter((x) => x === heard || tones.includes(x)) })}
-              >
-                {t('Use')}
-              </button>
-            )}
-          </div>
-        )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <h3>{t('Own tags')}</h3>
-        <div className="tone-chips">
-          {all.map((one) => (
-            <Chip key={one} on={tags.includes(one)} onClick={() => onInfo({ tags: toggled(tags, one) })}>
-              {one}
-            </Chip>
-          ))}
-        </div>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            add();
-          }}
-        >
-          <input
-            type="text"
-            value={tag}
-            maxLength={TAG_LENGTH}
-            aria-label={t('New tag')}
-            placeholder={t('e.g. a song’s name')}
-            onChange={(event) => setTag(event.target.value)}
-          />
-          <button className="button subtle">{t('Add')}</button>
-        </form>
+    <>
+      <h3>{t('Tone, more than one if you like')}</h3>
+      <div className="tone-chips">
+        {TONES.map((tone) => (
+          <Chip
+            key={tone}
+            on={tones.includes(tone)}
+            onClick={() => onInfo({ tones: TONES.filter((x) => toggled(tones, tone).includes(x)) })}
+          >
+            {toneName(tone)}
+          </Chip>
+        ))}
       </div>
-      <footer>
-        <button className="button light" onClick={onClose}>
-          {t('Done')}
+      {named && (
+        <button type="button" className="button subtle small" onClick={() => onInfo({ tones: [named] })}>
+          {t('Use “{tone}” from the name', { tone: toneName(named) })}
         </button>
-      </footer>
-    </Sheet>
+      )}
+      {isTauri() && (
+        <div className="tone-measure">
+          <button className="button subtle" disabled={heard === 'busy'} onClick={() => void measure()}>
+            {heard === 'busy' ? t('Measuring …') : t('Measure')}
+          </button>
+          <span role="status">
+            {heard === null
+              ? t('Cannot be judged: no amp model that is on, a plugin or a missing file.')
+              : heard && heard !== 'busy'
+                ? t('Sounds like {tone}', { tone: toneName(heard) })
+                : heard === undefined && t('By how much it distorts')}
+          </span>
+          {heard && heard !== 'busy' && !tones.includes(heard) && (
+            <button
+              className="button light"
+              onClick={() => onInfo({ tones: TONES.filter((x) => x === heard || tones.includes(x)) })}
+            >
+              {t('Use')}
+            </button>
+          )}
+        </div>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <h3>{t('Own tags')}</h3>
+      <div className="tone-chips">
+        {all.map((one) => (
+          <Chip key={one} on={tags.includes(one)} onClick={() => onInfo({ tags: toggled(tags, one) })}>
+            {one}
+          </Chip>
+        ))}
+      </div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          add();
+        }}
+      >
+        <input
+          type="text"
+          value={tag}
+          maxLength={TAG_LENGTH}
+          aria-label={t('New tag')}
+          placeholder={t('e.g. a song’s name')}
+          onChange={(event) => setTag(event.target.value)}
+        />
+        <button className="button subtle">{t('Add')}</button>
+      </form>
+    </>
   );
 }

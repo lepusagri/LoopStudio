@@ -1,0 +1,1348 @@
+/*
+ * Sound page, effect chains: views and actions on top, the presets as a strip or list, the scenes,
+ * and the chain as a pedalboard. On phones and upright tablets (.fx-fold) the chain runs downwards.
+ */
+.sound-page {
+  /* What a scene (2 to 8) changes is shown in this colour. */
+  --scene-color: #58a6ff;
+  --on: #7bd88f;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.sound-page .sound-tool {
+  flex: 1;
+  gap: 0;
+}
+.sound-page .sound-files {
+  gap: 16px;
+  width: 100%;
+  max-width: 1160px;
+  padding: 24px 28px;
+}
+
+/* --- Top bar ---------------------------------------------------------------------------------- */
+.sound-page .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px 12px;
+  height: auto;
+  min-height: 64px;
+  padding: 10px 20px;
+}
+.sound-views {
+  display: flex;
+  gap: 8px;
+}
+.sound-views button {
+  height: 40px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 17px var(--font-head);
+  cursor: pointer;
+}
+.sound-views button:hover {
+  color: var(--text);
+}
+.sound-views button[aria-current] {
+  box-shadow: inset 0 -2px var(--accent);
+  color: var(--text);
+}
+.sound-actions {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+.sound-actions .sound-tabs button {
+  height: 34px;
+}
+.fx-monitor {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--text-2);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fx-monitor::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #4b5566;
+}
+.fx-monitor.on {
+  border-color: var(--on);
+  color: var(--on);
+}
+.fx-monitor.on::before {
+  background: var(--on);
+  box-shadow: 0 0 8px var(--on);
+}
+.fx-monitor:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.fx-save,
+.fx-save-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fx-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+}
+.fx-dirty {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.fx-save-name input {
+  box-sizing: border-box;
+  width: 220px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.sound-page .song-sound-note,
+.sound-page .sound-tool:not(.sound-files) > .sound-error {
+  margin: 12px 20px 0;
+}
+/* A question about the shown preset stands between it and its scenes. */
+.fx-rack > .fx-leave {
+  margin-bottom: 14px;
+  padding-inline: 20px;
+  border-top: 1px solid var(--border);
+}
+
+/* --- Presets ---------------------------------------------------------------------------------- */
+.fx-columns {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+}
+.fx-rack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.preset-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px 12px;
+}
+.preset-list-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 62px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.preset-list-button:hover {
+  background: var(--hover);
+}
+.preset-list-button[aria-expanded='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.preset-strip {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.preset-strip::-webkit-scrollbar {
+  display: none;
+}
+.preset-card {
+  display: grid;
+  flex: 0 0 172px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  height: 62px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.preset-card:hover,
+.preset-card.free:hover {
+  background: var(--hover);
+}
+.preset-card b,
+.preset-row b {
+  color: var(--muted);
+  font: 600 22px var(--font-head);
+  font-variant-numeric: tabular-nums;
+}
+.preset-card b {
+  grid-row: 1 / 3;
+}
+.preset-card span,
+.preset-card small {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preset-card span {
+  align-self: end;
+  font-weight: 600;
+}
+.preset-card small,
+.preset-row small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.preset-card small {
+  align-self: start;
+}
+/* Vocal presets have no number. */
+.preset-card > span:first-child {
+  grid-column: 1 / 3;
+}
+.preset-card > span:first-child + small {
+  grid-column: 1 / 3;
+}
+.preset-card.free {
+  border-style: dashed;
+  background: none;
+  color: var(--muted);
+}
+.preset-card[aria-current],
+.preset-row[aria-current] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.preset-card[aria-current] {
+  flex-basis: 210px;
+}
+.preset-card[aria-current] b,
+.preset-row[aria-current] b {
+  color: var(--accent);
+}
+.preset-step {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 62px;
+}
+.preset-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 10px;
+  font: 600 26px/1.15 var(--font-head);
+}
+.preset-title b {
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.preset-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The list beside the chain; on touch and narrow screens it lies over it. */
+.fx-list {
+  position: sticky;
+  top: 64px;
+  display: flex;
+  flex: 0 0 290px;
+  align-self: flex-start;
+  height: calc(100dvh - 64px);
+  border-right: 1px solid var(--border);
+  background: #10141a;
+}
+.fx-list.over {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 25;
+  width: 320px;
+  border-right-color: var(--border-strong);
+  background: #1a2029;
+  box-shadow: 20px 0 50px rgba(0, 0, 0, 0.6);
+}
+.preset-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.preset-list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 10px 20px;
+}
+.preset-list-head h2 {
+  flex: 1;
+  margin: 0;
+  font: 600 17px var(--font-head);
+}
+.preset-list-head small {
+  margin-left: 4px;
+  color: var(--muted);
+  font:
+    400 14px 'Inter Variable',
+    'Segoe UI',
+    sans-serif;
+}
+.preset-find {
+  display: flex;
+  gap: 8px;
+  padding: 0 12px 8px;
+}
+.preset-find input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.preset-find .icon-button {
+  width: 42px;
+  height: 42px;
+}
+.preset-rows {
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.preset-rows ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.preset-rows li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+.preset-rows h3 {
+  margin: 14px 8px 6px;
+  color: var(--text-2);
+  font: 600 14px var(--font-head);
+}
+.preset-rows p {
+  margin: 10px 8px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.preset-rows > .button {
+  margin: 10px 8px 0;
+}
+.preset-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.preset-row:hover {
+  background: var(--hover);
+}
+.preset-row b {
+  flex: none;
+  width: 30px;
+}
+.preset-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.preset-row small {
+  display: block;
+}
+.preset-row.free {
+  color: var(--muted);
+}
+
+/* --- Scenes ----------------------------------------------------------------------------------- */
+.fx-scenes {
+  padding: 0 20px 16px;
+}
+.fx-scene-cards {
+  display: flex;
+  gap: 6px;
+}
+.fx-scene-card {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.fx-scene {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  width: 100%;
+  height: 54px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-scene:hover {
+  background: var(--hover);
+}
+.fx-scene b {
+  grid-row: 1 / 3;
+  color: var(--muted);
+  font: 600 19px var(--font-head);
+}
+.fx-scene span,
+.fx-scene small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-scene span {
+  align-self: end;
+  font-weight: 600;
+}
+.fx-scene small {
+  align-self: start;
+  color: var(--muted);
+  font-size: 13px;
+}
+.fx-scene-fav {
+  margin-right: 4px;
+  fill: currentColor;
+  vertical-align: -1px;
+}
+.fx-scene-card.free .fx-scene {
+  border-color: var(--border);
+  border-style: dashed;
+  background: none;
+}
+.fx-scene-card.free .fx-scene:hover {
+  background: var(--hover);
+}
+.fx-scene-card.free .fx-scene span {
+  grid-row: 1 / 3;
+  align-self: center;
+  color: var(--muted);
+  font-weight: 400;
+}
+.fx-scene-card.active .fx-scene {
+  padding-right: 42px;
+  border-color: var(--accent);
+  border-style: solid;
+  background: var(--accent);
+}
+.fx-scene-card.active .fx-scene :is(b, span, small) {
+  color: var(--on-accent);
+}
+.fx-scene-edit {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.fx-scene-card .fx-scene-edit {
+  position: absolute;
+  top: 9px;
+  right: 5px;
+  color: var(--on-accent);
+}
+.fx-scene-edit:hover {
+  background: rgba(0, 0, 0, 0.14);
+}
+/* Narrow cards: the chosen one is wider by the room its pencil takes. */
+@media (max-width: 1700px) {
+  .fx-scene {
+    padding: 0 8px;
+    column-gap: 7px;
+  }
+  .fx-scene-card.active {
+    flex-basis: 40px;
+  }
+  .fx-scene-card.active .fx-scene {
+    padding-right: 34px;
+  }
+  .fx-scene-card .fx-scene-edit {
+    right: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .fx-scene-cards {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.fx-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  z-index: 28;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: #1a2029;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.8);
+  cursor: default;
+}
+.scene-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fx-popover.scene-form {
+  left: 0;
+  width: 380px;
+  max-height: calc(100dvh - 240px);
+  min-height: 260px;
+  overflow-y: auto;
+}
+.fx-popover.scene-form.right {
+  right: 0;
+  left: auto;
+}
+.scene-form > small {
+  color: var(--text-2);
+}
+.scene-form h3 {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  font: 600 14px var(--font-head);
+}
+.scene-form form,
+.scene-form-name,
+.scene-form-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.scene-form form input,
+.scene-form-name input,
+.scene-form-more select {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.scene-form-name .icon-button {
+  width: 42px;
+  height: 42px;
+}
+.fx-popover .tone-chip {
+  min-height: 36px;
+  padding: 0 12px;
+}
+.scene-form .tone-chips:empty {
+  display: none;
+}
+:is(.fx-add-popover, .fx-start) .fx-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.phone .fx-start .fx-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.scene-form .tone-measure {
+  margin: 0;
+}
+.fx-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 4px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.fx-sheet-body select {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+/* The 99 places, to move a preset to one. */
+.fx-bank-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fx-bank-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-bank-item:not(:disabled):hover {
+  background: var(--hover);
+}
+.fx-bank-item.current {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  cursor: default;
+}
+.fx-bank-item.free {
+  color: var(--muted);
+}
+.fx-bank-no {
+  width: 26px;
+  color: var(--muted);
+  font-family: var(--font-head);
+  font-variant-numeric: tabular-nums;
+}
+.fx-bank-item.current .fx-bank-no {
+  color: var(--accent);
+}
+.fx-mover-note {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/* --- Stage: input, pedals, output ------------------------------------------------------------- */
+.fx-stage {
+  position: relative;
+  border-block: 1px solid var(--border);
+  background: radial-gradient(90% 130% at 50% 0, #1b212a, #0b0e12);
+  --gap: 28px;
+}
+/* Without a "+" between them the pedals stand closer. */
+@media not all and (hover: hover) and (pointer: fine) {
+  .fx-stage {
+    --gap: 16px;
+  }
+}
+.fx-path {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  padding: 24px 20px;
+}
+.fx-path.stacked {
+  flex-direction: column;
+  gap: 16px;
+}
+.fx-path-blocks {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  /* Room for the line's way back to the next row. */
+  padding-right: 14px;
+  row-gap: 24px;
+}
+.fx-path-blocks.one-row {
+  flex-wrap: nowrap;
+  padding-right: 0;
+}
+/* One line through all rows, drawn behind the pedals (ChainWire.tsx). */
+.fx-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.fx-wires path {
+  fill: none;
+  stroke: #4a5566;
+  stroke-width: 3;
+}
+.fx-slot {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.one-row > .fx-slot {
+  flex: 0 1 calc(150px + var(--gap));
+  min-width: 0;
+}
+.fx-gap {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--gap);
+}
+.fx-gap.last {
+  width: 72px;
+}
+.fx-plus,
+.fx-add {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: #141920;
+  color: var(--muted);
+  cursor: pointer;
+}
+.fx-plus {
+  width: 24px;
+  height: 24px;
+}
+.fx-add {
+  width: 44px;
+  height: 44px;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+:is(.fx-plus, .fx-add):is(:hover, [aria-expanded='true']) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.fx-add-popover {
+  width: 520px;
+  max-width: calc(100vw - 24px);
+}
+.fx-block {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 120px;
+  height: 224px;
+  padding: 14px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--fx-color) 45%, transparent);
+  border-radius: 14px;
+  background: linear-gradient(
+    170deg,
+    color-mix(in srgb, var(--fx-color) 36%, #1a2029),
+    color-mix(in srgb, var(--fx-color) 13%, #141920)
+  );
+  box-shadow:
+    0 12px 22px rgba(0, 0, 0, 0.5),
+    inset 0 1px rgba(255, 255, 255, 0.13);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.one-row .fx-block {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 250px;
+}
+:is(.one-row, .fx-fold) .fx-block > strong {
+  font-size: 16px;
+}
+.fx-block.off {
+  border-color: var(--border);
+  background: #171c23;
+}
+.fx-block.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.fx-block:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 3px;
+}
+.fx-block.dragging {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+.fx-block.drop-here {
+  box-shadow: -6px 0 0 var(--accent-2);
+}
+.fx-block > strong,
+.fx-detail,
+.fx-block .fx-scene-note,
+.fx-block .fx-plugin-note {
+  max-width: 100%;
+  text-align: center;
+}
+.fx-block > strong {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  font: 600 15px/1.15 var(--font-head);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.fx-detail,
+.fx-scene-note {
+  flex: none;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-detail {
+  color: var(--text-2);
+}
+.fx-scene-note {
+  color: var(--scene-color);
+}
+.fx-block.off :is(.pedal-face, strong, .fx-detail) {
+  opacity: 0.45;
+}
+.fx-scene-dot {
+  position: absolute;
+  top: 9px;
+  left: 10px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--scene-color);
+}
+
+/* The drawing on a pedal. */
+.pedal-face {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 8px 6%;
+  width: 100%;
+  min-height: 0;
+  pointer-events: none;
+}
+.pedal-face svg {
+  fill: none;
+  stroke-linecap: round;
+}
+.pedal-dial {
+  width: min(38px, 42%);
+}
+.pedal-dial .track,
+.pedal-dial .value {
+  stroke: #39424f;
+  stroke-width: 5;
+}
+.pedal-dial .value {
+  stroke: var(--fx-color);
+}
+.pedal-dial circle {
+  fill: #2b333f;
+  stroke: #0a0d11;
+  stroke-width: 1.5;
+}
+.pedal-dial .needle {
+  stroke: #fff;
+  stroke-width: 3.5;
+}
+.pedal-amp {
+  width: min(112px, 100%);
+}
+.pedal-cabinet {
+  width: min(92px, 100%);
+}
+.pedal-plug {
+  width: 64px;
+  stroke: var(--fx-color);
+  stroke-width: 4;
+}
+.pedal-face .case {
+  fill: #171207;
+  stroke: var(--fx-color);
+  stroke-width: 2;
+}
+.pedal-face .cloth {
+  fill: #2b2210;
+}
+.pedal-face .thread {
+  stroke: #463819;
+  stroke-width: 2;
+}
+.pedal-face .knob {
+  fill: var(--fx-color);
+}
+.pedal-face .mark {
+  stroke: #1b1203;
+  stroke-width: 2;
+}
+.pedal-face .cone {
+  fill: #2a251c;
+  stroke: #5d5138;
+  stroke-width: 2;
+}
+.pedal-face .cap {
+  fill: #5d5138;
+}
+
+/* The foot switch with its light. */
+.fx-led {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-top: 6px;
+  padding: 0;
+  border: 2px solid #0a0d11;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 32%, #cfd6df, #707a88 60%, #4a5362);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+}
+.fx-led:hover {
+  background: radial-gradient(circle at 40% 32%, #e6ebf1, #838d9b 60%, #59626f);
+}
+.fx-led::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  right: -18px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3a4250;
+}
+.fx-led.on::after {
+  background: var(--on);
+  box-shadow: 0 0 9px var(--on);
+}
+.fx-params {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: rgba(13, 16, 21, 0.67);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.fx-params:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* An empty chain offers the effects right away. */
+.fx-start {
+  width: min(640px, 100%);
+  margin: auto;
+  padding: 12px 0;
+  text-align: center;
+}
+.fx-start h2 {
+  margin: 0 0 4px;
+  font: 600 24px/1.2 var(--font-head);
+}
+.fx-start p {
+  margin: 0 0 18px;
+  color: var(--text-2);
+}
+
+/* Settings of the chosen pedal: files, switches and dials side by side. */
+.fx-editor-wrap {
+  flex: 1;
+  background: var(--panel);
+}
+.fx-editor-wrap .fx-editor {
+  flex-flow: row wrap;
+  align-items: flex-start;
+  gap: 18px 44px;
+  border-top: 0;
+  padding: 18px 20px 24px;
+}
+.fx-editor-wrap .fx-editor-head,
+.fx-editor-wrap .fx-editor > small {
+  flex: 1 0 100%;
+}
+.fx-editor-wrap .fx-editor-head strong {
+  font-size: 20px;
+}
+.fx-editor-wrap .fx-editor > :is(.amp-models, .block-file) {
+  flex: 0 1 440px;
+}
+
+/* --- Phones and upright tablets: the chain runs downwards --------------------------------------- */
+.fx-head {
+  display: flex;
+  gap: 10px;
+  padding: 12px 16px 0;
+}
+.fx-head .sound-tabs {
+  flex: 1;
+}
+.fx-head .sound-tabs button {
+  flex: 1;
+  height: 40px;
+}
+.fx-head .fx-monitor {
+  height: 48px;
+}
+.fx-fold .preset-bar {
+  gap: 8px;
+  padding: 12px 16px;
+}
+.phone .preset-bar .icon-button {
+  flex: none;
+  width: 44px;
+  height: 52px;
+}
+.phone .preset-title {
+  flex: 1;
+  height: 52px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 19px;
+  text-align: left;
+}
+.phone .preset-title span {
+  flex: 1;
+}
+.phone .preset-title svg {
+  flex: none;
+}
+.fx-fold .fx-scenes {
+  padding: 0 16px 14px;
+}
+.fx-scene-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.fx-scene-head strong {
+  overflow: hidden;
+  font: 600 16px var(--font-head);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-scene-head small {
+  flex: 1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-scene-head .fx-scene-fav {
+  flex: none;
+  margin: 0;
+  color: var(--accent);
+}
+.fx-scene-head .fx-scene-edit {
+  width: 44px;
+  height: 44px;
+}
+.fx-fold .fx-scene-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.fx-fold .fx-scene {
+  column-gap: 6px;
+  height: 46px;
+  padding: 0 8px;
+}
+.fx-fold .fx-scene-card.active .fx-scene {
+  padding-right: 8px;
+}
+.fx-fold .fx-scene b {
+  font-size: 16px;
+}
+.fx-fold .fx-scene span {
+  grid-row: 1 / 3;
+  align-self: center;
+  font-size: 14px;
+}
+.fx-fold .fx-scene small {
+  display: none;
+}
+.fx-fold .fx-stage {
+  flex: 1;
+  border-bottom: 0;
+}
+.fx-fold .fx-path {
+  flex-direction: column;
+  gap: 0;
+  padding: 14px 16px 24px;
+}
+.fx-fold .fx-path-blocks {
+  flex: none;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  padding-right: 0;
+  row-gap: 0;
+}
+.fx-fold .fx-slot {
+  flex-direction: column;
+  align-items: stretch;
+}
+.fx-fold .fx-wire {
+  width: 3px;
+  height: 10px;
+  margin-left: 25px;
+  background: #4a5566;
+}
+.fx-fold .fx-gap {
+  display: block;
+  width: auto;
+}
+.fx-fold .fx-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 50px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: #0f1318;
+  color: var(--accent);
+  font: inherit;
+}
+.fx-fold .fx-block {
+  align-items: stretch;
+  justify-content: center;
+  gap: 1px;
+  width: auto;
+  height: auto;
+  min-height: 62px;
+  padding: 8px 128px 8px 14px;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.13);
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.fx-fold .fx-block.selected {
+  outline: none;
+}
+.fx-fold .fx-block:focus-visible {
+  outline: 2px solid var(--accent-2);
+}
+.fx-fold .fx-block.drop-here {
+  box-shadow: 0 -5px 0 var(--accent-2);
+}
+.fx-fold .fx-block > :is(strong, .fx-detail, .fx-scene-note) {
+  text-align: left;
+}
+.fx-fold .fx-block > strong {
+  -webkit-line-clamp: 1;
+}
+.fx-fold .fx-plugin-note {
+  text-align: left;
+}
+.fx-fold .fx-params,
+.fx-fold .fx-led {
+  position: absolute;
+  top: calc(50% - 20px);
+  right: 36px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border: 1px solid var(--border-strong);
+  background: rgba(13, 16, 21, 0.67);
+  box-shadow: none;
+  color: var(--text-2);
+}
+.fx-fold .fx-params {
+  right: 82px;
+}
+.fx-fold .fx-grip {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  color: var(--text-2);
+  cursor: grab;
+  touch-action: none;
+}
+.fx-fold .fx-led::after,
+.fx-fold .fx-scene-dot {
+  display: none;
+}
+.fx-fold .fx-led.on {
+  border-color: var(--on);
+  color: var(--on);
+}
+/* The opened block and its settings are framed as one. */
+.fx-fold .fx-slot.open .fx-block {
+  border-color: var(--accent);
+  touch-action: none;
+}
+.fx-fold .fx-slot.open .fx-params {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.fx-fold .fx-slot.open .fx-fold-body {
+  border-color: var(--accent);
+}
+
+/* Unsaved changes stay in reach at the bottom. */
+.fx-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 24;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  background: #1a2029;
+}
+.fx-savebar .fx-save-state {
+  flex: 1;
+}
+.fx-savebar .fx-save-name input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.fx-savebar :is(.button, .icon-button, input) {
+  min-height: 44px;
+}
+.fx-savebar .icon-button {
+  width: 44px;
+}
+.phone .fx-savebar {
+  position: fixed;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
+  left: 0;
+  z-index: 45;
+}
+.phone .fx-savebar .fx-save-name {
+  flex-wrap: wrap;
+}
+.phone .fx-savebar .fx-save-name input {
+  flex-basis: 100%;
+}
+.phone .fx-savebar .fx-save-name .button {
+  flex: 1;
+}
+.phone .sound-tool {
+  padding-bottom: 72px;
+}
+/* The page's tabs are its head on a phone; the way back to the song stands above them. */
+.phone .sound-page .topbar {
+  position: static;
+  display: flex;
+  min-height: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 0;
+  border-bottom: 0;
+  background: none;
+}
+.phone .sound-page .sound-files {
+  padding: 16px 12px 88px;
+}
+.phone .sound-actions {
+  display: none;
+}
+/* Out of a song: the way back and the tuner in one row, in reach while the page scrolls. */
+.phone .sound-page .topbar:has(.back-to-song) {
+  position: sticky;
+  justify-content: space-between;
+  background: var(--bg);
+}
+.phone .sound-page .topbar:has(.back-to-song) .sound-views {
+  order: 1;
+  flex: 1 0 100%;
+}
+.phone .sound-page .back-to-song {
+  max-width: 55%;
+}
+.phone .sound-views button {
+  min-height: 44px;
+}
