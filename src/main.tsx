@@ -3428,7 +3428,8 @@ function App() {
               onSave={(name) => saveLoop({ start: a!, end: b!, name })}
             />
           )}
-          {phonePrepare && (editorSection === 'score' || editorSection === 'sound') && (
+          {/* The lyrics page brings its own bar, with the button for setting times. */}
+          {phonePrepare && compactPlayer && editorSection !== 'lyrics' && (
             <div className="phone-bottom">{phoneMiniBar()}</div>
           )}
           {media && showSection('lyrics') && (

@@ -1079,7 +1079,7 @@ html {
   width: 100%;
 }
 
-/* A narrow playback bar at the bottom (lyrics, score, sound). */
+/* A narrow playback bar at the bottom (lyrics, score, MIDI, sound). */
 .phone-bottom,
 .phone-lyrics-bottom {
   position: fixed;
