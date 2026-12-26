@@ -2360,7 +2360,7 @@ function App() {
     : editorSections[0]?.id;
   /** In the editor only the page chosen in the sidebar is shown; without a recording, the score. */
   const showSection = (id: EditorSection) => !practiceMode && (media ? editorSection === id : id === 'score');
-  /** The whole player belongs to the loops page; lyrics and score get a bar, sound none. */
+  /** The whole player belongs to the loops page; the others get a narrow bar. */
   const editorPlayer = media && !practiceMode && editorSection ? playerOnPage(editorSection) : 'full';
   const compactPlayer = editorPlayer === 'bar';
   /** A, B, L, Z and recording work where the loops are made: the loops page and the practice view. */
@@ -3154,7 +3154,7 @@ function App() {
           {/* Hidden, not removed: the one video element keeps playing state and position across pages. */}
           <section
             className={compactPlayer ? 'player-card compact-player' : 'player-card'}
-            hidden={editorPlayer === 'none' || (phonePrepare && editorPlayer === 'bar')}
+            hidden={phonePrepare && compactPlayer}
           >
             <div
               className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
@@ -3428,7 +3428,9 @@ function App() {
               onSave={(name) => saveLoop({ start: a!, end: b!, name })}
             />
           )}
-          {phonePrepare && editorSection === 'score' && <div className="phone-bottom">{phoneMiniBar()}</div>}
+          {phonePrepare && (editorSection === 'score' || editorSection === 'sound') && (
+            <div className="phone-bottom">{phoneMiniBar()}</div>
+          )}
           {media && showSection('lyrics') && (
             <Fold
               id="lyrics"
