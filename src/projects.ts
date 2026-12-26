@@ -31,6 +31,8 @@ export type RecentProject = {
   updatedAt: number;
   /** The project file is no longer there (folder moved or deleted). */
   missing?: boolean;
+  /** Outside the project folder, so it can be taken off the list. */
+  elsewhere?: boolean;
 };
 export type NewProject = {
   parent: string;

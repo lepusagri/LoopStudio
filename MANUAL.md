@@ -168,7 +168,7 @@ Projektliste, im Assistenten, beim Songtext und bei den MIDI-Spuren. Sobald du e
 
 ### Neues Projekt (Assistent)
 
-**Projekte → Neues Projekt** führt in fünf Schritten durch alles, was ein Song zum Üben braucht.
+**Projekte → + → Neues Projekt** führt in fünf Schritten durch alles, was ein Song zum Üben braucht.
 Die Schritte 3 bis 5 sind optional und lassen sich überspringen.
 
 1. **Name** – meist der Songtitel; er steht in der Projektliste und in Setlists. Am PC wählst du
@@ -189,10 +189,16 @@ läuft, auf die Seite Songtext. Was noch rechnet, läuft im Hintergrund weiter; 
 
 ### Projekte öffnen und verwalten
 
-**Projekt öffnen** öffnet eine `.loopstudio`-Datei, **Zuletzt verwendet** listet bekannte
-Projekte, eine Zeile pro Projekt (Aufnahme, Loops und Ordner beim Darüberfahren). Über
-**Weitere Aktionen** (⋯) lässt sich ein Projekt exportieren, aus der Liste entfernen oder ganz
-löschen. Einträge, deren Ordner fehlt, werden markiert.
+**Alle Projekte** zeigt jedes Projekt aus dem Projektordner, am PC und Mac zusätzlich die, die du
+aus anderen Ordnern geöffnet hast (**+ → Projekt öffnen**). Sortiert wird nach „Zuletzt geübt“ oder
+nach Name, die Lupe sucht. Ganz oben steht der zuletzt geübte Song zum Weiterüben.
+
+Über **⋯** lässt sich ein Projekt exportieren oder ganz löschen; Projekte aus anderen Ordnern lassen
+sich auch nur aus der Liste entfernen. Am PC und Mac sind Einträge, deren Ordner fehlt, markiert.
+
+Das Bild eines Songs nimmt LoopStudio aus der Aufnahme (eingebettetes Cover), von Jellyfin oder aus
+dem Video. Gibt es keins, zeigt die Kachel die Wellenform. Mit **⋯ → Bild wählen** nimmst du ein
+eigenes Foto; es wird mit dem Projekt exportiert und abgeglichen.
 
 ### Jellyfin
 
@@ -233,7 +239,7 @@ Projekt. Das geht auch auf iPhone und Android.
 
 ### Setlists
 
-Unter **Projekte → Setlists → Neue Setlist** legst du die Songreihenfolge einer Probe fest:
+Unter **Projekte → + → Neue Setlist** legst du die Songreihenfolge einer Probe fest:
 Songs hinzufügen, mit den Pfeilen sortieren, starten. **Nächster Song** öffnet dann ein Projekt
 nach dem anderen; öffnest du ein Projekt außerhalb der Setlist, endet sie. **Setlist exportieren …**
 packt die Setlist mit allen Projekten in eine Datei. In einer Band-Session laden alle Tablets die
@@ -241,9 +247,9 @@ Songs der Setlist vorab.
 
 ### Abgleich mit dem PC
 
-Ist ein Handy oder Tablet mit deinem PC gekoppelt, zeigt die Projektliste oben den **Abgleich mit
-dem PC**: wann zuletzt abgeglichen wurde, **Jetzt abgleichen**, und Projekte, die **Nur am PC**
-liegen, holst du mit **Auf dieses Gerät holen**. Einzelheiten in
+Ist ein Handy oder Tablet mit deinem PC gekoppelt, zeigt die Projektseite oben, wann zuletzt mit
+dem PC abgeglichen wurde; ein Tipp darauf gleicht sofort ab. Projekte, die **Nur am PC** liegen,
+stehen unter deinen eigenen; du holst sie mit **Auf dieses Gerät holen**. Einzelheiten in
 [Abschnitt 11](#pc-heimdienst-und-mit-pc-verbinden).
 
 ---

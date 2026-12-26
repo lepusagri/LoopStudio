@@ -36,6 +36,8 @@ export type WizardOpen = {
   from?: CreateFrom;
   /** The recording open in the studio without a project, taken over with everything set on it. */
   current?: { path: string; name: string };
+  /** Starts with the choice from Jellyfin. */
+  jellyfin?: boolean;
 };
 
 export type WizardFinish = { lyricsSync: boolean };
@@ -108,7 +110,7 @@ export function ProjectWizard({
   const [parent, setParent] = useState('');
   const [source, setSource] = useState(from?.jellyfin?.path ?? from?.path ?? start.current?.path ?? '');
   const [jellyfin, setJellyfin] = useState<JellyfinFetched | null>(from?.jellyfin ?? null);
-  const [jellyfinOpen, setJellyfinOpen] = useState(false);
+  const [jellyfinOpen, setJellyfinOpen] = useState(!!start.jellyfin);
   /** A recording copied into app storage (phones): the file name for the project. */
   const [localFile, setLocalFile] = useState<string | null>(
     from?.fileName ? mediaFileName(from.fileName, from.fileName) : null,

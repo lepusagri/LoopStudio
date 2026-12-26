@@ -95,8 +95,6 @@ export const de: Record<string, string> = {
   '500 loops are already saved for this file.': 'Für diese Datei sind bereits 500 Loops gespeichert.',
   'A PDF is recognised on its own; further files were not taken over.':
     'Ein PDF wird einzeln erkannt; weitere Dateien wurden nicht übernommen.',
-  'A project contains a .loopstudio file and its media and notes folders. To move or back it up, take the whole project folder. Changes in the practice room are saved automatically.':
-    'Ein Projekt enthält eine .loopstudio-Datei und die zugehörigen Medien- und Notenordner. Zum Verschieben oder Sichern den gesamten Projektordner mitnehmen. Änderungen im Übungsraum werden automatisch gespeichert.',
   'A score editor is already open.': 'Ein Noteneditor ist bereits geöffnet.',
   'A: {a} s · B: {b} s · length: {length} s': 'A: {a} s · B: {b} s · Länge: {length} s',
   'Acoustic sketch': 'Akustische Skizze',
@@ -186,8 +184,6 @@ export const de: Record<string, string> = {
   'Count-in': 'Einzähler',
   'Counting in …': 'Einzählen …',
   CPU: 'CPU',
-  'Create a project from a recording on this computer or from Jellyfin, or open an existing project file.':
-    'Lege ein Projekt mit einer Aufnahme von diesem Computer oder aus Jellyfin an oder öffne eine vorhandene Projektdatei.',
   'Create project': 'Projekt anlegen',
   'Cut out the current frame': 'Aktuelles Standbild ausschneiden',
   'Delete loop {name}': 'Loop {name} löschen',
@@ -372,8 +368,6 @@ export const de: Record<string, string> = {
   'One line · follows playback · scrolls horizontally':
     'Eine Zeile · folgt der Wiedergabe · horizontal scrollbar',
   'One loop. A little better each time.': 'Ein Loop. Ein bisschen besser.',
-  'One recording, all loops and your notes – together in one place.':
-    'Eine Aufnahme, alle Loops und deine Noten – zusammen an einem Ort.',
   'Open a local audio or video file. While listening, set the start with A and the end with B. The passage repeats until you switch the loop off.':
     'Öffne eine lokale Audio- oder Videodatei. Setze beim Hören den Anfang mit A und das Ende mit B. Die Passage wiederholt sich, bis du den Loop ausschaltest.',
   'Open edited version in the practice room': 'Bearbeitete Fassung im Übungsraum öffnen',
@@ -405,7 +399,6 @@ export const de: Record<string, string> = {
   'Piano only': 'Nur Piano',
   'Piano waterfall': 'Piano Waterfall',
   'Pick out instruments': 'Instrumente heraushören',
-  'PICK UP WHERE YOU LEFT OFF': 'DA WEITERMACHEN, WO DU AUFGEHÖRT HAST',
   Pitch: 'Tonhöhe',
   'Pitch (MIDI)': 'Tonhöhe (MIDI)',
   'Pitch in semitones, e.g. −1 for songs in E♭ tuning':
@@ -463,8 +456,6 @@ export const de: Record<string, string> = {
     'Berechnung auf diesem PC. Bei längeren Passagen kann das einige Minuten dauern.',
   Processing: 'Berechnung',
   'Processing …': 'Wird verarbeitet …',
-  'Project folders are saved in the desktop app. You can try the demo here.':
-    'Projektordner werden in der Desktop-App gespeichert. Die Demo kannst du hier ausprobieren.',
   'Project name': 'Projektname',
   'Project opened, but the latest notes could not be loaded: {reason}':
     'Projekt geöffnet, aber der letzte Notenstand konnte nicht geladen werden: {reason}',
@@ -478,7 +469,6 @@ export const de: Record<string, string> = {
     'Liest eine einzelne, klar ausgeschnittene Tabulaturzeile mit dem veröffentlichten Guitar-Tab-OMR-Modell. Ausgabe und Taktgrenzen unbedingt prüfen. Aktuell CPU; separate optionale Testlaufzeit.',
   'Reads PDFs and clear tab images with the local PDF-to-GP5 converter. In images, numbers and rhythm may be misread.':
     'Liest PDFs und klare Tab-Bilder mit dem lokalen PDF-to-GP5-Konverter. Bei Bildern können Zahlen und Rhythmus falsch erkannt werden.',
-  'Recently used': 'Zuletzt verwendet',
   'Recognise notes': 'Noten erkennen',
   'Recognise tabs': 'Tabs erkennen',
   'Recognised from a sheet music image (homr). Please compare with the original.':
@@ -499,7 +489,6 @@ export const de: Record<string, string> = {
   'Result saved. Compare the bars and check before taking it over.':
     'Ergebnis gespeichert. Takte vergleichen und vor dem Übernehmen prüfen.',
   'Result: {bars} bars · {bpm} BPM · {seconds} s': 'Ergebnis: {bars} Takte · {bpm} BPM · {seconds} s',
-  'Room for your next practice.': 'Platz für deine nächste Übung.',
   Save: 'Speichern',
   'Save as project': 'Als Projekt speichern',
   'Save check report': 'Prüfbericht speichern',
@@ -728,7 +717,6 @@ export const de: Record<string, string> = {
   'Transferred from timing data to a 1/16 grid at {bpm} BPM. The original timing data is kept.':
     'Aus Zeitdaten auf ein 1/16-Raster bei {bpm} BPM übertragen. Original-Zeitdaten bleiben erhalten.',
   'Try again': 'Erneut versuchen',
-  'Try the demo': 'Demo ausprobieren',
   'Turn into project': 'Als Projekt übernehmen',
   'Two guitar voices in this track. Choose the main or the additional voice.':
     'Zwei Gitarrenstimmen innerhalb dieser Spur. Wähle die Hauptstimme oder die Zusatzstimme.',
@@ -755,13 +743,10 @@ export const de: Record<string, string> = {
     'Ohne lokale Datei wird der vorhandene Modellcache genutzt oder das Modell beim ersten Einsatz geladen. MuScriptor benötigt freigeschalteten Modellzugang bei Hugging Face (CC BY-NC 4.0).',
   'Work area': 'Arbeitsbereich',
   'Working copy: {path}': 'Arbeitskopie: {path}',
-  Workspace: 'Arbeitsplatz',
   'Your earlier loops are kept. Choose a recording to create a complete project from it.':
     'Deine bisherigen Loops bleiben erhalten. Wähle eine Aufnahme, um daraus ein vollständiges Projekt anzulegen.',
-  'YOUR MUSIC · YOUR PRACTICE SESSIONS': 'DEINE MUSIK · DEINE ÜBUNGSSESSIONS',
   'Your music. Your tempo.': 'Deine Musik. Dein Tempo.',
   'YOUR PASSAGE IN VIEW': 'DEINE PASSAGE IM BLICK',
-  'Your practice projects.': 'Deine Übungsprojekte.',
   'YOUR PRACTICE ROOM': 'DEIN ÜBUNGSRAUM',
   'YOUR QUICK START': 'DEIN SCHNELLSTART',
   '{bpm} BPM · {beats} beats per bar': '{bpm} BPM · {beats} Schläge pro Takt',
@@ -1190,8 +1175,6 @@ export const de: Record<string, string> = {
   'Unnamed setlist': 'Setlist ohne Namen',
   '{count} songs': '{count} Songs',
   'running, song {index}': 'läuft, Song {index}',
-  Continue: 'Weiter',
-  'Start setlist': 'Starten',
   Name: 'Name',
   Edit: 'Bearbeiten',
   'Start the setlist here': 'Setlist hier starten',
@@ -1292,11 +1275,9 @@ export const de: Record<string, string> = {
   '{count} projects whose folder is missing': '{count} Projekte, deren Ordner fehlt',
   'Remove all from the list': 'Alle aus der Liste entfernen',
   'Folder missing': 'Ordner fehlt',
-  'More actions': 'Weitere Aktionen',
   'Remove from the list': 'Aus Liste entfernen',
   'Open in the studio: to delete it, open another project first.':
     'Im Studio geöffnet: Zum Löschen erst ein anderes Projekt öffnen.',
-  'Delete project …': 'Projekt löschen …',
   'Delete project': 'Projekt löschen',
   'Delete “{name}”?': '„{name}“ löschen?',
   'The recording, tracks and notes of the project ({size}) are deleted for good. Other files in its folder stay.':
@@ -1858,13 +1839,9 @@ export const de: Record<string, string> = {
   Export: 'Export',
   'Export setlist …': 'Setlist exportieren …',
   'Export “{name}”': '„{name}“ exportieren',
-  'Export …': 'Exportieren …',
   'Exported – {size}.': 'Exportiert – {size}.',
   Import: 'Importieren',
   'Import as a copy': 'Als Kopie importieren',
-  'Import projects or a setlist that someone exported':
-    'Projekte oder eine Setlist importieren, die jemand exportiert hat',
-  'Import …': 'Importieren …',
   'Import: setlist “{name}”': 'Import: Setlist „{name}“',
   'Import: {file}': 'Import: {file}',
   'Include the sound ({presets} presets, {files} files) – {size}':
@@ -2176,16 +2153,12 @@ export const de: Record<string, string> = {
   'deleted here, as on the PC': 'hier gelöscht, wie am PC',
   'deleted on the PC (recycle bin)': 'am PC gelöscht (Papierkorb)',
   'Sync with the PC': 'Abgleich mit dem PC',
-  'Synced with {name}': 'Abgleich mit {name}',
   'Syncing …': 'Gleiche ab …',
-  'Last sync: {time}': 'Zuletzt abgeglichen: {time}',
-  'Not synced yet': 'Noch nicht abgeglichen',
   'Sync now': 'Jetzt abgleichen',
   'Only on the PC': 'Nur am PC',
   'Fetching …': 'Hole …',
   'Fetch to this device': 'Auf dieses Gerät holen',
   'Synced with the PC': 'Mit dem PC abgeglichen',
-  PC: 'PC',
   'Edit the effect chain of this loop': 'Effektkette dieses Loops bearbeiten',
   'Audio, MIDI and analysis': 'Audio, MIDI und Analyse',
   'Song “{name}”': 'Song „{name}“',
@@ -2455,4 +2428,39 @@ export const de: Record<string, string> = {
   'The output is too loud: turn down the output.': 'Ausgang übersteuert: Output-Regler zurückziehen.',
   'The input is very quiet: turn up the gain on the interface.':
     'Eingang sehr leise: Gain am Interface aufdrehen.',
+  'Synced with {name}, {time}': 'Mit {name} abgeglichen, {time}',
+  '{name}: not synced yet': '{name}: noch nicht abgeglichen',
+  'The picture could not be changed: {reason}': 'Das Bild konnte nicht geändert werden: {reason}',
+  'Recording from this device': 'Aufnahme von diesem Gerät',
+  'Recording from this computer': 'Aufnahme von diesem Computer',
+  'From your media server': 'Von deinem Medienserver',
+  'A project or setlist someone sent you': 'Projekt oder Setlist, die dir jemand geschickt hat',
+  'From another folder': 'Aus einem anderen Ordner',
+  'Fetch from the PC': 'Vom PC holen',
+  'Projects that are already there': 'Projekte, die dort schon liegen',
+  'From a recording or Jellyfin': 'Aus einer Aufnahme oder von Jellyfin',
+  'The order for a rehearsal or a gig': 'Reihenfolge für Probe oder Auftritt',
+  'Choose picture': 'Bild wählen',
+  'A photo or image of your own': 'Ein eigenes Foto oder Bild',
+  'Remove own picture': 'Eigenes Bild entfernen',
+  'As one file to pass on': 'Als eine Datei zum Weitergeben',
+  'The files stay': 'Die Dateien bleiben erhalten',
+  'Recording, tracks and notes': 'Aufnahme, Spuren und Noten',
+  'All projects': 'Alle Projekte',
+  Order: 'Reihenfolge',
+  'Last practised': 'Zuletzt geübt',
+  'By name': 'Nach Name',
+  'More about {name}': 'Mehr zu {name}',
+  'No project matches this search.': 'Kein Projekt passt zu dieser Suche.',
+  'Which song do you want to practise?': 'Welchen Song willst du üben?',
+  'Take a recording, and LoopStudio makes a project of it.':
+    'Nimm eine Aufnahme, und LoopStudio macht ein Projekt daraus.',
+  'Project folders are saved in the desktop app.': 'Projektordner werden in der Desktop-App gespeichert.',
+  '{percent} % tempo': '{percent} % Tempo',
+  'Go on practising {name}': '{name} weiterüben',
+  '1 song': '1 Song',
+  'Continue {name}': '{name} fortsetzen',
+  'Start {name}': '{name} starten',
+  today: 'heute',
+  yesterday: 'gestern',
 };

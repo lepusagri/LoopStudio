@@ -509,74 +509,56 @@
   padding-bottom: 0;
 }
 
-/* --- project home ------------------------------------------------------------------------- */
-.phone .project-home .topbar,
-.phone .project-home .heading .eyebrow,
-.phone .project-home .heading p,
-.phone .project-home .project-card .project-path,
-.phone .project-home .setlist-hint {
+/* --- projects in the browser -------------------------------------------------------------- */
+.phone .web-projects .topbar,
+.phone .web-projects .heading .eyebrow,
+.phone .web-projects .heading p {
   display: none;
 }
-.phone .project-home .workspace {
+.phone .web-projects .workspace {
   display: flex;
   flex-direction: column;
   padding: 12px 12px 16px;
 }
-.phone .project-home h1 {
+.phone .web-projects h1 {
   font: 700 28px/34px var(--font-head);
   margin: 0;
 }
-.phone .project-home .project-actions {
-  margin: 12px 0 8px;
-  gap: 8px;
-}
-.phone .project-home .project-actions .button {
-  min-height: 44px;
-  padding: 0 14px;
-}
-.phone .project-home .project-list-heading {
+.phone .web-projects .project-list-heading {
   margin-top: 16px;
 }
-.phone .project-home .project-list {
+.phone .web-projects .project-list {
   gap: 6px;
 }
-.phone .project-home .project-row-main {
+.phone .web-projects .project-row-main {
   gap: 6px;
 }
-.phone .project-home .project-card {
+.phone .web-projects .project-card {
   gap: 12px;
   padding: 12px;
   border-radius: 14px;
 }
-.phone .project-home .project-card > svg {
+.phone .web-projects .project-card > svg {
   width: 22px;
   height: 22px;
 }
-.phone .project-home .project-card small {
+.phone .web-projects .project-card small {
   margin-top: 3px;
 }
-.phone .project-home .project-card strong {
+.phone .web-projects .project-card strong {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.phone .project-home .project-more {
+.phone .web-projects .project-more {
   width: 44px;
   padding: 0;
   justify-content: center;
 }
-/* Practising comes first: the setlists follow the recent projects. */
-.phone .project-home .setlists {
-  order: 1;
-  margin-top: 24px;
-}
-.phone .project-home .heading {
+.phone .web-projects .heading {
   margin: 0;
   padding: 0;
   min-height: 0;
-}
-.phone .project-home .project-footnote {
-  display: none;
 }
 
 /* --- iOS: the app draws under the notch and the home bar; it keeps clear of them itself. */

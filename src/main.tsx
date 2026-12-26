@@ -172,6 +172,7 @@ import './style.css';
 import { fileAccept, iosDevice, mobileApp, webClient } from './platform';
 import { useAwakeAroundPlayback } from './keepAwake';
 import { debugLog } from './debugLog';
+import { fetchJellyfinCover } from './projectLooks';
 import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
 import { WebBandPanel } from './WebBandPanel';
@@ -1949,6 +1950,8 @@ function App() {
         setProjectBusy(`${e.payload.message} ${Math.floor(e.payload.percent)} %`),
       );
       const loaded = await createProject(input, initial, workspace);
+      // The picture from Jellyfin; without one the projects page takes another.
+      if (initial.key.startsWith('jellyfin:')) void fetchJellyfinCover(loaded.path, initial.key);
       await applyProject(loaded);
       await refreshProjects();
       return true;
@@ -2749,7 +2752,7 @@ function App() {
           current={currentRecording}
           onOpen={(path) => void selectProject(path)}
           onNewProject={openWizard}
-          onDemo={() => void loadDemo()}
+          onHomeService={() => showConnect('home')}
           onRefresh={() => void refreshProjects()}
           openPath={project?.path}
           onForget={(paths) => void forgetFromList(paths)}

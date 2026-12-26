@@ -674,6 +674,56 @@ fn fetch(
     Ok(fetched(&account, &item, path))
 }
 
+/// The picture of a Jellyfin item (a song without its own: its album's) as a JPEG, by the key its
+/// project was created with; none when the server has none.
+pub(crate) fn picture(app: &tauri::AppHandle, key: &str) -> Result<Option<Vec<u8>>, String> {
+    let Some((server, item_id)) = key
+        .strip_prefix("jellyfin:")
+        .and_then(|rest| rest.rsplit_once('/'))
+        .filter(|(_, id)| valid_id(id))
+    else {
+        return Ok(None);
+    };
+    let account = load_account(app)?.ok_or_else(not_signed_in)?;
+    if server != account.server_id && server != account.server {
+        return Ok(None);
+    }
+    let info = get_with_fallback(
+        &account,
+        &format!("/Items/{item_id}"),
+        &format!("/Users/{}/Items/{item_id}", account.user_id),
+        &[],
+    )?;
+    let Some(source) = picture_item(&info) else {
+        return Ok(None);
+    };
+    let response = client(Duration::from_secs(20))?
+        .get(format!("{}/Items/{source}/Images/Primary", account.server))
+        .header(
+            "Authorization",
+            authorization(&account.device_id, Some(&account.token)),
+        )
+        .query(&[("maxWidth", "640"), ("quality", "88"), ("format", "Jpg")])
+        .send()
+        .and_then(|r| r.error_for_status())
+        .map_err(server_error)?;
+    let mut data = Vec::new();
+    response
+        .take(8 * 1024 * 1024)
+        .read_to_end(&mut data)
+        .map_err(|e| e.to_string())?;
+    Ok(Some(data))
+}
+
+/// Which item has the picture for this one: itself, or the album of a song.
+fn picture_item(info: &Value) -> Option<String> {
+    if info["ImageTags"]["Primary"].is_string() {
+        return str_field(info, "Id").filter(|id| valid_id(id));
+    }
+    info["AlbumPrimaryImageTag"].as_str()?;
+    str_field(info, "AlbumId").filter(|id| valid_id(id))
+}
+
 fn fetched(account: &Account, item: &Item, path: PathBuf) -> Fetched {
     Fetched {
         path: path.to_string_lossy().into_owned(),
@@ -761,6 +811,17 @@ mod tests {
         assert!(normalize_server("ftp://host").is_err());
         assert!(normalize_server("http://").is_err());
         assert!(normalize_server("http://a b").is_err());
+    }
+
+    #[test]
+    fn a_song_without_a_picture_takes_its_albums() {
+        let own =
+            serde_json::json!({"Id": "ab12", "ImageTags": {"Primary": "x"}, "AlbumId": "cd34"});
+        assert_eq!(picture_item(&own).as_deref(), Some("ab12"));
+        let album = serde_json::json!({"Id": "ab12", "ImageTags": {}, "AlbumId": "cd34", "AlbumPrimaryImageTag": "y"});
+        assert_eq!(picture_item(&album).as_deref(), Some("cd34"));
+        let none = serde_json::json!({"Id": "ab12", "AlbumId": "cd34"});
+        assert_eq!(picture_item(&none), None);
     }
 
     #[test]

@@ -36,6 +36,7 @@ mod notes_ocr_mobile;
 #[path = "../../shared/platform_paths.rs"]
 mod platform_paths;
 mod project_exchange;
+mod project_look;
 mod projects;
 mod rhythm_analysis;
 mod score_align;
@@ -453,6 +454,10 @@ pub fn run() {
             save_sessions,
             projects::list_projects,
             projects::forget_projects,
+            project_look::project_look,
+            project_look::save_project_picture,
+            project_look::set_project_cover,
+            project_look::project_jellyfin_cover,
             projects::project_size,
             projects::delete_project,
             projects::default_project_dir,
