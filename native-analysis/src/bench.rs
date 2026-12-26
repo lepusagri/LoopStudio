@@ -3,12 +3,12 @@
 //! Every way runs in its own process, so a crash or hang in one leaves the others alone.
 //! The input is a generated piece of music; no file of the user is read.
 use crate::{
-    inference::{Config, CoreMl, DEFAULT_THREADS, Device, Precision, cpu_threads, sysctl},
+    inference::{Config, DEFAULT_THREADS, Device, Precision, cpu_threads, sysctl},
     separation::{self, SEGMENT},
 };
 use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
-use ort::ep::coreml::{ComputeUnits, ModelFormat};
+use ort::ep::coreml::ComputeUnits;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -48,7 +48,7 @@ struct Variant {
     id: &'static str,
     name: String,
     threads: usize,
-    coreml: Option<CoreMl>,
+    coreml: Option<ComputeUnits>,
 }
 
 /// The first variant is what the app did so far; the others are compared with it.
@@ -75,37 +75,24 @@ fn variants() -> Vec<Variant> {
     processor("cpu-performance", cpu_threads(), "");
     let all = std::thread::available_parallelism().map_or(DEFAULT_THREADS, usize::from);
     processor("cpu-all", all, "");
-    for (id, name, format, units) in [
-        (
-            "coreml-all",
-            "CoreML",
-            ModelFormat::MLProgram,
-            ComputeUnits::All,
-        ),
+    for (id, name, units) in [
+        ("coreml-all", "CoreML", ComputeUnits::All),
         (
             "coreml-gpu",
             crate::tr!("CoreML, graphics only", "CoreML, nur Grafik"),
-            ModelFormat::MLProgram,
             ComputeUnits::CPUAndGPU,
         ),
         (
             "coreml-ane",
             crate::tr!("CoreML, Neural Engine only", "CoreML, nur Neural Engine"),
-            ModelFormat::MLProgram,
             ComputeUnits::CPUAndNeuralEngine,
-        ),
-        (
-            "coreml-old",
-            crate::tr!("CoreML, older format", "CoreML, älteres Format"),
-            ModelFormat::NeuralNetwork,
-            ComputeUnits::All,
         ),
     ] {
         list.push(Variant {
             id,
             name: name.into(),
             threads: cpu_threads(),
-            coreml: Some(CoreMl { format, units }),
+            coreml: Some(units),
         });
     }
     list
@@ -266,16 +253,17 @@ fn measure(id: &str, home: &Path, work: &Path, runs: u32) -> Result<()> {
         .build()?;
     let model = home.join("models/htdemucs_6s.onnx");
     let load = || -> Result<ort::session::Session> {
-        let mut builder = match variant.coreml {
-            Some(coreml) => config.coreml_builder(
+        match variant.coreml {
+            Some(units) => config.coreml_demucs(
                 &environment,
-                "demucs",
-                coreml,
+                &model,
+                units,
                 &work.join(format!("{id}-cache")),
-            )?,
-            None => config.builder(&environment, "demucs")?,
-        };
-        Ok(builder.commit_from_file(&model)?)
+            ),
+            None => Ok(config
+                .builder(&environment, "demucs")?
+                .commit_from_file(&model)?),
+        }
     };
     let started = Instant::now();
     let mut session = load()?;
@@ -497,7 +485,7 @@ mod tests {
         threads.sort();
         threads.dedup();
         assert_eq!(threads.len(), count);
-        assert_eq!(list.iter().filter(|v| v.coreml.is_some()).count(), 4);
+        assert_eq!(list.iter().filter(|v| v.coreml.is_some()).count(), 3);
     }
 
     #[test]

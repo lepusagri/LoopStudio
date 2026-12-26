@@ -25,22 +25,6 @@ pub enum Device {
     Coreml,
 }
 
-/// How CoreML gets the model and which parts of the Apple chip it may use.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CoreMl {
-    pub format: ModelFormat,
-    pub units: ComputeUnits,
-}
-
-impl Default for CoreMl {
-    fn default() -> Self {
-        Self {
-            format: ModelFormat::MLProgram,
-            units: ComputeUnits::All,
-        }
-    }
-}
-
 /// Threads for ONNX Runtime on the processor: all performance cores of an Apple chip (the
 /// efficiency cores would slow the others down), four everywhere else.
 pub fn cpu_threads() -> usize {
@@ -128,19 +112,20 @@ impl Config {
         self.profiled(builder, model)
     }
 
-    /// Like `builder`, with CoreML for every part of the model it supports. Compiled models are
-    /// kept in `cache`: compiling takes far longer than loading.
-    pub fn coreml_builder(
+    /// Demucs on the given parts of an Apple chip. Compiled models are kept in `cache`: compiling
+    /// takes far longer than loading.
+    pub fn coreml_demucs(
         &self,
         environment: &Environment,
-        model: &str,
-        coreml: CoreMl,
+        model: &Path,
+        units: ComputeUnits,
         cache: &Path,
-    ) -> Result<SessionBuilder> {
+    ) -> Result<Session> {
+        let adapted = crate::coreml_model::adapt(&fs::read(model)?)?;
         fs::create_dir_all(cache)?;
         let provider = ep::CoreML::default()
-            .with_model_format(coreml.format)
-            .with_compute_units(coreml.units)
+            .with_model_format(ModelFormat::MLProgram)
+            .with_compute_units(units)
             .with_static_input_shapes(true)
             .with_model_cache_dir(cache.display())
             .build()
@@ -149,7 +134,9 @@ impl Config {
             .base(environment)?
             .with_execution_providers([provider])
             .map_err(builder_error)?;
-        self.profiled(builder, model)
+        Ok(self
+            .profiled(builder, "demucs")?
+            .commit_from_memory(&adapted)?)
     }
 
     fn base(&self, environment: &Environment) -> Result<SessionBuilder> {

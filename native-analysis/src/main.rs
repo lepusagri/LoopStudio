@@ -2,6 +2,7 @@
 #![allow(dead_code)] // Shared, tested AutoTab backend also exposes MIDI-export helpers.
 mod audio;
 mod bench;
+mod coreml_model;
 mod inference;
 mod instruments;
 mod intel_gpu;

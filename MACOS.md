@@ -77,7 +77,8 @@ notfalls mit `tccutil reset Microphone local.loopstudio.desktop` zurücksetzen u
 
 Demucs rechnet auf Macs mit Apple-Chip auf dem Prozessor, mit allen Leistungskernen (mindestens
 vier Threads). CoreML (Grafik und Neural Engine) kann das Analyseprogramm mit `--device coreml`,
-bei Fehlern übernimmt der Prozessor. „Automatisch“ nutzt CoreML erst, wenn Messungen auf echten
+bei Fehlern übernimmt der Prozessor. Zwei Operationen der inversen Fourier-Transformation rechnet
+CoreML falsch; sie bleiben auf dem Prozessor (`native-analysis/src/coreml_model.rs`). „Automatisch“ nutzt CoreML erst, wenn Messungen auf echten
 Macs zeigen, dass es schneller ist und gleich klingt.
 
 Die Messung vergleicht alle Wege mit dem bisherigen (vier Threads) und braucht keine Musikdatei.
