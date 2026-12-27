@@ -99,7 +99,7 @@ fn picture(path: PathBuf, from: &'static str, original: bool) -> Option<Picture>
     })
 }
 
-fn is_picture(data: &[u8]) -> bool {
+pub fn is_picture(data: &[u8]) -> bool {
     data.len() <= MAX_PICTURE
         && (data.starts_with(&[0xff, 0xd8, 0xff])
             || data.starts_with(b"\x89PNG\r\n\x1a\n")

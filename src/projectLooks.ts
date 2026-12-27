@@ -113,11 +113,15 @@ export function useProjectLooks(paths: string[], revision: unknown): ReadonlyMap
   );
 }
 
-/** Sets the user's own picture of a project; without a file it goes back to the one before. */
-export async function setProjectCover(path: string, file: File | null): Promise<void> {
+/**
+ * Sets the picture the user has chosen for a project, a file or a `data:` address; without one it
+ * goes back to the picture before.
+ */
+export async function setProjectCover(path: string, chosen: File | string | null): Promise<void> {
   let data: string | null = null;
-  if (file) {
-    const url = URL.createObjectURL(file);
+  if (typeof chosen === 'string') data = await pictureFrom(chosen);
+  else if (chosen) {
+    const url = URL.createObjectURL(chosen);
     try {
       data = await pictureFrom(url);
     } finally {
@@ -127,7 +131,7 @@ export async function setProjectCover(path: string, file: File | null): Promise<
   await invoke('set_project_cover', { path, data });
   const raw = await read(path);
   put(path, raw);
-  if (!file) await complete(path, raw, false, new AbortController().signal);
+  if (!chosen) await complete(path, raw, false, new AbortController().signal);
 }
 
 /** Gives a project just made from a Jellyfin song the picture it has there, if any. */

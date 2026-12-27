@@ -619,6 +619,130 @@
   border-radius: 3px;
   background: var(--border-strong);
 }
+@keyframes library-window {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.app:not(.phone) .action-sheet {
+  top: 50%;
+  bottom: auto;
+  left: 50%;
+  width: min(620px, calc(100vw - 48px));
+  max-height: min(760px, 88dvh);
+  margin: 0;
+  padding: 18px;
+  border-radius: 20px;
+  translate: -50% -50%;
+  animation-name: library-window;
+}
+.app:not(.phone) .action-grip {
+  display: none;
+}
+
+/* Cover from the internet. High from the start on a phone, so the keyboard leaves the fields free. */
+.phone .action-sheet:has(.cover-search) {
+  height: 86dvh;
+}
+.cover-search {
+  padding: 6px 10px 0;
+}
+.cover-search form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+}
+.phone .cover-search form {
+  grid-template-columns: 1fr auto;
+}
+.phone .cover-search form input:first-child {
+  grid-column: 1 / -1;
+}
+.cover-search input {
+  min-width: 0;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  /* Below 16 px iOS zooms the page when the field gets the focus. */
+  font-size: 16px;
+}
+.cover-search form button {
+  min-height: 46px;
+  border-radius: 12px;
+}
+.cover-search p {
+  margin: 14px 0 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.cover-search .cover-credit {
+  font-size: 12px;
+  line-height: 17px;
+}
+.cover-hits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 14px;
+}
+.cover-hits button {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.cover-hits img,
+.cover-blank {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--panel);
+}
+.cover-hits button:hover:not(:disabled) img,
+.cover-hits button:focus-visible img {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.cover-hits button:disabled {
+  opacity: 0.45;
+}
+.cover-hits button.taking {
+  opacity: 1;
+}
+.cover-hits strong,
+.cover-hits small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cover-hits strong {
+  margin-top: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19px;
+}
+.cover-hits small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+.cover-blank {
+  animation: cover-wait 1.2s ease-in-out infinite alternate;
+}
+@keyframes cover-wait {
+  to {
+    opacity: 0.45;
+  }
+}
 @keyframes library-sheet {
   from {
     transform: translateY(100%);
@@ -668,6 +792,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .action-sheet,
+  .cover-blank,
   .home-sync-line .spin {
     animation: none;
   }
