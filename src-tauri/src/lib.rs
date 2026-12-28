@@ -485,6 +485,8 @@ pub fn run() {
             i18n::set_language,
             debug_log,
             keep_screen_awake,
+            midi::midi_expression_message,
+            midi::midi_expression_source,
             midi::midi_start,
             midi::midi_stop,
             midi::midi_outputs,

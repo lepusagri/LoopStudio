@@ -68,6 +68,8 @@ mod desktop {
                 &port,
                 "loopstudio-input",
                 move |_, data, _| {
+                    // Straight to the wah: a detour through the interface would make it lag.
+                    expression::message(data);
                     let _ = events.emit("midi-message", data.to_vec());
                 },
                 (),
@@ -102,6 +104,108 @@ mod desktop {
         }
         // Dropping the connections closes the ports.
     }
+}
+
+/// The expression pedal: which controller it is, and its way to the effects.
+pub mod expression {
+    use crate::native_audio::fx::builtin::wah;
+    use serde::Deserialize;
+    use std::sync::Mutex;
+
+    /// The controller a pedal sends, and the values at its ends (either way round: pedals differ,
+    /// and many do not reach 0 or 127).
+    #[derive(Clone, Copy, Debug, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct Source {
+        /// 1 to 16; 0: any channel.
+        pub channel: u8,
+        pub controller: u8,
+        pub heel: u8,
+        pub toe: u8,
+    }
+
+    static SOURCE: Mutex<Option<Source>> = Mutex::new(None);
+
+    pub fn set(source: Option<Source>) {
+        *SOURCE.lock().unwrap_or_else(|e| e.into_inner()) = source;
+    }
+
+    impl Source {
+        /// The place (0 heel to 127 toe) `data` moves the pedal to; none for other messages.
+        fn place(&self, data: &[u8]) -> Option<u8> {
+            let &[status, controller, value] = data else {
+                return None;
+            };
+            let ours = status & 0xf0 == 0xb0
+                && controller == self.controller
+                && (self.channel == 0 || (status & 0x0f) + 1 == self.channel);
+            let (heel, toe) = (f64::from(self.heel), f64::from(self.toe));
+            if !ours || heel == toe {
+                return None;
+            }
+            let share = (f64::from(value) - heel) / (toe - heel);
+            Some((share.clamp(0.0, 1.0) * 127.0).round() as u8)
+        }
+    }
+
+    /// Moves the pedal when `data` comes from it.
+    pub fn message(data: &[u8]) {
+        let source = *SOURCE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(place) = source.and_then(|s| s.place(data)) {
+            wah::expression::moved(place);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn only_the_pedals_own_controller_counts() {
+            let source = Source {
+                channel: 2,
+                controller: 7,
+                heel: 0,
+                toe: 127,
+            };
+            assert_eq!(source.place(&[0xb1, 7, 64]), Some(64));
+            assert_eq!(source.place(&[0xb0, 7, 64]), None);
+            assert_eq!(source.place(&[0xb1, 8, 64]), None);
+            assert_eq!(source.place(&[0x91, 7, 64]), None);
+            assert_eq!(source.place(&[0xc1, 7]), None);
+            let any = Source {
+                channel: 0,
+                ..source
+            };
+            assert_eq!(any.place(&[0xbf, 7, 1]), Some(1));
+        }
+
+        #[test]
+        fn a_reversed_or_short_pedal_still_sweeps_from_end_to_end() {
+            let source = Source {
+                channel: 1,
+                controller: 7,
+                heel: 110,
+                toe: 10,
+            };
+            assert_eq!(source.place(&[0xb0, 7, 127]), Some(0));
+            assert_eq!(source.place(&[0xb0, 7, 110]), Some(0));
+            assert_eq!(source.place(&[0xb0, 7, 60]), Some(64));
+            assert_eq!(source.place(&[0xb0, 7, 10]), Some(127));
+        }
+    }
+}
+
+/// Which controller the expression pedal is (none: no pedal).
+#[tauri::command]
+pub fn midi_expression_source(source: Option<expression::Source>) {
+    expression::set(source);
+}
+
+/// A message that came in through the web view's Web MIDI (Android).
+#[tauri::command]
+pub fn midi_expression_message(data: Vec<u8>) {
+    expression::message(&data);
 }
 
 #[tauri::command]

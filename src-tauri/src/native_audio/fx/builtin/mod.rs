@@ -9,6 +9,7 @@ mod gate;
 mod nam;
 mod pitch;
 mod reverb;
+pub mod wah;
 
 use super::plugin::{FileSlot, ParamInfo, Plugin};
 use serde::Serialize;
@@ -29,6 +30,7 @@ pub fn create(kind: &str) -> Option<Box<dyn Plugin>> {
     Some(match kind {
         pitch::KIND => Box::new(pitch::Pitch::default()),
         gate::KIND => Box::new(gate::Gate::default()),
+        wah::KIND => Box::new(wah::Wah::default()),
         nam::KIND => Box::new(nam::Nam::default()),
         cabinet::KIND => Box::new(cabinet::Cabinet::default()),
         eq::KIND => Box::new(eq::Eq::default()),
@@ -63,6 +65,13 @@ pub fn list() -> Vec<BuiltinInfo> {
             name: "Noise gate",
             stereo: false,
             params: gate::PARAMS,
+            files: &[],
+        },
+        BuiltinInfo {
+            kind: wah::KIND,
+            name: "Wah-wah",
+            stereo: false,
+            params: wah::PARAMS,
             files: &[],
         },
         BuiltinInfo {
