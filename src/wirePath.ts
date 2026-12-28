@@ -2,7 +2,14 @@
  * The line that joins the effect chain's blocks from input to output. Where the blocks wrap, it
  * goes on through the gap between two rows, so that it reads as one chain in one order.
  */
-export type WireItem = { left: number; right: number; top: number; bottom: number };
+export type WireItem = {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  /** Where the line meets the item, if not in its middle. */
+  jack?: number;
+};
 
 /** How far beside the blocks the line turns to the next row. */
 const TURN = 10;
@@ -55,7 +62,7 @@ export function wirePath(
     right: row[row.length - 1].right,
     top: Math.min(...row.map((item) => item.top)),
     bottom: Math.max(...row.map((item) => item.bottom)),
-    middle: (row[0].top + row[0].bottom) / 2,
+    middle: row[0].jack ?? (row[0].top + row[0].bottom) / 2,
   }));
   if (!rows.length) return '';
   const last = rows[rows.length - 1];

@@ -105,7 +105,9 @@ import {
 } from './presetBank';
 import { AddSheet, EffectTiles, type EffectChoice } from './AddEffect';
 import { category } from './effectCategory';
-import { isSwitch, PedalFace } from './PedalFace';
+import { formatValue, knobShare, knobValue } from './knobValue';
+import { Pedal } from './Pedal';
+import { isSwitch } from './pedalLooks';
 import { Popover } from './Popover';
 import { presetNotes, PresetList, PresetStrip } from './PresetBar';
 import { SceneBar } from './SceneBar';
@@ -140,13 +142,6 @@ function shownPreset(all: Preset[], role: Role, wanted: string | undefined): Pre
 const kindOfSlot = (slot: string): LibraryKind => (isAmpSlot(slot) ? 'model' : 'ir');
 /** The unsaved state of one role before a change, for "undo". */
 type Snapshot = { draft: ChainSpec | undefined; scenes: { scenes: Scene[] | undefined } | undefined };
-
-function formatValue(param: ParamInfo, value: number): string {
-  const rounded =
-    Math.abs(value) >= 10 || param.unit === '%' ? Math.round(value) : Math.round(value * 10) / 10;
-  const sign = param.unit === 'dB' && rounded > 0 ? '+' : '';
-  return `${sign}${String(rounded).replace('-', '−')}${param.unit ? ` ${param.unit}` : ''}`;
-}
 
 /**
  * The time for grouping quick changes. Only event handlers call it; as a function of its own the
@@ -1165,6 +1160,9 @@ export function SoundTool({
                 : undefined
             }
             onToggle={(index) => changeLink(index, { bypass: !chain.links[index].bypass })}
+            onParam={(index, id, value) =>
+              changeLink(index, { params: { ...chain.links[index].params, [id]: value } })
+            }
             onMove={moveTo}
             adding={adding}
             onAdd={setAdding}
@@ -1229,7 +1227,7 @@ export function SoundTool({
 /** Width from which input and output fit beside at least three blocks in a row, in px. */
 const SIDE_BY_SIDE = 700;
 /** What a pedal needs at least, with the gap before it (narrower without a "+" in it), in px. */
-const PEDAL_ROOM = { mouse: 104, touch: 92 };
+const PEDAL_ROOM = 104;
 /** The end of the row with the large "+". */
 const END_ROOM = 72;
 /** More pedals than this always wrap: smaller ones could not be read. */
@@ -1252,6 +1250,7 @@ function SignalPath({
   onSelect,
   fold,
   onToggle,
+  onParam,
   onMove,
   adding,
   onAdd,
@@ -1284,6 +1283,8 @@ function SignalPath({
   /** Phones and upright tablets: the block `open` unfolds downwards and shows `editor`. */
   fold?: { open: number | null; editor: ReactNode; onClose: () => void };
   onToggle: (index: number) => void;
+  /** A knob on pedal `index` was turned. */
+  onParam: (index: number, id: string, value: number) => void;
   onMove: (from: number, to: number) => void;
   /** Where a new block goes while the effects are shown, and showing them (null: no more). */
   adding: number | null;
@@ -1319,10 +1320,7 @@ function SignalPath({
     return () => observer.disconnect();
   }, []);
   /** Up to eight pedals share one row and get narrower, as long as they stay readable. */
-  const oneRow =
-    !across &&
-    links.length <= ONE_ROW &&
-    links.length * PEDAL_ROOM[mouse ? 'mouse' : 'touch'] + END_ROOM <= room;
+  const oneRow = !across && links.length <= ONE_ROW && links.length * PEDAL_ROOM + END_ROOM <= room;
   const blocks = useRef<(HTMLDivElement | null)[]>([]);
   const drag = useRef<{ index: number; x: number; y: number; grip: boolean; moved: boolean } | null>(null);
   /** The opened parts below the blocks, and a swipe on the head of an open block. */
@@ -1352,7 +1350,7 @@ function SignalPath({
   };
   const down = (event: PointerEvent<HTMLDivElement>, index: number) => {
     const element = event.target as HTMLElement;
-    if (element.closest('.fx-led, .fx-params, .fx-plus')) return;
+    if (element.closest('.fx-led, .fx-params, .fx-plus, .pedal-knob, .pedal-slider, .pedal-rocker')) return;
     if (fold?.open === index && !element.closest('.fx-grip')) {
       swipe.current = index;
       folds.current[index]?.grab(event.clientY);
@@ -1464,6 +1462,34 @@ function SignalPath({
           if (target?.from === index) classes.push('dragging');
           if (target && target.to === index && target.from !== index) classes.push('drop-here');
           const open = fold?.open === index;
+          const info = infos.find((item) => item.kind === link.kind);
+          const toggle = (
+            <button
+              className={on ? 'fx-led on' : 'fx-led'}
+              role="switch"
+              aria-checked={on}
+              aria-label={t('{name} on', { name })}
+              title={on ? t('Switch off') : t('Switch on')}
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggle(index);
+              }}
+            >
+              {fold && <Power size={16} />}
+            </button>
+          );
+          const label = (
+            <>
+              <strong>{name}</strong>
+              <span className="fx-detail">{detail(link)}</span>
+            </>
+          );
+          const notes = (
+            <>
+              {skipped && <span className="fx-plugin-note">{skipped}</span>}
+              {note(index) && <span className="fx-scene-note">{note(index)}</span>}
+            </>
+          );
           return (
             <div key={index} className={open ? 'fx-slot open' : 'fx-slot'}>
               {fold ? <span className="fx-wire" /> : plus(index)}
@@ -1494,11 +1520,28 @@ function SignalPath({
                   }
                 }}
               >
-                {!fold && <PedalFace link={link} info={infos.find((info) => info.kind === link.kind)} />}
-                <strong>{name}</strong>
-                <span className="fx-detail">{detail(link)}</span>
-                {skipped && <span className="fx-plugin-note">{skipped}</span>}
-                {note(index) && <span className="fx-scene-note">{note(index)}</span>}
+                {fold ? (
+                  <>
+                    <Pedal link={link} info={info} />
+                    {label}
+                    {notes}
+                  </>
+                ) : (
+                  <>
+                    <Pedal
+                      link={link}
+                      info={info}
+                      foot={toggle}
+                      turning={{
+                        onParam: (id, value) => onParam(index, id, value),
+                        onHold: () => index !== selected && onSelect(index),
+                      }}
+                    >
+                      {label}
+                    </Pedal>
+                    <span className="fx-notes">{notes}</span>
+                  </>
+                )}
                 {marked(index) && <span className="fx-scene-dot" title={t('Switched in this scene')} />}
                 <span className="fx-grip" aria-hidden="true">
                   <GripVertical size={16} />
@@ -1529,19 +1572,7 @@ function SignalPath({
                     <SlidersHorizontal size={16} />
                   </button>
                 ) : null}
-                <button
-                  className={on ? 'fx-led on' : 'fx-led'}
-                  role="switch"
-                  aria-checked={on}
-                  aria-label={t('{name} on', { name })}
-                  title={on ? t('Switch off') : t('Switch on')}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onToggle(index);
-                  }}
-                >
-                  {fold && <Power size={16} />}
-                </button>
+                {fold && toggle}
               </div>
               {fold && (
                 <FoldBody
@@ -1774,9 +1805,9 @@ function Knob({
 }) {
   const span = param.max - param.min;
   const step = span > 50 ? 1 : span > 5 ? 0.1 : 0.01;
-  const clamp = (v: number) => Math.min(param.max, Math.max(param.min, Math.round(v / step) * step));
+  const clamp = (v: number) => knobValue(param, v);
   const start = useRef<{ y: number; value: number } | null>(null);
-  const share = span > 0 ? (value - param.min) / span : 0;
+  const share = knobShare(param, value);
   const angle = -135 + share * 270;
   const point = (deg: number, r: number) => {
     const rad = ((deg - 90) * Math.PI) / 180;

@@ -589,7 +589,10 @@ ein.
 ### Effektketten (Bereich Klang)
 
 Der Bereich **Klang** zeigt die Effektkette als **Signalweg** von links nach rechts (am Handy und
-am Tablet hochkant von oben nach unten). Für Gitarre und Gesang gibt es eigene Ketten. Blöcke:
+am Tablet hochkant von oben nach unten). Für Gitarre und Gesang gibt es eigene Ketten. Jeder Effekt
+steht dort als Fußpedal: Der Fußschalter schaltet ihn ein und aus. Am PC und am Tablet quer drehst
+du die Regler direkt auf dem Pedal (ziehen; Doppelklick stellt den Standardwert ein), alle weiteren
+Werte stehen darunter. Blöcke:
 
 - **Dynamik**: Noise Gate, Kompressor
 - **Amp**: Amp-Modelle im NAM-Format (`.nam`, A1 und A2), Full oder Lite

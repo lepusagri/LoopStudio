@@ -1,17 +1,14 @@
-/* The wah: its rocker on the pedalboard and in the settings, and learning the expression pedal. */
-.pedal-wah {
-  width: min(84px, 90%);
-}
-:is(.pedal-wah, .wah-drawing) .base {
+/* The wah: its rocker in the settings, and learning the expression pedal. */
+.wah-drawing .base {
   fill: #1c222b;
   stroke: #46505f;
 }
-:is(.pedal-wah, .wah-drawing) .plate {
+.wah-drawing .plate {
   fill: var(--fx-color);
   stroke: color-mix(in srgb, var(--fx-color) 50%, #fff);
   stroke-linejoin: round;
 }
-:is(.pedal-wah, .wah-drawing) .rib {
+.wah-drawing .rib {
   stroke: rgba(0, 0, 0, 0.45);
   stroke-linecap: round;
   stroke-width: 3;

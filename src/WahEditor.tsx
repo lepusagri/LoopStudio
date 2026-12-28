@@ -7,7 +7,7 @@ import { t } from './i18n';
 const RIBS = Array.from({ length: 9 }, (_, i) => (i + 1) / 10);
 
 /** The wah's rocker from above at `place` (0 heel to 1 toe): the end tipped down looks narrower. */
-export function WahRocker({ place, className }: { place: number; className: string }) {
+function WahRocker({ place, className }: { place: number; className: string }) {
   const tip = (0.5 - place) * 11;
   const [left, right, top, bottom] = [20, 80, 16, 116];
   const y = top + Math.abs(tip) * 0.4;
@@ -29,11 +29,6 @@ export function WahRocker({ place, className }: { place: number; className: stri
       ))}
     </svg>
   );
-}
-
-/** The rocker as it stands on the pedalboard. */
-export function WahFace({ position }: { position: number }) {
-  return <WahRocker className="pedal-wah" place={usePedalPlace() ?? position / 100} />;
 }
 
 /** The rocker to move with finger, mouse or arrow keys; it follows the expression pedal too. */

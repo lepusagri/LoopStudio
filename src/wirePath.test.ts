@@ -19,6 +19,10 @@ it('draws one straight line through one row', () => {
   expect(wirePath([item(20, 0), item(160, 0)], box)).toBe('M 0 56 L 300 56');
 });
 
+it('meets the pedals at their jacks', () => {
+  expect(wirePath([{ ...item(20, 0), jack: 70 }], box)).toBe('M 0 70 L 300 70');
+});
+
 it('goes on to the next row between the rows, in one piece', () => {
   const path = wirePath([item(20, 0), item(160, 0), item(20, 132)], box);
   expect(path.match(/M/g)).toHaveLength(1);

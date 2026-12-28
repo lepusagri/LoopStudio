@@ -4,6 +4,9 @@ import { wirePath } from './wirePath';
 /** Between the blocks and an input or output above and below them (`.fx-path.stacked`), in px. */
 const STACK_GAP = 16;
 
+/** How far down a pedal its jacks sit, as a share of its height (see the bodies in pedalLooks.ts). */
+const JACK = 0.65;
+
 /** The line behind the blocks in `container`, measured again whenever they may have moved. */
 export function ChainWire({
   container,
@@ -27,6 +30,7 @@ export function ChainWire({
           right: box.right - frame.left,
           top: box.top - frame.top,
           bottom: box.bottom - frame.top,
+          jack: node.classList.contains('fx-block') ? box.top - frame.top + box.height * JACK : undefined,
         };
       });
       setLine(wirePath(items, { width: frame.width, height: frame.height, stacked, gap: STACK_GAP }));
