@@ -198,7 +198,9 @@ sich auch nur aus der Liste entfernen. Am PC und Mac sind Einträge, deren Ordne
 
 Das Bild eines Songs nimmt LoopStudio aus der Aufnahme (eingebettetes Cover), von Jellyfin oder aus
 dem Video. Gibt es keins, zeigt die Kachel die Wellenform. Mit **⋯ → Bild wählen** nimmst du ein
-eigenes Foto; es wird mit dem Projekt exportiert und abgeglichen.
+eigenes Foto. **⋯ → Cover im Internet suchen** zeigt passende Alben und Singles zum Antippen; Titel
+und Künstler gehen dabei nur an MusicBrainz, wenn du suchst. Ein gewähltes Bild wird mit dem Projekt
+exportiert und abgeglichen.
 
 ### Jellyfin
 

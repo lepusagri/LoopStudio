@@ -22,7 +22,12 @@ type Props = { title: string; actions: Action[]; note?: string; onClose: () => v
  */
 export function ActionMenu(props: Props) {
   const { phone } = usePhoneLayout();
-  if (phone) return createPortal(<Sheet {...props} />, document.querySelector('.app') ?? document.body);
+  if (phone)
+    return (
+      <Sheet title={props.title} onClose={props.onClose}>
+        <Actions {...props} />
+      </Sheet>
+    );
   return (
     <Popover label={props.title} className="action-popover" onClose={props.onClose}>
       <Actions {...props} />
@@ -55,8 +60,16 @@ function Actions({ actions, note, onClose }: Props) {
   );
 }
 
-function Sheet(props: Props) {
-  const { title, onClose } = props;
+/** A window over the page: a sheet from below on a phone, in the middle elsewhere. */
+export function Sheet({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const sheet = useSwipeToClose<HTMLDivElement>(true, onClose);
   const close = useRef(onClose);
   useEffect(() => {
@@ -75,7 +88,7 @@ function Sheet(props: Props) {
       before?.focus?.();
     };
   }, [sheet]);
-  return (
+  return createPortal(
     <>
       <div className="sheet-backdrop action-backdrop" onClick={onClose} />
       <div
@@ -93,8 +106,9 @@ function Sheet(props: Props) {
             <X size={20} />
           </button>
         </header>
-        <Actions {...props} />
+        {children}
       </div>
-    </>
+    </>,
+    document.querySelector('.app') ?? document.body,
   );
 }

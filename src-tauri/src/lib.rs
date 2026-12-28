@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::{fs, sync::Mutex};
 use tauri::Manager;
 #[macro_use]
-mod i18n;
+mod covers;
 mod analysis;
 mod band_discovery;
 mod band_fetch;
@@ -16,6 +16,7 @@ mod global_settings;
 mod home_jobs;
 mod home_link;
 mod home_sync;
+mod i18n;
 mod installer;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod jam;
@@ -454,6 +455,8 @@ pub fn run() {
             save_sessions,
             projects::list_projects,
             projects::forget_projects,
+            covers::search_covers,
+            covers::cover_picture,
             project_look::project_look,
             project_look::save_project_picture,
             project_look::set_project_cover,

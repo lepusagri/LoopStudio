@@ -7,6 +7,7 @@ import {
   FileAudio,
   FolderOpen,
   FolderX,
+  Globe,
   Image,
   ImageOff,
   ListMusic,
@@ -37,6 +38,7 @@ import { MEDIA_EXTENSIONS } from './mediaTypes';
 import { ExportPanel, ImportPanel, choosePack, discardPack, type ChosenPack } from './ExchangePanels';
 import { HomeSyncBar } from './HomeSyncBar';
 import { ActionMenu, type Action } from './ActionMenu';
+import { CoverSearch } from './CoverSearch';
 import { Outline, ProjectCover } from './ProjectCover';
 import { setProjectCover, useProjectLooks, type ProjectLook } from './projectLooks';
 import { lastUsed, readSort, saveSort, shownProjects, type ProjectSort } from './projectList';
@@ -113,6 +115,8 @@ export function ProjectHome({
   /** The project a picture is being chosen for. */
   const pictureFor = useRef<string | null>(null);
   const pictureInput = useRef<HTMLInputElement>(null);
+  /** The project a cover is being searched for on the internet. */
+  const [coverFor, setCoverFor] = useState<RecentProject | null>(null);
   // Back in the app: projects may have been added to the folder in the meantime.
   const refresh = useRef(onRefresh);
   useEffect(() => {
@@ -269,11 +273,17 @@ export function ProjectHome({
           pictureInput.current?.click();
         },
       },
+      {
+        icon: <Globe />,
+        label: t('Search the internet for a cover'),
+        hint: t('Among albums and singles'),
+        onClick: () => setCoverFor(item),
+      },
       ...(own
         ? [
             {
               icon: <ImageOff />,
-              label: t('Remove own picture'),
+              label: t('Remove chosen picture'),
               onClick: () => void changePicture(item.path, null),
             },
           ]
@@ -617,6 +627,7 @@ export function ProjectHome({
             ))}
           </section>
         )}
+        {coverFor && <CoverSearch key={coverFor.path} project={coverFor} onClose={() => setCoverFor(null)} />}
         <input
           ref={pictureInput}
           type="file"

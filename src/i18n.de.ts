@@ -2441,7 +2441,15 @@ export const de: Record<string, string> = {
   'The order for a rehearsal or a gig': 'Reihenfolge für Probe oder Auftritt',
   'Choose picture': 'Bild wählen',
   'A photo or image of your own': 'Ein eigenes Foto oder Bild',
-  'Remove own picture': 'Eigenes Bild entfernen',
+  'Remove chosen picture': 'Gewähltes Bild entfernen',
+  'Search the internet for a cover': 'Cover im Internet suchen',
+  'Among albums and singles': 'Unter Alben und Singles',
+  'Cover search': 'Cover suchen',
+  'Tap the right cover.': 'Tippe das richtige Cover an.',
+  'No cover found. Try a shorter title or check the artist.':
+    'Kein Cover gefunden. Versuche einen kürzeren Titel oder prüfe den Künstler.',
+  'Title and artist are only sent to MusicBrainz when you search. Pictures: Cover Art Archive.':
+    'Titel und Künstler gehen nur an MusicBrainz, wenn du suchst. Bilder: Cover Art Archive.',
   'As one file to pass on': 'Als eine Datei zum Weitergeben',
   'The files stay': 'Die Dateien bleiben erhalten',
   'Recording, tracks and notes': 'Aufnahme, Spuren und Noten',
