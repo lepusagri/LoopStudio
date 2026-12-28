@@ -594,6 +594,12 @@ am Tablet hochkant von oben nach unten). Für Gitarre und Gesang gibt es eigene 
 - **Dynamik**: Noise Gate, Kompressor
 - **Amp**: Amp-Modelle im NAM-Format (`.nam`, A1 und A2), Full oder Lite
 - **Cabinet**: Impulsantworten (`.wav`)
+- **Wah-Wah** (gehört vor den Amp): Die **Wippe** ziehst du am Bildschirm oder bewegst sie mit einem
+  Expression-Pedal. **Auto-Wah** öffnet stattdessen mit deinem Anschlag. **An der Ferse aus**
+  schaltet das Wah ab, solange das Pedal ganz zurückgekippt ist. Unter **Expression-Pedal** auf
+  **Anlernen** tippen, das Pedal einmal ganz vor und ganz zurück kippen und stehen lassen: Die App
+  merkt sich den MIDI-Befehl und den Weg. Reagiert es verkehrt herum, hilft **Ferse und Spitze
+  tauschen**. Takes speichern die Pedalbewegung nicht: Beim Abspielen gilt die Stellung von jetzt.
 - **EQ** und **Hall**
 - **Modulation**: Chorus (Geschwindigkeit, Tiefe, Mischung), etwas dunkler und leicht gesättigt
   wie ein Eimerketten-Pedal

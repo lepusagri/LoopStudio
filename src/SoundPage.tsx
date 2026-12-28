@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { rememberArea, rememberedArea } from './SectionNav';
-import { SoundTool, type SongSound } from './SoundTool';
+import { SoundTool, type ExpressionProps, type SongSound } from './SoundTool';
 import { BackToSongButton, type BackToSong } from './BackToSong';
 import { t } from './i18n';
 import { TuningForkIcon } from './TunerPage';
@@ -21,6 +21,7 @@ export function SoundPage({
   onMonitor,
   onInputs,
   song,
+  expression,
   back,
 }: {
   onTuner?: () => void;
@@ -29,6 +30,8 @@ export function SoundPage({
   onInputs?: () => void;
   /** With a song open: start on its presets and offer to assign the one shown. */
   song?: SongSound;
+  /** The expression pedal that moves the wah. */
+  expression?: ExpressionProps;
   /** Opened out of the song: the way back to it. */
   back?: BackToSong;
 }) {
@@ -74,6 +77,7 @@ export function SoundPage({
         onMonitor={onMonitor}
         onInputs={onInputs}
         song={song}
+        expression={expression}
         actions={actions}
       />
     </main>

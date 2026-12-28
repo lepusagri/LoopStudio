@@ -69,6 +69,7 @@ it('drops broken stored bindings', () => {
     enabled: true,
     bindings: { playPause: { kind: 'cc', channel: 1, number: 64 } },
     sound: defaultSoundPrefs(),
+    expression: null,
   });
   expect(normalizeMidiPrefs(null)).toEqual(defaultMidiPrefs());
   expect(normalizeMidiPrefs({ sound: { presets: true, channel: 17, sceneCc: 20 } }).sound).toEqual({

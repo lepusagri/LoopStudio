@@ -10,6 +10,8 @@ export function category(kind: string): { label: string; color: string } {
       return { label: t('Amp'), color: '#f5a524' };
     case 'cabinet':
       return { label: t('Cabinet'), color: '#c9a46b' };
+    case 'wah':
+      return { label: t('Filter'), color: '#fb7185' };
     case 'eq':
       return { label: t('EQ'), color: '#2dd4bf' };
     case 'chorus':

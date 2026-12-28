@@ -2470,4 +2470,28 @@ export const de: Record<string, string> = {
   'Start {name}': '{name} starten',
   today: 'heute',
   yesterday: 'gestern',
+  'Wah-wah': 'Wah-Wah',
+  Position: 'Stellung',
+  Resonance: 'Resonanz',
+  Sensitivity: 'Empfindlichkeit',
+  'Auto-wah': 'Auto-Wah',
+  'Off at the heel': 'An der Ferse aus',
+  Filter: 'Filter',
+  'Wah position': 'Wah-Stellung',
+  'Toe (bright)': 'Spitze (hell)',
+  'Heel (dull)': 'Ferse (dumpf)',
+  'Move your pedal': 'Bewege dein Pedal',
+  'from the heel all the way forward': 'von der Ferse ganz nach vorne',
+  'all the way back to the heel, then leave it there': 'ganz zurück auf die Ferse, dann so stehen lassen',
+  'Expression pedal': 'Expression-Pedal',
+  'CC {number} · channel {channel}': 'CC {number} · Kanal {channel}',
+  'None learned yet. Until then the rocker on the screen moves the wah.':
+    'Noch keines angelernt. Bis dahin bewegt die Wippe am Bildschirm das Wah.',
+  'Learn again': 'Neu anlernen',
+  Learn: 'Anlernen',
+  'Swap heel and toe': 'Ferse und Spitze tauschen',
+  'The rocker or your expression pedal moves the wah.':
+    'Die Wippe oder dein Expression-Pedal bewegt das Wah.',
+  'The harder you pick, the further the wah opens.':
+    'Je kräftiger du anschlägst, desto weiter öffnet das Wah.',
 };

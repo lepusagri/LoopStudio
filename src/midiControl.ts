@@ -77,7 +77,15 @@ export type MidiSoundPrefs = {
   /** A preset or scene called up holds over loop changes, until the song changes. */
   keepAcrossLoops: boolean;
 };
-export type MidiPrefs = { enabled: boolean; bindings: MidiBindings; sound: MidiSoundPrefs };
+/** The controller an expression pedal sends, and its values at both ends (either way round). */
+export type ExpressionPedal = { channel: number; controller: number; heel: number; toe: number };
+export type MidiPrefs = {
+  enabled: boolean;
+  bindings: MidiBindings;
+  sound: MidiSoundPrefs;
+  /** The pedal that moves the wah. */
+  expression: ExpressionPedal | null;
+};
 
 export const defaultSoundPrefs = (): MidiSoundPrefs => ({
   presets: false,
@@ -91,6 +99,7 @@ export const defaultMidiPrefs = (): MidiPrefs => ({
   enabled: false,
   bindings: {},
   sound: defaultSoundPrefs(),
+  expression: null,
 });
 
 /** Scenes a controller can call up (values 0 to 7). */
@@ -220,6 +229,17 @@ function validTrigger(value: unknown): value is MidiTrigger {
   );
 }
 
+function normalizeExpression(value: unknown): ExpressionPedal | null {
+  const v = value as ExpressionPedal | null | undefined;
+  if (!v || typeof v !== 'object') return null;
+  const { channel, controller, heel, toe } = v;
+  const byte = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 127;
+  const valid = Number.isInteger(channel) && channel >= 1 && channel <= 16;
+  return valid && [controller, heel, toe].every(byte) && heel !== toe
+    ? { channel, controller, heel, toe }
+    : null;
+}
+
 export function normalizeMidiPrefs(value: unknown): MidiPrefs {
   const raw = (value ?? {}) as Partial<MidiPrefs>;
   const bindings: MidiBindings = {};
@@ -242,6 +262,7 @@ export function normalizeMidiPrefs(value: unknown): MidiPrefs {
       sceneCc: int(sound.sceneCc, 0, 127, 34),
       keepAcrossLoops: sound.keepAcrossLoops === true,
     },
+    expression: normalizeExpression(raw.expression),
   };
 }
 

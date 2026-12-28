@@ -1,0 +1,122 @@
+/* The wah: its rocker on the pedalboard and in the settings, and learning the expression pedal. */
+.pedal-wah {
+  width: min(84px, 90%);
+}
+:is(.pedal-wah, .wah-drawing) .base {
+  fill: #1c222b;
+  stroke: #46505f;
+}
+:is(.pedal-wah, .wah-drawing) .plate {
+  fill: var(--fx-color);
+  stroke: color-mix(in srgb, var(--fx-color) 50%, #fff);
+  stroke-linejoin: round;
+}
+:is(.pedal-wah, .wah-drawing) .rib {
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-linecap: round;
+  stroke-width: 3;
+}
+.wah-pedal {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.wah-pedal output {
+  font: 600 16px var(--font-head);
+  font-variant-numeric: tabular-nums;
+}
+.wah-rocker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 210px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: #0f1318;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wah-rocker:active {
+  cursor: grabbing;
+}
+.wah-rocker:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+.wah-rocker small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.wah-drawing {
+  width: 160px;
+}
+.fx-fold .wah-pedal,
+.fx-fold .wah-rocker {
+  width: 100%;
+  box-sizing: border-box;
+}
+.wah-expression,
+.wah-learn {
+  flex: 1 1 320px;
+  box-sizing: border-box;
+  max-width: 440px;
+}
+.fx-fold :is(.wah-expression, .wah-learn) {
+  max-width: none;
+}
+.fx-switches .sound-segments.wah-mode button {
+  white-space: nowrap;
+}
+.wah-expression {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.fx-fold .wah-expression {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.wah-expression > div {
+  flex: 1 1 220px;
+}
+:is(.wah-expression, .wah-learn) :is(strong, small) {
+  display: block;
+}
+:is(.wah-expression, .wah-learn) small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.fx-fold .wah-expression .button,
+.fx-fold .wah-learn .button {
+  min-height: 44px;
+}
+.wah-learn {
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.wah-learn ol {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.wah-learn li::before {
+  content: '○ ';
+}
+.wah-learn li.done {
+  color: var(--on);
+}
+.wah-learn li.done::before {
+  content: '✓ ';
+}
+.wah-learn .button {
+  margin-top: 10px;
+}

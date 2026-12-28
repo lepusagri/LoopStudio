@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -111,6 +112,7 @@ import { SceneBar } from './SceneBar';
 import { Sheet } from './Sheet';
 import { TonePicker } from './TonePicker';
 import { useMedia } from './useMedia';
+import { ExpressionPedalRow, WahPedal } from './WahEditor';
 import { iosApp, mobileApp } from './platform';
 import { usePhoneLayout } from './PhoneUi';
 import { SoundLibrary } from './SoundLibrary';
@@ -119,6 +121,9 @@ import { ChainMeter, LevelNote, OutputFader, useChainLevels } from './ChainLevel
 import { ChainWire } from './ChainWire';
 import { cabinetSwitch, doubleCabinet, placeInChain, withFile, withoutAmpModel } from './libraryChain';
 import { t } from './i18n';
+
+/** The expression pedal for the wah, as its settings show it. */
+export type ExpressionProps = ComponentProps<typeof ExpressionPedalRow>['expression'];
 
 const empty: ChainSpec = { links: [], levelDb: 0 };
 /** In `presetId`: a new chain was asked for, so no preset is shown. */
@@ -185,6 +190,7 @@ export function SoundTool({
   onMonitor,
   onInputs,
   song,
+  expression,
   actions,
 }: {
   active: boolean;
@@ -200,6 +206,8 @@ export function SoundTool({
   onInputs?: () => void;
   /** With a song open: the presets its loop uses now, shown first, and assigning one to it. */
   song?: SongSound;
+  /** The expression pedal that moves the wah. */
+  expression?: ExpressionProps;
   /** In the page's top bar: where role, monitor and saving stand on a large screen. */
   actions: HTMLElement | null;
 }) {
@@ -719,6 +727,7 @@ export function SoundTool({
       windowOpen={linkWindowOpen}
       onWindow={() => void openWindow(chosen)}
       onScan={pluginsHere ? () => void scan(false) : undefined}
+      expression={expression}
     />
   );
   const pickedPath = picking ? link?.files?.[picking] : undefined;
@@ -1894,7 +1903,9 @@ function LinkEditor({
   windowOpen,
   onWindow,
   onScan,
+  expression,
 }: {
+  expression?: ExpressionProps;
   /** A plugin from the PC is set in its window instead of with our knobs: why it is not heard here. */
   warning: string;
   windowOpen: boolean;
@@ -1931,8 +1942,11 @@ function LinkEditor({
   const cat = category(link.kind);
   const value = (param: ParamInfo) => link.params?.[param.id] ?? param.default;
   const setParam = (id: string, v: number) => onChange({ params: { ...link.params, [id]: v } });
+  const wah = link.kind === 'wah';
+  const autoWah = wah && (link.params?.auto ?? 0) >= 0.5;
   const knobs = info?.params.filter(
     (param) =>
+      !(wah && (param.id === 'position' || (param.id === 'sensitivity' && !autoWah))) &&
       !(link.kind === 'nam' && (param.id === 'size' || param.id === 'model')) &&
       !(link.kind === 'pitch' && param.id === 'semitones') &&
       !isSwitch(param),
@@ -2062,6 +2076,14 @@ function LinkEditor({
       {mono && link.kind === 'delay' && (link.params?.pingpong ?? 0) >= 0.5 && (
         <small className="muted">{t('Mono output is on: the repeats stay in the middle.')}</small>
       )}
+      {wah && !autoWah && (
+        <WahPedal
+          position={link.params?.position ?? 50}
+          onChange={(position) => setParam('position', position)}
+          own={own.includes('position')}
+          onReset={() => onReset('position')}
+        />
+      )}
       <div className="fx-switches">
         {info?.params.map((param) => {
           const v = value(param);
@@ -2091,6 +2113,33 @@ function LinkEditor({
             );
           if (link.kind === 'delay' && param.id === 'time')
             return <TapButton key={param.id} onTime={(ms) => setParam(param.id, ms)} />;
+          if (wah && param.id === 'auto')
+            return (
+              <div
+                key={param.id}
+                className="sound-segments wah-mode"
+                role="radiogroup"
+                aria-label={t('Mode')}
+              >
+                {[
+                  [t('Pedal'), 0, t('The rocker or your expression pedal moves the wah.')],
+                  [t('Auto-wah'), 1, t('The harder you pick, the further the wah opens.')],
+                ].map(([label, target, hint]) => (
+                  <button
+                    key={label}
+                    role="radio"
+                    title={hint as string}
+                    aria-checked={autoWah === (target === 1)}
+                    className={autoWah === (target === 1) ? 'active' : ''}
+                    onClick={() => setParam(param.id, target as number)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            );
+          // With the auto-wah no foot is on the pedal.
+          if (autoWah && param.id === 'heelOff') return null;
           if (link.kind === 'pitch' && param.id === 'mode')
             return (
               <div key={param.id} className="sound-segments" role="radiogroup" aria-label={t('Mode')}>
@@ -2163,6 +2212,7 @@ function LinkEditor({
           ))}
         </div>
       )}
+      {wah && !autoWah && expression && <ExpressionPedalRow expression={expression} />}
     </section>
   );
 }

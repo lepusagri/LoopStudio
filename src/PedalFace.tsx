@@ -1,3 +1,4 @@
+import { WahFace } from './WahEditor';
 import type { BuiltinInfo, LinkSpec, ParamInfo } from './sound';
 
 /** How many dials a pedal shows; the others are in its settings. */
@@ -65,7 +66,7 @@ function Plug() {
   );
 }
 
-/** The upper half of a pedal: a drawing of amp and cabinet, else the first dials as they are set. */
+/** The upper half of a pedal: a drawing of amp, cabinet and wah, else the first dials as they are set. */
 export function PedalFace({ link, info }: { link: LinkSpec; info: BuiltinInfo | undefined }) {
   const dials = info?.params.filter((param) => !isSwitch(param) && param.max > param.min).slice(0, DIALS);
   return (
@@ -74,6 +75,8 @@ export function PedalFace({ link, info }: { link: LinkSpec; info: BuiltinInfo | 
         <Amp />
       ) : link.kind === 'cabinet' ? (
         <Cabinet />
+      ) : link.kind === 'wah' ? (
+        <WahFace position={link.params?.position ?? 50} />
       ) : link.external ? (
         <Plug />
       ) : (
