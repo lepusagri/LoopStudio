@@ -18,6 +18,10 @@ on:
         description: Also publish the DMGs as a GitHub pre-release (tag macos-<commit>)
         type: boolean
         default: false
+      bench:
+        description: Measure stem separation on the Apple Silicon runner (processor, CoreML)
+        type: boolean
+        default: false
   # Also called by release.yml.
   workflow_call:
     inputs:
@@ -112,6 +116,12 @@ jobs:
           "$res/LoopStudio-omr-runtime/loopstudio-omr" transcribe native-omr/tests/fixtures/synth.png native-omr/tests/fixtures/synth.pdf --out smoke/notes.musicxml \
             --models "$res/LoopStudio-omr-runtime/models" --onnxruntime "$res/LoopStudio-omr-runtime/runtime/libonnxruntime.dylib" --pdfium "$res/LoopStudio-omr-runtime/runtime/libpdfium.dylib"
           test -s smoke/notes.musicxml
+      # The runner is a virtual Mac: shows what works, not how fast a real one is.
+      - name: Measure stem separation
+        if: ${{ inputs.bench && matrix.arch == 'arm64' }}
+        run: |
+          mkdir -p installers
+          .installer/macos/resources/LoopStudio-runtime/loopstudio-analysis bench --runs 1 --timeout 600 --report installers/bench-github-mac.txt
       - name: Build app and DMG
         run: |
           npm run tauri build -- --verbose --config .installer/tauri-macos-offline.json -- --locked
@@ -157,6 +167,6 @@ jobs:
           tag="macos-${GITHUB_SHA::7}"
           find dist -type f | sort
           gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          gh release create "$tag" $(find dist -type f -name '*.dmg') -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+          gh release create "$tag" $(find dist -type f \( -name '*.dmg' -o -name 'bench-*.txt' \)) -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
             --title "LoopStudio macOS test build ${GITHUB_SHA::7}" \
             --notes "Mac test build from ${GITHUB_REF_NAME}. Apple Silicon or Intel DMG; first start: see MACOS.md."

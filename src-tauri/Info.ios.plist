@@ -14,6 +14,9 @@
 	<!-- Native audio engine (later): recording takes and live monitoring. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>LoopStudio records your playing over the loop.</string>
+	<!-- A photo as the picture of a project: the web view's chooser offers the camera. -->
+	<key>NSCameraUsageDescription</key>
+	<string>LoopStudio uses a photo you take as the picture of a project.</string>
 	<!-- Projects and imports visible in the Files app. -->
 	<key>UIFileSharingEnabled</key>
 	<true/>

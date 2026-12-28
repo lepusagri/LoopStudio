@@ -33,5 +33,5 @@ it('shows the whole player only for the loops', () => {
   expect(playerOnPage('lyrics')).toBe('bar');
   expect(playerOnPage('score')).toBe('bar');
   expect(playerOnPage('midi')).toBe('bar');
-  expect(playerOnPage('sound')).toBe('none');
+  expect(playerOnPage('sound')).toBe('bar');
 });

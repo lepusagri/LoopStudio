@@ -172,6 +172,7 @@ import './style.css';
 import { fileAccept, iosDevice, mobileApp, webClient } from './platform';
 import { useAwakeAroundPlayback } from './keepAwake';
 import { debugLog } from './debugLog';
+import { fetchJellyfinCover } from './projectLooks';
 import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
 import { WebBandPanel } from './WebBandPanel';
@@ -1949,6 +1950,8 @@ function App() {
         setProjectBusy(`${e.payload.message} ${Math.floor(e.payload.percent)} %`),
       );
       const loaded = await createProject(input, initial, workspace);
+      // The picture from Jellyfin; without one the projects page takes another.
+      if (initial.key.startsWith('jellyfin:')) void fetchJellyfinCover(loaded.path, initial.key);
       await applyProject(loaded);
       await refreshProjects();
       return true;
@@ -2360,7 +2363,7 @@ function App() {
     : editorSections[0]?.id;
   /** In the editor only the page chosen in the sidebar is shown; without a recording, the score. */
   const showSection = (id: EditorSection) => !practiceMode && (media ? editorSection === id : id === 'score');
-  /** The whole player belongs to the loops page; lyrics and score get a bar, sound none. */
+  /** The whole player belongs to the loops page; the others get a narrow bar. */
   const editorPlayer = media && !practiceMode && editorSection ? playerOnPage(editorSection) : 'full';
   const compactPlayer = editorPlayer === 'bar';
   /** A, B, L, Z and recording work where the loops are made: the loops page and the practice view. */
@@ -2749,7 +2752,7 @@ function App() {
           current={currentRecording}
           onOpen={(path) => void selectProject(path)}
           onNewProject={openWizard}
-          onDemo={() => void loadDemo()}
+          onHomeService={() => showConnect('home')}
           onRefresh={() => void refreshProjects()}
           openPath={project?.path}
           onForget={(paths) => void forgetFromList(paths)}
@@ -3154,7 +3157,7 @@ function App() {
           {/* Hidden, not removed: the one video element keeps playing state and position across pages. */}
           <section
             className={compactPlayer ? 'player-card compact-player' : 'player-card'}
-            hidden={editorPlayer === 'none' || (phonePrepare && editorPlayer === 'bar')}
+            hidden={phonePrepare && compactPlayer}
           >
             <div
               className={`media-stage ${media?.kind === 'video' ? 'video-mode' : media ? 'audio-mode' : 'empty-mode'}`}
@@ -3428,7 +3431,10 @@ function App() {
               onSave={(name) => saveLoop({ start: a!, end: b!, name })}
             />
           )}
-          {phonePrepare && editorSection === 'score' && <div className="phone-bottom">{phoneMiniBar()}</div>}
+          {/* The lyrics page brings its own bar, with the button for setting times. */}
+          {phonePrepare && compactPlayer && editorSection !== 'lyrics' && (
+            <div className="phone-bottom">{phoneMiniBar()}</div>
+          )}
           {media && showSection('lyrics') && (
             <Fold
               id="lyrics"

@@ -1,6 +1,6 @@
 /**
  * The pages of the editor, chosen in the sidebar (on the phone in a row of tabs). Only the loops
- * page shows the whole player; lyrics, score and MIDI get a narrow play bar, sound none at all.
+ * page shows the whole player; the others get a narrow play bar.
  */
 export type EditorSection = 'loops' | 'lyrics' | 'score' | 'midi' | 'sound';
 
@@ -33,6 +33,6 @@ export function saveEditorSection(value: EditorSection): void {
 }
 
 /** How much of the player a page shows. */
-export function playerOnPage(page: EditorSection): 'full' | 'bar' | 'none' {
-  return page === 'loops' ? 'full' : page === 'sound' ? 'none' : 'bar';
+export function playerOnPage(page: EditorSection): 'full' | 'bar' {
+  return page === 'loops' ? 'full' : 'bar';
 }

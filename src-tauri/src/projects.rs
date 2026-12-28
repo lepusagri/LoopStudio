@@ -19,6 +19,8 @@ const MAX_JSON: u64 = 64 * 1024 * 1024;
 /// Files younger than this are never removed by the cleanup, so writes that are still
 /// in flight (e.g. a second app instance) cannot lose data.
 const CLEANUP_GRACE: Duration = Duration::from_secs(60 * 60);
+/// Projects the app remembers with their last use; those in the project folder show without it.
+const REMEMBERED: usize = 1000;
 #[derive(Default)]
 pub struct ProjectsState(pub Mutex<()>);
 #[derive(Clone, Serialize, Deserialize)]
@@ -591,7 +593,7 @@ pub(crate) fn remember(
     };
     list.retain(|e| e.path != entry.path);
     list.insert(0, entry);
-    list.truncate(100);
+    list.truncate(REMEMBERED);
     atomic_write(
         &index,
         &serde_json::to_vec_pretty(&list).map_err(|e| e.to_string())?,
@@ -638,29 +640,146 @@ pub struct ListedProject {
     #[serde(flatten)]
     project: RecentProject,
     missing: bool,
+    /// Outside the project folder: only the remembered path leads to it, so it can be taken off
+    /// the list.
+    elsewhere: bool,
+}
+/// All projects, the last used first: those in the project folder `base`, whether the app has
+/// opened them before or not, and remembered ones from elsewhere. A remembered project that is
+/// gone from the project folder is simply no longer there; one from elsewhere (a USB drive) is
+/// listed as missing, unless `keep_missing` is off.
+fn all_projects(
+    remembered: Vec<RecentProject>,
+    base: &Path,
+    keep_missing: bool,
+) -> Vec<ListedProject> {
+    let folder = fs::canonicalize(base).unwrap_or_else(|_| base.to_path_buf());
+    let mut seen = HashSet::new();
+    let mut list = Vec::new();
+    for project in remembered {
+        let path = Path::new(&project.path);
+        let found = fs::canonicalize(path).ok().filter(|p| p.is_file());
+        let real = found.clone().unwrap_or_else(|| path.to_path_buf());
+        let elsewhere = !real.starts_with(&folder) && !real.starts_with(base);
+        let missing = found.is_none();
+        if (missing && (!elsewhere || !keep_missing)) || !seen.insert(real) {
+            continue;
+        }
+        list.push(ListedProject {
+            project,
+            missing,
+            elsewhere,
+        });
+    }
+    for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+        // Hidden folders are projects still being created or fetched.
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let Ok(path) = fs::canonicalize(entry.path().join(MANIFEST)) else {
+            continue;
+        };
+        if seen.contains(&path) {
+            continue;
+        }
+        let Ok((path, project)) = project_at(&path) else {
+            continue;
+        };
+        list.push(ListedProject {
+            project: RecentProject {
+                path: path.to_string_lossy().into_owned(),
+                name: project.name,
+                media_name: project.media.name,
+                loop_count: project.session.loops.len(),
+                updated_at: project.updated_at,
+            },
+            missing: false,
+            elsewhere: false,
+        });
+        seen.insert(path);
+    }
+    list.sort_by_key(|p| std::cmp::Reverse(p.project.updated_at));
+    list
+}
+fn list_all(app: &tauri::AppHandle) -> Result<Vec<ListedProject>, String> {
+    let base = default_project_dir(app.clone())?;
+    Ok(all_projects(
+        list_recent(&recent(app)?)?,
+        Path::new(&base),
+        // Phones and tablets keep every project in the app's own folder.
+        !cfg!(any(target_os = "android", target_os = "ios")),
+    ))
 }
 #[tauri::command]
-pub fn list_projects(
-    app: tauri::AppHandle,
-    state: tauri::State<ProjectsState>,
-) -> Result<Vec<ListedProject>, String> {
-    let _guard = state.0.lock().map_err(|e| e.to_string())?;
-    Ok(list_recent(&recent(&app)?)?
-        .into_iter()
-        .map(|project| ListedProject {
-            missing: !Path::new(&project.path).is_file(),
-            project,
-        })
-        .collect())
+pub async fn list_projects(app: tauri::AppHandle) -> Result<Vec<ListedProject>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ProjectsState>();
+        let _guard = state.0.lock().map_err(|e| e.to_string())?;
+        list_all(&app)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
-/// Projects of the list whose project file is still there; for web access.
+/// Projects of the list whose project file is still there; for web access and the sync.
 pub(crate) fn existing_projects(app: &tauri::AppHandle) -> Result<Vec<RecentProject>, String> {
     let state = app.state::<ProjectsState>();
     let _guard = state.0.lock().map_err(|e| e.to_string())?;
-    Ok(list_recent(&recent(app)?)?
+    Ok(list_all(app)?
         .into_iter()
-        .filter(|project| Path::new(&project.path).is_file())
+        .filter(|item| !item.missing)
+        .map(|item| item.project)
         .collect())
+}
+/// Folder and recording of a project and where practising left off, for its picture and card.
+pub(crate) struct Glance {
+    pub(crate) root: PathBuf,
+    pub(crate) media: PathBuf,
+    pub(crate) video: bool,
+    pub(crate) speed: f64,
+    pub(crate) passage: Option<Passage>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct Passage {
+    pub(crate) name: String,
+    pub(crate) start: f64,
+    pub(crate) end: f64,
+}
+pub(crate) fn glance(path: &Path) -> Result<Glance, String> {
+    let (manifest, project) = project_at(path)?;
+    let root = manifest
+        .parent()
+        .ok_or(crate::tr!("Project folder missing", "Projektordner fehlt"))?
+        .to_path_buf();
+    let work = &project.workspace;
+    let chosen = project
+        .session
+        .loops
+        .iter()
+        .find(|l| Some(&l.id) == work.selected_loop_id.as_ref());
+    let passage = chosen
+        .map(|l| Passage {
+            name: l.name.clone(),
+            start: l.start,
+            end: l.end,
+        })
+        .or_else(|| {
+            work.a.zip(work.b).map(|(start, end)| Passage {
+                name: String::new(),
+                start,
+                end,
+            })
+        });
+    Ok(Glance {
+        media: inside(&root, &project.media.file)?,
+        root,
+        video: project.media.kind == "video",
+        speed: project.session.speed,
+        passage,
+    })
+}
+/// Writes a picture into a project's `assets/`, where exports and the sync take it along.
+pub(crate) fn write_asset(root: &Path, relative: &str, data: &[u8]) -> Result<(), String> {
+    atomic_write(&destination(root, relative)?, data)
 }
 fn forget(index: &Path, paths: &[String]) -> Result<(), String> {
     let mut list = list_recent(index)?;
@@ -1650,6 +1769,59 @@ mod tests {
             .map(|e| e.path)
             .collect();
         assert_eq!(left, ["a", "c"]);
+    }
+    #[test]
+    fn lists_every_project_of_the_folder_and_remembered_ones_from_elsewhere() {
+        let (_scratch, path, _project, _cache, allowed) = cleanup_project("In the folder");
+        let base = path.parent().unwrap().parent().unwrap().to_path_buf();
+        let other = tempfile::tempdir().unwrap();
+        let (outside, _) = create_on_disk(
+            other.path(),
+            "Outside",
+            &base.join("In the folder/media/recording.wav"),
+            None,
+            session(vec![]),
+            Workspace::default(),
+            &base.join("no-global-materials"),
+            &allowed,
+            |_, _| {},
+        )
+        .unwrap();
+        let entry = |path: &Path, updated_at| RecentProject {
+            path: path.to_string_lossy().into_owned(),
+            name: "x".into(),
+            media_name: "song.mp3".into(),
+            loop_count: 0,
+            updated_at,
+        };
+        // A folder without a project file and one still being created do not count.
+        fs::create_dir_all(base.join("Notes")).unwrap();
+        fs::create_dir_all(base.join(".loopstudio-new-1")).unwrap();
+        fs::copy(&path, base.join(".loopstudio-new-1").join(MANIFEST)).unwrap();
+        let remembered = vec![
+            entry(&outside, 5),
+            entry(&base.join("Deleted/project.loopstudio"), 4),
+            entry(Path::new("/unplugged/Song/project.loopstudio"), 3),
+        ];
+        let list = all_projects(remembered.clone(), &base, true);
+        let shown: Vec<_> = list
+            .iter()
+            .map(|p| (p.project.name.as_str(), p.missing, p.elsewhere))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("In the folder", false, false),
+                ("x", false, true),
+                ("x", true, true)
+            ]
+        );
+        assert_eq!(all_projects(remembered, &base, false).len(), 2);
+        // Remembered and in the folder: once, with the last use.
+        let list = all_projects(vec![entry(&path, 7)], &base, true);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].project.updated_at, 7);
+        assert!(!list[0].elsewhere);
     }
     fn stem_material(stem: &Path, offset: f64) -> Value {
         json!({"version":1,"analysis":{"start":0,"end":2,"stems":[{"id":4,"path":stem,"notes":[]}]},"score":null,"scoreState":null,"analysisTrack":4,"offset":offset})

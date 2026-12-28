@@ -319,7 +319,7 @@ export function OutputFader({
   );
 }
 
-/** One line below the chain: why there is no level, or what to turn when it is not right. */
+/** One line below the chain: what to turn when a level is not right. */
 export function LevelNote({ levels, live }: { levels: ChainLevelSource; live: boolean }) {
   const [state, setState] = useState<'in' | 'out' | 'quiet' | ''>('');
   useEffect(() => {
@@ -331,18 +331,14 @@ export function LevelNote({ levels, live }: { levels: ChainLevelSource; live: bo
       levels.listeners.delete(read);
     };
   }, [levels]);
-  const hot = live && (state === 'in' || state === 'out');
+  if (!live || !state) return null;
   return (
-    <p className={hot ? 'fx-level-note hot' : 'fx-level-note'} role="status">
-      {!live
-        ? t('Monitor is off, so there are no levels.')
-        : state === 'in'
-          ? t('The input is too loud: turn down the gain on the interface.')
-          : state === 'out'
-            ? t('The output is too loud: turn down the output.')
-            : state === 'quiet'
-              ? t('The input is very quiet: turn up the gain on the interface.')
-              : ''}
+    <p className={state === 'quiet' ? 'fx-level-note' : 'fx-level-note hot'} role="status">
+      {state === 'in'
+        ? t('The input is too loud: turn down the gain on the interface.')
+        : state === 'out'
+          ? t('The output is too loud: turn down the output.')
+          : t('The input is very quiet: turn up the gain on the interface.')}
     </p>
   );
 }

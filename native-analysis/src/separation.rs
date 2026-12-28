@@ -3,20 +3,21 @@ use crate::{
     intel_gpu,
 };
 use anyhow::{Result, ensure};
-use ort::{environment::Environment, value::TensorRef};
+use ort::{environment::Environment, ep::coreml::ComputeUnits, session::Session, value::TensorRef};
 use std::{path::Path, time::Instant};
 
 // StemSplit six-stem export: drums, bass, other, vocals, guitar, piano.
-const SEGMENT: usize = 343_980;
+pub const SEGMENT: usize = 343_980;
 const OVERLAP: usize = SEGMENT / 4;
 const STRIDE: usize = SEGMENT - OVERLAP;
 
+/// The six stems and the device that computed them.
 pub fn stems(
     environment: &Environment,
     model: &Path,
     stereo: &[f32],
     config: &Config,
-) -> Result<Vec<Vec<f32>>> {
+) -> Result<(Vec<Vec<f32>>, Device)> {
     ensure!(
         stereo.len().is_multiple_of(2) && !stereo.is_empty(),
         "Expected nonempty stereo PCM"
@@ -27,18 +28,32 @@ pub fn stems(
     } else {
         None
     };
-    let mut session = if intel.is_none() {
-        Some(
-            config
-                .builder(environment, "demucs")?
-                .commit_from_file(model)?,
-        )
-    } else {
-        None
+    let processor = || -> Result<Session> {
+        Ok(config
+            .builder(environment, "demucs")?
+            .commit_from_file(model)?)
+    };
+    let mut device = config.device;
+    let mut session = match device {
+        Device::Openvino => None,
+        Device::Coreml => match config.coreml_demucs(
+            environment,
+            model,
+            ComputeUnits::All,
+            &config.cache.with_file_name("coreml"),
+        ) {
+            Ok(session) => Some(session),
+            Err(error) => {
+                eprintln!("  CoreML is not usable, computing on the processor: {error:#}");
+                device = Device::Cpu;
+                Some(processor()?)
+            }
+        },
+        Device::Auto | Device::Cpu => Some(processor()?),
     };
     println!(
         "  Demucs session: {:?}, load {:.2}s",
-        config.device,
+        device,
         initialization.elapsed().as_secs_f64()
     );
     let frames = stereo.len() / 2;
@@ -57,25 +72,18 @@ pub fn stems(
         let data = if let Some(intel) = &mut intel {
             intel.infer(&chunk, SEGMENT)?
         } else {
-            let input = TensorRef::from_array_view(([1, 2, SEGMENT], chunk.as_slice()))?;
-            let outputs = session
-                .as_mut()
-                .expect("ORT session exists")
-                .run(ort::inputs!["mix" => input])?;
-            let output = outputs
-                .get("stems")
-                .ok_or_else(|| anyhow::anyhow!("Model has no 'stems' output"))?;
-            let (shape, data) = output.try_extract_tensor::<f32>()?;
-            ensure!(
-                shape.as_ref() == [1, 6, 2, SEGMENT as i64],
-                "Unexpected six-stem ONNX output shape {shape:?}"
-            );
-            data.to_vec()
+            let current = session.as_mut().expect("ORT session exists");
+            match infer(current, &chunk) {
+                Err(error) if device == Device::Coreml => {
+                    eprintln!("  CoreML failed, computing on the processor: {error:#}");
+                    device = Device::Cpu;
+                    session = None; // Frees its memory before the next one is loaded.
+                    infer(session.insert(processor()?), &chunk)?
+                }
+                other => other?,
+            }
         };
-        ensure!(
-            data.len() == 12 * SEGMENT && data.iter().all(|v| v.is_finite()),
-            "Demucs produced invalid samples"
-        );
+        check(&data)?;
         accumulate(&data, &mut result, &mut weight, start, length);
         crate::progress(
             crate::tr!("Separating instruments …", "Instrumente trennen …"),
@@ -98,7 +106,36 @@ pub fn stems(
     if let Some(session) = &mut session {
         config.finish_profile(session)?;
     }
-    Ok(result)
+    Ok((result, device))
+}
+
+/// Six stereo stems of one segment, channel after channel.
+pub fn infer(session: &mut Session, chunk: &[f32]) -> Result<Vec<f32>> {
+    let input = TensorRef::from_array_view(([1, 2, SEGMENT], chunk))?;
+    let outputs = session.run(ort::inputs!["mix" => input])?;
+    let output = outputs
+        .get("stems")
+        .ok_or_else(|| anyhow::anyhow!("Model has no 'stems' output"))?;
+    let (shape, data) = output.try_extract_tensor::<f32>()?;
+    ensure!(
+        shape.as_ref() == [1, 6, 2, SEGMENT as i64],
+        "Unexpected six-stem ONNX output shape {shape:?}"
+    );
+    check(data)?;
+    Ok(data.to_vec())
+}
+
+fn check(data: &[f32]) -> Result<()> {
+    ensure!(
+        data.len() == 12 * SEGMENT && data.iter().all(|v| v.is_finite()),
+        "Demucs produced invalid samples"
+    );
+    Ok(())
+}
+
+/// Number of segments Demucs computes for this many frames.
+pub fn chunks(frames: usize) -> usize {
+    chunk_starts(frames).len()
 }
 
 fn accumulate(

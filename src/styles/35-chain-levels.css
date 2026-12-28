@@ -182,12 +182,10 @@
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 .fx-level-note {
-  min-height: 40px;
   margin: 0;
-  padding: 10px 16px;
-  border-top: 1px solid var(--border);
+  padding: 0 20px 14px;
   color: var(--text-2);
-  font-size: 13px;
+  text-align: center;
 }
 .fx-level-note.hot {
   color: #ff9a92;
@@ -289,32 +287,33 @@
 .fx-end.upright {
   --meter-to: 0deg;
 }
-/* With many rows the line enters at the top row and leaves at the bottom one. */
-.fx-end.upright.before {
-  align-self: flex-start;
-  width: 112px;
-  min-height: 280px;
+/* Head and bars of both ends have the same size, so that their scales stand level. */
+.fx-end.upright {
+  width: 106px;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 .fx-end.upright.after {
-  align-self: flex-end;
-  width: 172px;
-  min-height: 280px;
+  width: 138px;
 }
 .fx-end.upright .fx-end-head {
   align-items: flex-start;
   justify-content: space-between;
+  gap: 6px;
+  height: 40px;
 }
 .fx-end.upright .fx-in {
   align-items: flex-start;
   gap: 0;
+  line-height: 1.3;
   text-align: left;
 }
 .fx-end.upright .fx-in small {
-  max-width: 44px;
+  max-width: 54px;
 }
 .fx-end.upright .fx-end-body {
   display: flex;
-  justify-content: center;
   gap: 8px;
   height: 172px;
 }
@@ -347,9 +346,6 @@
 }
 .fx-end.upright .fx-meter-scale span:last-child {
   transform: translateY(100%);
-}
-.fx-end.upright > .fx-peak {
-  text-align: center;
 }
 .fx-end.upright .fx-level-value {
   font-size: 14px;

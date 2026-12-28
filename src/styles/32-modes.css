@@ -134,6 +134,10 @@
 }
 .phone-prepare .editor-tabs {
   position: fixed;
+  /* All pages in one row, however many: a second row would cover the playback bar. */
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   left: 0;
   right: 0;
   bottom: 0;

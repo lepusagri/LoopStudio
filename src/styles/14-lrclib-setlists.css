@@ -123,27 +123,6 @@
   margin: 0;
   color: var(--muted);
 }
-.setlist-card {
-  border: 1px solid #323c4a;
-  border-radius: 12px;
-  padding: 10px 14px;
-}
-.setlist-card.running {
-  border-color: var(--lime);
-}
-.setlist-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.setlist-name {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-}
-.setlist-name small {
-  color: var(--muted);
-}
 .setlist-editor {
   display: grid;
   gap: 10px;

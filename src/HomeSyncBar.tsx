@@ -110,36 +110,33 @@ export function HomeSyncBar({ busy, openPath, onChanged, onLinked }: Props) {
   }, []);
 
   if (!pc) return null;
-  const last = report?.lastSync
-    ? new Date(report.lastSync * 1000).toLocaleString(locale(), {
-        day: 'numeric',
-        month: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : null;
+  const at = report?.lastSync ? new Date(report.lastSync * 1000) : null;
+  const last = at?.toLocaleString(locale(), {
+    ...(at.toDateString() === new Date().toDateString() ? {} : { day: 'numeric', month: 'numeric' }),
+    hour: '2-digit',
+    minute: '2-digit',
+  });
   return (
     <section className="home-sync" aria-label={t('Sync with the PC')}>
-      <div className="home-sync-bar">
-        <span className={`home-sync-dot ${running ? 'running' : error ? 'error' : last ? 'ok' : ''}`} />
-        <span className="home-sync-text">
-          <strong>{t('Synced with {name}', { name: pc })}</strong>
-          <small>
-            {running
-              ? progress
-                ? progress.percent === null
-                  ? progress.message
-                  : `${progress.message} ${Math.round(progress.percent)} %`
-                : t('Syncing …')
-              : last
-                ? t('Last sync: {time}', { time: last })
-                : t('Not synced yet')}
-          </small>
+      <button
+        className="home-sync-line"
+        disabled={busy || running}
+        title={t('Sync now')}
+        onClick={() => void sync()}
+      >
+        <RefreshCw size={15} className={running ? 'spin' : ''} aria-hidden="true" />
+        <span role="status">
+          {running
+            ? progress
+              ? progress.percent === null
+                ? progress.message
+                : `${progress.message} ${Math.round(progress.percent)} %`
+              : t('Syncing …')
+            : last
+              ? t('Synced with {name}, {time}', { name: pc, time: last })
+              : t('{name}: not synced yet', { name: pc })}
         </span>
-        <button className="button subtle" disabled={busy || running} onClick={() => void sync()}>
-          <RefreshCw size={15} /> {t('Sync now')}
-        </button>
-      </div>
+      </button>
       {error && (
         <p className="analysis-error" role="alert">
           {error}

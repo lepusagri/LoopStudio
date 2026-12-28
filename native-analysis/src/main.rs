@@ -1,6 +1,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 #![allow(dead_code)] // Shared, tested AutoTab backend also exposes MIDI-export helpers.
 mod audio;
+mod bench;
+mod coreml_model;
 mod inference;
 mod instruments;
 mod intel_gpu;
@@ -85,6 +87,14 @@ pub fn progress(message: &str, percent: u32) {
 }
 
 fn main() {
+    // `loopstudio-analysis bench`: measures the ways to separate stems on this computer.
+    if std::env::args_os().nth(1).is_some_and(|a| a == "bench") {
+        if let Err(e) = bench::run(bench::Args::parse_from(std::env::args_os().skip(1))) {
+            eprintln!("{e:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if let Err(e) = run(Args::parse()) {
         // Never include HF_TOKEN in command lines or diagnostics.
         let mut message = format!("{e:#}");
@@ -282,12 +292,12 @@ fn run(args: Args) -> Result<()> {
         .home
         .join("runtime/openvino-2026.4.1")
         .join(crate::platform_paths::library("openvino_c"));
-    let device = args.device.resolve(&openvino_library);
+    let mut device = args.device.resolve(&openvino_library);
     let config = inference::Config {
         device,
         gpu_id: 0,
         precision: inference::Precision::Fp32,
-        threads: 4,
+        threads: inference::cpu_threads(),
         cache: args.home.join(".cache/openvino"),
         profiles: None,
         openvino_library,
@@ -350,7 +360,9 @@ fn run(args: Args) -> Result<()> {
                 ),
                 10,
             );
-            separation::stems(&environment, &model, &mix, &config)?
+            let (stems, used) = separation::stems(&environment, &model, &mix, &config)?;
+            device = used;
+            stems
         }
     };
     let names = [

@@ -71,26 +71,6 @@
   font-size: 11px;
   color: #a4acb9;
 }
-.project-empty {
-  padding: 55px 28px;
-  text-align: center;
-  border: 1px dashed #3a4453;
-  border-radius: 12px;
-  color: #7e8ca2;
-  background: #151a21;
-}
-.project-empty svg {
-  color: #f5a524;
-}
-.project-empty h3 {
-  color: #d1d8e3;
-  font-size: 20px;
-  font-weight: 500;
-}
-.project-empty p {
-  font-size: 12px;
-  line-height: 1.8;
-}
 .project-create {
   padding: 24px;
   background: #1b212a;
@@ -133,11 +113,6 @@
 }
 .project-legacy .project-card {
   margin-top: 10px;
-}
-.project-footnote {
-  margin-top: 28px;
-  border-top: 1px solid #2b3340;
-  padding-top: 18px;
 }
 .project-save-bar {
   display: flex;
@@ -249,7 +224,6 @@
   color: var(--accent);
   background: var(--accent-soft);
 }
-.project-menu,
 .project-confirm {
   display: flex;
   flex-wrap: wrap;
@@ -261,10 +235,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--panel);
-}
-.project-menu small {
-  color: var(--muted);
-  font-size: 11px;
 }
 .project-confirm {
   flex-direction: column;
