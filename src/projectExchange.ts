@@ -8,6 +8,11 @@ import { useEffect, useState } from 'react';
 
 export const PACK_EXTENSION = 'lspack';
 
+/** Whether a file name (with its ending) is that of an export. */
+export function isPackName(name: string): boolean {
+  return name.toLowerCase().endsWith(`.${PACK_EXTENSION}`);
+}
+
 /** The effect presets the projects use and their amp models and impulse responses. */
 export type SoundSummary = { presets: number; files: number; bytes: number };
 export type ExportEstimate = {

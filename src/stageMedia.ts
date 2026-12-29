@@ -49,8 +49,11 @@ export async function invokeBinary<T>(cmd: string, body: ArrayBuffer): Promise<T
  * Lets the user pick a file with the web view's own chooser (on Android the system dialog
  * answers no file path), staged into the cache. Resolves to null when nothing was picked.
  */
-export async function pickAndStage(accept: string): Promise<{ path: string; name: string } | null> {
-  const [first] = await pickAndStageMany(accept, false);
+export async function pickAndStage(
+  accept: string,
+  onChosen?: (file: File) => void,
+): Promise<{ path: string; name: string } | null> {
+  const [first] = await pickAndStageMany(accept, false, onChosen && (([file]) => file && onChosen(file)));
   return first ?? null;
 }
 
@@ -58,8 +61,17 @@ export async function pickAndStage(accept: string): Promise<{ path: string; name
  * Like `pickAndStage`, but the chooser may take several files; staged one after the other.
  * Always settles: iOS reports neither a cancelled chooser nor, for an input outside the page,
  * always the choice, so the input sits in the page and a return without a choice counts as none.
+ * The names come without their ending.
+ *
+ * `onChosen` sees the files before they are copied and may throw to refuse them. With it there is
+ * no such time limit: a large file can take the system longer to hand over. A cancelled chooser
+ * may then stay unanswered, so the caller must not block anything before `onChosen`.
  */
-export function pickAndStageMany(accept: string, multiple = true): Promise<{ path: string; name: string }[]> {
+export function pickAndStageMany(
+  accept: string,
+  multiple = true,
+  onChosen?: (files: File[]) => void,
+): Promise<{ path: string; name: string }[]> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -91,6 +103,7 @@ export function pickAndStageMany(accept: string, multiple = true): Promise<{ pat
       const files = [...(input.files ?? [])];
       finish();
       void (async () => {
+        onChosen?.(files);
         const staged: { path: string; name: string }[] = [];
         for (const file of files)
           staged.push({ path: await stageMedia(file), name: file.name.replace(/\.[^.]+$/, '') });
@@ -105,6 +118,10 @@ export function pickAndStageMany(accept: string, multiple = true): Promise<{ pat
       resolve([]);
     });
     document.body.appendChild(input);
+    if (onChosen) {
+      input.click();
+      return;
+    }
     // Listened to only after the chooser opened, so the click itself does not count as a return.
     setTimeout(() => {
       if (settled) return;

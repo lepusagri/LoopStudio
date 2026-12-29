@@ -11,6 +11,7 @@ import {
   importPack,
   importedSongs,
   inspectPack,
+  isPackName,
   packFileName,
   useExchangeProgress,
   type Choice,
@@ -224,16 +225,15 @@ export function discardPack(pack: ChosenPack) {
  */
 export async function choosePack(onCopying?: (copying: boolean) => void): Promise<ChosenPack | null> {
   if (mobileApp) {
-    onCopying?.(true);
+    let name = '';
     try {
-      const picked = await pickAndStage(`.${PACK_EXTENSION}`);
-      if (!picked) return null;
-      const pack = { path: picked.path, name: picked.name, staged: true };
-      if (!picked.name.toLowerCase().endsWith(`.${PACK_EXTENSION}`)) {
-        discardPack(pack);
-        throw new Error(t('Please choose a LoopStudio export (.lspack).'));
-      }
-      return pack;
+      const picked = await pickAndStage(`.${PACK_EXTENSION}`, (file) => {
+        name = file.name;
+        // Checked before the copy, which takes a while for a whole setlist.
+        if (!isPackName(name)) throw new Error(t('Please choose a LoopStudio export (.lspack).'));
+        onCopying?.(true);
+      });
+      return picked && { path: picked.path, name, staged: true };
     } finally {
       onCopying?.(false);
     }
