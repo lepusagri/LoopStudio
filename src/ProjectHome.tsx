@@ -21,12 +21,15 @@ import {
   Search,
   Server,
   Share,
+  Replace,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import type { Session } from './music';
 import { projectSize, type RecentProject } from './projects';
 import { mobileApp } from './platform';
+import { ReplaceRecording, type NewRecording } from './ReplaceRecording';
 import { t } from './i18n';
 import type { JellyfinFetched } from './JellyfinDialog';
 import { SetlistPanel } from './SetlistPanel';
@@ -76,6 +79,8 @@ type Props = {
   onForget: (paths: string[]) => void;
   /** Deletes a project's files (recycle bin) and removes it from the list. */
   onDelete: (path: string) => void;
+  /** Gives a project another recording, or brings the replaced one back (`null`). */
+  onReplace: (path: string, recording: NewRecording | null) => void;
 };
 
 function formatSize(bytes: number): string {
@@ -95,6 +100,7 @@ export function ProjectHome({
   openPath,
   onForget,
   onDelete,
+  onReplace,
 }: Props) {
   /** The project whose menu is open ('+' for the one that adds things), and the one waiting for confirmation of its deletion. */
   const [menu, setMenu] = useState<string | null>(null);
@@ -117,6 +123,8 @@ export function ProjectHome({
   const pictureInput = useRef<HTMLInputElement>(null);
   /** The project a cover is being searched for on the internet. */
   const [coverFor, setCoverFor] = useState<RecentProject | null>(null);
+  /** The project that is getting another recording. */
+  const [replaceIn, setReplaceIn] = useState<RecentProject | null>(null);
   // Back in the app: projects may have been added to the folder in the meantime.
   const refresh = useRef(onRefresh);
   useEffect(() => {
@@ -264,6 +272,22 @@ export function ProjectHome({
   function projectActions(item: RecentProject): Action[] {
     const own = looks.get(item.path)?.own;
     return [
+      {
+        icon: <Replace />,
+        label: t('Replace recording'),
+        hint: item.mediaName,
+        onClick: () => setReplaceIn(item),
+      },
+      ...(item.previousMedia
+        ? [
+            {
+              icon: <Undo2 />,
+              label: t('Bring back the previous recording'),
+              hint: item.previousMedia,
+              onClick: () => onReplace(item.path, null),
+            },
+          ]
+        : []),
       {
         icon: <Image />,
         label: t('Choose picture'),
@@ -622,6 +646,17 @@ export function ProjectHome({
               </button>
             ))}
           </section>
+        )}
+        {replaceIn && (
+          <ReplaceRecording
+            key={replaceIn.path}
+            project={replaceIn}
+            onReplace={(recording) => {
+              setReplaceIn(null);
+              onReplace(replaceIn.path, recording);
+            }}
+            onClose={() => setReplaceIn(null)}
+          />
         )}
         {coverFor && <CoverSearch key={coverFor.path} project={coverFor} onClose={() => setCoverFor(null)} />}
         <input

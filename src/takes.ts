@@ -54,6 +54,8 @@ type Options = {
   project: string | null;
   /** The loop played in (null: none). */
   range: [number, number] | null;
+  /** Changes when the project opens again: a replaced recording has takes of its own. */
+  opened: number;
   onError: (message: string) => void;
 };
 
@@ -61,7 +63,7 @@ type Options = {
  * Takes of the open project: recording, the list for the current loop, the chosen take and its
  * mix. Recording needs the native engine; without it the list stays but nothing plays.
  */
-export function useTakes({ engine, project, range, onError }: Options) {
+export function useTakes({ engine, project, range, opened, onError }: Options) {
   // Kept with the project they belong to, so another project starts empty.
   const [listed, setListed] = useState<{ project: string | null; takes: TakeInfo[] }>({
     project: null,
@@ -94,7 +96,7 @@ export function useTakes({ engine, project, range, onError }: Options) {
     return () => {
       cancelled = true;
     };
-  }, [project]);
+  }, [project, opened]);
 
   useEffect(() => {
     // In a browser there is no app to send these events (and listening would fail).

@@ -797,3 +797,81 @@
     animation: none;
   }
 }
+
+/* Another recording for a project */
+.replace-recording {
+  display: grid;
+  gap: 14px;
+  padding: 6px 10px 0;
+}
+.replace-recording p,
+.replace-recording dl,
+.replace-recording dd {
+  margin: 0;
+}
+.replace-recording p,
+.replace-recording dd {
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 22px;
+}
+.replace-recording dt {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.replace-recording dt.goes {
+  color: #ff8a80;
+}
+.replace-recording dt.stays {
+  margin-top: 10px;
+  color: #7bd88f;
+}
+.replace-recording small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.replace-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.replace-row .button {
+  justify-content: center;
+  min-height: 46px;
+}
+.replace-chosen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+}
+.replace-chosen svg {
+  flex: none;
+}
+.replace-chosen span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.replaced-notice > span {
+  display: grid;
+  gap: 4px;
+}
+.notice.replaced-notice .replaced-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.notice.replaced-notice .replaced-actions button {
+  align-items: center;
+  min-height: 40px;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 600;
+}

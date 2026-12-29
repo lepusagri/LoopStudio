@@ -85,6 +85,8 @@ import {
   deleteProject,
   openProject,
   createProject,
+  replaceRecording,
+  restoreRecording,
   emptyWorkspace,
   type OpenProject,
   type RecentProject,
@@ -173,6 +175,7 @@ import { fileAccept, iosDevice, mobileApp, webClient } from './platform';
 import { useAwakeAroundPlayback } from './keepAwake';
 import { debugLog } from './debugLog';
 import { fetchJellyfinCover } from './projectLooks';
+import type { NewRecording } from './ReplaceRecording';
 import { WebProjectHome } from './WebProjectHome';
 import { WebJoin } from './WebJoin';
 import { WebBandPanel } from './WebBandPanel';
@@ -382,6 +385,9 @@ function App() {
     [busy, setBusy] = useState(false),
     [help, setHelp] = useState(false),
     [dragging, setDragging] = useState(false);
+  const [sourceVersion, setSourceVersion] = useState(0);
+  /** The open project just got another recording: notes and lyrics may no longer fit it. */
+  const [replaced, setReplaced] = useState(false);
   // Notices close on their own after a few seconds; a new notice restarts the timer.
   useEffect(() => {
     if (!message) return;
@@ -470,6 +476,7 @@ function App() {
     engine: nativeEngine,
     project: nativeAudio ? (project?.path ?? null) : null,
     range: looping && player.loopValid && a !== null && b !== null ? [a, b] : null,
+    opened: sourceVersion,
     onError: setMessage,
   });
   useBandTransport({
@@ -639,7 +646,6 @@ function App() {
     [noteSource, setNoteSource] = useState<'score' | 'analysis'>('score');
   /** Separated tracks of the whole song: every loop takes its tracks from them without separating again. */
   const [songStems, setSongStems] = useState<AnalysisResult | null>(null);
-  const [sourceVersion, setSourceVersion] = useState(0);
   const stemMix = useStemMix();
   const resetStemMix = stemMix.reset;
   // A new recording starts with fresh levels, as the mixer did when it lived in the analysis panel.
@@ -940,6 +946,7 @@ function App() {
     setPeaks([]);
     setWaveState('');
     setMessage('');
+    setReplaced(false);
     setBusy(false);
     midiGeneration.current++;
     setAnalysis(null);
@@ -1971,6 +1978,38 @@ function App() {
       setProjectBusy('');
     }
   }
+  /** Gives a project another recording, or brings the replaced one back (`null`), and opens it. */
+  async function changeRecording(path: string, recording: NewRecording | null) {
+    if (!ready || projectTransition.current || savingLoop || busy || restoring) return;
+    projectTransition.current = true;
+    player.pause();
+    setProjectError('');
+    setProjectBusy(t('Saving the current session …'));
+    let unlisten: (() => void) | undefined;
+    try {
+      if (takes.recording) await takes.stop();
+      await flushSession();
+      setProjectBusy(t('Replacing the recording …'));
+      unlisten = await listen<{ percent: number; message: string }>('project-progress', (e) =>
+        setProjectBusy(`${e.payload.message} ${Math.floor(e.payload.percent)} %`),
+      );
+      const loaded = recording
+        ? await replaceRecording(path, recording.source, recording.mediaName)
+        : await restoreRecording(path);
+      if (recording?.jellyfinKey) void fetchJellyfinCover(loaded.path, recording.jellyfinKey);
+      await applyProject(loaded);
+      if (!loaded.warnings.length)
+        setMessage(recording ? '' : t('The previous recording is back, with its loops, takes and tracks.'));
+      setReplaced(!!recording);
+      await refreshProjects();
+    } catch (e) {
+      setProjectError(String(e));
+    } finally {
+      unlisten?.();
+      projectTransition.current = false;
+      setProjectBusy('');
+    }
+  }
   function persistProject(force = false): Promise<void> | undefined {
     if (
       !project ||
@@ -2764,6 +2803,7 @@ function App() {
           openPath={project?.path}
           onForget={(paths) => void forgetFromList(paths)}
           onDelete={(path) => void removeProject(path)}
+          onReplace={(path, recording) => void changeRecording(path, recording)}
         />
       )}
       {area === 'settings' &&
@@ -3138,6 +3178,39 @@ function App() {
             <div className="notice toast" role="alert">
               <span>{message}</span>
               <button title={t('Close notice')} onClick={() => setMessage('')}>
+                <X size={16} />
+              </button>
+            </div>
+          )}
+          {replaced && !message && media && (
+            <div className="notice toast replaced-notice" role="status">
+              <span>
+                {scoreDocument || lyrics.trim()
+                  ? t('Recording replaced. Notes and lyrics may be shifted against the new recording.')
+                  : t('Recording replaced.')}
+                <span className="replaced-actions">
+                  {(scoreDocument || lyrics.trim()) && (
+                    <button
+                      onClick={() => {
+                        setReplaced(false);
+                        setPracticeMode(false);
+                        chooseEditorSection(scoreDocument ? 'score' : 'lyrics');
+                      }}
+                    >
+                      {t('Sync again')}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      setReplaced(false);
+                      showProjects();
+                    }}
+                  >
+                    {t('Undo in the ⋯ menu')}
+                  </button>
+                </span>
+              </span>
+              <button title={t('Close notice')} onClick={() => setReplaced(false)}>
                 <X size={16} />
               </button>
             </div>

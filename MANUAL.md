@@ -196,6 +196,11 @@ nach Name, die Lupe sucht. Ganz oben steht der zuletzt geübte Song zum Weiterü
 Über **⋯** lässt sich ein Projekt exportieren oder ganz löschen; Projekte aus anderen Ordnern lassen
 sich auch nur aus der Liste entfernen. Am PC und Mac sind Einträge, deren Ordner fehlt, markiert.
 
+Falsche Datei erwischt? **⋯ → Aufnahme ersetzen** tauscht sie gegen eine andere. Name, Songtext,
+Noten, Tempo und Sound bleiben; Loops, Takes, getrennte Spuren und die Feinstimmung fallen weg.
+Passen Noten oder Songtext danach nicht mehr genau, synchronisiere sie neu. **⋯ → Vorige Aufnahme
+zurückholen** macht den letzten Tausch rückgängig, mit allem, was dabei weggefallen ist.
+
 Das Bild eines Songs nimmt LoopStudio aus der Aufnahme (eingebettetes Cover), von Jellyfin oder aus
 dem Video. Gibt es keins, zeigt die Kachel die Wellenform. Mit **⋯ → Bild wählen** nimmst du ein
 eigenes Foto. **⋯ → Cover im Internet suchen** zeigt passende Alben und Singles zum Antippen; Titel

@@ -33,6 +33,8 @@ export type RecentProject = {
   missing?: boolean;
   /** Outside the project folder, so it can be taken off the list. */
   elsewhere?: boolean;
+  /** The recording that was replaced and can be brought back. */
+  previousMedia?: string | null;
 };
 export type NewProject = {
   parent: string;
@@ -119,6 +121,18 @@ export async function createProject(
     session,
     workspace,
   });
+}
+/** Another recording for a project; loops, takes and tracks of the old one go (`projects/replace.rs`). */
+export async function replaceRecording(
+  path: string,
+  source: string,
+  mediaName?: string,
+): Promise<OpenProject> {
+  return invoke('replace_recording', { path, source, mediaName: mediaName ?? null });
+}
+/** Swaps the project with its state before the recording was replaced. */
+export async function restoreRecording(path: string): Promise<OpenProject> {
+  return invoke('restore_recording', { path });
 }
 export async function saveProject(
   path: string,

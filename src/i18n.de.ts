@@ -2494,4 +2494,23 @@ export const de: Record<string, string> = {
     'Die Wippe oder dein Expression-Pedal bewegt das Wah.',
   'The harder you pick, the further the wah opens.':
     'Je kräftiger du anschlägst, desto weiter öffnet das Wah.',
+  'Replace recording': 'Aufnahme ersetzen',
+  'Bring back the previous recording': 'Vorige Aufnahme zurückholen',
+  'Until now: {name}': 'Bisher: {name}',
+  Change: 'Ändern',
+  Replace: 'Ersetzen',
+  Goes: 'Fällt weg',
+  'Loops, takes, separated tracks and the fine tuning': 'Loops, Takes, getrennte Spuren und die Feinstimmung',
+  Stays: 'Bleibt',
+  'Name, lyrics, notes, tempo and sound': 'Name, Songtext, Noten, Tempo und Sound',
+  'You can bring back the recording you have now, with everything.':
+    'Du kannst die bisherige Aufnahme mit allem zurückholen.',
+  'Replacing the recording …': 'Aufnahme wird ersetzt …',
+  'The previous recording is back, with its loops, takes and tracks.':
+    'Die vorige Aufnahme ist zurück, mit ihren Loops, Takes und Spuren.',
+  'Recording replaced.': 'Aufnahme ersetzt.',
+  'Recording replaced. Notes and lyrics may be shifted against the new recording.':
+    'Aufnahme ersetzt. Noten und Songtext können gegen die neue Aufnahme verschoben sein.',
+  'Sync again': 'Neu synchronisieren',
+  'Undo in the ⋯ menu': 'Rückgängig im Menü ⋯',
 };
