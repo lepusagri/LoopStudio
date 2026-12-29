@@ -470,6 +470,8 @@ pub fn run() {
             projects::default_project_dir,
             projects::open_project,
             projects::create_project,
+            projects::replace_recording,
+            projects::restore_recording,
             projects::save_project,
             projects::save_project_material,
             projects::load_project_material,

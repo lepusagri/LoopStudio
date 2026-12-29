@@ -13,6 +13,9 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 
+mod replace;
+pub use replace::*;
+
 const FORMAT: &str = "loopstudio-project";
 pub(crate) const MANIFEST: &str = "project.loopstudio";
 const MAX_JSON: u64 = 64 * 1024 * 1024;
@@ -485,7 +488,11 @@ fn refs(project: &Project) -> impl Iterator<Item = &str> {
 /// if any referenced material cannot be read, nothing is removed; only files named like the
 /// app's own hashes are considered; files changed within `grace` are kept.
 fn collect_garbage(root: &Path, project: &Project, grace: Duration) -> Result<usize, String> {
-    let live: HashSet<&str> = refs(project).collect();
+    // The state before the recording was replaced can be brought back, with its tracks.
+    let previous = replace::previous(root)?;
+    let live: HashSet<&str> = refs(project)
+        .chain(previous.iter().flat_map(refs))
+        .collect();
     let mut stems = HashSet::new();
     for id in &live {
         let value = read_material(root, id)?;
@@ -643,6 +650,8 @@ pub struct ListedProject {
     /// Outside the project folder: only the remembered path leads to it, so it can be taken off
     /// the list.
     elsewhere: bool,
+    /// The recording that was replaced and can be brought back.
+    previous_media: Option<String>,
 }
 /// All projects, the last used first: those in the project folder `base`, whether the app has
 /// opened them before or not, and remembered ones from elsewhere. A remembered project that is
@@ -665,10 +674,12 @@ fn all_projects(
         if (missing && (!elsewhere || !keep_missing)) || !seen.insert(real) {
             continue;
         }
+        let previous_media = path.parent().and_then(replace::previous_name);
         list.push(ListedProject {
             project,
             missing,
             elsewhere,
+            previous_media,
         });
     }
     for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
@@ -685,7 +696,9 @@ fn all_projects(
         let Ok((path, project)) = project_at(&path) else {
             continue;
         };
+        let previous_media = path.parent().and_then(replace::previous_name);
         list.push(ListedProject {
+            previous_media,
             project: RecentProject {
                 path: path.to_string_lossy().into_owned(),
                 name: project.name,
@@ -828,6 +841,7 @@ fn project_parts(manifest: &Path, project: &Project) -> Result<(PathBuf, Vec<Pat
     if let Ok(media) = inside(&root, &project.media.file) {
         parts.push(media);
     }
+    parts.extend(replace::previous_parts(&root, project));
     Ok((root, parts))
 }
 /// The files a project passes on in an export, with paths relative to its folder ('/' separated):
@@ -1190,25 +1204,13 @@ pub(crate) fn folder_name(name: &str) -> Result<&str, String> {
     }
     Ok(name)
 }
-fn create_on_disk(
-    parent: &Path,
-    name: &str,
-    source: &Path,
-    media_name: Option<&str>,
-    mut session: crate::PracticeSession,
-    mut workspace: Workspace,
-    global_materials: &Path,
-    allowed: &[PathBuf],
-    mut progress: impl FnMut(u64, u64),
-) -> Result<(PathBuf, Project), String> {
-    let name = folder_name(name)?;
-    crate::validate_session(&session)?;
-    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    let parent = fs::canonicalize(parent).map_err(|e| e.to_string())?;
-    let target = parent.join(name);
-    if target.exists() {
-        return Err(crate::tr!("A folder with this project name already exists. Please choose another name.", "Ein Ordner mit diesem Projektnamen existiert bereits. Bitte einen anderen Namen wählen.").into());
-    }
+/// A recording that can go into a project: where it is, the name it gets there and its kind.
+struct Recording {
+    source: PathBuf,
+    filename: String,
+    kind: &'static str,
+}
+fn recording(source: &Path, media_name: Option<&str>) -> Result<Recording, String> {
     let source = fs::canonicalize(source).map_err(|_| {
         crate::tr!(
             "The recording was not found.",
@@ -1254,15 +1256,20 @@ fn create_on_disk(
         )
         .into());
     };
-    let temp = tempfile::Builder::new()
-        .prefix(".loopstudio-new-")
-        .tempdir_in(&parent)
-        .map_err(|e| e.to_string())?;
-    let root = fs::canonicalize(temp.path()).map_err(|e| e.to_string())?;
-    let relative = format!("media/{filename}");
-    fs::create_dir(root.join("media")).map_err(|e| e.to_string())?;
-    let mut input = fs::File::open(&source).map_err(|e| e.to_string())?;
-    let mut output = fs::File::create(root.join(&relative)).map_err(|e| e.to_string())?;
+    Ok(Recording {
+        source,
+        filename,
+        kind,
+    })
+}
+fn copy_recording(
+    source: &Path,
+    target: &Path,
+    progress: &mut impl FnMut(u64, u64),
+) -> Result<(), String> {
+    let metadata = source.metadata().map_err(|e| e.to_string())?;
+    let mut input = fs::File::open(source).map_err(|e| e.to_string())?;
+    let mut output = fs::File::create(target).map_err(|e| e.to_string())?;
     let mut buffer = vec![0; 4 * 1024 * 1024];
     let mut copied = 0;
     loop {
@@ -1288,6 +1295,40 @@ fn create_on_disk(
         )
         .into());
     }
+    Ok(())
+}
+fn create_on_disk(
+    parent: &Path,
+    name: &str,
+    source: &Path,
+    media_name: Option<&str>,
+    mut session: crate::PracticeSession,
+    mut workspace: Workspace,
+    global_materials: &Path,
+    allowed: &[PathBuf],
+    mut progress: impl FnMut(u64, u64),
+) -> Result<(PathBuf, Project), String> {
+    let name = folder_name(name)?;
+    crate::validate_session(&session)?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let parent = fs::canonicalize(parent).map_err(|e| e.to_string())?;
+    let target = parent.join(name);
+    if target.exists() {
+        return Err(crate::tr!("A folder with this project name already exists. Please choose another name.", "Ein Ordner mit diesem Projektnamen existiert bereits. Bitte einen anderen Namen wählen.").into());
+    }
+    let Recording {
+        source,
+        filename,
+        kind,
+    } = recording(source, media_name)?;
+    let temp = tempfile::Builder::new()
+        .prefix(".loopstudio-new-")
+        .tempdir_in(&parent)
+        .map_err(|e| e.to_string())?;
+    let root = fs::canonicalize(temp.path()).map_err(|e| e.to_string())?;
+    let relative = format!("media/{filename}");
+    fs::create_dir(root.join("media")).map_err(|e| e.to_string())?;
+    copy_recording(&source, &root.join(&relative), &mut progress)?;
     let mut mapping = std::collections::HashMap::new();
     for old in session
         .loops
