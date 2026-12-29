@@ -472,6 +472,7 @@ pub fn run() {
             projects::create_project,
             projects::replace_recording,
             projects::restore_recording,
+            projects::lock_project,
             projects::save_project,
             projects::save_project_material,
             projects::load_project_material,

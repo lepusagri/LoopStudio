@@ -13,7 +13,9 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 
+mod lock;
 mod replace;
+pub use lock::*;
 pub use replace::*;
 
 const FORMAT: &str = "loopstudio-project";
@@ -71,6 +73,9 @@ pub struct Project {
     pub session: crate::PracticeSession,
     pub workspace: Workspace,
     updated_at: u64,
+    /// Only for practising until it is unlocked, see `projects/lock.rs`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) locked: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -652,6 +657,8 @@ pub struct ListedProject {
     elsewhere: bool,
     /// The recording that was replaced and can be brought back.
     previous_media: Option<String>,
+    /// Locked against changes; only practising is possible.
+    locked: bool,
 }
 /// All projects, the last used first: those in the project folder `base`, whether the app has
 /// opened them before or not, and remembered ones from elsewhere. A remembered project that is
@@ -675,11 +682,13 @@ fn all_projects(
             continue;
         }
         let previous_media = path.parent().and_then(replace::previous_name);
+        let locked = !missing && lock::is_locked(path);
         list.push(ListedProject {
             project,
             missing,
             elsewhere,
             previous_media,
+            locked,
         });
     }
     for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
@@ -699,6 +708,7 @@ fn all_projects(
         let previous_media = path.parent().and_then(replace::previous_name);
         list.push(ListedProject {
             previous_media,
+            locked: project.locked,
             project: RecentProject {
                 path: path.to_string_lossy().into_owned(),
                 name: project.name,
@@ -1047,9 +1057,13 @@ fn remove(parts: &[PathBuf]) -> Result<(), String> {
 /// Deletes a project (to the recycle bin where there is one) and removes it from the list.
 #[tauri::command]
 pub async fn delete_project(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || delete_project_files(&app, &path))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        // The sync may still delete a locked project here that was deleted on another device.
+        ensure_unlocked_at(Path::new(&path))?;
+        delete_project_files(&app, &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 /// What `delete_project` does, also for the PC home service's sync.
 pub(crate) fn delete_project_files(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
@@ -1169,8 +1183,7 @@ pub async fn save_project(
         let state = app.state::<ProjectsState>();
         let _guard = state.0.lock().map_err(|e| e.to_string())?;
         let (path, mut project) = project_at(Path::new(&path))?;
-        project.session = session;
-        project.workspace = workspace;
+        lock::take_over(&mut project, session, workspace);
         project.updated_at = now();
         write_project(&path, &project)?;
         // The project is the source of truth; a recent-list failure must not undo a successful save.
@@ -1388,6 +1401,7 @@ fn create_on_disk(
         session,
         workspace,
         updated_at: now(),
+        locked: false,
     };
     write_project(&root.join(MANIFEST), &project)?;
     // Both paths are verified siblings under the user-selected parent before moving a directory.

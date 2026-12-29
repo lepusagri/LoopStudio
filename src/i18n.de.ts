@@ -2513,4 +2513,20 @@ export const de: Record<string, string> = {
     'Aufnahme ersetzt. Noten und Songtext können gegen die neue Aufnahme verschoben sein.',
   'Sync again': 'Neu synchronisieren',
   'Undo in the ⋯ menu': 'Rückgängig im Menü ⋯',
+  Lock: 'Verriegeln',
+  Unlock: 'Entriegeln',
+  Locked: 'Verriegelt',
+  'Only practise, change nothing': 'Nur noch üben, nichts verändern',
+  'Allow preparing again': 'Vorbereiten wieder erlauben',
+  'The project is locked': 'Projekt ist verriegelt',
+  'To prepare “{name}” you have to unlock it.': 'Zum Vorbereiten musst du „{name}“ entriegeln.',
+  'Keep practising': 'Weiter üben',
+  'The project is locked. Unlock it to change it.':
+    'Das Projekt ist verriegelt. Zum Ändern musst du es entriegeln.',
+  'The tracks and notes are still being prepared. Lock the project when that is done.':
+    'Spuren und Noten werden noch vorbereitet. Verriegle das Projekt, wenn das fertig ist.',
+  'Locked. The song can only be practised now.': 'Verriegelt. Der Song lässt sich jetzt nur noch üben.',
+  'Lock project': 'Projekt verriegeln',
+  'Unlock: allow preparing again': 'Entriegeln: Vorbereiten wieder erlauben',
+  'Lock: only practise, change nothing': 'Verriegeln: nur noch üben, nichts verändern',
 };

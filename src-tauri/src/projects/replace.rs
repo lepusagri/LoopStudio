@@ -159,6 +159,7 @@ fn replace_on_disk(
     mut progress: impl FnMut(u64, u64),
 ) -> Result<(PathBuf, Project), String> {
     let (manifest, current) = project_at(path)?;
+    ensure_unlocked(&current)?;
     let root = manifest
         .parent()
         .ok_or(crate::tr!("Project folder missing", "Projektordner fehlt"))?
@@ -215,6 +216,7 @@ fn replace_on_disk(
 }
 fn restore_on_disk(path: &Path) -> Result<(PathBuf, Project), String> {
     let (manifest, current) = project_at(path)?;
+    ensure_unlocked(&current)?;
     let root = manifest
         .parent()
         .ok_or(crate::tr!("Project folder missing", "Projektordner fehlt"))?;

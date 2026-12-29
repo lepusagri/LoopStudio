@@ -201,6 +201,15 @@ Noten, Tempo und Sound bleiben; Loops, Takes, getrennte Spuren und die Feinstimm
 Passen Noten oder Songtext danach nicht mehr genau, synchronisiere sie neu. **⋯ → Vorige Aufnahme
 zurückholen** macht den letzten Tausch rückgängig, mit allem, was dabei weggefallen ist.
 
+Fertig vorbereitet? **⋯ → Verriegeln** schützt ein Projekt vor versehentlichen Änderungen: Es trägt
+dann ein kleines Schloss und lässt sich nur noch üben. Tempo und Tonhöhe je Loop merkt sich
+LoopStudio weiter, Takes und Export gehen auch. Loops, Noten, Songtext und Klang bleiben, wie sie
+sind: Verschiebst du beim Üben den Rand eines Loops oder probierst einen anderen Klang, wird das nicht
+gespeichert. Auch die zuletzt gewählte Notenspur bleibt die vom Verriegeln. Aufnahme, Bild und
+Löschen sind gesperrt. **Entriegeln** steht an derselben Stelle, im offenen Song am PC am Schloss neben
+**Üben | Vorbereiten**, am Handy im ⋯-Menü. Ein Passwort gibt es nicht. Das Schloss wandert beim
+Abgleich mit auf deine anderen Geräte, sobald dort diese Version läuft.
+
 Das Bild eines Songs nimmt LoopStudio aus der Aufnahme (eingebettetes Cover), von Jellyfin oder aus
 dem Video. Gibt es keins, zeigt die Kachel die Wellenform. Mit **⋯ → Bild wählen** nimmst du ein
 eigenes Foto. **⋯ → Cover im Internet suchen** zeigt passende Alben und Singles zum Antippen; Titel

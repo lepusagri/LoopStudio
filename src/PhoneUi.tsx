@@ -4,6 +4,7 @@ import {
   Circle,
   Expand,
   House,
+  Lock,
   MoreHorizontal,
   Pause,
   Play,
@@ -151,6 +152,8 @@ export function useSwipeToClose<T extends HTMLElement>(open: boolean, onClose: (
 export function PhoneHeader(props: {
   title: string;
   meta: string;
+  /** The project is locked: a small lock beside its name. */
+  locked?: boolean;
   onBack: () => void;
   /** A word beside the back arrow (preparing: back to practising); none: the arrow alone. */
   backLabel?: string;
@@ -176,7 +179,10 @@ export function PhoneHeader(props: {
         </button>
       )}
       <div className="phone-title">
-        <strong>{props.title}</strong>
+        <strong>
+          {props.title}
+          {props.locked && <Lock className="lock-mark" size={14} role="img" aria-label={t('Locked')} />}
+        </strong>
         <small>{props.meta}</small>
       </div>
       {props.extra}

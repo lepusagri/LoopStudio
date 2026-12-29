@@ -875,3 +875,17 @@
   color: var(--accent);
   font-weight: 600;
 }
+
+/* A locked project (LockProject.tsx) */
+.lock-mark {
+  margin-left: 7px;
+  color: var(--accent);
+  vertical-align: -2px;
+}
+.lock-button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.save-loop[hidden] {
+  display: none;
+}

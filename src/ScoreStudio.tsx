@@ -75,6 +75,7 @@ export function ScoreStudio({
   onChange,
   active = true,
   editRequest = 0,
+  locked = false,
   loadLabel,
   initialView = 'notation',
   onViewChange,
@@ -137,6 +138,8 @@ export function ScoreStudio({
   onLoad: () => void;
   /** Removes the score from the loop (or workspace); the caller keeps it for restoring. */
   onRemove?: () => void;
+  /** The project is locked: the notes can be played and read, not changed. */
+  locked?: boolean;
   initialView?: 'notation' | 'guitar' | 'piano';
   onViewChange?: (view: 'notation' | 'guitar' | 'piano') => void;
   selectedTrack?: number;
@@ -529,7 +532,7 @@ export function ScoreStudio({
                 ['notation', t('Notation & tablature')],
                 ['guitar', t('Fretboard')],
                 ['piano', t('Piano waterfall')],
-                ['edit', t('Edit notes')],
+                ...(locked ? [] : [['edit', t('Edit notes')]]),
               ].map(([id, name]) => (
                 <button
                   role="tab"
@@ -554,10 +557,13 @@ export function ScoreStudio({
                 </button>
               ))}
             </div>
-            <button className="button subtle" disabled={externalBusy} onClick={onLoad}>
-              {loadLabel ?? t('Load MIDI / Guitar Pro')}
-            </button>
-            {onRemove &&
+            {!locked && (
+              <button className="button subtle" disabled={externalBusy} onClick={onLoad}>
+                {loadLabel ?? t('Load MIDI / Guitar Pro')}
+              </button>
+            )}
+            {!locked &&
+              onRemove &&
               (confirmRemove ? (
                 <span className="score-remove-confirm" role="group">
                   <button
@@ -706,8 +712,8 @@ export function ScoreStudio({
               setTime(clock.current);
             }}
           />
-          {!phonePrepare && songSync}
-          {!mobileApp && !phonePrepare && (
+          {!phonePrepare && !locked && songSync}
+          {!mobileApp && !phonePrepare && !locked && (
             <ExternalScoreEditor
               document={doc}
               project={projectPath}

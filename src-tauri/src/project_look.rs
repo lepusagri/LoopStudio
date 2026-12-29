@@ -331,6 +331,7 @@ pub async fn set_project_cover(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<crate::projects::ProjectsState>();
         let _guard = state.0.lock().map_err(|e| e.to_string())?;
+        crate::projects::ensure_unlocked_at(Path::new(&path))?;
         let root = crate::projects::glance(Path::new(&path))?.root;
         match data {
             Some(data) => crate::projects::write_asset(&root, OWN, &decode(&data)?),

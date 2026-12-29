@@ -63,6 +63,8 @@ import {
   Volume2,
   X,
   Link2,
+  Lock,
+  LockOpen,
   Globe,
   Monitor,
   RadioTower,
@@ -73,6 +75,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { closeAfterSaving } from './windowClose';
 import { ProjectHome, type CreateFrom } from './ProjectHome';
+import { UnlockQuestion } from './LockProject';
 import { ProjectWizard, type WizardFinish, type WizardOpen } from './ProjectWizard';
 import { useWizardWork } from './wizardWork';
 import { clearStarts, requestStart } from './wizardStart';
@@ -87,6 +90,7 @@ import {
   createProject,
   replaceRecording,
   restoreRecording,
+  lockProject,
   emptyWorkspace,
   type OpenProject,
   type RecentProject,
@@ -293,8 +297,6 @@ function App() {
   const [sheetRequest, setSheetRequest] = useState<{ tab: 'practice' | 'mix' | 'record'; at: number } | null>(
     null,
   );
-  // In a browser only practising is possible; preparing happens on the master.
-  const practiceMode = webClient || practiceChoice;
   const [webBandOpen, setWebBandOpen] = useState(false);
   const [area, setArea] = useState<Area>('projects');
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(defaultSettings),
@@ -346,6 +348,8 @@ function App() {
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const projectRef = useRef(project);
   projectRef.current = project;
+  /** The open project is locked: it can only be practised until it is unlocked. */
+  const projectLocked = !webClient && !!project?.snapshot.locked;
   const flushRef = useRef<() => Promise<void>>(async () => {});
   const [savingLoop, setSavingLoop] = useState(false);
   const [tabDraft, setTabDraft] = useState<TabDraft>({ clips: [] });
@@ -366,6 +370,10 @@ function App() {
     saveQueue = useRef(Promise.resolve());
   const [ready, setReady] = useState(false);
   const [media, setMedia] = useState<Media | null>(null);
+  // In a browser only practising is possible; preparing happens on the master.
+  const practiceMode = webClient || practiceChoice || (projectLocked && area === 'studio' && !!media);
+  /** Someone wants to prepare the locked project: ask whether to unlock it. */
+  const [unlockAsked, setUnlockAsked] = useState(false);
   const [speed, setSpeed] = useState(1),
     [volume, setVolume] = useState(0.7);
   const [a, setA] = useState<number | null>(null),
@@ -850,9 +858,20 @@ function App() {
     const next = snapRange({ a, b }, 'b', tempo, duration);
     if (next.b !== b) changeRange(next, null);
   }
+  /** To preparing; a locked project asks first. */
+  function prepare() {
+    if (projectLocked) setUnlockAsked(true);
+    else setPracticeMode(false);
+  }
+  /** True, with a message, when the open project is locked against the change. */
+  function refuseLocked() {
+    if (projectLocked) setMessage(t('The project is locked. Unlock it to change it.'));
+    return projectLocked;
+  }
   /**
    * Every A/B change goes through here. Moved markers snap to whole bars when enabled, and a
-   * selected saved loop changes along with its link to the score instead of being dropped.
+   * selected saved loop changes along with its link to the score instead of being dropped. In a
+   * locked project the loop stays as saved and the markers leave it.
    */
   function changeRange(next: Range, moved: 'a' | 'b' | 'both' | null) {
     if (masterControls()) return;
@@ -868,7 +887,7 @@ function App() {
       setSelectedLoopId(null);
       return;
     }
-    if (!loop) {
+    if (!loop || projectLocked) {
       setSelectedLoopId(null);
       return;
     }
@@ -1063,7 +1082,7 @@ function App() {
       if (event.code === 'Escape') {
         if (help) setHelp(false);
         // The full screen notes close themselves; the practice view stays open behind them.
-        else if (!instrumentView) setPracticeMode(false);
+        else if (!instrumentView && !projectLocked) setPracticeMode(false);
         return;
       }
       const typing =
@@ -1096,7 +1115,10 @@ function App() {
       if (event.code === 'KeyA' && loopKeys) markA();
       if (event.code === 'KeyB' && loopKeys) markB();
       if (event.code === 'KeyL' && loopKeys && loopValid && !masterControls()) setLooping((value) => !value);
-      if (event.code === 'KeyF' && media && !instrumentView) setPracticeMode((value) => !value);
+      if (event.code === 'KeyF' && media && !instrumentView) {
+        if (practiceMode) prepare();
+        else setPracticeMode(true);
+      }
       if (event.code === 'KeyP') toggleSidePanel.current();
       if (event.code === 'KeyZ' && loopKeys && media && !instrumentView) setZoomRequest((value) => value + 1);
       if (event.code === 'ArrowLeft') {
@@ -1164,8 +1186,10 @@ function App() {
       if (!masterControls()) setSpeed((value) => stepSpeed(value, -1));
     } else if (action === 'faster') {
       if (!masterControls()) setSpeed((value) => stepSpeed(value, 1));
-    } else if (action === 'practiceView') setPracticeMode((value) => !value);
-    else if (action === 'tuner' && tunerAvailable) setTunerOpen((value) => !value);
+    } else if (action === 'practiceView') {
+      // A foot switch must not open a question in the middle of a song.
+      if (!projectLocked) setPracticeMode((value) => !value);
+    } else if (action === 'tuner' && tunerAvailable) setTunerOpen((value) => !value);
   }
   const expression = useExpressionPedal(midiPrefs, changeMidiPrefs);
   /** The last message moved the expression pedal: it is no press of a control. */
@@ -1195,6 +1219,7 @@ function App() {
     },
   );
   function deleteLoop(id: string) {
+    if (refuseLocked()) return;
     if (webClient && project && webMasterLoop(project.path, id)) return;
     if (selectedLoopId === id || loops.length === 1) {
       restoreGeneration.current++;
@@ -1237,7 +1262,7 @@ function App() {
   }
   /** Saves the A/B passage as a loop, or the given passage (e.g. a solo section). */
   function saveLoop(passage?: { start: number; end: number; name: string }) {
-    if ((!passage && !loopValid) || savingLoop) return;
+    if ((!passage && !loopValid) || savingLoop || refuseLocked()) return;
     const start = passage ? passage.start : a!,
       end = passage ? passage.end : b!;
     if (!(end > start)) return;
@@ -1510,6 +1535,7 @@ function App() {
   }
   /** Loads a Guitar Pro or MIDI file as the song's notes; false when it could not be read. */
   async function loadMidi(file: File): Promise<boolean> {
+    if (refuseLocked()) return false;
     const generation = ++midiGeneration.current;
     restoreGeneration.current++;
     setRestoring(false);
@@ -2010,6 +2036,44 @@ function App() {
       setProjectBusy('');
     }
   }
+  /**
+   * Locks a project against changes, or unlocks it. The open one is saved before; unlocked, it is
+   * read again, so what was only tried out while locked (a sound, notes of another track) is gone.
+   */
+  async function changeLock(path: string, locked: boolean, thenPrepare = false) {
+    if (!ready || projectTransition.current || savingLoop || busy || restoring) return;
+    const isOpen = path === project?.path;
+    if (locked && isOpen && (wizardWork.work.phase === 'separating' || wizardWork.work.phase === 'syncing')) {
+      setMessage(t('The tracks and notes are still being prepared. Lock the project when that is done.'));
+      return;
+    }
+    projectTransition.current = true;
+    setProjectError('');
+    try {
+      if (isOpen) {
+        if (!locked) player.pause();
+        if (takes.recording) await takes.stop();
+        await flushSession();
+      }
+      await lockProject(path, locked);
+      if (isOpen && locked) {
+        setProject((open) => open && { ...open, snapshot: { ...open.snapshot, locked: true } });
+        setPracticeMode(true);
+        setMessage(t('Locked. The song can only be practised now.'));
+      } else if (isOpen) {
+        const back = area;
+        await applyProject(await openProject(path));
+        setArea(back);
+        if (back === 'studio') setPracticeMode(!thenPrepare);
+      }
+      await refreshProjects();
+    } catch (e) {
+      if (area === 'projects') setProjectError(String(e));
+      else setMessage(String(e));
+    } finally {
+      projectTransition.current = false;
+    }
+  }
   function persistProject(force = false): Promise<void> | undefined {
     if (
       !project ||
@@ -2335,6 +2399,7 @@ function App() {
       b={b}
       onLoad={() => midiInput.current?.click()}
       onRemove={() => void removeScore()}
+      locked={projectLocked}
       songDuration={duration}
       songBpm={songTempo.bpm}
       onSyncChange={(sync) => void changeRecordingSync(sync)}
@@ -2761,7 +2826,7 @@ function App() {
         slim={slimNav}
         onChooseLoop={(loop) => void chooseLoop(loop)}
         onDeleteLoop={deleteLoop}
-        canDelete={(id) => !(webClient && project && webMasterLoop(project.path, id))}
+        canDelete={(id) => !projectLocked && !(webClient && project && webMasterLoop(project.path, id))}
         onHelp={() => setHelp(true)}
         sections={webClient ? [] : editorSections}
         section={editorSection}
@@ -2804,6 +2869,7 @@ function App() {
           onForget={(paths) => void forgetFromList(paths)}
           onDelete={(path) => void removeProject(path)}
           onReplace={(path, recording) => void changeRecording(path, recording)}
+          onLock={(path, locked) => void changeLock(path, locked)}
         />
       )}
       {area === 'settings' &&
@@ -2863,6 +2929,7 @@ function App() {
         {(phonePractice || phonePrepare) && media && (
           <PhoneHeader
             title={project?.snapshot.name || media.name}
+            locked={projectLocked}
             meta={[
               phonePrepare ? t('Preparing') : '',
               media.demo ? t('Demo') : media.kind === 'video' ? t('Video') : t('Audio'),
@@ -2984,12 +3051,24 @@ function App() {
                             ? []
                             : [
                                 {
-                                  icon: <Pencil size={22} />,
+                                  icon: projectLocked ? <Lock size={22} /> : <Pencil size={22} />,
                                   label: t('Prepare'),
-                                  hint: t('Loops, lyrics, score and sound'),
-                                  onClick: () => setPracticeMode(false),
+                                  hint: projectLocked ? t('Locked') : t('Loops, lyrics, score and sound'),
+                                  onClick: prepare,
                                 },
                               ]),
+                          ...(project
+                            ? [
+                                {
+                                  icon: projectLocked ? <LockOpen size={22} /> : <Lock size={22} />,
+                                  label: projectLocked ? t('Unlock') : t('Lock'),
+                                  hint: projectLocked
+                                    ? t('Allow preparing again')
+                                    : t('Only practise, change nothing'),
+                                  onClick: () => void changeLock(project.path, !projectLocked),
+                                },
+                              ]
+                            : []),
                         ],
                   },
                 ]
@@ -2997,7 +3076,10 @@ function App() {
         />
         <header className="studio-header" hidden={phonePractice || phonePrepare}>
           <div className="studio-title">
-            <h1>{project?.snapshot.name || media?.name || t('Editor')}</h1>
+            <h1>
+              {project?.snapshot.name || media?.name || t('Editor')}
+              {projectLocked && <Lock className="lock-mark" size={16} role="img" aria-label={t('Locked')} />}
+            </h1>
             <span className="studio-meta">
               {[
                 project && media?.name !== project.snapshot.name ? media?.name : '',
@@ -3115,6 +3197,22 @@ function App() {
                 <Plus size={16} /> {t('Open file')}
               </button>
             )}
+            {project && !webClient && (
+              <button
+                className={`button subtle lock-button focus-keep ${projectLocked ? 'on' : ''}`}
+                aria-pressed={projectLocked}
+                aria-label={t('Lock project')}
+                title={
+                  projectLocked
+                    ? t('Unlock: allow preparing again')
+                    : t('Lock: only practise, change nothing')
+                }
+                disabled={restoring || !!projectBusy}
+                onClick={() => void changeLock(project.path, !projectLocked)}
+              >
+                {projectLocked ? <Lock size={18} /> : <LockOpen size={18} />}
+              </button>
+            )}
             {/* Always the last item, so it sits at the same place in both modes. */}
             {media && !webClient && (
               <div className="mode-switch focus-keep" role="group" aria-label={t('Mode')}>
@@ -3130,9 +3228,14 @@ function App() {
                   className={`prepare ${practiceMode ? '' : 'on'}`}
                   aria-pressed={!practiceMode}
                   title={t('Back to preparing (Esc)')}
-                  onClick={() => setPracticeMode(false)}
+                  onClick={prepare}
                 >
-                  <Pencil size={15} aria-hidden="true" /> {t('Prepare')}
+                  {projectLocked ? (
+                    <Lock size={15} aria-hidden="true" />
+                  ) : (
+                    <Pencil size={15} aria-hidden="true" />
+                  )}{' '}
+                  {t('Prepare')}
                 </button>
               </div>
             )}
@@ -3308,7 +3411,7 @@ function App() {
                 selectedId={selectedLoopId}
                 disabled={restoring || !!projectBusy}
                 onChoose={(loop) => void chooseLoop(loop)}
-                canSave={loopValid && !selectedLoop && !savingLoop}
+                canSave={loopValid && !selectedLoop && !savingLoop && !projectLocked}
                 onSave={(name) => saveLoop({ start: a!, end: b!, name })}
               />
             )}
@@ -3447,7 +3550,7 @@ function App() {
                 <X size={15} />
               </button>
               {loopShift}
-              <div className="save-loop">
+              <div className="save-loop" hidden={projectLocked}>
                 <input
                   aria-label={t('Loop name')}
                   placeholder={t('Name the passage …')}
@@ -3638,7 +3741,7 @@ function App() {
               </button>
             </div>
           )}
-          {practiceMode ? !scoreDocument && scoreCard : showSection('score') && scoreCard}
+          {practiceMode ? !scoreDocument && !projectLocked && scoreCard : showSection('score') && scoreCard}
           {showSection('score') && scoreDocument && scoreDocument.tracks.length > 1 && (
             <Fold
               id="solo-sections"
@@ -3768,6 +3871,10 @@ function App() {
         <TabTools
           active={area === 'tools'}
           onImport={(document) => {
+            if (refuseLocked()) {
+              setArea('studio');
+              return;
+            }
             midiGeneration.current++;
             restoreGeneration.current++;
             setRestoring(false);
@@ -3806,7 +3913,7 @@ function App() {
                   label: selectedLoop
                     ? t('Loop “{name}”', { name: selectedLoop.name })
                     : t('Song “{name}”', { name: project?.snapshot.name || media.name }),
-                  onUse: chooseSound,
+                  onUse: projectLocked ? undefined : chooseSound,
                 }
               : undefined
           }
@@ -3841,6 +3948,13 @@ function App() {
           settings={sound.settings}
           guitarInput={sound.inputs.guitar}
           onClose={closeTuner}
+        />
+      )}
+      {unlockAsked && project && (
+        <UnlockQuestion
+          name={project.snapshot.name}
+          onUnlock={() => void changeLock(project.path, false, true)}
+          onClose={() => setUnlockAsked(false)}
         />
       )}
       {projectBusy && <ProjectBusyOverlay message={projectBusy} />}

@@ -168,7 +168,8 @@ function skipReason(link: LinkSpec, plugins: PluginList | null): string {
 export type SongSound = {
   start: LoopSound;
   label: string;
-  onUse: (role: Role, id: string) => void;
+  /** Missing while the project is locked: sounds can be tried but not kept with the song. */
+  onUse?: (role: Role, id: string) => void;
 };
 
 /**
@@ -769,9 +770,11 @@ export function SoundTool({
                   name: song.label,
                 })}
           </span>
-          <button className="button light" onClick={() => song.onUse(role, preset.id)}>
-            {t('Use for {name}', { name: song.label })}
-          </button>
+          {song.onUse && (
+            <button className="button light" onClick={() => song.onUse?.(role, preset.id)}>
+              {t('Use for {name}', { name: song.label })}
+            </button>
+          )}
         </div>
       )
     ) : null;

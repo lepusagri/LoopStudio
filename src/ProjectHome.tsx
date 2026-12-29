@@ -12,6 +12,8 @@ import {
   ImageOff,
   ListMusic,
   ListX,
+  Lock,
+  LockOpen,
   Monitor,
   MoreHorizontal,
   Play,
@@ -81,6 +83,8 @@ type Props = {
   onDelete: (path: string) => void;
   /** Gives a project another recording, or brings the replaced one back (`null`). */
   onReplace: (path: string, recording: NewRecording | null) => void;
+  /** Locks a project against changes, or unlocks it. */
+  onLock: (path: string, locked: boolean) => void;
 };
 
 function formatSize(bytes: number): string {
@@ -101,6 +105,7 @@ export function ProjectHome({
   onForget,
   onDelete,
   onReplace,
+  onLock,
 }: Props) {
   /** The project whose menu is open ('+' for the one that adds things), and the one waiting for confirmation of its deletion. */
   const [menu, setMenu] = useState<string | null>(null);
@@ -271,11 +276,27 @@ export function ProjectHome({
   ];
   function projectActions(item: RecentProject): Action[] {
     const own = looks.get(item.path)?.own;
+    const locked = !!item.locked;
+    const hint = (text: string) => (locked ? t('Locked') : text);
     return [
+      locked
+        ? {
+            icon: <LockOpen />,
+            label: t('Unlock'),
+            hint: t('Allow preparing again'),
+            onClick: () => onLock(item.path, false),
+          }
+        : {
+            icon: <Lock />,
+            label: t('Lock'),
+            hint: t('Only practise, change nothing'),
+            onClick: () => onLock(item.path, true),
+          },
       {
         icon: <Replace />,
         label: t('Replace recording'),
-        hint: item.mediaName,
+        hint: hint(item.mediaName),
+        disabled: locked,
         onClick: () => setReplaceIn(item),
       },
       ...(item.previousMedia
@@ -283,7 +304,8 @@ export function ProjectHome({
             {
               icon: <Undo2 />,
               label: t('Bring back the previous recording'),
-              hint: item.previousMedia,
+              hint: hint(item.previousMedia),
+              disabled: locked,
               onClick: () => onReplace(item.path, null),
             },
           ]
@@ -291,7 +313,8 @@ export function ProjectHome({
       {
         icon: <Image />,
         label: t('Choose picture'),
-        hint: t('A photo or image of your own'),
+        hint: hint(t('A photo or image of your own')),
+        disabled: locked,
         onClick: () => {
           pictureFor.current = item.path;
           pictureInput.current?.click();
@@ -300,7 +323,8 @@ export function ProjectHome({
       {
         icon: <Globe />,
         label: t('Search the internet for a cover'),
-        hint: t('Among albums and singles'),
+        hint: hint(t('Among albums and singles')),
+        disabled: locked,
         onClick: () => setCoverFor(item),
       },
       ...(own
@@ -308,6 +332,8 @@ export function ProjectHome({
             {
               icon: <ImageOff />,
               label: t('Remove chosen picture'),
+              hint: locked ? t('Locked') : undefined,
+              disabled: locked,
               onClick: () => void changePicture(item.path, null),
             },
           ]
@@ -334,7 +360,8 @@ export function ProjectHome({
             {
               icon: <Trash2 />,
               label: t('Delete project'),
-              hint: t('Recording, tracks and notes'),
+              hint: hint(t('Recording, tracks and notes')),
+              disabled: locked,
               danger: true,
               onClick: () => askDelete(item),
             },
@@ -495,7 +522,12 @@ export function ProjectHome({
                           <ProjectCover look={look} />
                         )}
                         <span className="library-text">
-                          <strong>{item.name}</strong>
+                          <strong>
+                            {item.name}
+                            {item.locked && (
+                              <Lock className="lock-mark" size={14} role="img" aria-label={t('Locked')} />
+                            )}
+                          </strong>
                           <small>
                             {item.missing
                               ? t('Folder missing')
@@ -700,7 +732,10 @@ function Latest(props: {
     >
       <ProjectCover look={look} />
       <span className="library-text">
-        <strong>{project.name}</strong>
+        <strong>
+          {project.name}
+          {project.locked && <Lock className="lock-mark" size={14} role="img" aria-label={t('Locked')} />}
+        </strong>
         <small>{parts.join(', ')}</small>
       </span>
       <span className="library-play" aria-hidden="true">
