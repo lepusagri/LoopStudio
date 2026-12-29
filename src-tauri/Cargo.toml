@@ -39,6 +39,8 @@ objc2-core-audio-types = { version = "0.3", default-features = false, features =
 cpal = { version = "0.18", features = ["realtime"] }
 # Android exposes no system CA bundle to rustls-native-certs; ship Mozilla's roots there.
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-webpki-roots"] }
+# Writes an export to where the system dialog points: a content:// address, not a path (Apache-2.0/MIT).
+tauri-plugin-fs = "2"
 # Sheet music recognition runs in-process there (no helper programs on Android).
 loopstudio-omr = { path = "../native-omr" }
 zip = { version = "2", default-features = false, features = ["deflate"] }

@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import type { Session } from './music';
 import { projectSize, type RecentProject } from './projects';
-import { iosApp, mobileApp } from './platform';
+import { mobileApp } from './platform';
 import { t } from './i18n';
 import type { JellyfinFetched } from './JellyfinDialog';
 import { SetlistPanel } from './SetlistPanel';
@@ -288,16 +288,12 @@ export function ProjectHome({
             },
           ]
         : []),
-      ...(!mobileApp || iosApp
-        ? [
-            {
-              icon: <Share />,
-              label: t('Export'),
-              hint: t('As one file to pass on'),
-              onClick: () => setExporting(item.path),
-            },
-          ]
-        : []),
+      {
+        icon: <Share />,
+        label: t('Export'),
+        hint: t('As one file to pass on'),
+        onClick: () => setExporting(item.path),
+      },
       ...(item.elsewhere
         ? [
             {

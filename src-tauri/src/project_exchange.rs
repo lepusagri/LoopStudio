@@ -593,6 +593,17 @@ pub async fn export_pack(
 ) -> Result<ExportResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let sound = if with_sound { sound_dirs(&app) } else { None };
+        #[cfg(target_os = "android")]
+        if destination.starts_with("content://") {
+            return export_to_content(
+                &app,
+                &paths,
+                setlist_name.as_deref(),
+                with_takes,
+                &destination,
+                sound.as_ref(),
+            );
+        }
         write_pack(
             Some(&app),
             &paths,
@@ -604,6 +615,70 @@ pub async fn export_pack(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Android: the system dialog answers a `content://` address (Downloads, a cloud drive …) that can
+/// only be written from front to back. The pack is made in the cache first and then copied there.
+#[cfg(target_os = "android")]
+fn export_to_content(
+    app: &tauri::AppHandle,
+    paths: &[String],
+    setlist_name: Option<&str>,
+    with_takes: bool,
+    destination: &str,
+    sound: Option<&SoundDirs>,
+) -> Result<ExportResult, String> {
+    use tauri_plugin_fs::{FsExt, OpenOptions};
+    let cache = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("exports");
+    // What an export left behind when the app was closed meanwhile.
+    let _ = fs::remove_dir_all(&cache);
+    fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+    let work = tempfile::tempdir_in(&cache).map_err(|e| e.to_string())?;
+    let pack = work.path().join("export.lspack");
+    let result = write_pack(Some(app), paths, setlist_name, with_takes, &pack, sound)?;
+    let url = tauri::Url::parse(destination).map_err(|e| e.to_string())?;
+    let mut options = OpenOptions::new();
+    options.write(true).truncate(true);
+    let mut target = app.fs().open(url, options).map_err(|e| e.to_string())?;
+    hand_over(Some(app), &pack, &mut target)?;
+    // Pipes to a cloud drive cannot be synced; the write errors above are what counts.
+    let _ = target.sync_all();
+    Ok(result)
+}
+
+/// Copies a finished pack to `target`, with its own progress.
+#[cfg(any(target_os = "android", test))]
+fn hand_over(
+    app: Option<&tauri::AppHandle>,
+    pack: &Path,
+    target: &mut impl Write,
+) -> Result<(), String> {
+    let total = fs::metadata(pack).map_err(|e| e.to_string())?.len();
+    let mut source = fs::File::open(pack).map_err(|e| e.to_string())?;
+    let mut progress = Progress {
+        app,
+        phase: "export",
+        done: 0,
+        total,
+        name: String::new(),
+        last: Instant::now(),
+    };
+    progress.song(crate::tr!("Saving", "Speichern"));
+    let (written, _) = copy_hashed(&mut source, target, &mut progress)?;
+    target.flush().map_err(|e| e.to_string())?;
+    if written != total {
+        return Err(crate::tr!(
+            "The export could not be saved completely.",
+            "Der Export konnte nicht vollständig gespeichert werden."
+        )
+        .into());
+    }
+    progress.send();
+    Ok(())
 }
 
 pub(crate) fn write_pack(
@@ -1407,6 +1482,10 @@ mod tests {
         )
         .unwrap();
         write_pack(None, &paths, Some("Probe"), false, &pack, None).unwrap();
+        // Handed over as on Android, byte for byte.
+        let mut handed = Vec::new();
+        hand_over(None, &pack, &mut handed).unwrap();
+        assert_eq!(handed, fs::read(&pack).unwrap());
         let changed = preview(&pack, &target, &[], None).unwrap();
         assert_eq!(changed.projects[0].status, "same");
         assert_eq!(changed.projects[1].status, "different");

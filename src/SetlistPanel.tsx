@@ -13,7 +13,6 @@ import {
 } from './setlist';
 import type { RecentProject } from './projects';
 import { t } from './i18n';
-import { iosApp, mobileApp } from './platform';
 import { ExportPanel } from './ExchangePanels';
 import { ProjectCover } from './ProjectCover';
 import type { ProjectLook } from './projectLooks';
@@ -173,16 +172,14 @@ export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditin
                 >
                   <Plus size={14} /> {t('Add song')}
                 </button>
-                {(!mobileApp || iosApp) && (
-                  <button
-                    className="button subtle small"
-                    disabled={!setlist.songs.length}
-                    title={t('One file with the setlist and all its projects')}
-                    onClick={() => setExporting(setlist.id)}
-                  >
-                    <PackageOpen size={14} /> {t('Export setlist …')}
-                  </button>
-                )}
+                <button
+                  className="button subtle small"
+                  disabled={!setlist.songs.length}
+                  title={t('One file with the setlist and all its projects')}
+                  onClick={() => setExporting(setlist.id)}
+                >
+                  <PackageOpen size={14} /> {t('Export setlist …')}
+                </button>
                 <button
                   className="button subtle small danger"
                   onClick={() => {
