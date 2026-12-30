@@ -65,6 +65,11 @@ export class ClockEstimator {
   }
 }
 
+/** The number pad of a German iPhone has a comma but no dot: a typed comma becomes the dot of the address. */
+export function typedAddress(text: string): string {
+  return text.replace(/,/g, '.');
+}
+
 /** "192.168.1.20", "192.168.1.20:47800" or a full ws:// address → WebSocket URL of the hub. */
 export function hubUrl(address: string): string | null {
   const text = address.trim();

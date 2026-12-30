@@ -19,6 +19,7 @@ import {
   useBandSession,
   type BandPeer,
 } from './bandSession';
+import { typedAddress } from './bandSync';
 import { t } from './i18n';
 import { loadMyTrack, saveMyTrack, type MyTrack } from './myTrack';
 import type { StemKind } from './analysisTrack';
@@ -167,7 +168,7 @@ export function BandSyncLab() {
               value={address}
               inputMode="decimal"
               placeholder="192.168.1.20"
-              onChange={(e) => setAddress(e.target.value)}
+              onChange={(e) => setAddress(typedAddress(e.target.value))}
               onKeyDown={(e) => e.key === 'Enter' && void joinMaster(address, name)}
             />
           </label>

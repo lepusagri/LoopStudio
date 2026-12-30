@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BandClient, ClockEstimator, hubUrl, sampleFromPong, type BandStats } from './bandSync';
+import { BandClient, ClockEstimator, hubUrl, sampleFromPong, typedAddress, type BandStats } from './bandSync';
 
 describe('clock offset', () => {
   it('takes the hub time at the middle of the round trip', () => {
@@ -41,6 +41,11 @@ describe('hub address', () => {
     expect(hubUrl(' 192.168.1.20:5000 ')).toBe('ws://192.168.1.20:5000/session');
     expect(hubUrl('ws://10.0.0.2:1/x')).toBe('ws://10.0.0.2:1/x');
     expect(hubUrl('  ')).toBeNull();
+  });
+
+  it('turns the comma of the German number pad into a dot', () => {
+    expect(typedAddress('192,168,1,')).toBe('192.168.1.');
+    expect(typedAddress('192.168.1.20:47800')).toBe('192.168.1.20:47800');
   });
 });
 
