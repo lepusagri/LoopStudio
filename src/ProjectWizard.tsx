@@ -16,6 +16,7 @@ import {
 import type { NewProject } from './projects';
 import { mediaFileName } from './projects';
 import type { CreateFrom } from './ProjectHome';
+import type { NewRecording } from './ReplaceRecording';
 import { JellyfinDialog, type JellyfinFetched } from './JellyfinDialog';
 import { LrclibSearch } from './LrclibSearch';
 import { MAX_LYRICS_LENGTH, parseLyrics, summarizeLyrics } from './lyrics';
@@ -51,6 +52,8 @@ type Props = {
   error: string;
   /** Creates the project and opens it in the studio; false when that failed. */
   onCreate: (input: NewProject) => Promise<boolean>;
+  /** Gives the created project another recording; false when that failed. */
+  onReplace: (recording: NewRecording) => Promise<boolean>;
   /** The lyrics of the open project (after creating it). */
   lyrics: string;
   onLyrics: (lyrics: string) => void;
@@ -79,13 +82,14 @@ const STEM_NAMES = ['Vocals', 'Guitar', 'Bass', 'Drums', 'Piano', 'Other instrum
 
 /**
  * Creating a project step by step: name, recording (the project is created here), lyrics and
- * notes. Lyrics and notes can be skipped; the editor opens on the page that has work left.
+ * notes. The recording can still be changed after that. Lyrics and notes can be skipped; the editor opens on the page that has work left.
  */
 export function ProjectWizard({
   start,
   busy,
   error,
   onCreate,
+  onReplace,
   lyrics,
   onLyrics,
   recordingName,
@@ -116,6 +120,9 @@ export function ProjectWizard({
     from?.fileName ? mediaFileName(from.fileName, from.fileName) : null,
   );
   const [sessionKey, setSessionKey] = useState(from?.sessionKey);
+  /** The recording in the project once that is created; `source` is then a new choice, or empty. */
+  const [saved, setSaved] = useState<{ name: string; jellyfin: boolean } | null>(null);
+  const [changed, setChanged] = useState(false);
   const [staging, setStaging] = useState(false);
   const [localError, setLocalError] = useState('');
   const mediaInput = useRef<HTMLInputElement>(null);
@@ -152,7 +159,7 @@ export function ProjectWizard({
       active = false;
     };
   }, []);
-  const created = step >= 3;
+  const created = !!saved;
   useEffect(() => {
     if (step !== 5 || !isTauri()) return;
     let active = true;
@@ -260,8 +267,35 @@ export function ProjectWizard({
       // A new project starts with an empty field; a taken-over session keeps its lyrics. (`lyrics`
       // is still the studio's state from before the project was opened.)
       setDraft(inherit ? lyrics : '');
+      setSaved({ name: fileLabel, jellyfin: !!jellyfin });
+      dropChoice();
       setStep(3);
     }
+  }
+  /** Forgets a recording that was chosen but not taken into the project. */
+  function dropChoice() {
+    setSource('');
+    setJellyfin(null);
+    setLocalFile(null);
+    setSessionKey(undefined);
+    setLocalError('');
+  }
+  /** Another recording for the project that exists already; lyrics and notes stay. */
+  async function replace() {
+    setLocalError('');
+    const mediaName = jellyfin ? mediaFileName(jellyfin.name, jellyfin.path) : (localFile ?? undefined);
+    if (await onReplace({ source, name: fileLabel, mediaName, jellyfinKey: jellyfin?.key })) {
+      setSaved({ name: fileLabel, jellyfin: !!jellyfin });
+      setChanged(true);
+      dropChoice();
+      setStep(3);
+    }
+  }
+  /** Moves between the steps; what is entered in the step left behind is kept. */
+  function goTo(n: number) {
+    if (step === 3) keepLyrics();
+    if (created && step === 2) dropChoice();
+    setStep(n);
   }
   /** Lyrics entered here replace the project's; an empty field leaves them as they are. */
   function keepLyrics() {
@@ -296,7 +330,7 @@ export function ProjectWizard({
   const finishLabel = wantLyricsSync ? t('Finish: sync the lyrics') : t('Finish: start practising');
   const working = !!busy || staging || (step === 5 && running);
   const fileLabel =
-    start.current?.name ?? jellyfin?.name ?? localFile ?? (source ? source.split(/[\\/]/).pop() : '');
+    start.current?.name ?? jellyfin?.name ?? localFile ?? (source ? source.split(/[\\/]/).pop()! : '');
   const steps = [
     [t('Name'), t('Project')],
     [t('Recording'), t('Audio or video')],
@@ -308,7 +342,7 @@ export function ProjectWizard({
     step === 1
       ? !!name.trim() && (!isTauri() || !!parent.trim())
       : step === 2
-        ? !!source && !working && isTauri()
+        ? (!!source || created) && !working && scoreFile?.state !== 'loading' && isTauri()
         : step === 4
           ? scoreLoaded
           : step === 5
@@ -318,8 +352,11 @@ export function ProjectWizard({
             : true;
   const next = () => {
     if (step === 1) setStep(2);
-    else if (step === 2) void create();
-    else if (step === 3) {
+    else if (step === 2) {
+      if (!created) void create();
+      else if (source) void replace();
+      else setStep(3);
+    } else if (step === 3) {
       keepLyrics();
       setStep(4);
     } else if (step === 4) setStep(5);
@@ -335,12 +372,16 @@ export function ProjectWizard({
     else finish();
   };
   const showSkip =
-    created && (step !== 5 || phase === 'idle' || phase === 'separating' || phase === 'failed');
+    step >= 3 && (step !== 5 || phase === 'idle' || phase === 'separating' || phase === 'failed');
   const skipLabel =
     step === 5 && (phase === 'separating' || phase === 'failed') ? t('Continue without tracks') : t('Skip');
   const nextLabel =
     step === 2
-      ? t('Create project')
+      ? !created
+        ? t('Create project')
+        : source
+          ? t('Change recording')
+          : t('Next')
       : step === 5
         ? phase === 'idle'
           ? mobileApp
@@ -358,9 +399,17 @@ export function ProjectWizard({
         : t('Next');
   const note =
     step === 2
-      ? t('The project is created with this step.')
+      ? !created
+        ? t('The project is created with this step.')
+        : source && work.separated
+          ? t('The new file replaces the one in the project. The separated tracks go with it.')
+          : source
+            ? t('The new file replaces the one in the project.')
+            : ''
       : step === 3
-        ? t('Project created. Lyrics can also be added later.')
+        ? changed && saved
+          ? t('Recording changed: {name}', { name: saved.name })
+          : t('Project created. Lyrics can also be added later.')
         : step === 4
           ? scoreLoaded
             ? ''
@@ -396,17 +445,15 @@ export function ProjectWizard({
           <ol className="wizard-steps" aria-label={t('Steps')}>
             {steps.map(([label, hint], i) => {
               const n = i + 1;
-              // Before the project exists, name and recording can be revisited; after, lyrics and notes.
-              const reachable = n !== step && !working && (created ? n >= 3 : n < step);
+              // The name is settled once the project exists. Its recording can still be changed,
+              // except in a session taken over with the loops set on it.
+              const reachable = n !== step && !working && (created ? n >= (inherit ? 3 : 2) : n < step);
               return (
                 <li key={n} className={n === step ? 'current' : n < step ? 'done' : ''}>
                   <button
                     disabled={!reachable}
                     aria-current={n === step ? 'step' : undefined}
-                    onClick={() => {
-                      if (step === 3) keepLyrics();
-                      setStep(n);
-                    }}
+                    onClick={() => goTo(n)}
                   >
                     <span className="wizard-dot">{n < step ? <Check size={13} /> : n}</span>
                     <span className="wizard-step-text">
@@ -477,7 +524,9 @@ export function ProjectWizard({
               <p className="wizard-lead">
                 {inherit
                   ? t('The recording open in the studio, with its loops, lyrics and notes.')
-                  : t('Audio or video. The file is copied into the project; the original stays unchanged.')}
+                  : created
+                    ? t('Wrong file? Just choose another one. Lyrics and notes stay.')
+                    : t('Audio or video. The file is copied into the project; the original stays unchanged.')}
               </p>
               {!inherit && canDropFiles && (
                 <>
@@ -524,17 +573,27 @@ export function ProjectWizard({
                   )}
                 </div>
               )}
-              {source ? (
+              {!source && saved ? (
+                <div className="wizard-chosen">
+                  {saved.jellyfin ? <Server size={20} /> : <FileAudio size={20} />}
+                  <span>
+                    <strong>{saved.name}</strong>
+                    <small>{t('In the project')}</small>
+                  </span>
+                </div>
+              ) : source ? (
                 <div className="wizard-chosen">
                   {jellyfin ? <Server size={20} /> : <FileAudio size={20} />}
                   <span>
                     <strong title={source}>{fileLabel}</strong>
                     <small>
-                      {jellyfin
-                        ? t('From Jellyfin · copied into the project')
-                        : inherit
-                          ? t('Current recording')
-                          : t('Copied into the project')}
+                      {saved
+                        ? t('Replaces “{name}”', { name: saved.name })
+                        : jellyfin
+                          ? t('From Jellyfin · copied into the project')
+                          : inherit
+                            ? t('Current recording')
+                            : t('Copied into the project')}
                     </small>
                   </span>
                 </div>
@@ -819,13 +878,15 @@ export function ProjectWizard({
         </div>
 
         <footer className="wizard-foot">
-          {step === 2 && (
+          {step === 2 && !created && (
             <button className="button subtle" disabled={working} onClick={() => setStep(1)}>
               {t('Back')}
             </button>
           )}
-          {(step === 4 || (step === 5 && (phase === 'idle' || phase === 'failed'))) && (
-            <button className="button subtle" onClick={() => setStep(step - 1)}>
+          {((step === 3 && !inherit) ||
+            step === 4 ||
+            (step === 5 && (phase === 'idle' || phase === 'failed'))) && (
+            <button className="button subtle" onClick={() => goTo(step - 1)}>
               {t('Back')}
             </button>
           )}

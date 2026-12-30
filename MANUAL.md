@@ -176,6 +176,8 @@ Die Schritte 3 bis 5 sind optional und lassen sich überspringen.
    liegen Projekte im Speicher der App.
 2. **Aufnahme** – Audio oder Video von deinem Gerät oder **Von Jellyfin**. Die Datei wird ins
    Projekt kopiert, das Original bleibt unverändert. Mit diesem Schritt wird das Projekt angelegt.
+   Falsche Datei? Mit **Zurück** oder einem Tipp auf **Aufnahme** kommst du auch später wieder
+   hierher und wählst eine andere; Songtext und Noten bleiben, getrennte Spuren fallen weg.
 3. **Songtext** – einfügen, Datei laden (Text, LRC, UltraStar) oder in LRCLIB suchen. Fehlen die
    Zeitmarken, setzt **Danach automatisch synchronisieren** sie selbst.
 4. **Noten** – eine Guitar-Pro- oder MIDI-Datei wählen. Keine Notendatei? Einfach überspringen.

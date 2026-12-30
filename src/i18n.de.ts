@@ -2033,6 +2033,15 @@ export const de: Record<string, string> = {
   'Choose score file': 'Notendatei wählen',
   loaded: 'geladen',
   'The project is created with this step.': 'Mit diesem Schritt wird das Projekt angelegt.',
+  'Wrong file? Just choose another one. Lyrics and notes stay.':
+    'Falsche Datei? Wähle einfach eine andere. Songtext und Noten bleiben erhalten.',
+  'In the project': 'Ist im Projekt',
+  'Replaces “{name}”': 'Ersetzt „{name}“',
+  'Change recording': 'Aufnahme wechseln',
+  'The new file replaces the one in the project.': 'Die neue Datei ersetzt die bisherige im Projekt.',
+  'The new file replaces the one in the project. The separated tracks go with it.':
+    'Die neue Datei ersetzt die bisherige im Projekt. Die getrennten Spuren fallen weg.',
+  'Recording changed: {name}': 'Aufnahme gewechselt: {name}',
   'Project created. Lyrics can also be added later.': 'Projekt angelegt. Songtext geht auch später.',
   'Then the practice view opens.': 'Danach öffnet sich die Übungsansicht.',
   Done: 'Fertig',

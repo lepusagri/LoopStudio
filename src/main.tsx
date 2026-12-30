@@ -1993,6 +1993,8 @@ function App() {
       // The picture from Jellyfin; without one the projects page takes another.
       if (initial.key.startsWith('jellyfin:')) void fetchJellyfinCover(loaded.path, initial.key);
       await applyProject(loaded);
+      // The wizard says that the project is there; the message would cover its steps.
+      if (!loaded.warnings.length) setMessage('');
       await refreshProjects();
       return true;
     } catch (e) {
@@ -2004,9 +2006,9 @@ function App() {
       setProjectBusy('');
     }
   }
-  /** Gives a project another recording, or brings the replaced one back (`null`), and opens it. */
-  async function changeRecording(path: string, recording: NewRecording | null) {
-    if (!ready || projectTransition.current || savingLoop || busy || restoring) return;
+  /** Gives a project another recording, or brings the replaced one back (`null`), and opens it; false when that failed. */
+  async function changeRecording(path: string, recording: NewRecording | null): Promise<boolean> {
+    if (!ready || projectTransition.current || savingLoop || busy || restoring) return false;
     projectTransition.current = true;
     player.pause();
     setProjectError('');
@@ -2023,13 +2025,18 @@ function App() {
         ? await replaceRecording(path, recording.source, recording.mediaName)
         : await restoreRecording(path);
       if (recording?.jellyfinKey) void fetchJellyfinCover(loaded.path, recording.jellyfinKey);
+      // Tracks and a sync still being worked out belong to the recording before.
+      wizardWork.reset();
       await applyProject(loaded);
       if (!loaded.warnings.length)
         setMessage(recording ? '' : t('The previous recording is back, with its loops, takes and tracks.'));
-      setReplaced(!!recording);
+      // The wizard says so itself.
+      setReplaced(!!recording && !wizard);
       await refreshProjects();
+      return true;
     } catch (e) {
       setProjectError(String(e));
+      return false;
     } finally {
       unlisten?.();
       projectTransition.current = false;
@@ -2694,6 +2701,7 @@ function App() {
           busy={projectBusy}
           error={projectError}
           onCreate={newProject}
+          onReplace={async (recording) => !!project && changeRecording(project.path, recording)}
           lyrics={lyrics}
           onLyrics={setLyrics}
           recordingName={media?.name ?? ''}
