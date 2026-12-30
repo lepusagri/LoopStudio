@@ -1,12 +1,21 @@
 /**
  * Setlists: the order of songs for a rehearsal or for practising alone. A setlist lists projects
- * by path; one of them can be running, and "next" / "previous" open its songs in turn. Kept in
- * the web view's storage of this device. In a band session the master shares the running setlist
- * so every device loads its songs ahead.
+ * by path; one of them can be running, and "next" / "previous" open its songs in turn. In a band
+ * session the master shares the running setlist so every device loads its songs ahead.
+ *
+ * The app keeps the setlists in a file (src-tauri/src/setlists.rs), where the sync with the PC
+ * reads and changes them; the web view's storage holds a copy, so they are there at once. Which
+ * setlist is running is only known here.
  */
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
 
-export type SetlistSong = { path: string; name: string };
+/**
+ * `path` is empty when the project is not on this device (a setlist from the PC); `id` is the
+ * project's ID in the sync, if it has one.
+ */
+export type SetlistSong = { path: string; name: string; id?: string };
 export type Setlist = { id: string; name: string; songs: SetlistSong[] };
 /** The running setlist and the position in it. */
 export type RunningSetlist = { id: string; index: number };
@@ -27,7 +36,11 @@ function load(): SetlistState {
             name: String(s.name ?? ''),
             songs: s.songs
               .filter((song) => song && typeof song.path === 'string')
-              .map((song) => ({ path: song.path, name: String(song.name ?? '') })),
+              .map((song) => ({
+                path: song.path,
+                name: String(song.name ?? ''),
+                ...(typeof song.id === 'string' && song.id ? { id: song.id } : {}),
+              })),
           }))
       : [];
     const running = JSON.parse(localStorage.getItem(RUNNING_KEY) || 'null') as RunningSetlist | null;
@@ -50,8 +63,10 @@ function current(): SetlistState {
   return (state ??= load());
 }
 
-function set(next: SetlistState) {
+function set(next: SetlistState, fromApp = false) {
+  const before = current().setlists;
   state = { setlists: next.setlists, running: validRunning(next.setlists, next.running) };
+  if (!fromApp) noteChanges(before, state.setlists);
   try {
     localStorage.setItem(KEY, JSON.stringify(state.setlists));
     localStorage.setItem(RUNNING_KEY, JSON.stringify(state.running));
@@ -59,6 +74,86 @@ function set(next: SetlistState) {
     // Storage full or blocked: the setlists still work until the app closes.
   }
   for (const listener of [...listeners]) listener();
+}
+
+export function allSetlists(): Setlist[] {
+  return current().setlists;
+}
+
+/** Setlists changed or deleted here that the app has not saved yet. */
+const unsaved = new Set<string>();
+/** Whether the app's setlists have been read; before that nothing is saved over them. */
+let connected = false;
+let saving = false;
+
+function noteChanges(before: Setlist[], after: Setlist[]) {
+  for (const setlist of after) if (!before.includes(setlist)) unsaved.add(setlist.id);
+  for (const { id } of before) if (!after.some((s) => s.id === id)) unsaved.add(id);
+  void save();
+}
+
+/** Saves one change after the other, each setlist as it is by then. */
+async function save() {
+  if (!connected || saving) return;
+  saving = true;
+  try {
+    for (let id; (id = [...unsaved][0]) !== undefined;) {
+      const setlist = current().setlists.find((s) => s.id === id) ?? null;
+      await invoke('setlist_save', { id, setlist });
+      // Changed again meanwhile: once more.
+      if ((current().setlists.find((s) => s.id === id) ?? null) === setlist) unsaved.delete(id);
+    }
+  } catch (e) {
+    // Stays in `unsaved` and in the web view's storage; the next change tries again.
+    console.error('setlists', e);
+  } finally {
+    saving = false;
+  }
+}
+
+const sameSong = (a: SetlistSong, b: SetlistSong) =>
+  a.id && b.id ? a.id === b.id : a.path ? a.path === b.path : a.name === b.name;
+
+/** The app's setlists take the place of those here, except for changes it does not know yet. */
+export function mergeSetlists(value: SetlistState, fromApp: Setlist[], own: ReadonlySet<string>) {
+  const mine = (id: string) => value.setlists.find((s) => s.id === id);
+  const setlists = fromApp.flatMap((s) => (own.has(s.id) ? (mine(s.id) ?? []) : s));
+  for (const s of value.setlists)
+    if (own.has(s.id) && !setlists.some((other) => other.id === s.id)) setlists.push(s);
+  // The song being played stays the running one wherever the sync moved it.
+  let running = value.running;
+  const played = running && mine(running.id);
+  if (running && played) {
+    const song = played.songs[running.index];
+    const now =
+      setlists.find((s) => s.id === played.id) ??
+      // The first sync gives a setlist that is on the PC too the PC's ID.
+      setlists.find((s) => s.name === played.name && s.songs.length === played.songs.length);
+    const stays = now?.songs[running.index];
+    const index =
+      stays && sameSong(stays, song) ? running.index : now?.songs.findIndex((s) => sameSong(s, song));
+    running = now ? { id: now.id, index: index === undefined || index < 0 ? running.index : index } : null;
+  }
+  return { setlists, running };
+}
+
+/** Reads the setlists the app keeps; the first time it takes over those of the web view. */
+export async function reloadSetlists(): Promise<void> {
+  if (!isTauri()) return;
+  const fromApp = await invoke<Setlist[]>('setlists_load', { local: current().setlists });
+  set(mergeSetlists(current(), fromApp, unsaved), true);
+  connected = true;
+  void save();
+}
+
+/** At start: reads the app's setlists, and again whenever the sync changed them. */
+export function connectSetlists(): () => void {
+  if (!isTauri()) return () => {};
+  const read = () => void reloadSetlists().catch((e) => console.error('setlists', e));
+  const stop = listen('setlists-changed', read);
+  // Only once it listens, so no change is missed.
+  void stop.then(read);
+  return () => void stop.then((unlisten) => unlisten());
 }
 
 export function useSetlists(): SetlistState {
@@ -159,27 +254,32 @@ export function importSetlist(name: string, songs: SetlistSong[]): string {
   return id;
 }
 
-/** Runs a setlist from a song; returns the path to open. */
-export function startSetlist(id: string, index = 0): string | null {
+/** Songs whose projects are not on this device. */
+export function missingSongs(setlist: Setlist): SetlistSong[] {
+  return setlist.songs.filter((song) => !song.path);
+}
+
+/** Runs a setlist from a song; returns the song to open. */
+export function startSetlist(id: string, index = 0): SetlistSong | null {
   const value = current();
   const setlist = value.setlists.find((s) => s.id === id);
   if (!setlist?.songs.length) return null;
   const at = Math.max(0, Math.min(setlist.songs.length - 1, index));
   set({ ...value, running: { id, index: at } });
-  return setlist.songs[at].path;
+  return setlist.songs[at];
 }
 export function stopSetlist() {
   set({ ...current(), running: null });
 }
 
-/** Moves to the next or previous song; returns its path, or null at either end. */
-export function stepSetlist(direction: 1 | -1): string | null {
+/** Moves to the next or previous song; returns it, or null at either end. */
+export function stepSetlist(direction: 1 | -1): SetlistSong | null {
   const running = runningSetlist();
   if (!running) return null;
   const index = running.index + direction;
   if (index < 0 || index >= running.setlist.songs.length) return null;
   set({ ...current(), running: { id: running.setlist.id, index } });
-  return running.setlist.songs[index].path;
+  return running.setlist.songs[index];
 }
 
 /**
@@ -199,4 +299,6 @@ export function followOpened(path: string) {
 /** For tests: forget the loaded state so the next access reads the storage again. */
 export function resetSetlistsForTest() {
   state = null;
+  unsaved.clear();
+  connected = false;
 }

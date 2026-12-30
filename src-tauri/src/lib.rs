@@ -42,6 +42,7 @@ mod projects;
 mod rhythm_analysis;
 mod score_align;
 mod score_align_command;
+mod setlists;
 mod sound_bank;
 mod stem_audio;
 mod tab;
@@ -536,6 +537,8 @@ pub fn run() {
             home_link::home_analysis_cancel,
             home_link::home_analysis_pending,
             home_sync::home_sync,
+            setlists::setlists_load,
+            setlists::setlist_save,
             home_sync::home_sync_status,
             jellyfin::jellyfin_status,
             jellyfin::jellyfin_login,

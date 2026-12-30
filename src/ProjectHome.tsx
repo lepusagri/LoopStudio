@@ -464,7 +464,6 @@ export function ProjectHome({
             busy={!!busy}
             editing={editing}
             onEdit={setEditing}
-            onOpen={onOpen}
           />
         )}
         {projects.length ? (

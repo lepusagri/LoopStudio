@@ -1199,6 +1199,23 @@ fn device_route(
                     Err(refusal) => refused(reply, refusal),
                 }
             }
+            ("GET" | "HEAD", None) if rest == "setlists" => match sync.setlists() {
+                Ok(value) => reply.json(&value),
+                Err(refusal) => refused(reply, refusal),
+            },
+            ("PUT", Some(("setlists", id))) => {
+                let body: Value = serde_json::from_slice(request.body).unwrap_or(Value::Null);
+                match sync.put_setlist(id, &body, &name) {
+                    Ok(()) => reply.json(&json!({ "ok": true })),
+                    Err(refusal) => refused(reply, refusal),
+                }
+            }
+            ("DELETE", Some(("setlists", id))) => {
+                match sync.delete_setlist(id, &request.param("hash").unwrap_or_default(), &name) {
+                    Ok(()) => reply.json(&json!({ "ok": true })),
+                    Err(refusal) => refused(reply, refusal),
+                }
+            }
             ("GET" | "HEAD", Some((id, "file"))) => {
                 match request.param("path").and_then(|path| sync.file(id, &path)) {
                     Some(path) => reply.file(&path, request.range),

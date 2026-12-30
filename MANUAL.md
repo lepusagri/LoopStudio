@@ -263,6 +263,11 @@ nach dem anderen; öffnest du ein Projekt außerhalb der Setlist, endet sie. **S
 packt die Setlist mit allen Projekten in eine Datei. In einer Band-Session laden alle Tablets die
 Songs der Setlist vorab.
 
+Sind Handy oder Tablet mit dem PC gekoppelt, gleichen sich auch die Setlists ab. Songs, deren Projekt
+hier noch fehlt, sind grau und tragen **Nur am PC**: Ein Tipp auf die Wolke holt einen Song, **…
+fehlende Songs holen** alle. Startest du die Setlist oder tippst auf **Nächster Song**, wird ein
+fehlender Song erst geholt und dann geöffnet. Exportieren geht, sobald alle Songs da sind.
+
 ### Abgleich mit dem PC
 
 Ist ein Handy oder Tablet mit deinem PC gekoppelt, zeigt die Projektseite oben, wann zuletzt mit
@@ -834,7 +839,8 @@ Unter **Gekoppelte Geräte** siehst du, wer verbunden ist, und kannst Geräte en
    zusammengeführt; wo beide dasselbe geändert haben, gilt die Fassung des PCs und das Gerät behält
    seine als Kopie.
 
-Effekt-Presets und die Klang-Bibliothek gleichen sich mit ab; die MIDI-Plätze folgen dem PC.
+Effekt-Presets, die Klang-Bibliothek und Setlists gleichen sich mit ab; die MIDI-Plätze folgen dem PC.
+Welche Setlist gerade läuft, bleibt auf jedem Gerät für sich.
 
 ### Im Browser üben
 

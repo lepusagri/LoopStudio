@@ -279,7 +279,6 @@ https://claude.ai/artifact/RtLPr5W7qvSTF2qybtu2YT
   `navigator.connection.type`). Am PC: Schalter und Verlauf in der Heimdienst-Karte.
 - Abweichung vom Entwurf: kein eigener Papierkorb mit Wiederherstellen in LoopStudio, sondern
   der Papierkorb von Windows (ein wiederhergestellter Ordner wird als neues Projekt erkannt).
-  Setlists werden (noch) nicht abgeglichen.
 - Effekt-Presets (15.12., Branch `feature/home-presets`, `src-tauri/src/home_sync/sound.rs`):
   Bei jedem Abgleich (nicht beim Holen eines einzelnen Projekts) gleicht das Gerät zuerst alle
   Presets und die Bibliothek (Amp-Modelle, Impulsantworten) ab. Presets behalten auf allen
@@ -295,6 +294,17 @@ https://claude.ai/artifact/RtLPr5W7qvSTF2qybtu2YT
   (`base`, `preset`; 409, wenn sich das Preset am PC inzwischen geändert hat),
   `DELETE /api/sync/presets/<id>?hash=…`. Keine Änderung an der Oberfläche: Die Änderungen
   erscheinen in der Abgleichleiste als „Preset „Name““.
+- Setlists (30.12., Branch `feature/setlist-sync`, `src-tauri/src/setlists.rs` und
+  `src-tauri/src/home_sync/setlists.rs`): Sie liegen jetzt in `setlists.json` im Datenordner der
+  App (vorher nur im Speicher der Oberfläche; beim ersten Start übernommen). Songs tragen neben dem
+  Pfad die Abgleichkennung ihres Projekts; ohne Projekt auf dem Gerät ist der Pfad leer („Nur am
+  PC“). Abgeglichen wird nach den Projekten, Regeln wie bei Presets, Version = Hash über Name und
+  Songs (Kennung, Name). Abweichung: Nie abgeglichen und verschieden → Kopie statt Überschreiben.
+  Gleicher Name und gleiche Songs auf beiden Seiten vor dem ersten Abgleich → eine Setlist mit der
+  Kennung des PCs. Laufende Setlist und Position bleiben je Gerät. Endpunkte:
+  `GET /api/sync/setlists` (`null`, solange die Oberfläche des PCs sie noch nicht übergeben hat),
+  `PUT` und `DELETE /api/sync/setlists/<id>`. Ein älterer PC antwortet 404, dann passiert nichts.
+  Fehlende Songs holt `src/setlistFetch.ts` nacheinander über `home_sync` mit `only`.
 - Bekannte Grenzen: Ändert ein Gerät ein Projekt, das am PC gerade offen ist, überschreibt das
   nächste Speichern am PC die Änderung (das Ereignis `home-sync-changed` wird gesendet, aber
   noch nicht ausgewertet). Trennen am Gerät vergisst den Abgleichstand; nach neuem Koppeln wird
@@ -317,6 +327,10 @@ Tom: „funktioniert super“.
    Tablet, Modell und IR in dessen Bibliothek; am Tablet ändern → am PC; dasselbe Preset auf
    beiden Seiten ändern → PC-Fassung, Tablet behält „Name (Tablet)“; ein Loop mit Preset
    klingt am Tablet wie am PC.
+7. Setlists: am PC eine Setlist mit Songs anlegen, die am Handy fehlen → nach dem Abgleich am
+   Handy, fehlende Songs „Nur am PC“; ▶ holt den ersten Song und öffnet ihn. Umbenennen,
+   umsortieren und löschen auf beiden Seiten; dieselbe Setlist auf beiden Seiten ändern →
+   PC-Fassung, Handy behält „Name (iPhone)“.
 
 ## 9. Offene Fragen an den Nutzer
 

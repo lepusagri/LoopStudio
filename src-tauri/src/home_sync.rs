@@ -27,10 +27,11 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Mutex,
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{Emitter, Manager};
 
+mod setlists;
 mod sound;
 
 /// The hidden file in a project folder that holds its sync ID.
@@ -213,7 +214,7 @@ fn describe(app: &tauri::AppHandle, manifest: &Path, takes: bool) -> Result<Desc
     Ok(described)
 }
 
-fn read_id(root: &Path) -> Option<String> {
+pub(crate) fn read_id(root: &Path) -> Option<String> {
     let text = fs::read_to_string(root.join(SIDECAR)).ok()?;
     let id = text.trim();
     id_ok(id).then(|| id.to_owned())
@@ -244,6 +245,30 @@ fn listed_projects(app: &tauri::AppHandle) -> Vec<PathBuf> {
         .filter_map(|p| fs::canonicalize(&p.path).ok())
         .filter(|p| !band_cache.as_ref().is_some_and(|c| p.starts_with(c)))
         .collect()
+}
+
+/// Where the projects of this device are, by sync ID: those of the project list and, on the PC,
+/// those that were taken off the list after a sync.
+pub(crate) fn projects_by_id(app: &tauri::AppHandle) -> HashMap<String, String> {
+    let mut out: HashMap<String, String> = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .and_then(|d| fs::read(d.join(REGISTRY)).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let band_cache = app.path().app_data_dir().map(|d| d.join("band-cache"));
+    for project in crate::projects::existing_projects(app).unwrap_or_default() {
+        let path = Path::new(&project.path);
+        if band_cache.as_ref().is_ok_and(|c| path.starts_with(c)) {
+            continue;
+        }
+        if let Some(id) = path.parent().and_then(read_id) {
+            // As the project list spells the path, so the interface finds the project.
+            out.insert(id, project.path);
+        }
+    }
+    out
 }
 
 /// Writes `data` to `target` through a temporary file next to it.
@@ -856,13 +881,17 @@ struct DeviceState {
     /// Effect presets: version (hash) at the last sync, by ID.
     #[serde(default)]
     presets: BTreeMap<String, String>,
+    /// Setlists: version (hash) at the last sync, by ID.
+    #[serde(default)]
+    setlists: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Change {
     name: String,
-    /// "fetched", "updated", "sent", "merged", "copy", "deletedHere", "deletedOnPc".
+    /// "fetched", "updated", "sent", "merged", "copy", "deletedHere", "deletedOnPc" (into
+    /// the recycle bin) or "removedOnPc" (for good).
     what: &'static str,
 }
 
@@ -1018,16 +1047,30 @@ impl Pc<'_> {
     }
 
     /// Fetches one file of a PC project to `target`, continuing an interrupted download.
-    fn fetch(&self, id: &str, file: &SyncFile, target: &Path) -> Result<(), String> {
+    fn fetch(
+        &self,
+        id: &str,
+        file: &SyncFile,
+        target: &Path,
+        arrived: &dyn Fn(u64),
+    ) -> Result<(), String> {
         self.fetch_url(
             &format!("/api/sync/{id}/file?path={}", encode(&file.path)),
             file,
             target,
+            arrived,
         )
     }
 
     /// Fetches `url` (a file of the PC) to `target`, continuing an interrupted download.
-    fn fetch_url(&self, url: &str, file: &SyncFile, target: &Path) -> Result<(), String> {
+    /// `arrived` hears a few times a second how much of the file is here.
+    fn fetch_url(
+        &self,
+        url: &str,
+        file: &SyncFile,
+        target: &Path,
+        arrived: &dyn Fn(u64),
+    ) -> Result<(), String> {
         let part = target.with_file_name(format!(
             ".{}.sync-part",
             target
@@ -1058,7 +1101,19 @@ impl Pc<'_> {
                 .truncate(have == 0)
                 .open(&part)
                 .map_err(|e| e.to_string())?;
-            std::io::copy(&mut response, &mut out).map_err(|e| self.away_io(e))?;
+            let mut told = Instant::now();
+            loop {
+                let piece = std::io::copy(&mut (&mut response).take(256 * 1024), &mut out)
+                    .map_err(|e| self.away_io(e))?;
+                if piece == 0 {
+                    break;
+                }
+                have += piece;
+                if told.elapsed() >= Duration::from_millis(250) {
+                    told = Instant::now();
+                    arrived(have);
+                }
+            }
             out.flush().map_err(|e| e.to_string())?;
         }
         if crate::home_jobs::sha256_file(&part)? != file.sha256 {
@@ -1333,15 +1388,19 @@ impl Run<'_> {
         let total: u64 = wanted.iter().map(|f| f.size).sum::<u64>().max(1);
         let mut done = 0;
         for f in &wanted {
-            self.pc.progress(
-                crate::trf!(
-                    "Fetching “{}” from {} …",
-                    "„{}“ wird von {} geholt …",
-                    remote.name,
-                    self.pc.name
-                ),
-                Some(done as f64 * 100. / total as f64),
-            );
+            let before = done;
+            let progress = |arrived: u64| {
+                self.pc.progress(
+                    crate::trf!(
+                        "Fetching “{}” from {} …",
+                        "„{}“ wird von {} geholt …",
+                        remote.name,
+                        self.pc.name
+                    ),
+                    Some((before + arrived) as f64 * 100. / total as f64),
+                );
+            };
+            progress(0);
             done += f.size;
             let dest = crate::projects::destination(&root, &f.path)?;
             if fs::metadata(&dest).is_ok_and(|m| m.len() == f.size)
@@ -1356,14 +1415,14 @@ impl Run<'_> {
                 }
             }
             if remote.sha_of(&f.path) == Some(f.sha256.as_str()) {
-                self.pc.fetch(&remote.id, f, &dest)?;
+                self.pc.fetch(&remote.id, f, &dest, &progress)?;
                 here.insert(f.sha256.clone(), dest);
                 continue;
             }
             let by_content = remote.files.iter().find(|r| r.sha256 == f.sha256);
             match by_content {
                 Some(r) => {
-                    self.pc.fetch(&remote.id, r, &dest)?;
+                    self.pc.fetch(&remote.id, r, &dest, &progress)?;
                     here.insert(f.sha256.clone(), dest);
                 }
                 None => {
@@ -1401,7 +1460,7 @@ impl Run<'_> {
             })?;
         let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
         let target = temp.path().join("project.loopstudio");
-        self.pc.fetch(&remote.id, file, &target)?;
+        self.pc.fetch(&remote.id, file, &target, &|_| {})?;
         fs::read(&target).map_err(|e| e.to_string())
     }
 
@@ -1717,6 +1776,14 @@ fn run_sync(
                 .unwrap_or_default();
             run.report.errors.push(format!("{name}: {e}"));
         }
+    }
+    // As the interface knows the setlists, to tell it what the sync changed.
+    let setlists = crate::setlists::dir(app).and_then(|dir| crate::setlists::read(&dir));
+    if only.is_none() {
+        run.sync_setlists();
+    }
+    if let Err(e) = setlists.and_then(|before| crate::setlists::refresh(app, before)) {
+        run.report.errors.push(format!("Setlists: {e}"));
     }
     if only.is_none() {
         run.state.last_sync = Some(now());

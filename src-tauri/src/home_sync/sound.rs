@@ -359,6 +359,7 @@ impl Run<'_> {
                 &format!("/api/sync/library/{}", file.file),
                 &sync_file,
                 &target,
+                &|_| {},
             )?;
             store::import(&library_dir, &target, file.kind, Some(&file.name))?;
             file.sort_in(&library_dir)?;

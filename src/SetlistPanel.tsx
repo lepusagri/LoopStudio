@@ -1,16 +1,21 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, PackageOpen, Play, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CloudDownload, PackageOpen, Play, Plus, Trash2, X } from 'lucide-react';
 import {
   addSong,
   createSetlist,
   deleteSetlist,
+  missingSongs,
   moveSong,
   removeSong,
   renameSetlist,
   startSetlist,
   useSetlists,
   MAX_SONGS,
+  type Setlist,
+  type SetlistSong,
 } from './setlist';
+import { fetchSongs, openSetlistSong, useSetlistFetch } from './setlistFetch';
+import { formatSize, useSyncReport } from './homeSync';
 import type { RecentProject } from './projects';
 import { t } from './i18n';
 import { ExportPanel } from './ExchangePanels';
@@ -24,19 +29,45 @@ type Props = {
   /** The setlist being edited. */
   editing: string | null;
   onEdit: (id: string | null) => void;
-  /** Opens a project, like choosing it in the list. */
-  onOpen: (path: string) => void;
 };
 
 /** Setlists on the projects page: create, fill, order and start them. */
-export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditing, onOpen }: Props) {
+export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditing }: Props) {
   const { setlists, running } = useSetlists();
   const [adding, setAdding] = useState('');
   const [exporting, setExporting] = useState<string | null>(null);
 
   function start(id: string, index = 0) {
-    const path = startSetlist(id, index);
-    if (path) onOpen(path);
+    const song = startSetlist(id, index);
+    if (!song) return;
+    // The fetch shows at the song.
+    if (!song.path) setEditing(id);
+    openSetlistSong(song);
+  }
+
+  const fetching = useSetlistFetch();
+  const report = useSyncReport();
+  /** Size of a song's project on the PC; undefined when the PC does not have it (either). */
+  const sizeOnPc = (song: SetlistSong) => report?.remoteOnly.find((p) => p.id === song.id)?.size;
+  const canFetch = (song: SetlistSong) =>
+    !!song.id && !fetching.queue.includes(song.id) && sizeOnPc(song) !== undefined;
+  function countText(setlist: Setlist) {
+    const count = setlist.songs.length;
+    const songs = count === 1 ? t('1 song') : t('{count} songs', { count });
+    const missing = missingSongs(setlist);
+    if (!missing.length) return songs;
+    return missing.every((song) => sizeOnPc(song) !== undefined)
+      ? t('{songs}, {count} only on the PC', { songs, count: missing.length })
+      : t('{songs}, {count} not here', { songs, count: missing.length });
+  }
+  function missingText(song: SetlistSong) {
+    const place = song.id ? fetching.queue.indexOf(song.id) : -1;
+    if (place === 0) return t('Fetching, {percent} %', { percent: Math.round(fetching.percent) });
+    if (place > 0) return t('Waiting');
+    const size = sizeOnPc(song);
+    return size === undefined
+      ? t('Not on this device')
+      : t('Only on the PC, {size}', { size: formatSize(size) });
   }
 
   return (
@@ -72,7 +103,7 @@ export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditin
                 >
                   <span className="setlist-covers">
                     {setlist.songs.slice(0, 3).map((song, index) => (
-                      <ProjectCover key={index} look={looks.get(song.path)} />
+                      <ProjectCover key={index} look={song.path ? looks.get(song.path) : undefined} />
                     ))}
                     {!setlist.songs.length && <ProjectCover />}
                   </span>
@@ -80,9 +111,7 @@ export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditin
                   <small>
                     {isRunning
                       ? t('running, song {index}', { index: running!.index + 1 })
-                      : setlist.songs.length === 1
-                        ? t('1 song')
-                        : t('{count} songs', { count: setlist.songs.length })}
+                      : countText(setlist)}
                   </small>
                 </button>
                 <button
@@ -103,6 +132,9 @@ export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditin
         .map((setlist) => {
           const isRunning = running?.id === setlist.id;
           const missing = projects.filter((p) => !setlist.songs.some((song) => song.path === p.path));
+          const away = missingSongs(setlist);
+          // A song can be in a setlist twice, but is fetched once.
+          const fetchable = [...new Map(away.filter(canFetch).map((song) => [song.id!, song])).values()];
           return (
             <div key={setlist.id} className="setlist-editor">
               <button className="icon-round" aria-label={t('Close')} onClick={() => setEditing(null)}>
@@ -115,8 +147,8 @@ export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditin
               <ol className="setlist-songs">
                 {setlist.songs.map((song, index) => (
                   <li
-                    key={`${song.path}:${index}`}
-                    className={isRunning && running!.index === index ? 'current' : ''}
+                    key={`${song.path || song.id}:${index}`}
+                    className={`${isRunning && running!.index === index ? 'current' : ''} ${song.path ? '' : 'away'}`}
                   >
                     <button
                       className="setlist-song"
@@ -125,7 +157,21 @@ export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditin
                       onClick={() => start(setlist.id, index)}
                     >
                       {index + 1} · {song.name}
+                      {!song.path && <small>{missingText(song)}</small>}
+                      {!song.path && song.id === fetching.queue[0] && (
+                        <progress max={100} value={fetching.percent} aria-label={t('Fetching …')} />
+                      )}
                     </button>
+                    {!song.path && canFetch(song) && (
+                      <button
+                        className="icon-round setlist-fetch"
+                        aria-label={t('Fetch {name} to this device', { name: song.name })}
+                        title={t('Fetch to this device')}
+                        onClick={() => fetchSongs([song.id!])}
+                      >
+                        <CloudDownload size={20} />
+                      </button>
+                    )}
                     <button
                       className="button subtle small"
                       aria-label={t('Move up')}
@@ -152,6 +198,23 @@ export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditin
                   </li>
                 ))}
               </ol>
+              {fetchable.length > 1 && (
+                <button
+                  className="setlist-fetch-all"
+                  onClick={() => fetchSongs(fetchable.map((song) => song.id!))}
+                >
+                  <CloudDownload size={18} />
+                  {t('Fetch {count} missing songs, {size}', {
+                    count: fetchable.length,
+                    size: formatSize(fetchable.reduce((sum, song) => sum + (sizeOnPc(song) ?? 0), 0)),
+                  })}
+                </button>
+              )}
+              {fetching.error && (
+                <p className="analysis-error" role="alert">
+                  {fetching.error}
+                </p>
+              )}
               <div className="setlist-add">
                 <select value={adding} onChange={(e) => setAdding(e.target.value)} aria-label={t('Song')}>
                   <option value="">{t('Choose a project …')}</option>
@@ -174,7 +237,7 @@ export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditin
                 </button>
                 <button
                   className="button subtle small"
-                  disabled={!setlist.songs.length}
+                  disabled={!setlist.songs.length || !!away.length}
                   title={t('One file with the setlist and all its projects')}
                   onClick={() => setExporting(setlist.id)}
                 >
@@ -196,7 +259,12 @@ export function SetlistPanel({ projects, looks, busy, editing, onEdit: setEditin
                   <Trash2 size={14} /> {t('Delete setlist')}
                 </button>
               </div>
-              {exporting === setlist.id && (
+              {!!away.length && (
+                <p className="setlist-hint">
+                  {t('The setlist can be exported once all its songs are on this device.')}
+                </p>
+              )}
+              {exporting === setlist.id && !away.length && (
                 <ExportPanel
                   paths={setlist.songs.map((song) => song.path)}
                   setlistName={setlist.name || t('Unnamed setlist')}

@@ -201,7 +201,8 @@ import { LyricsView } from './LyricsView';
 import { KaraokeView } from './KaraokeView';
 import { InstrumentView } from './InstrumentView';
 import { SetlistBar } from './SetlistBar';
-import { followOpened, runningSetlist, stepSetlist, useSetlists } from './setlist';
+import { connectSetlists, followOpened, runningSetlist, stepSetlist, useSetlists } from './setlist';
+import { openSetlistSong, useSetlistStudio } from './setlistFetch';
 import { LyricsPanel } from './LyricsPanel';
 import type { AlignSource } from './lyricsAlign';
 import { autoSyncSource, installAutoSyncConsole, type AutoSyncContext } from './scoreAutoSync';
@@ -1166,8 +1167,8 @@ function App() {
     if (action === 'previousSong' || action === 'nextSong') {
       // A device following the master moves with the master's songs.
       if (band.role === 'slave') return;
-      const path = stepSetlist(action === 'nextSong' ? 1 : -1);
-      if (path) void selectProject(path);
+      const song = stepSetlist(action === 'nextSong' ? 1 : -1);
+      if (song) openSetlistSong(song);
       return;
     }
     if (!media) return;
@@ -2359,6 +2360,12 @@ function App() {
     if (projectPath && band.role !== 'slave') followOpened(projectPath);
   }, [projectPath, band.role]);
   // Band session, master: the running setlist goes to every device so they load its songs ahead.
+  useEffect(connectSetlists, []);
+  useSetlistStudio({
+    openPath: projectPath,
+    open: (path) => void selectProject(path),
+    onArrived: () => void refreshProjects(),
+  });
   const setlists = useSetlists();
   const running = runningSetlist(setlists);
   const setlistPosition = (() => {
@@ -2369,7 +2376,7 @@ function App() {
     return running ? `${t('Setlist')} ${running.index + 1}/${running.setlist.songs.length}` : undefined;
   })();
   const setlistShare = running
-    ? JSON.stringify([running.setlist.name, running.setlist.songs.map((song) => song.path)])
+    ? JSON.stringify([running.setlist.name, running.setlist.songs.flatMap((song) => song.path || [])])
     : '';
   useEffect(() => {
     if (band.role !== 'master') return;
@@ -3326,7 +3333,7 @@ function App() {
               </button>
             </div>
           )}
-          <SetlistBar onOpen={(path) => void selectProject(path)} busy={!!projectBusy || restoring} />
+          <SetlistBar busy={!!projectBusy || restoring} />
           {media && !practiceMode && editorSections.length > 1 && (
             <div className="editor-tabs" role="tablist" aria-label={t('Editor sections')}>
               {editorSections.map((item) => (

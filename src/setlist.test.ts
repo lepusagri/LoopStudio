@@ -3,6 +3,7 @@ import {
   addSong,
   createSetlist,
   followOpened,
+  mergeSetlists,
   moveItem,
   moveSong,
   removeSong,
@@ -41,10 +42,10 @@ describe('setlists', () => {
 
   it('steps through the songs and stops at both ends', () => {
     const id = rehearsal();
-    expect(startSetlist(id)).toContain('Eins');
+    expect(startSetlist(id)?.path).toContain('Eins');
     expect(stepSetlist(-1)).toBeNull();
-    expect(stepSetlist(1)).toContain('Zwei');
-    expect(stepSetlist(1)).toContain('Drei');
+    expect(stepSetlist(1)?.path).toContain('Zwei');
+    expect(stepSetlist(1)?.path).toContain('Drei');
     expect(stepSetlist(1)).toBeNull();
     expect(runningSetlist()?.index).toBe(2);
     stopSetlist();
@@ -74,5 +75,40 @@ describe('setlists', () => {
     startSetlist(id);
     followOpened('C:/Other/project.loopstudio');
     expect(runningSetlist()).toBeNull();
+  });
+
+  it('takes over the setlists of the app but keeps changes it does not know yet', () => {
+    const song = (id: string, path = '') => ({ id, path, name: id });
+    const here = {
+      setlists: [
+        { id: 'a', name: 'A', songs: [song('1', '/1'), song('2', '/2')] },
+        { id: 'b', name: 'edited here', songs: [] },
+        { id: 'new', name: 'new here', songs: [] },
+        { id: 'gone', name: 'deleted by the sync', songs: [] },
+      ],
+      running: { id: 'a', index: 1 },
+    };
+    const merged = mergeSetlists(
+      here,
+      [
+        { id: 'a', name: 'A', songs: [song('2', '/2'), song('3'), song('1', '/1')] },
+        { id: 'b', name: 'old', songs: [] },
+        { id: 'deleted', name: 'deleted here', songs: [] },
+      ],
+      new Set(['b', 'new', 'deleted']),
+    );
+    expect(merged.setlists.map((s) => s.name)).toEqual(['A', 'edited here', 'new here']);
+    // The song being played is the running one wherever it moved.
+    expect(merged.running).toEqual({ id: 'a', index: 0 });
+  });
+
+  it('goes on with the running setlist when it takes over the ID of the PC', () => {
+    const songs = [{ path: '/1', name: '1' }];
+    const here = { setlists: [{ id: 'own', name: 'A', songs }], running: { id: 'own', index: 0 } };
+    expect(mergeSetlists(here, [{ id: 'pc', name: 'A', songs }], new Set()).running).toEqual({
+      id: 'pc',
+      index: 0,
+    });
+    expect(mergeSetlists(here, [], new Set()).running).toBeNull();
   });
 });

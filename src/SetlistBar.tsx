@@ -1,5 +1,6 @@
 import { SkipBack, SkipForward, X } from 'lucide-react';
-import { runningSetlist, stepSetlist, stopSetlist, useSetlists } from './setlist';
+import { openSetlistSong, useSetlistFetch } from './setlistFetch';
+import { missingSongs, runningSetlist, stepSetlist, stopSetlist, useSetlists } from './setlist';
 import { useBandSession } from './bandSession';
 import { t } from './i18n';
 
@@ -8,9 +9,10 @@ import { t } from './i18n';
  * A device following a master shows the master's setlist and how much of it is loaded, without
  * buttons. The master also sees how many devices have every song.
  */
-export function SetlistBar({ onOpen, busy }: { onOpen: (path: string) => void; busy: boolean }) {
+export function SetlistBar({ busy }: { busy: boolean }) {
   const setlists = useSetlists();
   const band = useBandSession();
+  const fetching = useSetlistFetch();
 
   if (band.role === 'slave') {
     const list = band.setlist;
@@ -48,12 +50,12 @@ export function SetlistBar({ onOpen, busy }: { onOpen: (path: string) => void; b
   const next = setlist.songs[index + 1];
   const devices =
     band.role === 'master' ? (band.host?.peers.filter((p) => p.address !== '127.0.0.1') ?? []) : [];
-  const complete = devices.filter(
-    (p) => p.setlistTotal === setlist.songs.length && p.setlistReady === p.setlistTotal,
-  );
+  // Songs that are not here cannot be shared either.
+  const shared = setlist.songs.length - missingSongs(setlist).length;
+  const complete = devices.filter((p) => p.setlistTotal === shared && p.setlistReady === p.setlistTotal);
   const move = (direction: 1 | -1) => {
-    const path = stepSetlist(direction);
-    if (path) onOpen(path);
+    const song = stepSetlist(direction);
+    if (song) openSetlistSong(song);
   };
   return (
     <div className="setlist-bar">
@@ -64,6 +66,18 @@ export function SetlistBar({ onOpen, busy }: { onOpen: (path: string) => void; b
         </strong>
         {next && <small> · {t('next: {name}', { name: next.name })}</small>}
       </span>
+      {fetching.opening && fetching.opening === setlist.songs[index].id && (
+        <span className="setlist-badge loading" role="status">
+          {fetching.queue[0] === fetching.opening
+            ? t('Fetching, {percent} %', { percent: Math.round(fetching.percent) })
+            : t('Waiting')}
+        </span>
+      )}
+      {fetching.error && (
+        <span className="setlist-bar-error" role="alert">
+          {fetching.error}
+        </span>
+      )}
       {devices.length > 0 && (
         <span className={`setlist-badge${complete.length < devices.length ? ' loading' : ''}`}>
           {t('{ready} of {count} devices ready', { ready: complete.length, count: devices.length })}

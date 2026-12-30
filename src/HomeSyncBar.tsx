@@ -4,23 +4,19 @@ import { listen } from '@tauri-apps/api/event';
 import { CloudDownload, RefreshCw } from 'lucide-react';
 import { locale, t } from './i18n';
 import {
+  formatSize,
   homeSyncSettings,
   homeSyncStatus,
   onMobileData,
   runHomeSync,
+  useSyncReport,
   type SyncChange,
   type SyncProgress,
-  type SyncReport,
 } from './homeSync';
 
 /** Automatic syncs come at most this often (the list opens again and again). */
 const AUTO_GAP_MS = 60_000;
 let lastAuto = 0;
-
-function formatSize(bytes: number): string {
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
-}
 
 function changeText(change: SyncChange): string {
   switch (change.what) {
@@ -36,6 +32,8 @@ function changeText(change: SyncChange): string {
       return t('kept as a copy: both sides changed the same thing');
     case 'deletedHere':
       return t('deleted here, as on the PC');
+    case 'removedOnPc':
+      return t('deleted on the PC too');
     default:
       return t('deleted on the PC (recycle bin)');
   }
@@ -54,7 +52,7 @@ type Props = {
 /** Tablet and phone: the project list's sync with the paired PC. */
 export function HomeSyncBar({ busy, openPath, onChanged, onLinked }: Props) {
   const [pc, setPc] = useState<string | null>(null);
-  const [report, setReport] = useState<SyncReport | null>(null);
+  const report = useSyncReport();
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<SyncProgress | null>(null);
   const [error, setError] = useState('');
@@ -64,14 +62,17 @@ export function HomeSyncBar({ busy, openPath, onChanged, onLinked }: Props) {
     callbacks.current = { onChanged, onLinked, openPath };
   });
 
+  // Also after a song of a setlist was fetched (setlistFetch.ts).
+  useEffect(() => {
+    if (report) callbacks.current.onLinked(report.linked);
+  }, [report]);
+
   async function sync(only?: string) {
     setRunning(true);
     setError('');
     setFetching(only ?? null);
     try {
       const next = await runHomeSync({ skip: callbacks.current.openPath, only });
-      setReport(next);
-      callbacks.current.onLinked(next.linked);
       if (next.changes.length) callbacks.current.onChanged();
     } catch (e) {
       setError(String(e));
@@ -90,12 +91,8 @@ export function HomeSyncBar({ busy, openPath, onChanged, onLinked }: Props) {
     void invoke<{ name: string } | null>('home_link_status').then(async (link) => {
       if (!alive || !link) return;
       setPc(link.name);
-      const status = await homeSyncStatus().catch(() => null);
+      await homeSyncStatus().catch(() => null);
       if (!alive) return;
-      if (status) {
-        setReport(status);
-        callbacks.current.onLinked(status.linked);
-      }
       const settings = homeSyncSettings();
       if (settings.auto && !(settings.wifiOnly && onMobileData()) && Date.now() - lastAuto > AUTO_GAP_MS) {
         lastAuto = Date.now();
