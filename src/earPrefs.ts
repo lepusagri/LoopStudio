@@ -1,6 +1,6 @@
 /** What this device remembers of learning solos by ear: how it is played, and how far one got. */
 import type { ScoreDocument } from './ScoreStudio';
-import type { EarOptions } from './earGame';
+import type { EarOptions } from './earGameState';
 import { DEFAULT_RULES, normalizeRules } from './soloEar';
 import { isMelody } from './soloPosition';
 import { detectSolos, type SoloSection } from './soloSections';

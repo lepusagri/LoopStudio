@@ -16,7 +16,7 @@ import {
   WebGLRenderer,
   type MeshBasicMaterialParameters,
 } from 'three';
-import type { EarGameState } from './earGame';
+import type { EarGameState } from './earGameState';
 import { stringColors } from './laneData';
 import type { Spot } from './soloPosition';
 

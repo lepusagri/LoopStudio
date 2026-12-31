@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, Ear, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
-import { EarGameState, MEASURE_CLICKS, type EarSolo } from './earGame';
+import { EarGameState, MEASURE_CLICKS, type EarSolo } from './earGameState';
 import {
   earSource,
   loadEarPrefs,

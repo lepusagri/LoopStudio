@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pluckedString, type EarSound } from './earAudio';
-import { delayOf, EarGameState, MEASURE_CLICKS, type EarOptions, type EarSolo } from './earGame';
+import { delayOf, EarGameState, MEASURE_CLICKS, type EarOptions, type EarSolo } from './earGameState';
 import { tuning } from './music';
 import { DEFAULT_RULES, scoreGrid, type EarNote } from './soloEar';
 
