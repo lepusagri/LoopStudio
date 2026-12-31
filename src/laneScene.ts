@@ -33,8 +33,10 @@ export type LaneLook = {
 };
 
 /** Way of a block per second, and how many seconds of the song lie ahead. */
-const UNITS = 8;
-const AHEAD = 4.6;
+const UNITS = 16;
+const AHEAD = 2.3;
+/** How long before a note its frame closes in on the strings. */
+const CLOSING = 0.5;
 /** Distance of the strings and height of the lowest one drawn. */
 const GAP = 0.46;
 const BASE = 0.62;
@@ -511,14 +513,14 @@ export function createLaneScene(canvas: HTMLCanvasElement, lane: Lane, look: Lan
       for (const item of chunk.items) item.mesh.visible = item.from < time && item.until >= time - 0.005;
       for (const { note, x, y, w, h } of chunk.notes) {
         const until = note.time - time;
-        if (until > 0 && until < 0.9 && target < targets.length) {
+        if (until > 0 && until < CLOSING && target < targets.length) {
           const mesh = targets[target++];
-          const grow = 1 + until * 0.75;
+          const grow = 1 + (until / CLOSING) * 0.6;
           mesh.visible = true;
           mesh.position.set(x, y, 0.04);
           mesh.scale.set(w * (note.fret ? grow : 1), h * grow, 1);
           mesh.material.color.set(colors[note.string]);
-          mesh.material.opacity = 1 - until / 0.9;
+          mesh.material.opacity = 1 - until / CLOSING;
         }
         const since = -until;
         if (since < 0 || since >= Math.max(0.14, note.duration) || head >= heads.length) continue;

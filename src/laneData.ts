@@ -13,6 +13,7 @@ export type LaneNote = {
   /** Struck together with other strings. */
   chord?: boolean;
 };
+/** `name` is empty while the same chord is struck again within a bar. */
 export type LaneChord = { time: number; name: string; strings: number[] };
 export type LaneBar = {
   start: number;
@@ -71,6 +72,7 @@ export function buildLane(notes: Note[], bars: ScoreBar[], duration: number, bea
 
   let at = 0;
   let frets = 12;
+  let named = '';
   for (let i = 0; i < placed.length;) {
     let next = i + 1;
     while (next < placed.length && placed[next].time - placed[i].time <= STROKE) next++;
@@ -90,12 +92,16 @@ export function buildLane(notes: Note[], bars: ScoreBar[], duration: number, bea
         ...(chord ? { chord } : {}),
       });
     }
-    if (chord)
+    if (chord) {
+      const name = chordOf(stroke);
+      const again = out[at].chords.length > 0 && name === named;
+      named = name;
       out[at].chords.push({
         time: stroke[0].time,
-        name: chordOf(stroke),
+        name: again ? '' : name,
         strings: stroke.map((note) => note.position!.string),
       });
+    }
     i = next;
   }
 

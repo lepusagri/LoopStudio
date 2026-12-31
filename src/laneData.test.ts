@@ -43,6 +43,19 @@ describe('note lane', () => {
     expect(lane.bars[0].notes.every((item) => item.chord && item.time === 0)).toBe(true);
     expect(lane.missing).toBe(1);
   });
+  it('names a repeated chord once per bar', () => {
+    const power = (time: number, fret: number) => [note(time, 4, fret), note(time, 3, fret + 2)];
+    const lane = buildLane(
+      [0, 0.5, 1, 1.5, 2, 2.5].flatMap((time) => power(time, time === 1 ? 5 : 3)),
+      bars,
+      8,
+      4,
+    );
+    expect(lane.bars.slice(0, 2).map((bar) => bar.chords.map((chord) => chord.name))).toEqual([
+      ['C5', '', 'D5', 'C5'],
+      ['C5', ''],
+    ]);
+  });
   it('covers the target of a slide with the hand', () => {
     const lane = buildLane([note(0, 3, 5, { kind: 'slide', to: 12, at: 1 })], bars, 8, 4);
     expect([lane.bars[0].low, lane.bars[0].high]).toEqual([5, 12]);
