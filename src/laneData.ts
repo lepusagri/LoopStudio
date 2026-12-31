@@ -40,6 +40,10 @@ export function stringColors(strings: number): string[] {
   });
 }
 
+/** Way of a block per second, from close together to far apart; the lane's length stays the same. */
+export const SPACINGS = [8, 12, 16, 22, 30, 40];
+export const DEFAULT_SPACING = 3;
+
 /** Notes this close together are one stroke. */
 const STROKE = 0.012;
 /** At least this many frets stay lit, so that the lane does not jump from note to note. */

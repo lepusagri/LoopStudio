@@ -1199,6 +1199,10 @@ export const de: Record<string, string> = {
   Notes: 'Noten',
   Both: 'Beides',
   '3D': '3D',
+  Spacing: 'Abstand',
+  'Room between the blocks': 'Abstand der Blöcke',
+  'Less room, see further ahead': 'Kleinerer Abstand, weiter voraus sehen',
+  'More room, fewer blocks': 'Größerer Abstand, weniger Blöcke',
   'Low string on top': 'Tiefe Saite oben',
   'Preparing the note lane …': 'Notenbahn wird vorbereitet …',
   'The 3D view could not start on this device.':

@@ -529,7 +529,8 @@ das Instrument und die Darstellung:
   der Block zeigt den Bund, die helle Bahn die Lage der Greifhand. Slides (`/`), Bendings (`↑`),
   Vibrato (`~`), Hammer-on (`H`), Pull-off (`P`), Palm Mute (`PM`) und tote Töne (`×`) kommen aus der
   Guitar-Pro-Datei; bei MIDI und Analysen gibt es nur Bund und Länge. **Tiefe Saite oben** und
-  **Linkshändig** drehen die Ansicht. Die Balken oben zeigen, wie viel in jedem Takt zu spielen ist;
+  **Linkshändig** drehen die Ansicht, **Abstand** (− / +) zieht die Blöcke auseinander: mehr Platz,
+  dafür weniger Vorschau. Die Balken oben zeigen, wie viel in jedem Takt zu spielen ist;
   ein Tipp springt dorthin.
 
 Dazu Größe von Noten und Text und die **Songtextzeile** ein- oder ausblenden. Ein Tipp auf die

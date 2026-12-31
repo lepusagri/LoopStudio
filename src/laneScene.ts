@@ -28,13 +28,14 @@ export type LaneLook = {
   /** Low string on top, as when looking down at the guitar. */
   lowOnTop: boolean;
   leftHanded: boolean;
+  /** Way of a block per second, one of SPACINGS: more means more room and less to see ahead. */
+  speed: number;
   /** No camera moves and no vibrating strings (reduced motion). */
   still: boolean;
 };
 
-/** Way of a block per second, and how many seconds of the song lie ahead. */
-const UNITS = 22;
-const AHEAD = 1.7;
+/** Length of the lane from the strings to where blocks appear. */
+const LENGTH = 37;
 /** How long before a note its frame closes in on the strings. */
 const CLOSING = 0.5;
 /** Distance of the strings and height of the lowest one drawn. */
@@ -63,6 +64,9 @@ function dispose(object: Object3D) {
 }
 
 export function createLaneScene(canvas: HTMLCanvasElement, lane: Lane, look: LaneLook) {
+  const UNITS = look.speed;
+  /** How many seconds of the song lie on the lane. */
+  const AHEAD = LENGTH / UNITS;
   // Some graphics drivers refuse a smoothed picture or the strong card: then a plain one will do.
   let renderer: WebGLRenderer;
   try {
@@ -73,7 +77,7 @@ export function createLaneScene(canvas: HTMLCanvasElement, lane: Lane, look: Lan
   renderer.localClippingEnabled = true;
   renderer.setClearColor('#0b1417');
   const scene = new Scene();
-  scene.fog = new Fog('#12262a', 22, UNITS * AHEAD + 26);
+  scene.fog = new Fog('#12262a', 22, LENGTH + 26);
   const camera = new PerspectiveCamera(60, 1, 0.1, 160);
   // Nothing is drawn past the strings: held notes shorten there.
   const clippingPlanes = [new Plane(new Vector3(0, 0, -1), 0.001)];
@@ -347,11 +351,11 @@ export function createLaneScene(canvas: HTMLCanvasElement, lane: Lane, look: Lan
 
   const lanes = Array.from({ length: frets + 1 }, (_, fret) => {
     const line = new Mesh(
-      new PlaneGeometry(0.025, UNITS * AHEAD),
+      new PlaneGeometry(0.025, LENGTH),
       material({ color: '#7fb0b0', opacity: 0.2, depthWrite: false }),
     );
     line.rotation.x = -Math.PI / 2;
-    line.position.set(wire(fret), 0.015, (-UNITS * AHEAD) / 2);
+    line.position.set(wire(fret), 0.015, -LENGTH / 2);
     board.add(line);
     return line;
   });
@@ -479,7 +483,7 @@ export function createLaneScene(canvas: HTMLCanvasElement, lane: Lane, look: Lan
     const side = -mirror * (portrait ? 0.5 : 0.9);
     camera.position.set(x + side, 0.1 + distance * Math.tan(below + above), distance);
     camera.rotation.set(-above, Math.atan(side / (distance + 9)), 0, 'YXZ');
-    sky.position.set(x, camera.position.y, -UNITS * AHEAD - 14);
+    sky.position.set(x, camera.position.y, -LENGTH - 14);
   }
 
   let cameraX: number | null = null;

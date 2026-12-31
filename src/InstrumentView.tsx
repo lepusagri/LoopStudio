@@ -21,6 +21,7 @@ import type { ChordEvent } from './chords';
 import { LyricsLines } from './LyricsView';
 import { BarChartView, PER_ROW, defaultPerRow, nextPerRow, type PerRow } from './BarChartView';
 import { chartBars } from './barChart';
+import { DEFAULT_SPACING, SPACINGS } from './laneData';
 import { LaneMap, NoteLane } from './NoteLane';
 import { scoreBars } from './ScoreSongSync';
 import { SoloMenu } from './SoloMenu';
@@ -50,6 +51,8 @@ export type InstrumentSettings = {
   /** Note lane: the low string on top, as when looking down at the guitar. */
   lowOnTop: boolean;
   leftHanded: boolean;
+  /** Note lane: room between the blocks (an index of SPACINGS). */
+  spacing: number;
   /** Bars to a row in the chord chart. */
   perRow: PerRow;
   size: 0 | 1 | 2;
@@ -74,6 +77,7 @@ export function loadInstrumentSettings(): InstrumentSettings {
       staff: raw.staff && ['score', 'both', 'bars', 'lane'].includes(raw.staff) ? raw.staff : 'tab',
       lowOnTop: raw.lowOnTop !== false,
       leftHanded: raw.leftHanded === true,
+      spacing: typeof raw.spacing === 'number' && SPACINGS[raw.spacing] ? raw.spacing : DEFAULT_SPACING,
       perRow: raw.perRow && PER_ROW.includes(raw.perRow) ? raw.perRow : defaultPerRow(),
       size: raw.size === 0 || raw.size === 2 ? raw.size : 1,
       theme: raw.themeChosen && raw.theme === 'light' ? 'light' : 'dark',
@@ -86,6 +90,7 @@ export function loadInstrumentSettings(): InstrumentSettings {
       staff: 'tab',
       lowOnTop: true,
       leftHanded: false,
+      spacing: DEFAULT_SPACING,
       perRow: defaultPerRow(),
       size: 1,
       theme: 'dark',
@@ -409,6 +414,7 @@ export function InstrumentView({
               toScore={toScore}
               lowOnTop={settings.lowOnTop}
               leftHanded={settings.leftHanded}
+              spacing={settings.spacing}
             />
           ) : barsMode ? (
             <div
@@ -566,6 +572,27 @@ export function InstrumentView({
           )}
           {laneMode && (
             <>
+              <span className="instrument-size" role="group" aria-label={t('Room between the blocks')}>
+                <span>{t('Spacing')}</span>
+                <button
+                  className="karaoke-button"
+                  aria-label={t('Less room, see further ahead')}
+                  title={t('Less room, see further ahead')}
+                  disabled={settings.spacing === 0}
+                  onClick={() => change({ ...settings, spacing: settings.spacing - 1 })}
+                >
+                  <Minus size={20} />
+                </button>
+                <button
+                  className="karaoke-button"
+                  aria-label={t('More room, fewer blocks')}
+                  title={t('More room, fewer blocks')}
+                  disabled={settings.spacing === SPACINGS.length - 1}
+                  onClick={() => change({ ...settings, spacing: settings.spacing + 1 })}
+                >
+                  <Plus size={20} />
+                </button>
+              </span>
               <button
                 className={`karaoke-button wide${settings.lowOnTop ? ' active' : ''}`}
                 aria-pressed={settings.lowOnTop}

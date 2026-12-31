@@ -3,7 +3,7 @@ import type { ScoreDocument } from './ScoreStudio';
 import { assignFingerings } from './fingering';
 import { parseGuitarPro } from './guitarPro';
 import type { Note } from './music';
-import { buildLane, createSmoothTime, type Lane } from './laneData';
+import { buildLane, createSmoothTime, SPACINGS, type Lane } from './laneData';
 import type { PlaybackClock } from './playbackClock';
 import { scoreBars } from './ScoreSongSync';
 import { sectionTimes, type SoloSection } from './soloSections';
@@ -49,10 +49,12 @@ type Props = {
   toScore: (time: number) => number;
   lowOnTop: boolean;
   leftHanded: boolean;
+  /** Room between the blocks, an index of SPACINGS. */
+  spacing: number;
 };
 
 /** The own track as blocks that travel down a 3D neck and land on the coloured strings. */
-export function NoteLane({ doc, track, solo, clock, toScore, lowOnTop, leftHanded }: Props) {
+export function NoteLane({ doc, track, solo, clock, toScore, lowOnTop, leftHanded, spacing }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [lane, setLane] = useState<Lane | null>(null);
   const [error, setError] = useState('');
@@ -104,7 +106,7 @@ export function NoteLane({ doc, track, solo, clock, toScore, lowOnTop, leftHande
       ]);
       if (cancelled) return;
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const scene = createLaneScene(element, lane, { lowOnTop, leftHanded, still });
+      const scene = createLaneScene(element, lane, { lowOnTop, leftHanded, speed: SPACINGS[spacing], still });
       const smooth = createSmoothTime();
       let drawn = NaN;
       let rest = 0;
@@ -140,7 +142,7 @@ export function NoteLane({ doc, track, solo, clock, toScore, lowOnTop, leftHande
       cancelled = true;
       stop();
     };
-  }, [lane, empty, clock, lowOnTop, leftHanded]);
+  }, [lane, empty, clock, lowOnTop, leftHanded, spacing]);
 
   const hint = drums
     ? t('Drum tracks have no strings. Please choose another track.')
