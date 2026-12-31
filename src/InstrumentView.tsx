@@ -21,10 +21,13 @@ import type { ChordEvent } from './chords';
 import { LyricsLines } from './LyricsView';
 import { BarChartView, PER_ROW, defaultPerRow, nextPerRow, type PerRow } from './BarChartView';
 import { chartBars } from './barChart';
+import { DEFAULT_SPACING, SPACINGS } from './laneData';
+import { LaneMap, NoteLane } from './NoteLane';
 import { scoreBars } from './ScoreSongSync';
 import { SoloMenu } from './SoloMenu';
 import { FretboardToggle, SoloFretboard } from './SoloFretboard';
 import {
+  barIndexAt,
   paleSoloBars,
   sectionName,
   sectionTimes,
@@ -41,8 +44,16 @@ import { holdScreenAwake } from './keepAwake';
 import { DARK_NOTATION, LIGHT_NOTATION } from './notationColors';
 
 export type InstrumentSettings = {
-  /** How the notes are drawn, or `bars`: the chords bar by bar (solos as notes in their place). */
-  staff: 'tab' | 'score' | 'both' | 'bars';
+  /**
+   * How the notes are drawn, or `bars`: the chords bar by bar (solos as notes in their place), or
+   * `lane`: blocks travelling down a 3D neck.
+   */
+  staff: 'tab' | 'score' | 'both' | 'bars' | 'lane';
+  /** Note lane: the low string on top, as when looking down at the guitar. */
+  lowOnTop: boolean;
+  leftHanded: boolean;
+  /** Note lane: room between the blocks (an index of SPACINGS). */
+  spacing: number;
   /** Bars to a row in the chord chart. */
   perRow: PerRow;
   size: 0 | 1 | 2;
@@ -64,7 +75,10 @@ export function loadInstrumentSettings(): InstrumentSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<InstrumentSettings>;
     return {
-      staff: raw.staff === 'score' || raw.staff === 'both' || raw.staff === 'bars' ? raw.staff : 'tab',
+      staff: raw.staff && ['score', 'both', 'bars', 'lane'].includes(raw.staff) ? raw.staff : 'tab',
+      lowOnTop: raw.lowOnTop !== false,
+      leftHanded: raw.leftHanded === true,
+      spacing: typeof raw.spacing === 'number' && SPACINGS[raw.spacing] ? raw.spacing : DEFAULT_SPACING,
       perRow: raw.perRow && PER_ROW.includes(raw.perRow) ? raw.perRow : defaultPerRow(),
       size: raw.size === 0 || raw.size === 2 ? raw.size : 1,
       theme: raw.themeChosen && raw.theme === 'light' ? 'light' : 'dark',
@@ -73,7 +87,17 @@ export function loadInstrumentSettings(): InstrumentSettings {
       text: typeof raw.text === 'number' && LYRIC_SIZES[raw.text] ? raw.text : 2,
     };
   } catch {
-    return { staff: 'tab', perRow: defaultPerRow(), size: 1, theme: 'dark', lyrics: true, text: 2 };
+    return {
+      staff: 'tab',
+      lowOnTop: true,
+      leftHanded: false,
+      spacing: DEFAULT_SPACING,
+      perRow: defaultPerRow(),
+      size: 1,
+      theme: 'dark',
+      lyrics: true,
+      text: 2,
+    };
   }
 }
 
@@ -169,26 +193,35 @@ export function InstrumentView({
     const lines = timeLyrics(voiceLines(lyrics, 1), duration || Infinity).filter((line) => line.text.trim());
     return chartBars(scoreBars(doc), doc.duration, chordEvents, lines, toScore, semitones);
   }, [doc, chordEvents, lyrics, duration, toScore, semitones]);
+  const laneMode = settings.staff === 'lane';
   const barsMode = settings.staff === 'bars' && chart.length > 0;
   // Notes drawn by alphaTab never show the chord chart: there "bars" stands for tablature.
   const sheetSettings = useMemo(
-    () => (settings.staff === 'bars' ? { ...settings, staff: 'tab' as const } : settings),
+    () =>
+      settings.staff === 'bars' || settings.staff === 'lane'
+        ? { ...settings, staff: 'tab' as const }
+        : settings,
     [settings],
   );
   const setup = doc.solo;
   const taken = useMemo(() => takenSections(setup, soloPrefs, trackId), [setup, soloPrefs, trackId]);
   const moment = setup && taken.length ? soloAt(doc, setup, taken, scoreTime) : null;
-  const chordsMode = !barsMode && soloPrefs.view === 'chords' && taken.length > 0;
+  const chordsMode = !barsMode && !laneMode && soloPrefs.view === 'chords' && taken.length > 0;
   /** Chords instead of notes: the lyrics with chords, or the chord chart. */
   const textMode = chordsMode || barsMode;
   const stack = useMemo(
-    () => (!barsMode && soloPrefs.view === 'stack' ? soloStack(doc, setup, taken) : null),
-    [barsMode, soloPrefs.view, doc, setup, taken],
+    () => (!barsMode && !laneMode && soloPrefs.view === 'stack' ? soloStack(doc, setup, taken) : null),
+    [barsMode, laneMode, soloPrefs.view, doc, setup, taken],
   );
   // Without a Guitar Pro file only one track can be drawn: then the line switches instead.
-  const switching = !!moment && !textMode && !stack;
+  const switching = !!moment && !textMode && !laneMode && !stack;
   // The bar in the header comes from the full sheet; without it it would stand still.
-  const headerBar = textMode ? null : bar;
+  const allBars = laneMode ? scoreBars(doc) : [];
+  const headerBar: Bar | null = laneMode
+    ? { index: Math.max(1, barIndexAt(allBars, scoreTime) + 1), total: allBars.length, section: '' }
+    : textMode
+      ? null
+      : bar;
   const soloShown = switching && moment.phase !== 'warn';
   const soloRange = moment && setup ? writtenRange(doc, moment.section, setup.lead) : undefined;
   const soloName = moment && setup ? sectionName(setup, moment.section) : '';
@@ -289,7 +322,7 @@ export function InstrumentView({
   const progress = doc.duration > 0 ? Math.max(0, Math.min(1, scoreTime / doc.duration)) : 0;
   return (
     <div
-      className={`instrument-view theme-${settings.theme}`}
+      className={`instrument-view theme-${laneMode ? 'dark lane' : settings.theme}`}
       role="dialog"
       aria-label={t('Full screen notes')}
     >
@@ -333,13 +366,22 @@ export function InstrumentView({
           </span>
         </div>
       </header>
-      <div className="instrument-progress" aria-hidden="true">
-        <div style={{ width: `${Math.round(progress * 1000) / 10}%` }} />
-      </div>
+      {laneMode ? (
+        <LaneMap
+          doc={doc}
+          track={trackId}
+          progress={progress}
+          onSeek={(at) => toMedia && onSeekTo?.(toMedia(at))}
+        />
+      ) : (
+        <div className="instrument-progress" aria-hidden="true">
+          <div style={{ width: `${Math.round(progress * 1000) / 10}%` }} />
+        </div>
+      )}
       <div className="instrument-body">
         <div className="instrument-main" onClick={() => (controls ? hideControls() : showControls())}>
           {error && <p className="instrument-error">{error}</p>}
-          {noTab && (
+          {noTab && !laneMode && (
             <p className="instrument-hint">{t('This track has no tablature; it shows the notes.')}</p>
           )}
           {moment && !textMode && (
@@ -363,7 +405,19 @@ export function InstrumentView({
               )}
             </div>
           )}
-          {barsMode ? (
+          {laneMode ? (
+            <NoteLane
+              key={trackId}
+              doc={doc}
+              track={trackId}
+              solo={setup && taken.length ? { track: setup.track, sections: taken } : null}
+              clock={clock}
+              toScore={toScore}
+              lowOnTop={settings.lowOnTop}
+              leftHanded={settings.leftHanded}
+              spacing={settings.spacing}
+            />
+          ) : barsMode ? (
             <div
               className="instrument-chords"
               style={{ ['--lyrics-size' as string]: `${LYRIC_SIZES[settings.text]}px` } as CSSProperties}
@@ -474,6 +528,7 @@ export function InstrumentView({
                 ['score', t('Notes')],
                 ['both', t('Both')],
                 ...(chart.length ? [['bars', t('Bars')] as const] : []),
+                ['lane', t('3D')],
               ] as const
             ).map(([staff, label]) => (
               <button
@@ -517,25 +572,70 @@ export function InstrumentView({
               </button>
             </span>
           )}
-          <span className="instrument-size" role="group" aria-label={t('Notes size')}>
-            {textMode && <span>{t('Notes')}</span>}
-            <button
-              className="karaoke-button"
-              aria-label={textMode ? t('Smaller notes') : t('Smaller text')}
-              disabled={settings.size === 0}
-              onClick={() => change({ ...settings, size: (settings.size - 1) as InstrumentSettings['size'] })}
-            >
-              <Minus size={20} />
-            </button>
-            <button
-              className="karaoke-button"
-              aria-label={textMode ? t('Larger notes') : t('Larger text')}
-              disabled={settings.size === 2}
-              onClick={() => change({ ...settings, size: (settings.size + 1) as InstrumentSettings['size'] })}
-            >
-              <Plus size={20} />
-            </button>
-          </span>
+          {laneMode && (
+            <>
+              <span className="instrument-size" role="group" aria-label={t('Room between the blocks')}>
+                <span>{t('Spacing')}</span>
+                <button
+                  className="karaoke-button"
+                  aria-label={t('Less room, see further ahead')}
+                  title={t('Less room, see further ahead')}
+                  disabled={settings.spacing === 0}
+                  onClick={() => change({ ...settings, spacing: settings.spacing - 1 })}
+                >
+                  <Minus size={20} />
+                </button>
+                <button
+                  className="karaoke-button"
+                  aria-label={t('More room, fewer blocks')}
+                  title={t('More room, fewer blocks')}
+                  disabled={settings.spacing === SPACINGS.length - 1}
+                  onClick={() => change({ ...settings, spacing: settings.spacing + 1 })}
+                >
+                  <Plus size={20} />
+                </button>
+              </span>
+              <button
+                className={`karaoke-button wide${settings.lowOnTop ? ' active' : ''}`}
+                aria-pressed={settings.lowOnTop}
+                onClick={() => change({ ...settings, lowOnTop: !settings.lowOnTop })}
+              >
+                {t('Low string on top')}
+              </button>
+              <button
+                className={`karaoke-button wide${settings.leftHanded ? ' active' : ''}`}
+                aria-pressed={settings.leftHanded}
+                onClick={() => change({ ...settings, leftHanded: !settings.leftHanded })}
+              >
+                {t('Left-handed')}
+              </button>
+            </>
+          )}
+          {!laneMode && (
+            <span className="instrument-size" role="group" aria-label={t('Notes size')}>
+              {textMode && <span>{t('Notes')}</span>}
+              <button
+                className="karaoke-button"
+                aria-label={textMode ? t('Smaller notes') : t('Smaller text')}
+                disabled={settings.size === 0}
+                onClick={() =>
+                  change({ ...settings, size: (settings.size - 1) as InstrumentSettings['size'] })
+                }
+              >
+                <Minus size={20} />
+              </button>
+              <button
+                className="karaoke-button"
+                aria-label={textMode ? t('Larger notes') : t('Larger text')}
+                disabled={settings.size === 2}
+                onClick={() =>
+                  change({ ...settings, size: (settings.size + 1) as InstrumentSettings['size'] })
+                }
+              >
+                <Plus size={20} />
+              </button>
+            </span>
+          )}
           <FretboardToggle plain doc={doc} track={trackId} />
           {timed.length > 0 && !chordsMode && (
             <button
@@ -546,15 +646,21 @@ export function InstrumentView({
               <Type size={20} />
             </button>
           )}
-          <button
-            className="karaoke-button"
-            aria-label={settings.theme === 'dark' ? t('Light background') : t('Dark background')}
-            onClick={() =>
-              change({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark', themeChosen: true })
-            }
-          >
-            {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
-          </button>
+          {!laneMode && (
+            <button
+              className="karaoke-button"
+              aria-label={settings.theme === 'dark' ? t('Light background') : t('Dark background')}
+              onClick={() =>
+                change({
+                  ...settings,
+                  theme: settings.theme === 'dark' ? 'light' : 'dark',
+                  themeChosen: true,
+                })
+              }
+            >
+              {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+            </button>
+          )}
           <button className="karaoke-button bar-close" aria-label={t('Close')} onClick={onClose}>
             <X size={20} />
           </button>

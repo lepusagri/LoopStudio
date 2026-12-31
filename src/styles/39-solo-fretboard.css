@@ -214,12 +214,17 @@
     padding: 8px 8px 10px;
   }
 }
+/* The 3D lane ends above the fretboard instead of at the screen's edge. */
+.instrument-main:has(> .solo-fretboard) > .note-lane {
+  margin-bottom: 0;
+}
 /* A phone held sideways has room for one of the two: the button brings the notes back. */
 .phone-landscape .score-practice:has(.solo-fretboard) > .notation-viewport,
 .phone-landscape .score-practice:has(.solo-fretboard) > .score-scale-handle {
   display: none;
 }
-.phone-landscape .instrument-main:has(.solo-fretboard) > .instrument-sheet {
+.phone-landscape .instrument-main:has(.solo-fretboard) > .instrument-sheet,
+.phone-landscape .instrument-main:has(.solo-fretboard) > .note-lane {
   position: absolute;
   inset: 0;
   visibility: hidden;

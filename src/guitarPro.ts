@@ -1,9 +1,28 @@
 import { t as translate } from './i18n';
-import type { Note, NoteTrack } from './music';
+import type { model } from '@coderline/alphatab';
+import type { Note, NoteTechnique, NoteTrack } from './music';
+
+/** The one technique shown on a note; the most telling comes first. */
+function techniqueOf(note: model.Note): NoteTechnique | undefined {
+  if (note.isDead) return { kind: 'mute' };
+  if (note.hasBend && note.bendPoints?.length)
+    // Guitar Pro counts bends in quarter tones and their place in sixtieths of the note.
+    return { kind: 'bend', curve: note.bendPoints.map((point) => [point.offset / 60, point.value / 2]) };
+  // Shift and legato slides lead to the next note; the others just slide off.
+  if ((note.slideOutType === 1 || note.slideOutType === 2) && note.slideTarget)
+    return { kind: 'slide', to: note.slideTarget.fret, at: 1 };
+  if (note.hammerPullOrigin) return { kind: note.fret > note.hammerPullOrigin.fret ? 'hammer' : 'pull' };
+  if (note.vibrato || note.beat.vibrato) return { kind: 'vibrato' };
+  if (note.isPalmMute) return { kind: 'palm' };
+  return undefined;
+}
 
 // alphaTab unfolds repeats and applies tempo changes and sounding-pitch transposition.
 // Capture its playback events directly so primary/secondary MIDI channels stay one GP track.
-export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?: boolean } = {}) {
+export async function parseGuitarPro(
+  buffer: ArrayBuffer,
+  options: { allowEmpty?: boolean; techniques?: boolean } = {},
+) {
   const { importer, midi, Settings } = await import('@coderline/alphatab');
   const settings = new Settings();
   const score = importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(buffer), settings);
@@ -27,7 +46,13 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
   const generator = new midi.MidiFileGenerator(score, settings, handler);
   generator.applyTranspositionPitches = true;
   generator.generate();
-  type Candidate = { start: number; end: number; position: NonNullable<Note['position']>; id: string };
+  type Candidate = {
+    start: number;
+    end: number;
+    position: NonNullable<Note['position']>;
+    id: string;
+    note: model.Note;
+  };
   const candidates = new Map<string, Candidate[]>();
   /** Chord names written above beats (first one per tick, any track). */
   const written = new Map<number, string>();
@@ -54,6 +79,7 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
             start,
             end: bar.start + slice.end,
             id,
+            note,
             position: {
               string: staff.tuning.length - note.string,
               fret: note.fret,
@@ -71,7 +97,7 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
   }
   for (const list of candidates.values()) list.sort((a, b) => a.start - b.start);
   const used = new Set<string>();
-  function position(event: (typeof events)[number]) {
+  function source(event: (typeof events)[number]) {
     const list = candidates.get(`${event.track}:${event.midi}`) || [];
     // Binary search the latest beat onset; exact unisons consume distinct source notes.
     let lo = 0,
@@ -87,7 +113,7 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
         key = `${candidate.id}:${event.start}`;
       if (event.start < candidate.end && !used.has(key)) {
         used.add(key);
-        return candidate.position;
+        return candidate;
       }
     }
     return undefined;
@@ -110,14 +136,22 @@ export async function parseGuitarPro(buffer: ArrayBuffer, options: { allowEmpty?
     return s.seconds + (((tick - s.tick) / file.division) * 60) / s.bpm;
   };
   const notes: Note[] = events
-    .map((e) => ({
-      midi: e.midi,
-      track: e.track,
-      time: seconds(e.start),
-      duration: seconds(e.end) - seconds(e.start),
-      velocity: e.velocity,
-      position: position(e),
-    }))
+    .map((e) => {
+      const written = source(e);
+      const technique = options.techniques && written ? techniqueOf(written.note) : undefined;
+      // A legato slide plays on through its target: it arrives where the written note ends.
+      if (written && technique?.kind === 'slide')
+        technique.at = Math.min(1, (written.end - e.start) / (e.end - e.start));
+      return {
+        midi: e.midi,
+        track: e.track,
+        time: seconds(e.start),
+        duration: seconds(e.end) - seconds(e.start),
+        velocity: e.velocity,
+        position: written?.position,
+        ...(technique ? { technique } : {}),
+      };
+    })
     .sort((a, b) => a.time - b.time);
   // Played bars in playback order (repeats unfolded), for sync anchors by bar number.
   const bars = generator.tickLookup.masterBars.map((bar) => ({

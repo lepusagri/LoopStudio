@@ -1198,6 +1198,21 @@ export const de: Record<string, string> = {
   Tab: 'Tab',
   Notes: 'Noten',
   Both: 'Beides',
+  '3D': '3D',
+  Spacing: 'Abstand',
+  'Room between the blocks': 'Abstand der Blöcke',
+  'Less room, see further ahead': 'Kleinerer Abstand, weiter voraus sehen',
+  'More room, fewer blocks': 'Größerer Abstand, weniger Blöcke',
+  'Low string on top': 'Tiefe Saite oben',
+  'Preparing the note lane …': 'Notenbahn wird vorbereitet …',
+  'The 3D view could not start on this device.':
+    'Die 3D-Ansicht konnte auf diesem Gerät nicht gestartet werden.',
+  'Drum tracks have no strings. Please choose another track.':
+    'Schlagzeugspuren haben keine Saiten. Bitte eine andere Spur wählen.',
+  'This track has no notes for the strings.': 'Diese Spur hat keine Noten für die Saiten.',
+  'Note lane: blocks travel towards the coloured strings': 'Notenbahn: Blöcke laufen auf farbige Saiten zu',
+  '{n} notes without a string are left out': '{n} Noten ohne Saite fehlen hier',
+  'Song overview: tap to jump': 'Songübersicht: Antippen springt dorthin',
   'Hide the lyrics line': 'Songtextzeile ausblenden',
   'Show the lyrics line': 'Songtextzeile einblenden',
   'Your track over the whole screen, page by page, following playback.':

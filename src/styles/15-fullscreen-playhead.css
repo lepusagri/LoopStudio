@@ -78,6 +78,62 @@
   margin: 0;
   color: var(--k-muted);
 }
+/* Note lane: the 3D neck runs to the screen's edges, the song overview takes the progress bar's place. */
+.instrument-view.lane {
+  --k-bg: #0b1417;
+}
+.note-lane {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 -2vw calc(-1 * max(10px, env(safe-area-inset-bottom)));
+}
+.note-lane canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.note-lane-hint {
+  position: absolute;
+  inset: 40% 16px auto;
+  text-align: center;
+}
+.note-lane-missing {
+  position: absolute;
+  top: 4px;
+  right: 2vw;
+  margin: 0;
+  font-size: 13px;
+  color: var(--k-muted);
+}
+.lane-map {
+  position: relative;
+  flex: none;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--k-track);
+}
+.lane-map span {
+  position: absolute;
+  bottom: 0;
+  background: #5b9094;
+}
+.lane-map span.past {
+  background: #a8dcda;
+}
+.lane-map i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: #ffb37a;
+}
 .instrument-staff {
   display: flex;
   gap: 6px;
