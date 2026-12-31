@@ -524,6 +524,13 @@ das Instrument und die Darstellung:
 - **Tab**, **Noten** oder **Beides**,
 - **Takte**: die Akkorde Takt für Takt, groß, mit dem gesungenen Text klein darüber
   (2, 4 oder 8 Takte pro Zeile; am Handy 2). Ein Tipp auf einen Takt spielt ab dort.
+- **3D**: die Notenbahn. Blöcke laufen auf einem Griffbrett auf dich zu und treffen vorne auf die
+  Saiten. Jede Saite hat ihre Farbe (von tief nach hoch: Rot, Gelb, Blau, Orange, Grün, Violett),
+  der Block zeigt den Bund, die helle Bahn die Lage der Greifhand. Slides (`/`), Bendings (`↑`),
+  Vibrato (`~`), Hammer-on (`H`), Pull-off (`P`), Palm Mute (`PM`) und tote Töne (`×`) kommen aus der
+  Guitar-Pro-Datei; bei MIDI und Analysen gibt es nur Bund und Länge. **Tiefe Saite oben** und
+  **Linkshändig** drehen die Ansicht. Die Balken oben zeigen, wie viel in jedem Takt zu spielen ist;
+  ein Tipp springt dorthin.
 
 Dazu Größe von Noten und Text und die **Songtextzeile** ein- oder ausblenden. Ein Tipp auf die
 Noten blendet die Wiedergabe (±5 s, Play, Loop) und rechts das Panel Üben & Mix (**P**) für zwei

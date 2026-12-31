@@ -9,6 +9,13 @@ export type FretPosition = {
   voice: number;
   source: 'guitar-pro' | 'model' | 'manual';
 };
+/** How a written note is played; read from Guitar Pro on request, see guitarPro.ts. */
+export type NoteTechnique =
+  | { kind: 'mute' | 'palm' | 'hammer' | 'pull' | 'vibrato' }
+  /** `at`: part of the note's length (0–1) by which the slide has reached the fret `to`. */
+  | { kind: 'slide'; to: number; at: number }
+  /** Bend curve: part of the note's length (0–1) and semitones above the fretted pitch. */
+  | { kind: 'bend'; curve: [number, number][] };
 export type Note = {
   midi: number;
   time: number;
@@ -16,6 +23,8 @@ export type Note = {
   velocity: number;
   track: number;
   position?: FretPosition;
+  /** Only set for the note lane; not part of saved scores. */
+  technique?: NoteTechnique;
 };
 export type NoteTrack = {
   id: number;

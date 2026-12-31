@@ -28,7 +28,8 @@
     "qrcode-generator": "^2.0.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "spessasynth_lib": "4.4.10"
+    "spessasynth_lib": "4.4.10",
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "@coderline/alphatab-vite": "1.9.0",
@@ -37,6 +38,7 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.170.0",
     "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
