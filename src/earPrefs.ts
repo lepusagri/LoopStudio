@@ -11,6 +11,7 @@ export const EAR_DEFAULTS: EarPrefs = {
   length: 'medium',
   level: 'medium',
   answer: 'tap',
+  strings: false,
   view: '3d',
   rules: DEFAULT_RULES,
   delay: { tap: 0, guitar: 20 },
@@ -31,6 +32,7 @@ export function loadEarPrefs(): EarPrefs {
       level: one(raw.level, ['easy', 'medium', 'hard'], EAR_DEFAULTS.level),
       answer: one(raw.answer, ['tap', 'guitar'], EAR_DEFAULTS.answer),
       view: one(raw.view, ['neck', '3d'], EAR_DEFAULTS.view),
+      strings: raw.strings === true,
       rules: normalizeRules(raw.rules),
       delay: { tap: delay('tap'), guitar: delay('guitar') },
     };

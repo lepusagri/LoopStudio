@@ -70,6 +70,13 @@ describe('hearing notes from the guitar', () => {
     ).toEqual([]);
   });
 
+  it('hears the stroke of a slow bend that never rests, then the note it reaches', () => {
+    const way = Array.from({ length: 16 }, (_, i) => ({ midi: 62.5 + i * 0.09, ms: 16 }));
+    const heard = hear([{ midi: 62.45, ms: 16, stroke: 5 }, ...way, { midi: 64, ms: 200 }]);
+    expect(heard[0]).toMatchObject({ time: 11, legato: false });
+    expect(heard[heard.length - 1]).toMatchObject({ midi: 64 });
+  });
+
   it('keeps up with fast runs', () => {
     const run = [60, 62, 64, 65, 67].map((midi) => ({ midi, ms: 112, stroke: 8 }));
     expect(hear(run).map((note) => note.midi)).toEqual([60, 62, 64, 65, 67]);

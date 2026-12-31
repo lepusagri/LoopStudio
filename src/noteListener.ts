@@ -23,6 +23,8 @@ const PATIENCE = 220;
  */
 export class NoteListener {
   private stroke: number | null = null;
+  /** The last pitch since the stroke, steady or not. */
+  private moving: number | null = null;
   private candidate = { midi: -1, count: 0, since: 0 };
   private current = -1;
   private silent = 0;
@@ -31,6 +33,7 @@ export class NoteListener {
 
   reset() {
     this.stroke = null;
+    this.moving = null;
     this.candidate = { midi: -1, count: 0, since: 0 };
     this.current = -1;
     this.silent = 0;
@@ -39,9 +42,15 @@ export class NoteListener {
   feed(reading: TunerReading, now: number): HeardNote | null {
     if (typeof reading.strokeMs === 'number') {
       this.stroke = now - reading.strokeMs;
+      this.moving = null;
       this.candidate = { midi: -1, count: 0, since: 0 };
     }
-    if (this.stroke !== null && now - this.stroke > PATIENCE) this.stroke = null;
+    if (this.stroke !== null && now - this.stroke > PATIENCE) {
+      const time = this.stroke;
+      this.stroke = null;
+      // A slow bend never rests on a pitch, but it was struck all the same.
+      if (this.moving !== null) return { midi: (this.current = this.moving), time, legato: false };
+    }
     if (reading.hz === null) {
       if (++this.silent >= 6) this.current = -1;
       return null;
@@ -50,6 +59,7 @@ export class NoteListener {
     if (this.stroke !== null && now - this.stroke < SETTLE) return null;
     const pitch = midiOf(reading.hz, this.reference),
       midi = Math.round(pitch);
+    if (this.stroke !== null) this.moving = midi;
     if (Math.abs(pitch - midi) * 100 > CENTS) return null;
     if (this.candidate.midi === midi) this.candidate.count++;
     else this.candidate = { midi, count: 1, since: now };

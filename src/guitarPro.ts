@@ -2,12 +2,36 @@ import { t as translate } from './i18n';
 import type { model } from '@coderline/alphatab';
 import type { Note, NoteTechnique, NoteTrack } from './music';
 
+/**
+ * How the string is pulled over the whole note, tied notes included: held there, bent further or
+ * let down again. Guitar Pro counts in quarter tones and sixtieths of each written note.
+ */
+function bendCurve(first: model.Note): [number, number][] {
+  const parts = [first];
+  for (let note = first.tieDestination; note && parts.length < 64; note = note.tieDestination)
+    parts.push(note);
+  if (!parts.some((note) => note.hasBend && note.bendPoints?.length)) return [];
+  const lengths = parts.map((note) => Math.max(1, note.beat.playbackDuration)),
+    total = lengths.reduce((sum, length) => sum + length, 0);
+  const curve: [number, number][] = [];
+  let start = 0,
+    held = 0;
+  parts.forEach((note, i) => {
+    const points = note.hasBend && note.bendPoints?.length ? note.bendPoints : null;
+    if (points)
+      for (const { offset, value } of points)
+        curve.push([(start + (offset / 60) * lengths[i]) / total, (held = value / 2)]);
+    else curve.push([start / total, held], [(start + lengths[i]) / total, held]);
+    start += lengths[i];
+  });
+  return curve;
+}
+
 /** The one technique shown on a note; the most telling comes first. */
 function techniqueOf(note: model.Note): NoteTechnique | undefined {
   if (note.isDead) return { kind: 'mute' };
-  if (note.hasBend && note.bendPoints?.length)
-    // Guitar Pro counts bends in quarter tones and their place in sixtieths of the note.
-    return { kind: 'bend', curve: note.bendPoints.map((point) => [point.offset / 60, point.value / 2]) };
+  const curve = bendCurve(note);
+  if (curve.length) return { kind: 'bend', curve };
   // Shift and legato slides lead to the next note; the others just slide off.
   if ((note.slideOutType === 1 || note.slideOutType === 2) && note.slideTarget)
     return { kind: 'slide', to: note.slideTarget.fret, at: 1 };

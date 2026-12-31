@@ -23,7 +23,7 @@ function writtenNotes(gp: ArrayBuffer): Promise<Note[]> {
 
 const placedNotes = new WeakMap<ScoreDocument, Map<number, Promise<Note[]>>>();
 /** One track's notes with string and fret: as written, else worked out by the fingering model. */
-function trackNotes(doc: ScoreDocument, track: number): Promise<Note[]> {
+export function trackNotes(doc: ScoreDocument, track: number): Promise<Note[]> {
   const known = placedNotes.get(doc) ?? new Map<number, Promise<Note[]>>();
   placedNotes.set(doc, known);
   let pending = known.get(track);

@@ -46,6 +46,7 @@ const options: EarOptions = {
   length: 'medium',
   level: 'medium',
   answer: 'tap',
+  strings: false,
   rules: DEFAULT_RULES,
   delay: { tap: 0, guitar: 0 },
 };
@@ -111,6 +112,22 @@ describe('finding the notes', () => {
     vi.advanceTimersByTime(10_000);
     expect(game.playing).toBe(false);
   });
+  it('shows the string first, then the note', () => {
+    const { game } = start();
+    game.showHint();
+    expect([game.shownString, game.shown]).toEqual([2, false]);
+    // A wrong try keeps the hint, the right one takes it back.
+    game.pick({ string: 2, fret: 5 });
+    expect(game.shownString).toBe(2);
+    game.showHint();
+    expect(game.shown).toBe(true);
+    game.pick({ string: 2, fret: 7 });
+    expect([game.shownString, game.shown]).toEqual([null, false]);
+    game.setOptions({ ...options, strings: true });
+    expect(game.shownString).toBe(1);
+    game.showHint();
+    expect(game.shown).toBe(true);
+  });
   it('gives the first note away when easy', () => {
     expect(start({ level: 'easy' }).game.found).toBe(1);
   });
@@ -128,6 +145,92 @@ describe('finding the notes', () => {
     game.listen();
     hear(64);
     expect(game.found).toBe(1);
+  });
+});
+
+describe('bent notes', () => {
+  /** The second note is pulled up a whole step. */
+  const bent = notes.map((note, i) =>
+    i === 1
+      ? {
+          ...note,
+          bend: 2,
+          glide: [
+            [0, 0],
+            [0.5, 2],
+          ] as [number, number][],
+        }
+      : note,
+  );
+  function bending(answer: EarOptions['answer']) {
+    const glides: unknown[] = [];
+    const sound: EarSound = {
+      resume() {},
+      now: () => performance.now() / 1000,
+      latency: () => 0,
+      pluck: (_midi, _at, _length, _volume, glide) => glides.push(glide),
+      chord() {},
+      click() {},
+      stop() {},
+      close() {},
+    };
+    const game = new EarGameState({ ...solo, notes: bent }, { ...options, answer }, sound, () => {});
+    return { game, glides };
+  }
+  it('sound bent, and are found where the bend starts', () => {
+    const { game, glides } = bending('tap');
+    game.listen();
+    expect(glides).toEqual([
+      undefined,
+      [
+        [0, 0],
+        [0.225, 2],
+      ],
+      undefined,
+      undefined,
+    ]);
+    game.pick({ string: 2, fret: 7 });
+    expect(game.message.text).toBe(
+      'Right. Note 2 is bent up a whole step: tap the fret where the bend starts.',
+    );
+    game.pick({ string: 1, fret: 7 });
+    expect(game.message.text).toMatch(/^That is where the bend ends/);
+    game.pick({ string: 1, fret: 5 });
+    expect(game.found).toBe(2);
+    expect(glides[glides.length - 1]).toEqual([
+      [0, 0],
+      [0.45, 2],
+    ]);
+  });
+  it('are found on the guitar once the bend arrives, and may come down again', () => {
+    const { game } = bending('guitar');
+    vi.advanceTimersByTime(1000);
+    const hear = (midi: number, legato = false) => game.hear({ midi, time: performance.now(), legato });
+    hear(62);
+    hear(64);
+    expect([game.found, game.message.text]).toEqual([1, 'Right start. Now bend it up.']);
+    hear(65, true);
+    expect(game.found).toBe(1);
+    hear(66, true);
+    expect(game.found).toBe(2);
+    // The next note is 67: neither overshooting nor letting go counts as one.
+    hear(67, true);
+    hear(64, true);
+    expect(game.found).toBe(2);
+    hear(67);
+    expect(game.found).toBe(3);
+  });
+  it('count in time wherever the pitch is on its way', () => {
+    for (const [midi, text] of [
+      [65, 'Clean! Once more.'],
+      [66, 'Clean! Once more.'],
+      [67, '1 of 4 notes missed'],
+    ] as const) {
+      const { game } = bending('guitar');
+      game.play();
+      playPass(game, all, 0, (i) => (i === 1 ? midi : game.notes[i].midi));
+      expect(game.message.text).toBe(text);
+    }
   });
 });
 
@@ -220,10 +323,10 @@ it('plucks a string in tune', () => {
   let seed = 1;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const midi of [40, 64, 84]) {
-    const samples = pluckedString(midi, rate, random);
+    const { samples, speed } = pluckedString(midi, rate, random);
     const hz = 440 * 2 ** ((midi - 69) / 12);
     // The best shift over ten periods tells the pitch to a few cents.
-    const around = (10 * rate) / hz;
+    const around = (10 * rate * speed) / hz;
     let best = 0,
       most = -Infinity;
     for (let shift = Math.round(around * 0.97); shift <= around * 1.03; shift++) {

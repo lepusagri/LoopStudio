@@ -2705,4 +2705,20 @@ export const de: Record<string, string> = {
   'rather late': 'eher zu spät',
   Skipped: 'Übersprungen',
   'Delay of the strokes': 'Verzögerung der Anschläge',
+  'Note {n} is bent up {how}: play it with the bend.':
+    'Note {n} wird um {how} gezogen: Spiel sie mit dem Bending.',
+  'Note {n} is bent up {how}: tap the fret where the bend starts.':
+    'Note {n} wird um {how} gezogen: Tippe den Bund, in dem das Bending anfängt.',
+  'Right start. Now bend it up.': 'Der Anfang stimmt. Jetzt noch hochziehen.',
+  'That is where the bend ends. Look for the fret where it starts.':
+    'Dort kommt das Bending an. Such den Bund, in dem es anfängt.',
+  'a half step': 'einen Halbton',
+  'a whole step': 'einen Ganzton',
+  '{n} whole steps': '{n} Ganztöne',
+  'The note lies on the coloured string.': 'Der Ton liegt auf der farbigen Saite.',
+  'Show string': 'Saite zeigen',
+  'Bend: {how}': 'Bending um {how}',
+  'Show the string': 'Saite zeigen',
+  'As a hint': 'Als Tipp',
+  Always: 'Immer',
 };

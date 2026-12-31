@@ -127,6 +127,52 @@ describe('the score in eighth notes', () => {
   });
 });
 
+it('takes over how a note is played', () => {
+  const position = { string: 1, fret: 5, tuning, capo: 0, voice: 1, source: 'guitar-pro' } as const;
+  const kinds: (Note['technique'] | undefined)[] = [
+    {
+      kind: 'bend',
+      curve: [
+        [0, 0],
+        [1, 2],
+      ],
+    },
+    undefined,
+    { kind: 'hammer' },
+    { kind: 'slide', to: 9, at: 0.5 },
+    {
+      kind: 'bend',
+      curve: [
+        [0, 0],
+        [1, 0.5],
+      ],
+    },
+    { kind: 'vibrato' },
+  ];
+  const notes = earNotes(
+    kinds.map((technique, i) => ({
+      ...{
+        midi: 64,
+        time: i,
+        duration: 0.9,
+        velocity: 1,
+        track: 0,
+        position: { ...position, tuning: [...tuning] },
+      },
+      technique,
+    })),
+    scoreGrid([], undefined, 120),
+    0,
+    99,
+  );
+  // A hammer-on belongs to the note before it.
+  expect(notes.map((note) => note.tied)).toEqual([false, true, false, false, false, false]);
+  expect(notes.map((note) => note.bend)).toEqual([2, undefined, undefined, undefined, undefined, undefined]);
+  expect(notes[3].glide?.at(-1)).toEqual([0.5, 4]);
+  expect(notes[4].glide?.at(-1)).toEqual([1, 0.5]);
+  expect(notes[5].vibrato).toBe(true);
+});
+
 describe('the order of learning', () => {
   const plan = (n: number) => learningPlan(n).map(({ from, to }) => `${from + 1}-${to}`);
   it('puts neighbours together until the whole solo is played', () => {

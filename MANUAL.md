@@ -568,7 +568,9 @@ einzelne Töne spielt.
 
 1. **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Unten steht die Lage mit
    den möglichen Tönen. Liegst du daneben, erfährst du nur, ob der Ton höher oder tiefer liegt.
-   **Langsam** spielt langsamer vor, **Ton zeigen** hilft weiter.
+   **Langsam** spielt langsamer vor. **Saite zeigen** färbt die richtige Saite, danach verrät
+   **Ton zeigen** den Bund. Ein Pfeil (↑) heißt Bending: Gesucht ist der Bund, in dem es anfängt.
+   Bendings, Slides und Vibrato kommen aus der Guitar-Pro-Datei.
 2. **Im Takt:** Nach einem Takt Einzähler spielst du mit. Der weiße Strich an jeder Note zeigt, wann
    dein Anschlag kam. Ein Durchgang folgt auf den anderen, bis du stoppst oder das Stück sitzt.
    Zwei saubere Durchgänge machen es schneller, zwei verpatzte langsamer. Sauber heißt: alles
@@ -587,6 +589,7 @@ Das Regler-Symbol öffnet die Einstellungen:
   zählen dann Ton und Zeitpunkt. Das geht in der installierten App, nicht im Browser. Mit einem
   Mikrofon brauchst du Kopfhörer.
 - **Länge der Stücke** und **Töne zur Auswahl** (wenige, die Pentatonik-Box, jeder Bund).
+- **Saite zeigen:** nur als Tipp oder immer.
 - **Tempo:** womit du anfängst, um wie viel es schneller oder langsamer wird, nach wie vielen
   Durchgängen, und ab wann ein Stück sitzt.
 - **Verzögerung der Anschläge:** Heißt es immer zu spät, obwohl du im Takt spielst, drück

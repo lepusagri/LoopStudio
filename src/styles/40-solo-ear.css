@@ -325,6 +325,17 @@
   text-anchor: middle;
   pointer-events: none;
 }
+.ear-lit {
+  stroke-width: 9;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+.ear-spot.off {
+  opacity: 0.35;
+}
+.ear-view .ear-bend {
+  color: #f5a524;
+}
 .ear-root {
   fill: #f5a524;
   pointer-events: none;

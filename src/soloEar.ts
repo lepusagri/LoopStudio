@@ -3,7 +3,7 @@
  * together, which places on the neck are offered, and when the tempo changes. Pure calculation;
  * EarGame.tsx plays it.
  */
-import type { FretPosition, Note } from './music';
+import type { FretPosition, Note, NoteTechnique } from './music';
 import {
   pentatonicBox,
   pentatonicBoxes,
@@ -28,6 +28,11 @@ export type EarNote = {
   tied: boolean;
   /** Other notes of the same stroke (double stops): they sound along, only the top one is asked. */
   along: number[];
+  /** How the pitch moves (bends, slides): part of the length (0–1) and semitones from `midi`. */
+  glide?: [number, number][];
+  vibrato?: boolean;
+  /** Semitones a bend reaches at most; not set for less than a half step. */
+  bend?: number;
 };
 
 const mod12 = (value: number) => ((value % 12) + 12) % 12;
@@ -75,6 +80,28 @@ export function scoreGrid(
   return { bar, beat, toUnits, toTime };
 }
 
+/** What a technique does to the pitch of a note. */
+export function pitchMoves(
+  technique: NoteTechnique | undefined,
+  fret: number,
+): Pick<EarNote, 'glide' | 'vibrato' | 'bend'> {
+  if (technique?.kind === 'vibrato') return { vibrato: true };
+  if (technique?.kind === 'slide') {
+    const { to, at } = technique;
+    // Stays on the first fret for a while and arrives in time.
+    return {
+      glide: [
+        [0, 0],
+        [at * 0.65, 0],
+        [at, to - fret],
+      ],
+    };
+  }
+  if (technique?.kind !== 'bend') return {};
+  const highest = Math.max(...technique.curve.map((point) => point[1]));
+  return { glide: technique.curve, ...(highest >= 0.75 ? { bend: Math.round(highest) } : {}) };
+}
+
 /** Notes struck this close together are one stroke. */
 const STROKE = 0.02;
 
@@ -100,7 +127,11 @@ export function earNotes(
     // A note that rings on over the next one ends there: one note is asked at a time.
     const duration = Math.max(0.03, Math.min(top.duration, next - top.time));
     const at = grid.toUnits(top.time);
-    const kind = top.technique?.kind;
+    const { technique } = top;
+    // Hammer-ons and pull-offs are marked on the note they lead to.
+    const legato = strokes[i + 1]?.some(
+      ({ technique: how }) => how?.kind === 'hammer' || how?.kind === 'pull',
+    );
     return {
       midi: top.midi,
       string: top.position.string,
@@ -109,8 +140,9 @@ export function earNotes(
       duration,
       at,
       length: grid.toUnits(top.time + duration) - at,
-      tied: kind === 'slide' || kind === 'hammer' || kind === 'pull',
+      tied: legato || (technique?.kind === 'slide' && technique.at >= 1),
       along: [...new Set(stroke.filter((note) => note.midi !== top.midi).map((note) => note.midi))],
+      ...pitchMoves(technique, top.position.fret),
     };
   });
 }

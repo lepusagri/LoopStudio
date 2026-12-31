@@ -1,4 +1,5 @@
 import { useMemo, type KeyboardEvent, type MouseEvent } from 'react';
+import { useTechniques } from './EarGame';
 import { loadEarPrefs } from './earPrefs';
 import type { FretPosition, Note } from './music';
 import type { ScoreDocument } from './ScoreStudio';
@@ -41,17 +42,22 @@ export function SoloCuts({
 }) {
   const grid = useMemo(() => scoreGrid(scoreBars(doc), doc.meter, doc.bpm), [doc]);
   const { from, to } = section;
+  const written = useMemo(() => doc.notes.filter((note) => note.track === track), [doc.notes, track]);
+  const played = useTechniques(doc, track, written);
+  const reading = written.length > 0 && !played.length;
   const notes = useMemo(() => {
     const { start, end } = sectionTimes(doc, { from, to });
     // Only the rhythm counts here, not the place on the neck.
-    const own = doc.notes
-      .filter((note) => note.track === track)
-      .map((note) => ({ ...note, position: note.position ?? ({ string: 0, fret: 0 } as FretPosition) }));
+    const own = played.map((note) => ({
+      ...note,
+      position: note.position ?? ({ string: 0, fret: 0 } as FretPosition),
+    }));
     return earNotes(own as (Note & { position: FretPosition })[], grid, start, end);
-  }, [doc, track, from, to, grid]);
+  }, [doc, played, from, to, grid]);
   const length = useMemo(() => loadEarPrefs().length, []);
   const automatic = useMemo(() => splitSolo(notes, length, grid), [notes, length, grid]);
   const cuts = section.cuts?.length ? cutsAt(notes, section.cuts) : automatic;
+  if (reading) return null;
   if (notes.length < 2) return <p className="analysis-hint">{t('This solo has too few notes to split.')}</p>;
 
   const start = Math.floor(notes[0].at / grid.bar + 0.02) * grid.bar,

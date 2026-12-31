@@ -117,4 +117,17 @@ describe('techniques from Guitar Pro', () => {
     expect(bend?.kind === 'bend' && Math.max(...bend.curve.map((point) => point[1]))).toBe(2);
     expect((await parseGuitarPro(buffer)).notes.some((item) => 'technique' in item)).toBe(false);
   });
+
+  it('follows a bend over tied notes', async () => {
+    const settings = new Settings();
+    // Bent up in a quarter, held for a half, let down in the last quarter.
+    const tex = '\\tempo 120 . 7.2{b (0 0 60 4)}.4 -.2.2 -.2{b (0 4 60 0)}.4 | 5.2.1';
+    const score = importer.ScoreLoader.loadAlphaTex(tex, settings);
+    const bytes = new exporter.Gp7Exporter().export(score, settings);
+    const { notes } = await parseGuitarPro(Uint8Array.from(bytes).buffer, { techniques: true });
+    expect(notes).toHaveLength(2);
+    const { technique } = notes[0];
+    const curve = technique?.kind === 'bend' ? technique.curve : [];
+    expect([0, 0.125, 0.25, 0.5, 0.75, 0.875, 1].map((k) => bendAt(curve, k))).toEqual([0, 1, 2, 2, 2, 2, 0]);
+  });
 });
