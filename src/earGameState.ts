@@ -11,6 +11,8 @@ import {
   afterPass,
   cutsAt,
   isClean,
+  WINDOWS,
+  type Accuracy,
   learningPlan,
   noteForStroke,
   placeOf,
@@ -79,6 +81,8 @@ export type EarOptions = {
   answer: 'tap' | 'guitar';
   /** The string of the wanted note is always shown, not only as a hint. */
   strings: boolean;
+  /** How exactly one has to play in time. */
+  accuracy: Accuracy;
   rules: TempoRules;
   /** How much later than played a stroke arrives (ms), for each way to answer. */
   delay: { tap: number; guitar: number };
@@ -88,8 +92,10 @@ export type EarOptions = {
 export type Pass = {
   /** Notes hit, with the time (score seconds) of the stroke. */
   hits: Map<number, number>;
-  /** Notes struck in time but with another pitch. */
-  wrong: Set<number>;
+  /** Notes struck in time but with another pitch, and which. */
+  wrong: Map<number, number>;
+  /** Notes struck right but too early or too late, and by how much (s as heard). */
+  off: Map<number, number>;
   extra: number;
 };
 export type Phase = 'find' | 'time' | 'learned';
@@ -102,8 +108,10 @@ const LEAD = 0.5;
 const BREAK = 0.7;
 /** Slow listening, as a share of the tempo. */
 const SLOW = 0.6;
-/** How long after a note it is clear that it was missed (s). */
-const GONE = 0.16;
+/** So much later than the last moment that counts, a note was missed (s). */
+const GONE = 0.02;
+/** Strokes of the right note this far off are told as too early or too late (s). */
+const NEAR = 0.45;
 /** A guitar note is known only this long after its stroke (s). */
 const LISTEN = 0.25;
 /** On average this far off the beat is worth a word (s). */
@@ -482,7 +490,9 @@ export class EarGameState {
   /** A note of the guitar while a bent note is wanted: found once the bend arrives. */
   private judgeBend(note: HeardNote) {
     const { midi, bend = 0 } = this.notes[this.found];
-    if (note.midi === midi + bend) return this.judge(midi, null);
+    // Loose: a bend that nearly gets there, or a little too far, will do.
+    const spare = this.options.accuracy === 'loose' && bend >= 2 ? 1 : 0;
+    if (Math.abs(note.midi - midi - bend) <= spare) return this.judge(midi, null);
     if (!note.legato && this.repeated(note.midi) >= 0) return this.judge(note.midi, null);
     // On its way up.
     if (note.legato || (note.midi > midi && note.midi < midi + bend)) return this.onChange();
@@ -589,7 +599,7 @@ export class EarGameState {
       start = this.sound.now() + lead;
     const at = (time: number) => start + (time - from) / speed;
     const wait = (time: number) => lead + (time - from) / speed;
-    const pass: Pass = { hits: new Map(), wrong: new Set(), extra: 0 };
+    const pass: Pass = { hits: new Map(), wrong: new Map(), off: new Map(), extra: 0 };
     this.pass = pass;
     this.playing = true;
     this.clock = { at: performance.now() + lead * 1000, from, speed };
@@ -634,13 +644,12 @@ export class EarGameState {
   }
   /** How long after a note a stroke for it may still arrive (s). */
   private get tolerance() {
-    const { answer, delay } = this.options;
-    return GONE + Math.max(0, delay[answer]) / 1000 + (answer === 'guitar' ? LISTEN : 0);
+    const { answer, delay, accuracy } = this.options;
+    return WINDOWS[accuracy] + GONE + Math.max(0, delay[answer]) / 1000 + (answer === 'guitar' ? LISTEN : 0);
   }
   /** Whether a note went by without being hit. */
   isGone(note: number, now: number): boolean {
     if (!this.pass || this.pass.hits.has(note)) return false;
-    if (this.pass.wrong.has(note)) return true;
     const time = this.timeAt(now);
     return time !== null && (time - this.notes[note].time) / this.clock!.speed > this.tolerance - 0.01;
   }
@@ -649,23 +658,41 @@ export class EarGameState {
     if (this.measuring) return this.measured(now);
     const { pass, clock, notes } = this;
     if (!pass || !clock) return;
-    const { answer, delay } = this.options;
+    const { answer, delay, accuracy } = this.options;
     const played = now - delay[answer] - this.sound.latency() * 1000;
     const time = this.timeAt(played)!;
     const right = (i: number) => !note || reaches(notes[i], note.midi);
-    const open = (i: number) => !pass.hits.has(i) && !pass.wrong.has(i);
-    const hit = noteForStroke(notes, (i) => open(i) && right(i), time, clock.speed);
+    const open = (i: number) => !pass.hits.has(i);
+    const find = (which: (i: number) => boolean) =>
+      noteForStroke(notes, which, time, clock.speed, WINDOWS[accuracy]);
+    const hit = find((i) => open(i) && right(i));
     if (hit >= 0) {
+      // Whatever sounded just before, the right note came in time after all.
+      if (pass.wrong.delete(hit) || pass.off.delete(hit)) pass.extra++;
       pass.hits.set(hit, time);
       this.flash = { spot: notes[hit], at: performance.now() };
       if (!note) this.strum(notes[hit], this.sound.now(), notes[hit].duration / clock.speed, 0.6);
     } else if (!note?.legato) {
       // A hammer-on or bend on the way to a note is neither wrong nor too much.
-      const other = note ? noteForStroke(notes, open, time, clock.speed) : -1;
+      const other = note ? find((i) => open(i) && !pass.wrong.has(i)) : -1;
       // A string that rattles or is hit twice: the note itself was right.
-      const again = note ? noteForStroke(notes, right, time, clock.speed) : -1;
+      const again = note ? find(right) : -1;
       if (again >= 0 && pass.hits.has(again)) return;
-      if (other >= 0) pass.wrong.add(other);
+      const late = (i: number) => (time - notes[i].time) / clock.speed;
+      // The right note at the wrong moment, not another one played wrong.
+      const near = notes.reduce(
+        (best, _, i) =>
+          open(i) &&
+          right(i) &&
+          !pass.off.has(i) &&
+          Math.abs(late(i)) < NEAR &&
+          (best < 0 || Math.abs(late(i)) < Math.abs(late(best)))
+            ? i
+            : best,
+        -1,
+      );
+      if (near >= 0) pass.off.set(near, late(near));
+      else if (other >= 0) pass.wrong.set(other, note!.midi);
       else if (time > notes[0].time - 0.3 * clock.speed) {
         pass.extra++;
         if (!note) this.sound.click(this.sound.now(), false);
@@ -682,11 +709,11 @@ export class EarGameState {
       [...pass.hits].reduce((sum, [i, time]) => sum + (time - this.notes[i].time) / speed, 0) /
       (pass.hits.size || 1);
     this.halt();
-    if (!pass.hits.size && !pass.wrong.size && !pass.extra) {
+    if (!pass.hits.size && !pass.wrong.size && !pass.off.size && !pass.extra) {
       this.say(t('Nothing heard. Press Play along when you are ready.'));
       return this.onChange();
     }
-    const clean = isClean(count, missed, pass.extra);
+    const clean = isClean(count, missed, pass.extra, this.options.accuracy);
     const { change, ...state } = afterPass(this.tempo, clean, this.options.rules, this.goal);
     this.tempo = state;
     if (change === 'learned') {
@@ -699,21 +726,45 @@ export class EarGameState {
       );
       return;
     }
+    const why = this.why(pass);
     if (change === 'faster') this.say(t('Clean, now {n} %', { n: state.tempo }), 'good');
     else if (clean) this.say(t('Clean! Once more.'), 'good');
-    else if (change === 'slower') this.say(t('A little slower, now {n} %', { n: state.tempo }), 'bad');
+    else if (change === 'slower')
+      this.say(`${t('A little slower, now {n} %', { n: state.tempo })}${why}`, 'bad');
     else {
       const what = missed ? t('{n} of {count} notes missed', { n: missed, count }) : t('A stroke too many');
       const how =
-        !pass.hits.size || Math.abs(early) < DRAGGING
+        why || !pass.hits.size || Math.abs(early) < DRAGGING
           ? ''
           : `, ${early < 0 ? t('rather early') : t('rather late')}`;
-      this.say(what + how, 'bad');
+      this.say(what + how + why, 'bad');
     }
     // The next pass follows by itself: hands stay on the guitar.
     this.playing = true;
     this.later(() => this.play(), BREAK);
     this.onChange();
+  }
+  /** What was wrong with the first note missed. */
+  private why({ hits, wrong, off }: Pass): string {
+    const i = this.notes.findIndex((_, note) => !hits.has(note));
+    if (i < 0) return '';
+    const n = i + 1,
+      late = off.get(i),
+      heard = wrong.get(i);
+    const ms = Math.round(Math.abs(late ?? 0) * 100) * 10;
+    const reason =
+      late !== undefined
+        ? late < 0
+          ? t('Note {n}: {ms} ms too early', { n, ms })
+          : t('Note {n}: {ms} ms too late', { n, ms })
+        : heard !== undefined
+          ? t('Note {n}: heard {heard}, not {wanted}', {
+              n,
+              heard: noteName(heard),
+              wanted: noteName(this.notes[i].midi),
+            })
+          : t('Note {n}: not heard', { n });
+    return `. ${reason}`;
   }
   private finishStep(text: string) {
     this.phase = 'learned';

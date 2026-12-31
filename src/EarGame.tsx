@@ -28,7 +28,7 @@ import {
   usePlacedNotes,
   type Placed,
 } from './SoloFretboard';
-import { earNotes, scoreGrid, splitSolo, SLOWEST, tempoLadder, type EarNote } from './soloEar';
+import { WINDOWS, earNotes, scoreGrid, splitSolo, SLOWEST, tempoLadder, type EarNote } from './soloEar';
 import type { Spot } from './soloPosition';
 import { sectionName, sectionTimes, type SoloSection } from './soloSections';
 import { loadTunerPrefs, onTunerReading, setNativeTuner } from './tuner';
@@ -1141,6 +1141,30 @@ function Settings({
             onChange={(value) => change({ strings: value === 'always' })}
           />,
         )}
+        {row(
+          t('Accuracy'),
+          <Choice
+            label={t('Accuracy')}
+            value={prefs.accuracy}
+            options={[
+              ['loose', t('Loose')],
+              ['normal', t('Normal')],
+              ['strict', t('Strict')],
+            ]}
+            onChange={(accuracy) => change({ accuracy })}
+          />,
+        )}
+        <p>
+          {prefs.accuracy === 'loose'
+            ? t(
+                'In time, notes count up to {ms} ms early or late. Noise between them does not matter, and one note in five may be missed.',
+                { ms: WINDOWS.loose * 1000 },
+              )
+            : t(
+                'In time, notes count up to {ms} ms early or late. One slip per ten notes is allowed; a stroke too many is one as well.',
+                { ms: WINDOWS[prefs.accuracy] * 1000 },
+              )}
+        </p>
         <h4>{t('Tempo')}</h4>
         <Stepper
           label={t('Start with')}

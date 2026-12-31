@@ -2729,4 +2729,16 @@ export const de: Record<string, string> = {
   'As in the notes': 'Wie in den Noten',
   'This song is written for a guitar tuned differently. With E standard, the whole game sounds so that your guitar fits as it is; the frets stay the same.':
     'Dieser Song ist für eine anders gestimmte Gitarre notiert. Mit E-Standard klingt das ganze Spiel so, dass deine normal gestimmte Gitarre passt. Die Bünde bleiben gleich.',
+  Accuracy: 'Genauigkeit',
+  Loose: 'Locker',
+  Normal: 'Normal',
+  Strict: 'Streng',
+  'Note {n}: {ms} ms too early': 'Note {n}: {ms} ms zu früh',
+  'Note {n}: {ms} ms too late': 'Note {n}: {ms} ms zu spät',
+  'Note {n}: heard {heard}, not {wanted}': 'Note {n}: {heard} gehört statt {wanted}',
+  'Note {n}: not heard': 'Note {n}: nicht gehört',
+  'In time, notes count up to {ms} ms early or late. Noise between them does not matter, and one note in five may be missed.':
+    'Im Takt zählen Noten bis {ms} ms zu früh oder zu spät. Nebengeräusche sind egal, und von fünf Noten darf eine fehlen.',
+  'In time, notes count up to {ms} ms early or late. One slip per ten notes is allowed; a stroke too many is one as well.':
+    'Im Takt zählen Noten bis {ms} ms zu früh oder zu spät. Je zehn Noten ist ein Patzer erlaubt, auch ein Anschlag zu viel ist einer.',
 };

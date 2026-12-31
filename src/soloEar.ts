@@ -367,12 +367,13 @@ export function afterPass(
   };
 }
 
-/** One slip is allowed per ten notes. */
-export const isClean = (count: number, missed: number, extra: number) =>
-  missed + extra <= Math.floor(count / 10);
-
+/** How exactly one has to play in time. */
+export type Accuracy = 'loose' | 'normal' | 'strict';
 /** How far off the beat a stroke still counts, in seconds as heard. */
-const WINDOW = 0.14;
+export const WINDOWS: Record<Accuracy, number> = { loose: 0.22, normal: 0.14, strict: 0.08 };
+/** One slip is allowed per ten notes; when loose, one missed note per five and any noise between. */
+export const isClean = (count: number, missed: number, extra: number, accuracy: Accuracy = 'normal') =>
+  accuracy === 'loose' ? missed <= Math.floor(count / 5) : missed + extra <= Math.floor(count / 10);
 
 /**
  * The note a stroke at score time `at` was meant for: the nearest one still open, within a window
@@ -383,6 +384,7 @@ export function noteForStroke(
   open: (index: number) => boolean,
   at: number,
   speed: number,
+  most = WINDOWS.normal,
 ): number {
   let best = -1,
     distance = Infinity;
@@ -398,6 +400,6 @@ export function noteForStroke(
     best ? notes[best].time - notes[best - 1].time : Infinity,
     best + 1 < notes.length ? notes[best + 1].time - notes[best].time : Infinity,
   );
-  const window = Math.max(0.07, Math.min(WINDOW, (0.45 * near) / speed));
+  const window = Math.min(most, Math.max(0.07, (0.45 * near) / speed));
   return distance / speed <= window ? best : -1;
 }

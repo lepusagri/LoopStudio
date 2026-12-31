@@ -55,6 +55,7 @@ const options: EarOptions = {
   level: 'medium',
   answer: 'tap',
   strings: false,
+  accuracy: 'normal',
   rules: DEFAULT_RULES,
   delay: { tap: 0, guitar: 0 },
 };
@@ -294,7 +295,7 @@ describe('bent notes', () => {
     for (const [midi, text] of [
       [65, 'Clean! Once more.'],
       [66, 'Clean! Once more.'],
-      [67, '1 of 4 notes missed'],
+      [67, '1 of 4 notes missed. Note 2: heard G, not E'],
     ] as const) {
       const { game } = bending('guitar');
       game.play();
@@ -327,7 +328,7 @@ describe('playing in time', () => {
     game.inTime();
     game.play();
     playPass(game, [0, 2, 3], 0.09);
-    expect(game.message.text).toBe('1 of 4 notes missed, rather late');
+    expect(game.message.text).toBe('1 of 4 notes missed. Note 2: not heard');
     vi.advanceTimersByTime(700);
     playPass(game, [0, 0, 1, 2, 3]);
     expect(game.message.text).toBe('A little slower, now 50 %');
@@ -348,7 +349,32 @@ describe('playing in time', () => {
     expect(game.message.text).toBe('Clean! Once more.');
     vi.advanceTimersByTime(700);
     playPass(game, all, 0.12, (i) => game.notes[i].midi + (i === 2 ? 1 : 0));
-    expect(game.message.text).toBe('1 of 4 notes missed');
+    expect(game.message.text).toBe('1 of 4 notes missed. Note 3: heard G♯, not G');
+  });
+  it('forgives noise and late strokes when loose, and says what was wrong', () => {
+    const noisy = (accuracy: EarOptions['accuracy'], late: number) => {
+      const { game } = start({ answer: 'guitar', accuracy });
+      const speed = game.tempo.tempo / 100;
+      game.play();
+      const begin = performance.now();
+      const at = (i: number, off: number) => {
+        const time = begin + 250 + ((game.notes[i].time - game.notes[0].time + 2) / speed + off) * 1000;
+        vi.advanceTimersByTime(time - performance.now());
+      };
+      const hear = (midi: number) => game.hear({ midi, time: performance.now(), legato: false });
+      for (const i of all) {
+        // A muted string just before the second note.
+        if (i === 1) at(i, late - 0.1);
+        if (i === 1) hear(45);
+        at(i, late);
+        hear(game.notes[i].midi);
+      }
+      while (game.pass) vi.advanceTimersByTime(20);
+      return game.message.text;
+    };
+    expect(noisy('loose', 0.18)).toBe('Clean! Once more.');
+    expect(noisy('normal', 0.02)).toBe('A stroke too many');
+    expect(noisy('normal', 0.18)).toBe('4 of 4 notes missed. Note 1: 180 ms too late');
   });
   it('plays joined pieces without searching, the whole solo up to 100 %', () => {
     const { game } = start({}, [0, 1]);

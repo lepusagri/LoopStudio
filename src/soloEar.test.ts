@@ -305,6 +305,7 @@ describe('the tempo', () => {
     expect(tempoLadder(rules, 100, 55)).toEqual([55, 60, 70, 80, 90, 100]);
   });
   it('allows one slip per ten notes', () => {
+    expect([isClean(4, 0, 3, 'loose'), isClean(4, 1, 0, 'loose')]).toEqual([true, false]);
     expect([isClean(9, 1, 0), isClean(10, 1, 0), isClean(10, 1, 1)]).toEqual([false, true, false]);
   });
 });

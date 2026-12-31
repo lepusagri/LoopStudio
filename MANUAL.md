@@ -575,8 +575,8 @@ einzelne Töne spielt.
    Bendings, Slides und Vibrato kommen aus der Guitar-Pro-Datei.
 2. **Im Takt:** Nach einem Takt Einzähler spielst du mit. Der weiße Strich an jeder Note zeigt, wann
    dein Anschlag kam. Ein Durchgang folgt auf den anderen, bis du stoppst oder das Stück sitzt.
-   Zwei saubere Durchgänge machen es schneller, zwei verpatzte langsamer. Sauber heißt: alles
-   getroffen und nichts zu viel; je zehn Noten ist ein Patzer erlaubt.
+   Zwei saubere Durchgänge machen es schneller, zwei verpatzte langsamer. Ging etwas daneben,
+   steht der Grund da, z. B. „Note 3: 180 ms zu spät“.
 3. **Zusammen:** Sitzen zwei Stücke, spielst du sie am Stück, und so weiter bis zum ganzen Solo. Die
    Reihe oben zeigt, was sitzt; ein Tipp springt dorthin. LoopStudio merkt sich den Stand auf
    diesem Gerät.
@@ -595,6 +595,10 @@ Das Regler-Symbol öffnet die Einstellungen:
   gleich. *Wie in den Noten* nimmt die Stimmung der Datei.
 - **Länge der Stücke** und **Töne zur Auswahl** (wenige, die Pentatonik-Box, jeder Bund).
 - **Saite zeigen:** nur als Tipp oder immer.
+- **Genauigkeit:** wie pünktlich du im Takt spielen musst. *Locker* lässt 220 ms Abstand zu und
+  überhört Nebengeräusche; von fünf Noten darf eine fehlen. Ein Bending um einen Ganzton oder mehr
+  zählt auch, wenn es einen Halbton danebenliegt. *Normal* lässt 140 ms zu, *Streng* 80 ms; dort
+  ist je zehn Noten ein Patzer erlaubt, auch ein Anschlag zu viel ist einer.
 - **Tempo:** womit du anfängst, um wie viel es schneller oder langsamer wird, nach wie vielen
   Durchgängen, und ab wann ein Stück sitzt.
 - **Verzögerung der Anschläge:** Heißt es immer zu spät, obwohl du im Takt spielst, drück
