@@ -568,6 +568,8 @@ einzelne Töne spielt.
 
 1. **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Unten steht die Lage mit
    den möglichen Tönen. Liegst du daneben, erfährst du nur, ob der Ton höher oder tiefer liegt.
+   Bei wenigen Tönen zur Auswahl wird die erste Note gezeigt; spielen musst du sie trotzdem. Du
+   darfst jederzeit wieder bei der ersten Note anfangen und dich bis zur gesuchten vorspielen.
    **Langsam** spielt langsamer vor. **Saite zeigen** färbt die richtige Saite, danach verrät
    **Ton zeigen** den Bund. Ein Pfeil (↑) heißt Bending: Gesucht ist der Bund, in dem es anfängt.
    Bendings, Slides und Vibrato kommen aus der Guitar-Pro-Datei.

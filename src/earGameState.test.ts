@@ -128,8 +128,37 @@ describe('finding the notes', () => {
     game.showHint();
     expect(game.shown).toBe(true);
   });
-  it('gives the first note away when easy', () => {
-    expect(start({ level: 'easy' }).game.found).toBe(1);
+  it('shows the first note when easy, but has it played', () => {
+    const { game } = start({ level: 'easy' });
+    expect([game.found, game.shown]).toEqual([0, true]);
+    game.pick({ string: 2, fret: 7 });
+    expect([game.found, game.shown]).toEqual([1, false]);
+  });
+  it('lets one start over from the first note', () => {
+    const { game } = start({ answer: 'guitar' });
+    vi.advanceTimersByTime(1000);
+    const hear = (midi: number, legato = false) => game.hear({ midi, time: performance.now(), legato });
+    const [a, b, c, d] = game.notes.map((note) => note.midi);
+    hear(a);
+    hear(a);
+    expect(game.message).toEqual({ text: 'Note 1 again. Note 2 is higher.', tone: '' });
+    hear(b);
+    hear(c);
+    hear(a);
+    expect(game.message).toEqual({ text: 'Note 1 again. Play on up to note 4.', tone: '' });
+    // Hammered on, it goes on with the run as well.
+    hear(b, true);
+    expect(game.message.text).toBe('Note 2 again. Play on up to note 4.');
+    hear(c);
+    expect([game.found, game.message.tone]).toEqual([3, '']);
+    // Out of turn it is a try like any other.
+    hear(b);
+    expect(game.message.tone).toBe('bad');
+    hear(a);
+    hear(b);
+    hear(c);
+    hear(d);
+    expect(game.phase).toBe('time');
   });
   it('takes the notes of the guitar, but neither its own sound nor slides on the way', () => {
     const { game, plucked } = start({ answer: 'guitar' });
@@ -217,6 +246,22 @@ describe('bent notes', () => {
     hear(67, true);
     hear(64, true);
     expect(game.found).toBe(2);
+    hear(67);
+    expect(game.found).toBe(3);
+  });
+  it('may be played again on the way to a later note', () => {
+    const { game } = bending('guitar');
+    vi.advanceTimersByTime(1000);
+    const hear = (midi: number, legato = false) => game.hear({ midi, time: performance.now(), legato });
+    for (const midi of [62, 64]) hear(midi);
+    hear(62);
+    expect(game.message).toEqual({ text: 'Note 1 again. Note 2 is higher.', tone: '' });
+    hear(64);
+    hear(66, true);
+    hear(62);
+    hear(64);
+    hear(66, true);
+    expect([game.found, game.message.tone]).toEqual([2, '']);
     hear(67);
     expect(game.found).toBe(3);
   });
