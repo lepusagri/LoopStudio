@@ -22,7 +22,9 @@ export default defineConfig({
   plugins: [react({ exclude: [/\/node_modules\//, /\/loopstudio-vite-/] })],
   // Only this page, not every HTML file in the checkout.
   // three is loaded with the note lane only; found that late, Vite would reload the whole page.
-  optimizeDeps: { entries: ['index.html'], include: ['three'] },
+  // Tauri's own modules load as they are: on the developer PC writing the bundled copy of
+  // @tauri-apps/api/event failed every time (UNKNOWN on open), and the dev server stopped.
+  optimizeDeps: { entries: ['index.html'], include: ['three'], exclude: ['@tauri-apps/api'] },
   // Single source for the version shown in the app: package.json.
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   // Keep Vite's dependency cache outside the repository: on Windows, scanners or folder sync
