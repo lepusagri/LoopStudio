@@ -6,7 +6,7 @@ import { isMelody } from './soloPosition';
 import { detectSolos, type SoloSection } from './soloSections';
 
 export type EarPrefs = EarOptions & {
-  view: 'neck' | '3d';
+  view: 'neck' | '3d' | 'signal';
   /** A guitar in standard tuning, or tuned as the notes are written. */
   tuning: 'standard' | 'written';
 };
@@ -37,7 +37,7 @@ export function loadEarPrefs(): EarPrefs {
       length: one(raw.length, ['short', 'medium', 'long'], EAR_DEFAULTS.length),
       level: one(raw.level, ['easy', 'medium', 'hard'], EAR_DEFAULTS.level),
       answer: one(raw.answer, ['tap', 'guitar'], EAR_DEFAULTS.answer),
-      view: one(raw.view, ['neck', '3d'], EAR_DEFAULTS.view),
+      view: one(raw.view, ['neck', '3d', 'signal'], EAR_DEFAULTS.view),
       tuning: one(raw.tuning, ['standard', 'written'], EAR_DEFAULTS.tuning),
       accuracy: one(raw.accuracy, ['loose', 'normal', 'strict'], EAR_DEFAULTS.accuracy),
       strings: raw.strings === true,

@@ -627,3 +627,33 @@
   stroke-width: 2;
   stroke-dasharray: 4 4;
 }
+.ear-signal {
+  flex: 1;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ear-signal-box {
+  flex: 1;
+  min-height: 0;
+  overflow: auto hidden;
+  border-radius: 10px;
+  background: #12181f;
+}
+.ear-signal-box canvas {
+  display: block;
+}
+.ear-signal-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: #98a2b2;
+}
+.ear-takes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}

@@ -5,6 +5,7 @@
 import { chordTones, type ChordEvent } from './chords';
 import type { EarSound } from './earAudio';
 import { language, t } from './i18n';
+import { addReading, forget, isHeard, newTake, type StrokeKind, type Take } from './earTake';
 import { noteName, tuning } from './music';
 import type { HeardNote } from './noteListener';
 import {
@@ -97,6 +98,8 @@ export type Pass = {
   /** Notes struck right but too early or too late, and by how much (s as heard). */
   off: Map<number, number>;
   extra: number;
+  /** What was heard, to look at. */
+  take: Take;
 };
 export type Phase = 'find' | 'time' | 'learned';
 export type Message = { text: string; tone: '' | 'good' | 'bad' };
@@ -106,6 +109,10 @@ const mod12 = (value: number) => ((value % 12) + 12) % 12;
 const LEAD = 0.5;
 /** Pause between two passes. */
 const BREAK = 0.7;
+/** Passes kept to look at. */
+const KEPT_TAKES = 8;
+/** While searching, the signal of the last seconds is shown. */
+const RECENT = 5;
 /** Slow listening, as a share of the tempo. */
 const SLOW = 0.6;
 /** So much later than the last moment that counts, a note was missed (s). */
@@ -156,6 +163,11 @@ export class EarGameState {
   private deaf = 0;
   /** The note just found on the guitar was bent or slid: its pitch may still move. */
   private moved = false;
+  /** The last passes, newest last; those of another step are gone. */
+  takes: Take[] = [];
+  private passes = 0;
+  /** The last seconds while searching. */
+  recent = newTake([]);
   /** How many of the found notes were just played again, from the first one on. */
   private again = 0;
 
@@ -238,6 +250,10 @@ export class EarGameState {
     return this.pieceOf(note);
   }
   /** Score seconds right now while something sounds. */
+  /** How much later than played the guitar's signal arrives here (ms). */
+  get lag() {
+    return this.options.delay[this.options.answer] + this.sound.latency() * 1000;
+  }
   timeAt(now: number): number | null {
     return this.clock && this.clock.from + ((now - this.clock.at) / 1000) * this.clock.speed;
   }
@@ -311,6 +327,9 @@ export class EarGameState {
     this.hint = given ? 2 : 0;
     this.found = this.single ? 0 : this.notes.length;
     this.again = 0;
+    this.takes = [];
+    this.passes = 0;
+    this.recent = newTake([]);
     if (this.single)
       this.say(given ? t('The first note is shown. Listen to the piece.') : t('Listen to the piece.'));
     else
@@ -599,7 +618,10 @@ export class EarGameState {
       start = this.sound.now() + lead;
     const at = (time: number) => start + (time - from) / speed;
     const wait = (time: number) => lead + (time - from) / speed;
-    const pass: Pass = { hits: new Map(), wrong: new Map(), off: new Map(), extra: 0 };
+    this.passes++;
+    const take = newTake(this.notes, this.passes, speed, WINDOWS[this.options.accuracy]);
+    this.takes = [...this.takes.filter(isHeard), take].slice(-KEPT_TAKES);
+    const pass: Pass = { hits: new Map(), wrong: new Map(), off: new Map(), extra: 0, take };
     this.pass = pass;
     this.playing = true;
     this.clock = { at: performance.now() + lead * 1000, from, speed };
@@ -658,18 +680,20 @@ export class EarGameState {
     if (this.measuring) return this.measured(now);
     const { pass, clock, notes } = this;
     if (!pass || !clock) return;
-    const { answer, delay, accuracy } = this.options;
-    const played = now - delay[answer] - this.sound.latency() * 1000;
-    const time = this.timeAt(played)!;
+    const { accuracy } = this.options;
+    const time = this.timeAt(now - this.lag)!;
     const right = (i: number) => !note || reaches(notes[i], note.midi);
     const open = (i: number) => !pass.hits.has(i);
     const find = (which: (i: number) => boolean) =>
       noteForStroke(notes, which, time, clock.speed, WINDOWS[accuracy]);
+    const mark = (kind: StrokeKind, on: number) =>
+      pass.take.strokes.push({ time, midi: note?.midi ?? null, kind, note: on });
     const hit = find((i) => open(i) && right(i));
     if (hit >= 0) {
       // Whatever sounded just before, the right note came in time after all.
       if (pass.wrong.delete(hit) || pass.off.delete(hit)) pass.extra++;
       pass.hits.set(hit, time);
+      mark('hit', hit);
       this.flash = { spot: notes[hit], at: performance.now() };
       if (!note) this.strum(notes[hit], this.sound.now(), notes[hit].duration / clock.speed, 0.6);
     } else if (!note?.legato) {
@@ -691,10 +715,15 @@ export class EarGameState {
             : best,
         -1,
       );
-      if (near >= 0) pass.off.set(near, late(near));
-      else if (other >= 0) pass.wrong.set(other, note!.midi);
-      else if (time > notes[0].time - 0.3 * clock.speed) {
+      if (near >= 0) {
+        pass.off.set(near, late(near));
+        mark('off', near);
+      } else if (other >= 0) {
+        pass.wrong.set(other, note!.midi);
+        mark('wrong', other);
+      } else if (time > notes[0].time - 0.3 * clock.speed) {
         pass.extra++;
+        mark('extra', -1);
         if (!note) this.sound.click(this.sound.now(), false);
       }
     }
@@ -791,9 +820,22 @@ export class EarGameState {
 
   // ---- The guitar
 
+  /** The guitar's signal, kept to be shown: `midi` its pitch, `levels` since the last call. */
+  watch(midi: number | null, levels: number[], now = performance.now()) {
+    if (this.options.answer !== 'guitar') return;
+    if (this.pass) {
+      const time = this.timeAt(now - this.lag)!;
+      if (time > this.notes[0].time - 1) addReading(this.pass.take, time, midi, levels);
+    } else if (this.phase === 'find') {
+      addReading(this.recent, now / 1000, midi, levels);
+      forget(this.recent, now / 1000 - RECENT);
+    }
+  }
   hear(note: HeardNote) {
     if (this.options.answer !== 'guitar') return;
     this.heard = note.midi;
+    if (this.phase === 'find')
+      this.recent.strokes.push({ time: note.time / 1000, midi: note.midi, kind: 'heard', note: -1 });
     if (this.pass || this.measuring) {
       if (this.pass || !note.legato) this.strike(note.time, note);
     } else if (this.phase === 'find' && !this.playing && performance.now() > this.deaf) {

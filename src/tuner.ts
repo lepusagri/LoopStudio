@@ -12,6 +12,8 @@ export type TunerReading = {
   levelDb: number;
   /** Set once after a stroke: how long ago it was, in milliseconds. */
   strokeMs?: number | null;
+  /** The level strokes are found by, every 3 ms since the last reading (dBFS, newest last). */
+  levels?: number[];
 };
 
 export type TuningId = 'standard' | 'dropD' | 'eFlat' | 'dStandard' | 'sevenString' | 'bass' | 'bass5';

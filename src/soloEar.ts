@@ -396,10 +396,13 @@ export function noteForStroke(
     }
   });
   if (best < 0) return -1;
+  return distance / speed <= windowOf(notes, best, speed, most) ? best : -1;
+}
+/** How far off a stroke for note `i` may be (s as heard): less where others are close. */
+export function windowOf(notes: EarNote[], i: number, speed: number, most: number): number {
   const near = Math.min(
-    best ? notes[best].time - notes[best - 1].time : Infinity,
-    best + 1 < notes.length ? notes[best + 1].time - notes[best].time : Infinity,
+    i ? notes[i].time - notes[i - 1].time : Infinity,
+    i + 1 < notes.length ? notes[i + 1].time - notes[i].time : Infinity,
   );
-  const window = Math.min(most, Math.max(0.07, (0.45 * near) / speed));
-  return distance / speed <= window ? best : -1;
+  return Math.min(most, Math.max(0.07, (0.45 * near) / speed));
 }

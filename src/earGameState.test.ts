@@ -376,6 +376,30 @@ describe('playing in time', () => {
     expect(noisy('normal', 0.02)).toBe('A stroke too many');
     expect(noisy('normal', 0.18)).toBe('4 of 4 notes missed. Note 1: 180 ms too late');
   });
+  it('keeps the signal of a pass to look at', () => {
+    const { game } = start({ answer: 'guitar', delay: { tap: 0, guitar: 100 } });
+    game.watch(60.2, [-40, -30]);
+    expect([game.recent.pitch.length, game.recent.levels.length]).toEqual([1, 2]);
+    vi.advanceTimersByTime(6000);
+    game.watch(null, [-60]);
+    expect(game.recent.levels).toHaveLength(1);
+    // Stopped before the first note: nothing to look at.
+    game.play();
+    game.stop();
+    game.play();
+    const ms = 250 + (2 / 0.6) * 1000 + 100;
+    vi.advanceTimersByTime(ms);
+    game.watch(62, [-50, -20]);
+    game.hear({ midi: 62, time: performance.now(), legato: false });
+    expect(game.takes).toHaveLength(1);
+    const [take] = game.takes;
+    // The delay is taken out, as it is for judging.
+    expect(take.levels[1][0]).toBeCloseTo(0, 2);
+    expect(take.levels[1][0] - take.levels[0][0]).toBeCloseTo(0.0018, 5);
+    expect(take.strokes).toMatchObject([{ midi: 62, kind: 'hit', note: 0 }]);
+    game.start(1);
+    expect(game.takes).toEqual([]);
+  });
   it('plays joined pieces without searching, the whole solo up to 100 %', () => {
     const { game } = start({}, [0, 1]);
     expect([game.phase, game.whole, game.tempo.tempo, game.goal]).toEqual(['time', true, 70, 100]);

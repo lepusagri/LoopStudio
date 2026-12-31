@@ -18,6 +18,7 @@ import { useKeepAwake } from './keepAwake';
 import { noteName, type Note } from './music';
 import { trackNotes } from './NoteLane';
 import type { NativeEngine } from './nativeEngine';
+import { EarSignal } from './EarSignal';
 import { NoteListener } from './noteListener';
 import type { ScoreDocument } from './ScoreStudio';
 import { scoreBars } from './ScoreSongSync';
@@ -31,7 +32,7 @@ import {
 import { WINDOWS, earNotes, scoreGrid, splitSolo, SLOWEST, tempoLadder, type EarNote } from './soloEar';
 import type { Spot } from './soloPosition';
 import { sectionName, sectionTimes, type SoloSection } from './soloSections';
-import { loadTunerPrefs, onTunerReading, setNativeTuner } from './tuner';
+import { loadTunerPrefs, midiOf, onTunerReading, setNativeTuner } from './tuner';
 import { t } from './i18n';
 
 const AMBER = '#f5a524';
@@ -251,13 +252,16 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Pr
     if (!listening) return;
     let live = true;
     let end: (() => void) | null = null;
-    const listener = new NoteListener(loadTunerPrefs().reference);
+    const { reference } = loadTunerPrefs();
+    const listener = new NoteListener(reference);
     const input = loadTunerPrefs().input ?? guitarInput ?? 0;
     setNativeTuner(input, false, true).then(
       () => live && setGuitarError(''),
       (error: unknown) => live && setGuitarError(String(error)),
     );
     onTunerReading((reading) => {
+      const midi = reading.hz === null ? null : midiOf(reading.hz, reference);
+      current.current.game?.watch(midi, reading.levels ?? [reading.levelDb]);
       const note = listener.feed(reading, performance.now());
       if (note) current.current.game?.hear(note);
     })
@@ -374,11 +378,18 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Pr
                 options={[
                   ['neck', t('Fretboard')],
                   ['3d', '3D'],
+                  ['signal', t('Signal')],
                 ]}
                 onChange={(view) => change({ view })}
               />
             </div>
-            {prefs.view === '3d' ? <Lane key={docId + sectionId} game={game} /> : <Neck game={game} />}
+            {prefs.view === '3d' ? (
+              <Lane key={docId + sectionId} game={game} />
+            ) : prefs.view === 'signal' ? (
+              <EarSignal game={game} guitar={prefs.answer === 'guitar'} />
+            ) : (
+              <Neck game={game} />
+            )}
           </>
         )}
       </div>

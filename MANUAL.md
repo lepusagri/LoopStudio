@@ -584,6 +584,11 @@ einzelne Töne spielt.
 **Griffbrett** und **3D** zeigen dasselbe. In 3D kommen gesuchte Töne als Tore, die nur zeigen, wann
 der Ton kommt, gefundene als farbige Blöcke.
 
+**Signal** zeigt, was LoopStudio von deiner Gitarre hört. Oben liegt die Tonhöhe, unten die Lautstärke,
+jeweils über dem Soll in Orange. Jeder erkannte Anschlag bekommt einen Strich mit seinem Abstand in
+Millisekunden (+ heißt zu spät) oder dem falschen Ton. Es zählt nur der Anfang einer Note, und zwar
+innerhalb des hellen Streifens. Nach **Stopp** blätterst du durch die letzten Durchgänge.
+
 Das Regler-Symbol öffnet die Einstellungen:
 
 - **Antworten mit:** *Antippen* geht überall; im Takt zählt dabei nur der Zeitpunkt (irgendwo aufs

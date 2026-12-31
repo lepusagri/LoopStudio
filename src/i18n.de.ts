@@ -2741,4 +2741,16 @@ export const de: Record<string, string> = {
     'Im Takt zählen Noten bis {ms} ms zu früh oder zu spät. Nebengeräusche sind egal, und von fünf Noten darf eine fehlen.',
   'In time, notes count up to {ms} ms early or late. One slip per ten notes is allowed; a stroke too many is one as well.':
     'Im Takt zählen Noten bis {ms} ms zu früh oder zu spät. Je zehn Noten ist ein Patzer erlaubt, auch ein Anschlag zu viel ist einer.',
+  Signal: 'Signal',
+  'Your signal over the wanted notes': 'Dein Signal über den gesuchten Noten',
+  'Earlier pass': 'Früherer Durchgang',
+  'Later pass': 'Späterer Durchgang',
+  'Pass {n}': 'Durchgang {n}',
+  Wanted: 'Soll',
+  'Your guitar': 'Deine Gitarre',
+  'For your signal, set Answer with to Guitar.': 'Für dein Signal stell „Antworten mit“ auf „Gitarre“.',
+  'What the guitar input hears. The line on top is the pitch, every stroke gets a mark.':
+    'Das hört der Gitarreneingang. Die Linie oben ist die Tonhöhe, jeder erkannte Anschlag bekommt einen Strich.',
+  'Only the start of a note counts, within the bright strip.':
+    'Es zählt nur der Anfang der Note, innerhalb des hellen Streifens.',
 };

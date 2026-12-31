@@ -27,7 +27,7 @@ pub struct TunerTap {
 }
 
 /// What the tuner hears now.
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reading {
     /// The pitch, or none (silence, noise, a chord).
@@ -37,6 +37,10 @@ pub struct Reading {
     pub level_db: f32,
     /// How long ago a string was struck, in milliseconds: once per stroke, only for notes.
     pub stroke_ms: Option<f32>,
+    /// The level strokes are found by, every 3 ms since the last reading (dBFS, newest last): only
+    /// for notes, to show the signal.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<f32>,
 }
 
 /// The running tuner; dropping it stops its thread.
@@ -164,6 +168,7 @@ fn analyse(
                 .as_mut()
                 .and_then(Strokes::take)
                 .map(|ago| ago as f32 * 1000.0 / rate as f32),
+            levels: strokes.as_mut().map_or_else(Vec::new, Strokes::take_levels),
         });
     }
 }
@@ -185,6 +190,8 @@ struct Strokes {
     since: usize,
     found: Option<usize>,
     rest: usize,
+    /// Levels not yet reported (dBFS).
+    fresh: Vec<f32>,
 }
 
 /// The level is worked out every 3 ms over 12 ms.
@@ -210,6 +217,7 @@ impl Strokes {
             found: None,
             // No two strokes within 60 ms: sixteenths at 250 BPM.
             rest: rate as usize * 60 / 1000,
+            fresh: Vec::new(),
         }
     }
 
@@ -234,6 +242,7 @@ impl Strokes {
         let quietest = self.levels.iter().copied().fold(f32::MAX, f32::min);
         self.levels.copy_within(1.., 0);
         self.levels[STROKE_MEMORY - 1] = level;
+        self.fresh.push(20.0 * level.max(1e-5).log10());
         if level > STROKE_FLOOR && level > quietest * STROKE_RISE && self.since > self.rest {
             self.since = 0;
             // The rise shows about one step after the stroke.
@@ -244,6 +253,11 @@ impl Strokes {
     /// Samples since a stroke not reported before.
     fn take(&mut self) -> Option<usize> {
         self.found.take()
+    }
+
+    /// The levels since the last call.
+    fn take_levels(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.fresh)
     }
 }
 
@@ -365,6 +379,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_levels_show_the_stroke_and_the_string_fading() {
+        let rate = 48_000;
+        let mut strokes = Strokes::new(rate);
+        for x in vec![0.0; 4_800]
+            .into_iter()
+            .chain(pluck(220.0, rate, 48_000, 4))
+        {
+            strokes.push(x);
+        }
+        let levels = strokes.take_levels();
+        assert_eq!(levels.len(), 52_800 / 144);
+        let struck = 4_800 / 144;
+        assert!(levels[struck - 2] < -90.0);
+        assert!(levels[struck + 5] > levels[levels.len() - 1] + 6.0);
+        assert!(strokes.take_levels().is_empty());
     }
 
     #[test]
