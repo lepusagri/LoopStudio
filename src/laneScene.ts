@@ -33,8 +33,8 @@ export type LaneLook = {
 };
 
 /** Way of a block per second, and how many seconds of the song lie ahead. */
-const UNITS = 16;
-const AHEAD = 2.3;
+const UNITS = 22;
+const AHEAD = 1.7;
 /** How long before a note its frame closes in on the strings. */
 const CLOSING = 0.5;
 /** Distance of the strings and height of the lowest one drawn. */
@@ -206,9 +206,9 @@ export function createLaneScene(canvas: HTMLCanvasElement, lane: Lane, look: Lan
     group.position.z = -bar.start * UNITS;
     const items: Item[] = [];
     const zOf = (time: number) => -(time - bar.start) * UNITS;
-    const add = (mesh: Mesh, from: number, until: number, ahead = AHEAD) => {
+    const add = (mesh: Mesh, from: number, until: number) => {
       group.add(mesh);
-      items.push({ mesh, from: from - ahead, until });
+      items.push({ mesh, from: from - AHEAD, until });
       return mesh;
     };
     const flat = (
@@ -277,7 +277,6 @@ export function createLaneScene(canvas: HTMLCanvasElement, lane: Lane, look: Lan
           }),
           chord.time,
           chord.time,
-          1.9,
         );
     }
 
