@@ -529,6 +529,29 @@ Dazu Größe von Noten und Text und die **Songtextzeile** ein- oder ausblenden. 
 Noten blendet die Wiedergabe (±5 s, Play, Loop) und rechts das Panel Üben & Mix (**P**) für zwei
 Sekunden ein.
 
+### Griffbrett
+
+Der Knopf **Griffbrett** über den Noten (im Noten-Vollbild das Gitter-Symbol) zeigt unter den Noten
+alle Töne des laufenden Takts dort, wo sie gegriffen werden. Die Zahl ist das **Intervall zum
+Akkord**, der an dieser Stelle klingt: 1 ist der Grundton (orange), Akkordtöne sind blau. Der
+gerade klingende Ton hat einen weißen Ring; ein gestrichelter Kreis kündigt die erste Note des
+nächsten Takts an. Übernimmst du ein Solo, wechselt das Griffbrett mit zur Solospur.
+
+- **Akkorde** kommen aus der Guitar-Pro-Datei. Stehen dort keine, liest LoopStudio sie aus den
+  anderen Spuren; spielt nur ein Bass, gilt dessen erster Ton im Takt als Grundton. Ohne Akkord
+  stehen Tonnamen statt Intervallen da.
+- **CAGED** nennt die Form des Akkords, in deren Bünden die meisten Noten liegen. Sie wechselt mit
+  dem Akkord, auch wenn die Hand bleibt.
+- **Box** nennt die Pentatonik-Box (1–5), wenn mindestens 70 % der Noten des Takts darin liegen,
+  oder die Box von **B.B. King** oder **Albert King**, wenn die Noten dazu passen.
+- Das Regler-Symbol öffnet die Anzeige: Beschriftung (Intervalle, Töne, Bünde), was blass hinter
+  den Noten steht (CAGED, Box, alle Akkordtöne), Ausschnitt oder ganzer Hals, Linkshändig.
+
+Die Boxen richten sich nach der **Tonart**. LoopStudio schätzt sie aus den Noten; stimmt sie nicht,
+stellst du sie beim Vorbereiten unter **Soloabschnitte → Tonart** um. Formen und Boxen gibt es für
+die übliche Gitarrenstimmung, auch tiefer gestimmt oder mit Drop D, nicht für offene Stimmungen.
+Am quer gehaltenen Handy steht das Griffbrett anstelle der Noten.
+
 ### Solo übernehmen
 
 Sind in den Noten Soloabschnitte markiert, steht in der Übungsansicht und im Noten-Vollbild der

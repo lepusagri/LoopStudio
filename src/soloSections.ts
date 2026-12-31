@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import type { ScoreDocument } from './ScoreStudio';
 import { scoreBars } from './ScoreSongSync';
 import type { ScoreBar } from './scoreSync';
+import type { SongKey } from './soloPosition';
 import { t } from './i18n';
 
 export type SoloSection = { id: string; from: number; to: number; name?: string };
@@ -20,7 +21,12 @@ export type SoloOptions = {
   /** Bars before a solo with a notice. */
   warn: number;
 };
-export type SoloSetup = SoloOptions & { track: number; sections: SoloSection[] };
+export type SoloSetup = SoloOptions & {
+  track: number;
+  sections: SoloSection[];
+  /** The song's key as set by hand, for the pentatonic boxes; estimated from the notes without it. */
+  key?: SongKey;
+};
 export type BarRun = { from: number; to: number };
 
 export const SOLO_DEFAULTS: SoloOptions = { bridge: 2, minBars: 2, lead: 1, warn: 2 };

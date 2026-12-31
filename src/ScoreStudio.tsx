@@ -14,6 +14,7 @@ import { useScoreSynth } from './useScoreSynth';
 import { t } from './i18n';
 import { ScoreSongSync } from './ScoreSongSync';
 import { SoloMenu } from './SoloMenu';
+import { FretboardToggle, SoloFretboard } from './SoloFretboard';
 import { soloStack, takenSections, useSoloPrefs } from './soloSections';
 import { scoreTimeAt, type ScoreBar, type ScoreSync, type SyncAnchor } from './scoreSync';
 
@@ -85,6 +86,7 @@ export function ScoreStudio({
   phoneBar = false,
   phonePrepare = false,
   audioOnly = false,
+  semitones = 0,
   projectPath,
   externalContext,
   songDuration = 0,
@@ -113,6 +115,8 @@ export function ScoreStudio({
   phonePrepare?: boolean;
   /** The recording is audio only: the notes follow the song, not a video. */
   audioOnly?: boolean;
+  /** Transposition of the playback, for the names of chords on the fretboard. */
+  semitones?: number;
   loadLabel?: string;
   editRequest?: number;
   active?: boolean;
@@ -494,6 +498,7 @@ export function ScoreStudio({
             )}{' '}
             {!phoneBar && <> · {audioOnly ? t('follows the song') : t('follows the video')}</>}
           </span>
+          <FretboardToggle doc={doc} track={track} />
           <SoloMenu doc={doc} ownTrack={track} />
         </div>
       ) : (
@@ -744,6 +749,7 @@ export function ScoreStudio({
         />
       )}
       {compact && <ScaleHandle value={practiceScale} onChange={changePracticeScale} />}
+      {compact && <SoloFretboard doc={doc} track={track} time={time} semitones={semitones} />}
       {!compact &&
         !phonePrepare &&
         (view === 'guitar' ? (

@@ -2552,4 +2552,31 @@ export const de: Record<string, string> = {
   'Lock project': 'Projekt verriegeln',
   'Unlock: allow preparing again': 'Entriegeln: Vorbereiten wieder erlauben',
   'Lock: only practise, change nothing': 'Verriegeln: nur noch üben, nichts verändern',
+  '{root} minor': '{root}-Moll',
+  '{root} major': '{root}-Dur',
+  'Shows the notes of the bar on the fretboard, as intervals to the chord':
+    'Zeigt die Noten des Takts auf dem Griffbrett, als Intervalle zum Akkord',
+  'Calculating fingering …': 'Griffe werden berechnet …',
+  '{name} shape': '{name}-Form',
+  Box: 'Box',
+  'none clearly': 'keine klare',
+  'Fretboard display': 'Griffbrett-Anzeige',
+  Labels: 'Beschriftung',
+  Intervals: 'Intervalle',
+  'Note names': 'Töne',
+  Frets: 'Bünde',
+  'Behind the notes': 'Hinter den Noten',
+  Nothing: 'Nichts',
+  'All chord tones': 'Alle Akkordtöne',
+  Neck: 'Hals',
+  'Close-up': 'Ausschnitt',
+  'Whole neck': 'Ganzer Hals',
+  'This track has no notes with a place on the fretboard.':
+    'Diese Spur hat keine Noten mit einer Stelle auf dem Griffbrett.',
+  'Fretboard with the notes of the bar, frets {from} to {to}':
+    'Griffbrett mit den Noten des Takts, Bund {from} bis {to}',
+  'For the pentatonic boxes on the fretboard in the practice view.':
+    'Für die Pentatonik-Boxen auf dem Griffbrett in der Übungsansicht.',
+  Key: 'Tonart',
+  'Automatic ({key})': 'Automatisch ({key})',
 };

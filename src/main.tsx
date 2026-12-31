@@ -2393,6 +2393,7 @@ function App() {
       phoneBar={phone && practiceMode}
       phonePrepare={phone && !practiceMode}
       audioOnly={media?.kind === 'audio'}
+      semitones={semitones}
       key={`${scoreDocument.id}:${scoreVersion}`}
       active={area === 'studio' && !projectTransition.current}
       initialState={studioState}

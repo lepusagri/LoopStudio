@@ -21,6 +21,7 @@ import {
   type SoloSection,
   type SoloSetup,
 } from './soloSections';
+import { backingChords, estimatedKey, keyName } from './SoloFretboard';
 import { t } from './i18n';
 
 type Props = {
@@ -62,6 +63,12 @@ export function SoloSectionsPanel({ doc, clock, toScore, toMedia, disabled, onCh
           )
         : [],
     [doc, setup],
+  );
+  const estimated = useMemo(
+    () => (track === null ? null : estimatedKey(doc, backingChords(doc, track))),
+    // Only the notes count; moving a section must not work it out again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doc.notes, doc.chords, track],
   );
   const time = toScore(usePlaybackTime(clock));
   const currentBar = barIndexAt(bars, time) + 1;
@@ -260,6 +267,31 @@ export function SoloSectionsPanel({ doc, clock, toScore, toMedia, disabled, onCh
               {unit}
             </label>
           ))}
+          <label title={t('For the pentatonic boxes on the fretboard in the practice view.')}>
+            {t('Key')}
+            <select
+              value={setup.key ? `${setup.key.root}${setup.key.minor ? 'm' : ''}` : ''}
+              disabled={disabled}
+              onChange={(event) => {
+                const { value } = event.target;
+                const { key: _before, ...rest } = setup;
+                onChange(
+                  value ? { ...rest, key: { root: parseInt(value, 10), minor: value.endsWith('m') } } : rest,
+                );
+              }}
+            >
+              <option value="">
+                {estimated ? t('Automatic ({key})', { key: keyName(estimated) }) : t('Automatic')}
+              </option>
+              {[false, true].flatMap((minor) =>
+                Array.from({ length: 12 }, (_, root) => (
+                  <option key={`${root}${minor}`} value={`${root}${minor ? 'm' : ''}`}>
+                    {keyName({ root, minor })}
+                  </option>
+                )),
+              )}
+            </select>
+          </label>
         </div>
       )}
 

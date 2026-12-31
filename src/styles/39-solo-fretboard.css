@@ -1,0 +1,227 @@
+/* The notes of the bar on the neck, under the notes in the practice view and in full screen. */
+.solo-fretboard {
+  flex: none;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--border);
+  background: #0d1116;
+  color: #eef1f6;
+}
+.instrument-main > .solo-fretboard {
+  border: 1px solid var(--k-dim);
+  border-radius: 12px;
+}
+.fret-toggle {
+  margin-left: auto;
+}
+.fret-head {
+  position: relative;
+  min-height: 32px;
+  padding-right: 40px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+  margin-bottom: 6px;
+}
+.fret-head > .solo-chip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-color: #465266;
+  color: #c3cad5;
+}
+.fret-head > .solo-chip.on {
+  color: var(--accent);
+}
+.fret-chords {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--font-head);
+}
+.fret-chords strong {
+  color: #7a8698;
+  font-size: 26px;
+  line-height: 1.1;
+}
+.fret-chords strong.on {
+  color: #f5a524;
+}
+.fret-chords small,
+.fret-where {
+  color: #98a2b2;
+  font-size: 13px;
+}
+.fret-where {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+}
+.fret-where b {
+  margin-left: 4px;
+  color: #eef1f6;
+  font-size: 15px;
+}
+.fret-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 6px 0 10px;
+}
+.fret-options .checkbox {
+  color: #c3cad5;
+  font-size: 13px;
+}
+.fret-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.fret-choice > span {
+  margin-right: 4px;
+  color: #98a2b2;
+}
+.fret-choice button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #29313d;
+  border-radius: 8px;
+  background: none;
+  color: #c3cad5;
+  font: inherit;
+  cursor: pointer;
+}
+.fret-choice button.active {
+  border-color: #f5a524;
+  color: #f5a524;
+  font-weight: 600;
+}
+.phone .fret-choice button {
+  min-height: 40px;
+}
+.fret-neck svg {
+  display: block;
+  width: 100%;
+}
+.fret-neck .wood {
+  fill: #241d19;
+}
+.fret-neck .zone {
+  fill: rgba(255, 255, 255, 0.09);
+}
+.fret-neck .mark {
+  fill: #574a42;
+}
+.fret-neck .wire {
+  stroke: #7d736b;
+  stroke-width: 2;
+}
+.fret-neck .nut {
+  stroke: #e8e0cf;
+  stroke-width: 5;
+}
+.fret-neck .string {
+  stroke: #a9a39b;
+}
+.fret-neck text {
+  font-size: 13px;
+  fill: #98a2b2;
+}
+.fret-neck .number {
+  text-anchor: middle;
+}
+.fret-dot circle {
+  fill: #0f131a;
+  stroke: #aab3c2;
+  stroke-width: 2;
+}
+.fret-neck .fret-dot text {
+  font-size: inherit;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: #eef1f6;
+}
+.fret-dot.root circle {
+  fill: #f5a524;
+  stroke: #f5a524;
+}
+.fret-dot.tone circle {
+  fill: #4cc9f0;
+  stroke: #4cc9f0;
+}
+.fret-neck .fret-dot.root text,
+.fret-neck .fret-dot.tone text {
+  fill: #0b0e13;
+}
+.fret-dot.past {
+  opacity: 0.5;
+}
+.fret-dot circle.ring {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+}
+.fret-dot.ghost circle,
+.fret-dot.next circle {
+  fill: #241d19;
+}
+.fret-neck .fret-dot.ghost text,
+.fret-neck .fret-dot.next text {
+  fill: #eef1f6;
+}
+.fret-dot.ghost {
+  opacity: 0.5;
+}
+.fret-dot.next circle {
+  stroke-dasharray: 4 4;
+}
+.fret-strip {
+  position: relative;
+  height: 43px;
+  margin: 6px 4px 0 30px;
+}
+.fret-strip span {
+  position: absolute;
+  height: 20px;
+  border-radius: 5px;
+  background: #2a323f;
+  color: #c3cad5;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.fret-strip .hit {
+  background: #eef1f6;
+  color: #0b0e13;
+  font-weight: 700;
+}
+@media (max-width: 520px) {
+  .fret-toggle span {
+    display: none;
+  }
+  .fret-toggle {
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .solo-fretboard {
+    padding: 8px 8px 10px;
+  }
+}
+/* A phone held sideways has room for one of the two: the button brings the notes back. */
+.phone-landscape .score-practice:has(.solo-fretboard) > .notation-viewport,
+.phone-landscape .score-practice:has(.solo-fretboard) > .score-scale-handle {
+  display: none;
+}
+.phone-landscape .instrument-main:has(.solo-fretboard) > .instrument-sheet {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}

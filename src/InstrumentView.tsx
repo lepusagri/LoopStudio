@@ -23,6 +23,7 @@ import { BarChartView, PER_ROW, defaultPerRow, nextPerRow, type PerRow } from '.
 import { chartBars } from './barChart';
 import { scoreBars } from './ScoreSongSync';
 import { SoloMenu } from './SoloMenu';
+import { FretboardToggle, SoloFretboard } from './SoloFretboard';
 import {
   paleSoloBars,
   sectionName,
@@ -427,6 +428,7 @@ export function InstrumentView({
               onError={setError}
             />
           )}
+          <SoloFretboard doc={doc} track={trackId} time={scoreTime} semitones={semitones} />
           {lyricLine && !textMode && <div className="instrument-lyrics">{lyricLine}</div>}
         </div>
         {side && (
@@ -534,6 +536,7 @@ export function InstrumentView({
               <Plus size={20} />
             </button>
           </span>
+          <FretboardToggle plain doc={doc} track={trackId} />
           {timed.length > 0 && !chordsMode && (
             <button
               className={`karaoke-button${settings.lyrics ? ' active' : ''}`}

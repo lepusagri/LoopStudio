@@ -10,6 +10,15 @@ export type ChordEvent = {
   suffix: string;
   /** Pitch class of a bass note other than the root (slash chord). */
   bass?: number;
+  /** Only the root is known: nothing but a bass plays there. */
+  rootOnly?: boolean;
+};
+
+export type ChordOptions = {
+  /** Leaves this track out, so that a solo doesn't change the chords it is played over. */
+  without?: number;
+  /** Bars with nothing but a bass line take its first note as the root. */
+  bassRoots?: boolean;
 };
 
 type ScoreLike = {
@@ -91,9 +100,33 @@ export function parseChordName(name: string): Omit<ChordEvent, 'time'> | null {
   return bass !== null && bass !== root ? { root, suffix: match[3], bass } : { root, suffix: match[3] };
 }
 
+/** Semitones over the root of a chord's tones, from the way its quality is written. */
+export function chordTones(chord: Pick<ChordEvent, 'suffix' | 'rootOnly'>): number[] {
+  if (chord.rootOnly) return [0];
+  const suffix = chord.suffix
+    .replace(/b/g, '♭')
+    .replace(/#/g, '♯')
+    .replace(/[()\s]/g, '');
+  const known = QUALITIES.find((quality) => quality.suffix === suffix);
+  if (known) return known.intervals;
+  // Written names go further than the shapes above: m9, 13, maj9, 7♯9, 7sus4, ø …
+  const major7 = /maj|Maj|M7|M9|Δ|j7/.test(suffix);
+  const half = /ø|♭5/.test(suffix);
+  const dim = /dim|°|^o/.test(suffix);
+  const minor = dim || /ø/.test(suffix) || /^(m(?!aj)|min|-)/.test(suffix);
+  const third = /sus2/.test(suffix) ? 2 : /sus/.test(suffix) ? 5 : minor ? 3 : 4;
+  const fifth = half || dim ? 6 : /aug|\+|♯5/.test(suffix) ? 8 : 7;
+  const tones = [0, third, fifth];
+  if (dim && /7/.test(suffix)) tones.push(9);
+  else if (major7) tones.push(11);
+  else if (/6/.test(suffix)) tones.push(9);
+  else if (/ø|7|9|11|13/.test(suffix.replace(/(♭|♯|add)(5|9|11|13)/g, ''))) tones.push(10);
+  return tones;
+}
+
 /** The beats of the score as windows in score seconds. */
-function beats(score: ScoreLike): { start: number; end: number }[] {
-  const out: { start: number; end: number }[] = [];
+function beats(score: ScoreLike): { start: number; end: number; bar: number }[] {
+  const out: { start: number; end: number; bar: number }[] = [];
   const perBar = Math.max(1, Math.min(12, score.meter?.numerator ?? 4));
   const bars = score.bars ?? [];
   if (bars.length) {
@@ -102,25 +135,30 @@ function beats(score: ScoreLike): { start: number; end: number }[] {
       const length = (end - bar.time) / perBar;
       if (length <= 0) return;
       for (let beat = 0; beat < perBar; beat++)
-        out.push({ start: bar.time + beat * length, end: bar.time + (beat + 1) * length });
+        out.push({ start: bar.time + beat * length, end: bar.time + (beat + 1) * length, bar: index });
     });
     return out;
   }
   const length = 60 / (score.bpm > 0 ? score.bpm : 120);
   for (let start = 0; start < score.duration && out.length < 20000; start += length)
-    out.push({ start, end: start + length });
+    out.push({ start, end: start + length, bar: Math.floor(out.length / perBar) });
   return out;
 }
 
 const same = (a: Omit<ChordEvent, 'time'> | null, b: Omit<ChordEvent, 'time'> | null) =>
-  !!a && !!b && a.root === b.root && a.suffix === b.suffix && a.bass === b.bass;
+  !!a &&
+  !!b &&
+  a.root === b.root &&
+  a.suffix === b.suffix &&
+  a.bass === b.bass &&
+  !a.rootOnly === !b.rootOnly;
 
 /**
  * The chords of a score: the names written in it (Guitar Pro) when it has some, otherwise worked
  * out beat by beat from all pitched tracks. Single beats between two equal chords (passing notes)
  * are dropped, and a beat without a clear chord keeps the one before.
  */
-export function chordsOfScore(score: ScoreLike): ChordEvent[] {
+export function chordsOfScore(score: ScoreLike, options: ChordOptions = {}): ChordEvent[] {
   const written = (score.chords ?? [])
     .map((chord) => {
       const parsed = parseChordName(chord.name);
@@ -131,10 +169,14 @@ export function chordsOfScore(score: ScoreLike): ChordEvent[] {
   if (written.length) return merge(written);
 
   const drums = new Set(score.tracks.filter((track) => track.percussion).map((track) => track.id));
-  const notes = score.notes.filter((note) => !drums.has(note.track)).sort((a, b) => a.time - b.time);
+  const notes = score.notes
+    .filter((note) => !drums.has(note.track) && note.track !== options.without)
+    .sort((a, b) => a.time - b.time);
   const found: (ChordEvent | null)[] = [];
+  const windows = beats(score);
+  const lows: (number | null)[] = [];
   let first = 0;
-  for (const beat of beats(score)) {
+  for (const beat of windows) {
     while (first < notes.length && notes[first].time + notes[first].duration <= beat.start - 30) first++;
     const weights = new Array<number>(12).fill(0);
     let lowest: number | null = null;
@@ -147,11 +189,37 @@ export function chordsOfScore(score: ScoreLike): ChordEvent[] {
     }
     const chord = identifyChord(weights, lowest === null ? null : lowest % 12);
     found.push(chord && { time: beat.start, ...chord });
+    lows.push(lowest);
   }
   // A beat between two equal chords is a passing chord.
   for (let i = 1; i + 1 < found.length; i++)
     if (found[i] && same(found[i - 1], found[i + 1]) && !same(found[i], found[i - 1])) found[i] = null;
+  if (options.bassRoots) bassRoots(windows, found, lows);
   return merge(found.filter((chord): chord is ChordEvent => !!chord));
+}
+
+/**
+ * Fills bars without any chord with the first bass note as the root, unless the chord before has
+ * that root anyway. By the bar, not by the beat, so that a walking bass is not a row of chords.
+ */
+function bassRoots(
+  windows: { start: number; bar: number }[],
+  found: (ChordEvent | null)[],
+  lows: (number | null)[],
+) {
+  let before: ChordEvent | null = null;
+  for (let i = 0; i < windows.length;) {
+    let next = i;
+    while (next < windows.length && windows[next].bar === windows[i].bar) next++;
+    const beatsOfBar = found.slice(i, next);
+    if (!beatsOfBar.some(Boolean)) {
+      const first = lows.slice(i, next).find((low) => low !== null);
+      if (first !== undefined && first !== null && before?.root !== mod12(first))
+        found[i] = { time: windows[i].start, root: mod12(first), suffix: '', rootOnly: true };
+    }
+    before = beatsOfBar.reduce<ChordEvent | null>((last, chord) => chord ?? last, found[i] ?? before);
+    i = next;
+  }
 }
 
 function merge(chords: ChordEvent[]): ChordEvent[] {
