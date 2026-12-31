@@ -2724,4 +2724,9 @@ export const de: Record<string, string> = {
   'Show the string': 'Saite zeigen',
   'As a hint': 'Als Tipp',
   Always: 'Immer',
+  'Tuning of the guitar': 'Stimmung der Gitarre',
+  'E standard': 'E-Standard',
+  'As in the notes': 'Wie in den Noten',
+  'This song is written for a guitar tuned differently. With E standard, the whole game sounds so that your guitar fits as it is; the frets stay the same.':
+    'Dieser Song ist für eine anders gestimmte Gitarre notiert. Mit E-Standard klingt das ganze Spiel so, dass deine normal gestimmte Gitarre passt. Die Bünde bleiben gleich.',
 };

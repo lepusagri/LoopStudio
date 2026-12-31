@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pluckedString, type EarSound } from './earAudio';
-import { delayOf, EarGameState, MEASURE_CLICKS, type EarOptions, type EarSolo } from './earGameState';
+import {
+  delayOf,
+  EarGameState,
+  fromStandard,
+  MEASURE_CLICKS,
+  shifted,
+  type EarOptions,
+  type EarSolo,
+} from './earGameState';
 import { tuning } from './music';
 import { DEFAULT_RULES, scoreGrid, type EarNote } from './soloEar';
 
@@ -174,6 +182,23 @@ describe('finding the notes', () => {
     game.listen();
     hear(64);
     expect(game.found).toBe(1);
+  });
+});
+
+describe('another tuning', () => {
+  it('is known when the guitar is tuned down as a whole', () => {
+    const down = tuning.map((note) => note - 1);
+    expect(fromStandard(tuning)).toBe(0);
+    expect(fromStandard(down)).toBe(1);
+    // Drop C sharp becomes drop D, but DADGAD is a tuning of its own.
+    expect(fromStandard([...down.slice(0, -1), 37])).toBe(1);
+    expect(fromStandard([62, 57, 55, 50, 45, 38])).toBe(0);
+  });
+  it('moves all that sounds, but no fret', () => {
+    const down = shifted(solo, -1);
+    expect(shifted(down, 1)).toEqual(solo);
+    expect(down.key).toEqual({ root: 8, minor: true });
+    expect(down.notes[0]).toEqual({ ...notes[0], midi: notes[0].midi - 1 });
   });
 });
 

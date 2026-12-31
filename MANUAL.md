@@ -590,6 +590,9 @@ Das Regler-Symbol öffnet die Einstellungen:
   Griffbrett tippen oder Leertaste). Mit *Gitarre* hört LoopStudio am Gitarreneingang mit, im Takt
   zählen dann Ton und Zeitpunkt. Das geht in der installierten App, nicht im Browser. Mit einem
   Mikrofon brauchst du Kopfhörer.
+- **Stimmung der Gitarre:** erscheint, wenn der Song tiefer oder höher gestimmt notiert ist. Mit
+  *E-Standard* klingt das ganze Spiel passend zur normal gestimmten Gitarre, die Bünde bleiben
+  gleich. *Wie in den Noten* nimmt die Stimmung der Datei.
 - **Länge der Stücke** und **Töne zur Auswahl** (wenige, die Pentatonik-Box, jeder Bund).
 - **Saite zeigen:** nur als Tipp oder immer.
 - **Tempo:** womit du anfängst, um wie viel es schneller oder langsamer wird, nach wie vielen

@@ -5,7 +5,11 @@ import { DEFAULT_RULES, normalizeRules } from './soloEar';
 import { isMelody } from './soloPosition';
 import { detectSolos, type SoloSection } from './soloSections';
 
-export type EarPrefs = EarOptions & { view: 'neck' | '3d' };
+export type EarPrefs = EarOptions & {
+  view: 'neck' | '3d';
+  /** A guitar in standard tuning, or tuned as the notes are written. */
+  tuning: 'standard' | 'written';
+};
 const KEY = 'loopstudio.earGame';
 export const EAR_DEFAULTS: EarPrefs = {
   length: 'medium',
@@ -13,6 +17,7 @@ export const EAR_DEFAULTS: EarPrefs = {
   answer: 'tap',
   strings: false,
   view: '3d',
+  tuning: 'standard',
   rules: DEFAULT_RULES,
   delay: { tap: 0, guitar: 20 },
 };
@@ -32,6 +37,7 @@ export function loadEarPrefs(): EarPrefs {
       level: one(raw.level, ['easy', 'medium', 'hard'], EAR_DEFAULTS.level),
       answer: one(raw.answer, ['tap', 'guitar'], EAR_DEFAULTS.answer),
       view: one(raw.view, ['neck', '3d'], EAR_DEFAULTS.view),
+      tuning: one(raw.tuning, ['standard', 'written'], EAR_DEFAULTS.tuning),
       strings: raw.strings === true,
       rules: normalizeRules(raw.rules),
       delay: { tap: delay('tap'), guitar: delay('guitar') },

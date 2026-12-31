@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, Ear, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
-import { bendSize, EarGameState, MEASURE_CLICKS, type EarSolo } from './earGameState';
+import { bendSize, fromStandard, shifted, EarGameState, MEASURE_CLICKS, type EarSolo } from './earGameState';
 import {
   earSource,
   loadEarPrefs,
@@ -155,9 +155,13 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Pr
   const { notes: fretted, status } = usePlacedNotes(doc, source?.track ?? -1);
   const placed = useTechniques(doc, source?.track ?? -1, fretted);
   const section = source?.sections.find((item) => item.id === chosen) ?? source?.sections[0];
+  const retuned = placed.length ? fromStandard(placed[0].position.tuning) : 0;
   const solo = useMemo(
-    () => (source && section && placed.length ? earSolo(doc, source.track, placed, section) : null),
-    [doc, source, placed, section],
+    () =>
+      source && section && placed.length
+        ? shifted(earSolo(doc, source.track, placed, section), prefs.tuning === 'standard' ? retuned : 0)
+        : null,
+    [doc, source, placed, section, prefs.tuning, retuned],
   );
   // Another solo: the game before it is over.
   const game = made?.solo === solo ? made : null;
@@ -385,6 +389,7 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Pr
           prefs={prefs}
           guitar={guitar}
           byHand={!!solo?.cuts}
+          retuned={retuned !== 0}
           change={change}
           onClose={() => setSettings(false)}
         />
@@ -1012,6 +1017,7 @@ function Settings({
   prefs,
   guitar,
   byHand,
+  retuned,
   change,
   onClose,
 }: {
@@ -1019,6 +1025,8 @@ function Settings({
   prefs: EarPrefs;
   guitar: boolean;
   byHand: boolean;
+  /** The notes are written for a guitar tuned down or up. */
+  retuned: boolean;
   change: (part: Partial<EarPrefs>) => void;
   onClose: () => void;
 }) {
@@ -1072,6 +1080,27 @@ function Settings({
                 )
               : t('In time only the moment counts: tap anywhere on the neck or press the space bar.')}
         </p>
+        {retuned && (
+          <>
+            {row(
+              t('Tuning of the guitar'),
+              <Choice
+                label={t('Tuning of the guitar')}
+                value={prefs.tuning}
+                options={[
+                  ['standard', t('E standard')],
+                  ['written', t('As in the notes')],
+                ]}
+                onChange={(tuning) => change({ tuning })}
+              />,
+            )}
+            <p>
+              {t(
+                'This song is written for a guitar tuned differently. With E standard, the whole game sounds so that your guitar fits as it is; the frets stay the same.',
+              )}
+            </p>
+          </>
+        )}
         {row(
           t('Length of the pieces'),
           <Choice

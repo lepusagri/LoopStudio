@@ -5,7 +5,7 @@
 import { chordTones, type ChordEvent } from './chords';
 import type { EarSound } from './earAudio';
 import { language, t } from './i18n';
-import { noteName } from './music';
+import { noteName, tuning } from './music';
 import type { HeardNote } from './noteListener';
 import {
   afterPass,
@@ -37,6 +37,41 @@ export type EarSolo = {
   /** Score times of the pieces' first notes where they were set by hand. */
   cuts?: number[];
 };
+/** Standard tunings by their number of strings, highest first: basses and guitars. */
+const STANDARD: Record<number, number[]> = {
+  4: [43, 38, 33, 28],
+  5: [43, 38, 33, 28, 23],
+  6: tuning,
+  7: [...tuning, 35],
+  8: [...tuning, 35, 30],
+};
+/**
+ * How far a guitar tuned down or up as a whole is from the standard tuning. A dropped lowest string
+ * may differ; an open tuning is a way of playing of its own and stays.
+ */
+export function fromStandard(open: number[]): number {
+  const standard = STANDARD[open.length];
+  if (!standard) return 0;
+  const shift = standard[0] - open[0];
+  const others = open.slice(0, -1).some((note, i) => standard[i] - note !== shift);
+  return others || Math.abs(shift) > 6 ? 0 : shift;
+}
+/** The same solo with the same frets, but sounding that many semitones higher. */
+export function shifted(solo: EarSolo, by: number): EarSolo {
+  if (!by) return solo;
+  const move = (note: number) => note + by;
+  return {
+    ...solo,
+    notes: solo.notes.map((note) => ({ ...note, midi: move(note.midi), along: note.along.map(move) })),
+    chords: solo.chords.map((chord) => ({
+      ...chord,
+      root: mod12(move(chord.root)),
+      ...(chord.bass === undefined ? {} : { bass: mod12(move(chord.bass)) }),
+    })),
+    strings: solo.strings.map(move),
+    key: solo.key && { ...solo.key, root: mod12(move(solo.key.root)) },
+  };
+}
 export type EarOptions = {
   length: PieceLength;
   level: Level;
