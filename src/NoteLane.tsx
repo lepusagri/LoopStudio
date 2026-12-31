@@ -3,7 +3,7 @@ import type { ScoreDocument } from './ScoreStudio';
 import { assignFingerings } from './fingering';
 import { parseGuitarPro } from './guitarPro';
 import type { Note } from './music';
-import { buildLane, createSmoothTime, type Lane } from './noteLane';
+import { buildLane, createSmoothTime, type Lane } from './laneData';
 import type { PlaybackClock } from './playbackClock';
 import { scoreBars } from './ScoreSongSync';
 import { sectionTimes, type SoloSection } from './soloSections';
@@ -98,7 +98,7 @@ export function NoteLane({ doc, track, solo, clock, toScore, lowOnTop, leftHande
     let cancelled = false;
     void (async () => {
       const [{ createLaneScene }] = await Promise.all([
-        import('./noteLaneScene'),
+        import('./laneScene'),
         document.fonts?.load("700 78px 'Space Grotesk'"),
       ]);
       if (cancelled) return;

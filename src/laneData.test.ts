@@ -2,7 +2,7 @@ import { exporter, importer, Settings } from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
 import { parseGuitarPro } from './guitarPro';
 import { tuning, type Note, type NoteTechnique } from './music';
-import { bendAt, buildLane, createSmoothTime, laneBarAt, stringColors } from './noteLane';
+import { bendAt, buildLane, createSmoothTime, laneBarAt, stringColors } from './laneData';
 
 const note = (time: number, string: number, fret: number, technique?: NoteTechnique): Note => ({
   midi: tuning[string] + fret,

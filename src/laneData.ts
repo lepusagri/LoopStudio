@@ -2,7 +2,7 @@ import { chordName, identifyChord } from './chords';
 import type { Note, NoteTechnique } from './music';
 import type { ScoreBar } from './scoreSync';
 
-/** The data behind the 3D note lane (NoteLane.tsx, noteLaneScene.ts), free of drawing code. */
+/** The data behind the 3D note lane (NoteLane.tsx, laneScene.ts), free of drawing code. */
 export type LaneNote = {
   time: number;
   duration: number;

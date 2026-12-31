@@ -21,7 +21,7 @@ import {
   type MeshBasicMaterialParameters,
   type Object3D,
 } from 'three';
-import { bendAt, laneBarAt, stringColors, type Lane, type LaneBar, type LaneNote } from './noteLane';
+import { bendAt, laneBarAt, stringColors, type Lane, type LaneBar, type LaneNote } from './laneData';
 
 /** Drawing of the note lane. Knows neither React nor the player: it draws a lane at a score time. */
 export type LaneLook = {
