@@ -61,7 +61,13 @@ function dispose(object: Object3D) {
 }
 
 export function createLaneScene(canvas: HTMLCanvasElement, lane: Lane, look: LaneLook) {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // Some graphics drivers refuse a smoothed picture or the strong card: then a plain one will do.
+  let renderer: WebGLRenderer;
+  try {
+    renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  } catch {
+    renderer = new WebGLRenderer({ canvas });
+  }
   renderer.localClippingEnabled = true;
   renderer.setClearColor('#0b1417');
   const scene = new Scene();

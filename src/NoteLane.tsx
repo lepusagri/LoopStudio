@@ -99,7 +99,8 @@ export function NoteLane({ doc, track, solo, clock, toScore, lowOnTop, leftHande
     void (async () => {
       const [{ createLaneScene }] = await Promise.all([
         import('./laneScene'),
-        document.fonts?.load("700 78px 'Space Grotesk'"),
+        // Without the font the numbers are drawn in the system's.
+        document.fonts?.load("700 78px 'Space Grotesk'").catch(() => []),
       ]);
       if (cancelled) return;
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -130,8 +131,10 @@ export function NoteLane({ doc, track, solo, clock, toScore, lowOnTop, leftHande
         sized.disconnect();
         scene.dispose();
       };
-    })().catch(() => {
-      if (!cancelled) setError(t('The 3D view could not start on this device.'));
+    })().catch((reason) => {
+      console.error('Note lane:', reason);
+      const why = reason instanceof Error ? reason.message : String(reason);
+      if (!cancelled) setError(`${t('The 3D view could not start on this device.')} (${why})`);
     });
     return () => {
       cancelled = true;
