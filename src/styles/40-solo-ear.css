@@ -1,0 +1,618 @@
+/* Learning a solo by ear, over the whole window (EarGame), and its pieces in the preparation. */
+.ear-view {
+  position: fixed;
+  inset: 0;
+  z-index: 205;
+  display: grid;
+  grid-template-rows: auto minmax(300px, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  background: #0f131a;
+  color: #eef1f6;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 15px;
+}
+.ear-view > * {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  min-width: 0;
+}
+.ear-view button {
+  font: inherit;
+  color: inherit;
+}
+.ear-view button:focus-visible,
+.ear-spot:focus-visible,
+.solo-cuts .gap:focus-visible {
+  outline: 2px solid #4cc9f0;
+  outline-offset: 2px;
+}
+.ear-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+}
+.ear-title {
+  flex: 1;
+  min-width: 0;
+}
+.ear-title h2 {
+  margin: 0;
+  font: 600 20px/1.15 var(--font-head);
+}
+.ear-title small {
+  color: #98a2b2;
+  font-size: 13px;
+}
+.ear-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #29313d;
+  border-radius: 10px;
+  background: #1c222b;
+}
+.ear-icon.on {
+  border-color: #f5a524;
+  color: #f5a524;
+}
+.ear-solos {
+  max-width: 34%;
+  height: 44px;
+}
+.ear-way {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  padding: 2px 14px 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ear-way button {
+  flex: 1 0 44px;
+  min-height: 44px;
+  padding: 0 2px;
+  border: 1px solid #29313d;
+  border-radius: 10px;
+  background: #12161d;
+  color: #c3cad5;
+  font: 600 15px/1.2 var(--font-head);
+  white-space: nowrap;
+}
+.ear-view .ear-way .done {
+  border-color: #4a3512;
+  background: #4a3512;
+  color: #ffd48a;
+}
+.ear-view .ear-way [aria-current='true'] {
+  border-color: #f5a524;
+  box-shadow: inset 0 0 0 1px #f5a524;
+  color: #eef1f6;
+}
+.ear-phase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 0 14px 12px;
+}
+.ear-choice {
+  flex: none;
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid #29313d;
+  border-radius: 11px;
+  background: #12161d;
+}
+.ear-choice button {
+  min-height: 40px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #c3cad5;
+}
+.ear-view .ear-choice [aria-pressed='true'] {
+  background: #1c222b;
+  box-shadow: inset 0 0 0 1px #465266;
+  color: #eef1f6;
+  font-weight: 600;
+}
+.ear-tempo {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.ear-tempo button {
+  min-width: 42px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 3px solid #343d4b;
+  background: none;
+  color: #c3cad5;
+  font: 600 15px/1 var(--font-head);
+}
+.ear-tempo .done {
+  border-color: #9a6a17;
+}
+.ear-view .ear-tempo [aria-current='true'] {
+  border-color: #f5a524;
+  color: #eef1f6;
+  font-size: 18px;
+}
+.ear-dots {
+  display: inline-flex;
+  gap: 5px;
+  margin-left: 6px;
+}
+.ear-dots i {
+  width: 13px;
+  height: 13px;
+  border: 2px solid #465266;
+  border-radius: 50%;
+}
+.ear-dots .on {
+  border-color: #f5a524;
+  background: #f5a524;
+}
+.ear-strip {
+  padding: 10px 14px 4px;
+  border-top: 1px solid #29313d;
+  background: #12161d;
+}
+.ear-strip svg,
+.ear-board svg {
+  display: block;
+  width: 100%;
+}
+.ear-run .ear-strip,
+.ear-run .ear-neck {
+  touch-action: manipulation;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ear-note rect {
+  fill: #1c222b;
+  stroke: #465266;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.ear-note text {
+  fill: #98a2b2;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.ear-note.next rect {
+  stroke: #f5a524;
+}
+.ear-note.next text {
+  fill: #f5a524;
+}
+.ear-note.known rect {
+  fill: #f5a524;
+  stroke: #f5a524;
+  stroke-dasharray: none;
+}
+.ear-note.known text,
+.ear-note.sounds text {
+  fill: #1b1203;
+}
+.ear-note.sounds rect,
+.ear-note.now rect {
+  stroke: #fff;
+  stroke-dasharray: none;
+}
+.ear-note.sounds rect {
+  fill: #eef1f6;
+}
+.ear-note.open rect {
+  fill: #5a4117;
+  stroke: #f5a524;
+}
+.ear-note.gone rect {
+  fill: #3a1f24;
+  stroke: #ff6b6b;
+}
+.ear-note.open text,
+.ear-note.gone text {
+  fill: #eef1f6;
+}
+.ear-hit {
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.ear-now {
+  stroke: #fff;
+  stroke-width: 2;
+}
+.ear-dim {
+  fill: #12161d;
+  opacity: 0.6;
+}
+.ear-count {
+  fill: #fff;
+  font: 700 60px var(--font-head);
+  text-anchor: middle;
+}
+.ear-say {
+  min-height: 50px;
+  margin: 0;
+  padding: 6px 16px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #12161d;
+  font: 600 18px/1.25 var(--font-head);
+  text-align: center;
+}
+.ear-say.good {
+  color: #f5a524;
+}
+.ear-say.bad,
+.ear-error {
+  color: #ff6b6b;
+}
+.ear-error {
+  margin: 0;
+  padding: 0 16px 8px;
+  text-align: center;
+}
+.ear-neck {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid #29313d;
+}
+.ear-neck-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ear-place {
+  color: #98a2b2;
+  font-size: 14px;
+}
+.ear-place b {
+  color: #eef1f6;
+}
+.ear-board {
+  margin-block: auto;
+}
+.ear-fret,
+.ear-string {
+  fill: #98a2b2;
+  font-size: 14px;
+}
+.ear-fret {
+  text-anchor: middle;
+}
+.ear-string {
+  fill: #c3cad5;
+}
+.ear-spot {
+  cursor: pointer;
+}
+.ear-dot {
+  fill: #0f131a;
+  stroke: #aab3c2;
+  stroke-width: 2;
+}
+.ear-spot:hover .ear-dot {
+  stroke: #fff;
+}
+.ear-spot.found .ear-dot {
+  fill: #f5a524;
+  stroke: #f5a524;
+}
+.ear-spot.wrong .ear-dot {
+  fill: #ff6b6b;
+  stroke: #ff6b6b;
+}
+.ear-spot text {
+  fill: #1b1203;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.ear-root {
+  fill: #f5a524;
+  pointer-events: none;
+}
+.ear-ring {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+}
+.ear-spot.show .ear-dot {
+  animation: ear-show 0.5s ease-in-out 4 alternate;
+}
+@keyframes ear-show {
+  to {
+    fill: #f5a524;
+    stroke: #f5a524;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ear-spot.show .ear-dot {
+    animation: none;
+    fill: #f5a524;
+  }
+}
+.ear-lane {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0b1417;
+}
+.ear-lane canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ear-pad {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  transform: translate(-50%, -50%);
+}
+.ear-view .ear-pad:active:not(:disabled) {
+  transform: translate(-50%, -50%);
+  background: #ffffff2b;
+}
+@media (hover: hover) {
+  .ear-pad:hover {
+    background: #ffffff1c;
+  }
+}
+.ear-wait {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 16px;
+  display: grid;
+  place-items: center;
+  color: #c3cad5;
+  text-align: center;
+}
+.ear-play {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 10px;
+  border-top: 2px solid #f5a524;
+  background: #0f131a;
+}
+.ear-play button {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid #29313d;
+  border-radius: 12px;
+  background: #1c222b;
+}
+.ear-play [aria-pressed='true'] {
+  border-color: #f5a524;
+  color: #f5a524;
+}
+.ear-view .ear-play .ear-go {
+  min-width: 128px;
+  min-height: 56px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 28px;
+  background: #f5a524;
+  color: #1b1203;
+  font-size: 17px;
+  font-weight: 700;
+}
+.ear-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  max-width: none;
+  display: flex;
+  justify-content: flex-end;
+  background: #0009;
+}
+.ear-settings {
+  width: min(420px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  padding: calc(10px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));
+  border-left: 1px solid #29313d;
+  background: #12161d;
+}
+.ear-settings header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ear-settings h3,
+.ear-settings h4 {
+  margin: 0;
+  font: 600 20px/1.2 var(--font-head);
+}
+.ear-settings h4 {
+  margin: 22px 0 2px;
+  font-size: 17px;
+}
+.ear-settings p {
+  margin: 6px 0 0;
+  color: #98a2b2;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ear-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 12px;
+}
+.ear-stepper {
+  display: flex;
+  align-items: center;
+  border: 1px solid #465266;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.ear-stepper button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: #1c222b;
+}
+.ear-stepper output {
+  min-width: 70px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ear-measure {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  border: 1px solid #465266;
+  border-radius: 12px;
+  background: #1c222b;
+}
+.ear-view .ear-measure.on {
+  min-height: 110px;
+  border-color: #f5a524;
+  color: #f5a524;
+  touch-action: manipulation;
+}
+/* A phone held sideways: the neck beside the notes. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .ear-view {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: 'side neck' 'play neck';
+  }
+  .ear-side {
+    grid-area: side;
+    overflow-y: auto;
+  }
+  .ear-neck {
+    grid-area: neck;
+    border-top: 0;
+    border-left: 1px solid #29313d;
+    overflow-y: auto;
+  }
+  .ear-play {
+    grid-area: play;
+    padding: 6px;
+  }
+  .ear-head {
+    padding-block: 4px;
+  }
+  .ear-way,
+  .ear-phase {
+    padding-bottom: 6px;
+  }
+  .ear-say {
+    min-height: 34px;
+    padding-block: 2px 6px;
+    font-size: 15px;
+  }
+  .ear-view .ear-play .ear-go {
+    min-height: 48px;
+  }
+}
+@media (max-width: 430px) {
+  .ear-phase {
+    gap: 8px 10px;
+    padding-inline: 10px;
+  }
+  .ear-choice button {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  .ear-tempo button {
+    min-width: 36px;
+  }
+  .ear-play {
+    gap: 8px;
+  }
+  .ear-play button {
+    padding: 0 11px;
+    font-size: 14px;
+  }
+}
+
+.solo-cuts {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 4px 16px 14px;
+  min-width: 0;
+}
+.solo-cuts-roll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #12161d;
+}
+.solo-cuts svg {
+  display: block;
+}
+.solo-cuts .piece {
+  fill: #232b37;
+}
+.solo-cuts .piece.odd {
+  fill: #1a2029;
+}
+.solo-cuts .number {
+  fill: #f5a524;
+  font: 700 16px var(--font-head);
+}
+.solo-cuts .why {
+  fill: #a4aebd;
+  font-size: 12px;
+  pointer-events: none;
+}
+.solo-cuts .bar {
+  stroke: #6b7688;
+}
+.solo-cuts .note {
+  fill: #f5a524;
+}
+.solo-cuts .gap {
+  cursor: pointer;
+}
+.solo-cuts .gap[aria-disabled='true'] {
+  cursor: default;
+}
+.solo-cuts .gap rect {
+  fill: transparent;
+}
+.solo-cuts .gap:hover rect {
+  fill: #ffffff22;
+}
+.solo-cuts .gap path {
+  fill: none;
+  stroke: #eef1f6;
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+}

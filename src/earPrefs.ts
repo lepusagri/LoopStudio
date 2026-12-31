@@ -1,0 +1,91 @@
+/** What this device remembers of learning solos by ear: how it is played, and how far one got. */
+import type { ScoreDocument } from './ScoreStudio';
+import type { EarOptions } from './earGame';
+import { DEFAULT_RULES, normalizeRules } from './soloEar';
+import { isMelody } from './soloPosition';
+import { detectSolos, type SoloSection } from './soloSections';
+
+export type EarPrefs = EarOptions & { view: 'neck' | '3d' };
+const KEY = 'loopstudio.earGame';
+export const EAR_DEFAULTS: EarPrefs = {
+  length: 'medium',
+  level: 'medium',
+  answer: 'tap',
+  view: '3d',
+  rules: DEFAULT_RULES,
+  delay: { tap: 0, guitar: 20 },
+};
+export const MOST_DELAY = 350;
+
+export function loadEarPrefs(): EarPrefs {
+  try {
+    const raw = (JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? {}) as Partial<EarPrefs>;
+    const one = <T extends string>(value: unknown, allowed: readonly T[], other: T): T =>
+      allowed.includes(value as T) ? (value as T) : other;
+    const delay = (way: 'tap' | 'guitar') => {
+      const value = raw.delay?.[way];
+      return typeof value === 'number' && Math.abs(value) <= MOST_DELAY ? value : EAR_DEFAULTS.delay[way];
+    };
+    return {
+      length: one(raw.length, ['short', 'medium', 'long'], EAR_DEFAULTS.length),
+      level: one(raw.level, ['easy', 'medium', 'hard'], EAR_DEFAULTS.level),
+      answer: one(raw.answer, ['tap', 'guitar'], EAR_DEFAULTS.answer),
+      view: one(raw.view, ['neck', '3d'], EAR_DEFAULTS.view),
+      rules: normalizeRules(raw.rules),
+      delay: { tap: delay('tap'), guitar: delay('guitar') },
+    };
+  } catch {
+    return EAR_DEFAULTS;
+  }
+}
+function store(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Without storage it lasts for this session only.
+  }
+}
+export const saveEarPrefs = (prefs: EarPrefs) => store(KEY, prefs);
+
+const PROGRESS = 'loopstudio.earProgress';
+/** Solos whose progress is kept. */
+const KEPT = 60;
+type Progress = { solo: string; pieces: string; learned: number[] }[];
+function loadProgress(): Progress {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(PROGRESS) ?? '[]');
+    return Array.isArray(raw)
+      ? (raw as Progress).filter((item) => item?.solo && Array.isArray(item.learned))
+      : [];
+  } catch {
+    return [];
+  }
+}
+/** The learned steps of a solo; `pieces` tells how it was split, else they mean something else. */
+export function loadLearned(solo: string, pieces: string): number[] {
+  const found = loadProgress().find((item) => item.solo === solo && item.pieces === pieces);
+  return found?.learned.filter((step) => Number.isInteger(step) && step >= 0) ?? [];
+}
+export function saveLearned(solo: string, pieces: string, learned: number[]) {
+  const others = loadProgress().filter((item) => item.solo !== solo || item.pieces !== pieces);
+  store(PROGRESS, [...(learned.length ? [{ solo, pieces, learned }] : []), ...others].slice(0, KEPT));
+}
+
+/**
+ * The solos to learn: the sections marked in the preparation, else the passages of the musician's
+ * own track if it plays single notes. Null when there is nothing to learn.
+ */
+export function earSource(
+  doc: ScoreDocument,
+  track: number,
+): { track: number; sections: SoloSection[] } | null {
+  const playable = (id: number) => doc.tracks.some((item) => item.id === id && !item.percussion);
+  if (doc.solo?.sections.length && playable(doc.solo.track))
+    return { track: doc.solo.track, sections: doc.solo.sections };
+  if (!playable(track) || !isMelody(doc.notes.filter((note) => note.track === track))) return null;
+  const sections = detectSolos(doc, track, { bridge: 1, minBars: 1 }).sections.map((run) => ({
+    ...run,
+    id: `bars-${run.from}-${run.to}`,
+  }));
+  return sections.length ? { track, sections } : null;
+}

@@ -131,6 +131,7 @@ pub struct Engine {
 struct TunerSetting {
     input: u16,
     mute: bool,
+    listen: super::tuner::Listen,
 }
 
 /// The monitored and recorded inputs' rings for a duplex callback.
@@ -243,6 +244,7 @@ impl Engine {
                 slot,
                 self.monitoring.contains(&setting.input),
                 setting.mute,
+                setting.listen,
                 move |reading| {
                     let _ = events.emit("native-tuner", reading);
                 },
@@ -1390,20 +1392,28 @@ pub async fn native_monitor(app: tauri::AppHandle, inputs: Vec<u16>) -> Result<(
 }
 
 /// Opens the tuner on `input` (device channel, 0 = input 1), muting the output or not; none:
-/// closes it. The input is heard only if it is monitored anyway.
+/// closes it. The input is heard only if it is monitored anyway. `notes`: listens for played notes
+/// and their strokes instead of the exact pitch.
 #[tauri::command]
 pub async fn native_tuner(
     app: tauri::AppHandle,
     input: Option<u16>,
     mute: bool,
+    notes: Option<bool>,
 ) -> Result<(), String> {
     let restart = {
         let state = app.state::<NativeEngineState>();
         let mut engine = state.0.lock().map_err(|e| e.to_string())?;
         let engine = engine.as_mut().ok_or("no engine")?;
-        let setting = input
-            .filter(|input| *input < 64)
-            .map(|input| TunerSetting { input, mute });
+        let setting = input.filter(|input| *input < 64).map(|input| TunerSetting {
+            input,
+            mute,
+            listen: if notes == Some(true) {
+                super::tuner::Listen::Notes
+            } else {
+                super::tuner::Listen::Tuning
+            },
+        });
         if let Some(setting) = setting {
             if engine.recorder.is_some() && !engine.fed.contains(&setting.input) {
                 return Err(crate::tr!(

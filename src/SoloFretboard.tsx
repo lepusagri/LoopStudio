@@ -41,7 +41,7 @@ const DEFAULTS: FretboardPrefs = {
   leftHanded: false,
 };
 
-function loadPrefs(): FretboardPrefs {
+export function loadFretboardPrefs(): FretboardPrefs {
   try {
     const raw = (JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? {}) as Partial<FretboardPrefs>;
     return {
@@ -58,7 +58,7 @@ function loadPrefs(): FretboardPrefs {
 const listeners = new Set<(prefs: FretboardPrefs) => void>();
 /** Shared by the practice view and the full-screen notes, which are open at the same time. */
 function useFretboardPrefs(): [FretboardPrefs, (change: Partial<FretboardPrefs>) => void] {
-  const [prefs, setPrefs] = useState(loadPrefs);
+  const [prefs, setPrefs] = useState(loadFretboardPrefs);
   useEffect(() => {
     listeners.add(setPrefs);
     return () => {
@@ -159,10 +159,10 @@ export function SoloFretboard(props: Props) {
   return <Board key={shown} {...props} track={shown} />;
 }
 
-type Placed = Note & { position: FretPosition };
+export type Placed = Note & { position: FretPosition };
 
 /** The track's notes with their places on the neck: stored ones, or a suggested fingering. */
-function usePlacedNotes(doc: ScoreDocument, track: number): { notes: Placed[]; status: string } {
+export function usePlacedNotes(doc: ScoreDocument, track: number): { notes: Placed[]; status: string } {
   const own = useMemo(() => doc.notes.filter((note) => note.track === track), [doc.notes, track]);
   const complete = !!doc.gp || own.every((note) => note.position);
   const [result, setResult] = useState<{ source: Note[]; notes: Note[]; error: string } | null>(null);

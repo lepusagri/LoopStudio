@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { NoteListener, type HeardNote } from './noteListener';
+import { frequencyOf } from './tuner';
+
+/** Readings 60 times a second: `midi` null is silence; `stroke` how long ago a string was struck. */
+function hear(parts: { midi: number | null; ms: number; stroke?: number }[]): HeardNote[] {
+  const listener = new NoteListener();
+  const heard: HeardNote[] = [];
+  let now = 0;
+  for (const { midi, ms, stroke } of parts)
+    for (let i = 0; i < Math.round(ms / 16); i++) {
+      now += 16;
+      const note = listener.feed(
+        {
+          hz: midi === null ? null : frequencyOf(midi),
+          clarity: 0.9,
+          levelDb: -20,
+          strokeMs: i === 0 && stroke !== undefined ? stroke : null,
+        },
+        now,
+      );
+      if (note) heard.push(note);
+    }
+  return heard;
+}
+
+describe('hearing notes from the guitar', () => {
+  it('gives each stroke one note, at the time it was struck', () => {
+    const heard = hear([
+      { midi: null, ms: 160 },
+      { midi: 64, ms: 320, stroke: 10 },
+      { midi: 64, ms: 320, stroke: 10 },
+      { midi: 67, ms: 320, stroke: 10 },
+    ]);
+    expect(heard.map((note) => [note.midi, note.legato])).toEqual([
+      [64, false],
+      [64, false],
+      [67, false],
+    ]);
+    expect(heard.map((note) => note.time)).toEqual([166, 486, 806]);
+  });
+
+  it('does not take the old note for the new one while both are in the frame', () => {
+    const heard = hear([
+      { midi: 60, ms: 200, stroke: 5 },
+      { midi: 60, ms: 48, stroke: 5 },
+      { midi: 65, ms: 200 },
+    ]);
+    expect(heard.map((note) => note.midi)).toEqual([60, 65]);
+  });
+
+  it('hears hammer-ons as legato, but no pitch on its way', () => {
+    const heard = hear([
+      { midi: 60, ms: 200, stroke: 5 },
+      { midi: 60.5, ms: 64 },
+      { midi: 62, ms: 200 },
+    ]);
+    expect(heard.map((note) => [note.midi, note.legato])).toEqual([
+      [60, false],
+      [62, true],
+    ]);
+  });
+
+  it('ignores strokes without a pitch', () => {
+    expect(
+      hear([
+        { midi: null, ms: 400, stroke: 5 },
+        { midi: null, ms: 200 },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('keeps up with fast runs', () => {
+    const run = [60, 62, 64, 65, 67].map((midi) => ({ midi, ms: 112, stroke: 8 }));
+    expect(hear(run).map((note) => note.midi)).toEqual([60, 62, 64, 65, 67]);
+  });
+});

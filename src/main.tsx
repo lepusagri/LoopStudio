@@ -131,6 +131,7 @@ import {
   type AudioSettings,
 } from './nativeAudio';
 import { NativeEngine } from './nativeEngine';
+import { EarGame } from './EarGame';
 import { useTakes } from './takes';
 import { TakeBar } from './TakeBar';
 import { TakeMixer } from './TakeMixer';
@@ -636,6 +637,9 @@ function App() {
   const [karaoke, setKaraoke] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
   const closeTuner = useCallback(() => setTunerOpen(false), []);
+  /** Learning a solo by ear: the track it was opened from. */
+  const [earGame, setEarGame] = useState<number | null>(null);
+  const closeEarGame = useCallback(() => setEarGame(null), []);
   const closeKaraoke = useCallback(() => setKaraoke(false), []);
   const [lyricsView, setLyricsView] = useState(false);
   const closeLyricsView = useCallback(() => setLyricsView(false), []);
@@ -2421,6 +2425,10 @@ function App() {
       autoSyncSource={scoreAutoSource}
       onSeparateSong={separateSong}
       wizardNext={wizardNext}
+      onEarGame={(own) => {
+        player.pause();
+        setEarGame(own);
+      }}
     />
   ) : (
     <section className="instrument-card score-empty">
@@ -3964,6 +3972,16 @@ function App() {
           settings={sound.settings}
           guitarInput={sound.inputs.guitar}
           onClose={closeTuner}
+        />
+      )}
+      {earGame !== null && scoreDocument && area === 'studio' && (
+        <EarGame
+          doc={scoreDocument}
+          track={earGame}
+          engine={nativeEngine}
+          guitar={tunerAvailable}
+          guitarInput={sound.inputs.guitar}
+          onClose={closeEarGame}
         />
       )}
       {unlockAsked && project && (

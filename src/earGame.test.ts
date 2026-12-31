@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pluckedString, type EarSound } from './earAudio';
+import { delayOf, EarGameState, MEASURE_CLICKS, type EarOptions, type EarSolo } from './earGame';
+import { tuning } from './music';
+import { DEFAULT_RULES, scoreGrid, type EarNote } from './soloEar';
+
+const grid = scoreGrid(
+  [0, 2, 4, 6].map((time, i) => ({ time, bar: i + 1 })),
+  { numerator: 4, denominator: 4 },
+  120,
+);
+/** Two pieces of four notes: quarters in bars 1 and 3. */
+const spots = [
+  [2, 7],
+  [1, 5],
+  [1, 8],
+  [0, 5],
+  [0, 8],
+  [0, 5],
+  [1, 8],
+  [2, 5],
+];
+const notes: EarNote[] = spots.map(([string, fret], i) => {
+  const time = (i < 4 ? i : i + 4) * 0.5;
+  return {
+    midi: tuning[string] + fret,
+    string,
+    fret,
+    time,
+    duration: 0.45,
+    at: grid.toUnits(time),
+    length: 1.8,
+    tied: false,
+    along: [],
+  };
+});
+const solo: EarSolo = {
+  notes,
+  grid,
+  chords: [{ time: 0, root: 9, suffix: 'm' }],
+  strings: tuning,
+  key: { root: 9, minor: true },
+  cuts: [0, 4],
+};
+const options: EarOptions = {
+  length: 'medium',
+  level: 'medium',
+  answer: 'tap',
+  rules: DEFAULT_RULES,
+  delay: { tap: 0, guitar: 0 },
+};
+function start(change: Partial<EarOptions> = {}, learned: number[] = []) {
+  const plucked: number[] = [];
+  const sound: EarSound = {
+    resume() {},
+    now: () => performance.now() / 1000,
+    latency: () => 0,
+    pluck: (midi) => plucked.push(midi),
+    chord() {},
+    click() {},
+    stop() {},
+    close() {},
+  };
+  const saved: number[][] = [];
+  const game = new EarGameState(
+    { ...solo },
+    { ...options, ...change },
+    sound,
+    () => {},
+    learned,
+    (steps) => saved.push(steps),
+  );
+  return { game, plucked, saved };
+}
+/** One pass from play() on: `strikes` are note numbers, late by `late` seconds as heard. */
+function playPass(game: EarGameState, strikes: number[], late = 0, midi?: (i: number) => number) {
+  const speed = game.tempo.tempo / 100,
+    lead = 250,
+    from = game.notes[0].time - 2;
+  const begin = performance.now();
+  for (const i of strikes) {
+    const at = begin + lead + ((game.notes[i].time - from) / speed + late) * 1000;
+    vi.advanceTimersByTime(at - performance.now());
+    if (midi) game.hear({ midi: midi(i), time: performance.now(), legato: false });
+    else game.strike();
+  }
+  while (game.pass) vi.advanceTimersByTime(20);
+}
+const all = [0, 1, 2, 3];
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
+afterEach(() => vi.useRealTimers());
+
+describe('finding the notes', () => {
+  it('says higher or lower and goes on to playing in time', () => {
+    const { game } = start();
+    expect(game.title(game.step)).toBe('Piece 1');
+    game.pick({ string: 1, fret: 5 });
+    expect(game.message).toEqual({ text: 'The note is lower.', tone: 'bad' });
+    game.pick({ string: 4, fret: 6 });
+    expect(game.message.text).toBe('The note is higher.');
+    game.pick({ string: 2, fret: 7 });
+    expect([game.found, game.message.text]).toEqual([1, 'Right']);
+    // The same pitch on another string is right as well.
+    game.pick({ string: 2, fret: 9 });
+    game.pick({ string: 0, fret: 3 });
+    game.pick({ string: 0, fret: 5 });
+    expect([game.phase, game.found]).toEqual(['time', 4]);
+    vi.advanceTimersByTime(900);
+    expect(game.playing).toBe(true);
+    vi.advanceTimersByTime(10_000);
+    expect(game.playing).toBe(false);
+  });
+  it('gives the first note away when easy', () => {
+    expect(start({ level: 'easy' }).game.found).toBe(1);
+  });
+  it('takes the notes of the guitar, but neither its own sound nor slides on the way', () => {
+    const { game, plucked } = start({ answer: 'guitar' });
+    const hear = (midi: number, legato = false) => game.hear({ midi, time: performance.now(), legato });
+    vi.advanceTimersByTime(1000);
+    hear(50);
+    expect(game.message.text).toBe('Right note, but wanted an octave higher.');
+    hear(61, true);
+    expect(game.message.text).toBe('Right note, but wanted an octave higher.');
+    hear(62);
+    expect(game.found).toBe(1);
+    expect(plucked).toEqual([]);
+    game.listen();
+    hear(64);
+    expect(game.found).toBe(1);
+  });
+});
+
+describe('playing in time', () => {
+  it('gets faster after clean passes until the piece is learned, then goes on', () => {
+    const { game, saved } = start();
+    game.play();
+    const tempos: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      tempos.push(game.tempo.tempo);
+      playPass(game, all, 0.03);
+      if (game.phase === 'learned') break;
+      vi.advanceTimersByTime(700);
+      expect(game.pass).not.toBeNull();
+    }
+    expect(tempos).toEqual([60, 60, 70, 70, 80, 80]);
+    expect(game.message.text).toBe('This piece is learned!');
+    expect(saved).toEqual([[0]]);
+    game.goOn();
+    expect([game.index, game.phase]).toEqual([1, 'find']);
+  });
+  it('counts missed notes and strokes too many, and gets slower', () => {
+    const { game } = start();
+    game.inTime();
+    game.play();
+    playPass(game, [0, 2, 3], 0.09);
+    expect(game.message.text).toBe('1 of 4 notes missed, rather late');
+    vi.advanceTimersByTime(700);
+    playPass(game, [0, 0, 1, 2, 3]);
+    expect(game.message.text).toBe('A little slower, now 50 %');
+    expect(game.tempo.tempo).toBe(50);
+  });
+  it('waits when nobody plays', () => {
+    const { game } = start();
+    game.play();
+    playPass(game, []);
+    vi.advanceTimersByTime(5000);
+    expect([game.playing, game.tempo.failed]).toEqual([false, 0]);
+    expect(game.message.text).toMatch(/^Nothing heard/);
+  });
+  it('checks the pitch of the guitar in any octave and its own delay', () => {
+    const { game } = start({ answer: 'guitar', delay: { tap: 0, guitar: 120 } });
+    game.play();
+    playPass(game, all, 0.12, (i) => game.notes[i].midi - 12);
+    expect(game.message.text).toBe('Clean! Once more.');
+    vi.advanceTimersByTime(700);
+    playPass(game, all, 0.12, (i) => game.notes[i].midi + (i === 2 ? 1 : 0));
+    expect(game.message.text).toBe('1 of 4 notes missed');
+  });
+  it('plays joined pieces without searching, the whole solo up to 100 %', () => {
+    const { game } = start({}, [0, 1]);
+    expect([game.phase, game.whole, game.tempo.tempo, game.goal]).toEqual(['time', true, 70, 100]);
+    expect(game.notes).toHaveLength(8);
+    expect([game.pieceOf(3), game.pieceOf(4)]).toEqual([0, 1]);
+    game.skip();
+    expect(game.next()).toBe(-1);
+    game.goOn();
+    expect([game.index, game.learned.size]).toEqual([0, 0]);
+  });
+  it('follows rules changed on the way', () => {
+    const { game } = start();
+    game.play();
+    game.setOptions({ ...options, rules: { start: 75, step: 5, passes: 1, goal: 80 } });
+    expect([game.pass, game.tempo.tempo]).toEqual([null, 75]);
+    game.play();
+    playPass(game, all);
+    expect(game.tempo.tempo).toBe(80);
+    vi.advanceTimersByTime(700);
+    playPass(game, all);
+    expect(game.phase).toBe('learned');
+  });
+});
+
+it('measures the delay from strokes on the clicks', () => {
+  const { game } = start();
+  let found: number | null = 0;
+  game.measure((delay) => (found = delay));
+  vi.advanceTimersByTime(400 + 110);
+  for (let i = 0; i < MEASURE_CLICKS; i++) {
+    game.strike();
+    vi.advanceTimersByTime(600);
+  }
+  vi.advanceTimersByTime(1000);
+  expect(found).toBeCloseTo(110, -1);
+  expect(delayOf([1.2, 1.8])).toBeNull();
+});
+
+it('plucks a string in tune', () => {
+  const rate = 48000;
+  let seed = 1;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const midi of [40, 64, 84]) {
+    const samples = pluckedString(midi, rate, random);
+    const hz = 440 * 2 ** ((midi - 69) / 12);
+    // The best shift over ten periods tells the pitch to a few cents.
+    const around = (10 * rate) / hz;
+    let best = 0,
+      most = -Infinity;
+    for (let shift = Math.round(around * 0.97); shift <= around * 1.03; shift++) {
+      let sum = 0;
+      for (let i = 4000; i < 12000; i++) sum += samples[i] * samples[i + shift];
+      if (sum > most) [most, best] = [sum, shift];
+    }
+    expect(Math.abs(1200 * Math.log2(around / best))).toBeLessThan(8);
+  }
+});

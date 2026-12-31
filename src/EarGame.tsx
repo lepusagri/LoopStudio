@@ -1,0 +1,1132 @@
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, Ear, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { createEarSound } from './earAudio';
+import { EarGameState, MEASURE_CLICKS, type EarSolo } from './earGame';
+import {
+  earSource,
+  loadEarPrefs,
+  loadLearned,
+  MOST_DELAY,
+  saveEarPrefs,
+  saveLearned,
+  type EarPrefs,
+} from './earPrefs';
+import type { EarScene } from './earScene';
+import { loadInstrumentSettings } from './InstrumentView';
+import { useKeepAwake } from './keepAwake';
+import { noteName } from './music';
+import type { NativeEngine } from './nativeEngine';
+import { NoteListener } from './noteListener';
+import type { ScoreDocument } from './ScoreStudio';
+import { scoreBars } from './ScoreSongSync';
+import {
+  backingChords,
+  estimatedKey,
+  loadFretboardPrefs,
+  usePlacedNotes,
+  type Placed,
+} from './SoloFretboard';
+import { earNotes, scoreGrid, splitSolo, SLOWEST, tempoLadder } from './soloEar';
+import type { Spot } from './soloPosition';
+import { sectionName, sectionTimes, type SoloSection } from './soloSections';
+import { loadTunerPrefs, onTunerReading, setNativeTuner } from './tuner';
+import { t } from './i18n';
+
+const AMBER = '#f5a524';
+const keyOf = (spot: Spot) => `${spot.string}-${spot.fret}`;
+const spotAt = (key: string): Spot => {
+  const [string, fret] = key.split('-').map(Number);
+  return { string, fret };
+};
+
+/** Opens the game from the practice view; hidden where there is no solo to learn. */
+export function EarGameChip({
+  doc,
+  track,
+  onOpen,
+}: {
+  doc: ScoreDocument;
+  track: number;
+  onOpen: () => void;
+}) {
+  const source = useMemo(() => earSource(doc, track), [doc, track]);
+  if (!source) return null;
+  return (
+    <button
+      type="button"
+      className="solo-chip"
+      title={t('Learn the solo by ear, piece by piece')}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpen();
+      }}
+    >
+      <Ear size={16} aria-hidden="true" />
+      <span>{t('By ear')}</span>
+    </button>
+  );
+}
+
+/** A solo section as the game needs it. */
+export function earSolo(doc: ScoreDocument, track: number, placed: Placed[], section: SoloSection): EarSolo {
+  const strings = placed[0].position.tuning.map((open) => open + placed[0].position.capo);
+  const grid = scoreGrid(scoreBars(doc), doc.meter, doc.bpm);
+  const { start, end } = sectionTimes(doc, section);
+  const notes = earNotes(placed, grid, start, end).map((note) => {
+    // What is asked is the note at the shown place, also where a file writes it transposed.
+    const midi = strings[note.string] + note.fret;
+    return { ...note, midi, along: note.along.map((other) => other + midi - note.midi) };
+  });
+  const chords = backingChords(doc, track);
+  return {
+    notes,
+    grid,
+    chords,
+    strings,
+    key: doc.solo?.key ?? estimatedKey(doc, chords),
+    ...(section.cuts?.length ? { cuts: section.cuts } : {}),
+  };
+}
+
+type Props = {
+  doc: ScoreDocument;
+  track: number;
+  /** The native engine, which hears the guitar; without it notes are tapped. */
+  engine: NativeEngine | null;
+  /** The guitar can be heard on this device at all. */
+  guitar: boolean;
+  guitarInput: number | null;
+  onClose: () => void;
+};
+
+/** Over the whole window: learning a solo by ear, piece by piece. */
+export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Props) {
+  const source = useMemo(() => earSource(doc, track), [doc, track]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [prefs, setPrefs] = useState<EarPrefs>(() => {
+    const saved = loadEarPrefs();
+    return guitar ? saved : { ...saved, answer: 'tap' };
+  });
+  const [made, setGame] = useState<EarGameState | null>(null);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const [settings, setSettings] = useState(false);
+  const [guitarError, setGuitarError] = useState('');
+  const { notes: placed, status } = usePlacedNotes(doc, source?.track ?? -1);
+  const section = source?.sections.find((item) => item.id === chosen) ?? source?.sections[0];
+  const solo = useMemo(
+    () => (source && section && placed.length ? earSolo(doc, source.track, placed, section) : null),
+    [doc, source, placed, section],
+  );
+  // Another solo: the game before it is over.
+  const game = made?.solo === solo ? made : null;
+  const current = useRef({ prefs, game, onClose, settings });
+  useEffect(() => {
+    current.current = { prefs, game, onClose, settings };
+  });
+  useKeepAwake(true);
+
+  const docId = doc.id,
+    sectionId = section?.id;
+  useEffect(() => {
+    if (!solo?.notes.length) return;
+    const soloId = `${docId}|${sectionId}`;
+    // Which notes the pieces start with: split another way, the steps are others.
+    const pieces = () =>
+      [
+        ...(next?.cuts ?? splitSolo(solo.notes, current.current.prefs.length, solo.grid)),
+        solo.notes.length,
+      ].join('.');
+    let next: EarGameState | null = null;
+    const first = solo.cuts ? null : pieces();
+    next = new EarGameState(
+      solo,
+      current.current.prefs,
+      createEarSound(),
+      redraw,
+      first ? loadLearned(soloId, first) : [],
+      (learned) => saveLearned(soloId, pieces(), learned),
+    );
+    if (!first) next.resumeFrom(loadLearned(soloId, pieces()));
+    setGame(next);
+    return () => next?.dispose();
+  }, [solo, docId, sectionId]);
+
+  const change = useCallback((part: Partial<EarPrefs>) => {
+    const next = { ...current.current.prefs, ...part };
+    saveEarPrefs(next);
+    setPrefs(next);
+    current.current.prefs = next;
+    current.current.game?.setOptions(next);
+  }, []);
+
+  // The keys belong to the game; the player behind it must not hear them.
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      event.stopPropagation();
+      const { game, onClose, settings } = current.current;
+      const target = event.target instanceof Element ? event.target : null;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (settings) setSettings(false);
+        else onClose();
+      } else if (event.key === ' ' && (game?.pass || game?.measuring)) {
+        // Playing along with the space bar.
+        event.preventDefault();
+        if (!event.repeat && current.current.prefs.answer === 'tap') game.strike();
+      } else if (event.key === ' ' || event.key === 'Enter') {
+        const spot = target?.closest<SVGGElement>('g[data-spot]')?.dataset.spot;
+        if (spot) {
+          event.preventDefault();
+          game?.pick(spotAt(spot));
+        } else if (event.key === ' ' && !target?.closest('button, select, input')) {
+          event.preventDefault();
+          if (!event.repeat && game) goOn(game);
+        }
+      }
+    };
+    // A space let go would press the button that has the focus.
+    const release = (event: KeyboardEvent) => {
+      const { game } = current.current;
+      if (event.key === ' ' && (game?.pass || game?.measuring)) event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('keydown', press, true);
+    window.addEventListener('keyup', release, true);
+    return () => {
+      window.removeEventListener('keydown', press, true);
+      window.removeEventListener('keyup', release, true);
+    };
+  }, []);
+
+  // The guitar: the engine listens to its input before the effect chain, as for the tuner.
+  const listening = prefs.answer === 'guitar' && !!engine;
+  useEffect(() => {
+    if (!listening) return;
+    let live = true;
+    let end: (() => void) | null = null;
+    const listener = new NoteListener(loadTunerPrefs().reference);
+    const input = loadTunerPrefs().input ?? guitarInput ?? 0;
+    setNativeTuner(input, false, true).then(
+      () => live && setGuitarError(''),
+      (error: unknown) => live && setGuitarError(String(error)),
+    );
+    onTunerReading((reading) => {
+      const note = listener.feed(reading, performance.now());
+      if (note) current.current.game?.hear(note);
+    })
+      .then((stop) => {
+        if (live) end = stop;
+        else stop();
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+      end?.();
+      setNativeTuner(null, false).catch(() => {});
+    };
+  }, [listening, guitarInput]);
+
+  const hint =
+    status ||
+    (!source || !placed.length || (solo && !solo.notes.length)
+      ? t('There are no notes with a place on the fretboard here.')
+      : '');
+  const next = game ? game.next() : -1;
+  return (
+    <div
+      className={`ear-view${game?.pass ? ' ear-run' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('Solo by ear')}
+    >
+      <div className="ear-side">
+        <header className="ear-head">
+          <button type="button" className="ear-icon" aria-label={t('Back')} onClick={onClose}>
+            <ChevronLeft size={22} aria-hidden="true" />
+          </button>
+          <div className="ear-title">
+            <h2>{t('Solo by ear')}</h2>
+            <small>
+              {game &&
+                game.title(game.step) +
+                  (game.single ? ` ${t('of {n}', { n: game.pieces })}` : '') +
+                  (next < 0 || next === game.index
+                    ? ''
+                    : ` · ${t('then: {step}', { step: game.title(game.steps[next]) })}`)}
+            </small>
+          </div>
+          {source && source.sections.length > 1 && (
+            <select
+              className="ear-solos"
+              aria-label={t('Solo')}
+              value={section?.id}
+              onChange={(event) => setChosen(event.target.value)}
+            >
+              {source.sections.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {doc.solo?.sections.includes(item)
+                    ? sectionName(doc.solo, item)
+                    : t('Bars {from}–{to}', { from: item.from, to: item.to })}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            className={`ear-icon${settings ? ' on' : ''}`}
+            aria-expanded={settings}
+            aria-label={t('Settings')}
+            title={t('Settings')}
+            onClick={() => {
+              game?.stop();
+              setSettings(!settings);
+            }}
+          >
+            <SlidersHorizontal size={20} aria-hidden="true" />
+          </button>
+        </header>
+        {game && (
+          <>
+            <Way game={game} />
+            <div className="ear-phase">
+              <Choice
+                label={t('Step')}
+                value={game.phase === 'find' ? 'find' : 'time'}
+                options={[...(game.single ? ([['find', t('Find')]] as const) : []), ['time', t('In time')]]}
+                onChange={(value) => (value === 'find' ? game.find() : game.inTime())}
+              />
+              {game.phase !== 'find' && <Tempos game={game} />}
+            </div>
+            <Strip game={game} />
+          </>
+        )}
+        <p className={`ear-say ${game?.message.tone ?? ''}`} role="status">
+          {hint ||
+            (listening || prefs.answer === 'tap'
+              ? game?.message.text
+              : t('The audio engine is not running, so the guitar cannot be heard.'))}
+        </p>
+        {guitarError && <p className="ear-error">{guitarError}</p>}
+      </div>
+      <div
+        className="ear-neck"
+        onPointerDown={(event) => {
+          if (!game?.pass || prefs.answer !== 'tap') return;
+          if (event.target instanceof Element && event.target.closest('.ear-choice')) return;
+          event.preventDefault();
+          game.strike();
+        }}
+      >
+        {game && (
+          <>
+            <div className="ear-neck-head">
+              <Place game={game} />
+              <Choice
+                label={t('View')}
+                value={prefs.view}
+                options={[
+                  ['neck', t('Fretboard')],
+                  ['3d', '3D'],
+                ]}
+                onChange={(view) => change({ view })}
+              />
+            </div>
+            {prefs.view === '3d' ? <Lane key={docId + sectionId} game={game} /> : <Neck game={game} />}
+          </>
+        )}
+      </div>
+      {game && <Buttons game={game} />}
+      {settings && game && (
+        <Settings
+          game={game}
+          prefs={prefs}
+          guitar={guitar}
+          byHand={!!solo?.cuts}
+          change={change}
+          onClose={() => setSettings(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** What the large button does. */
+function goOn(game: EarGameState) {
+  if (game.playing) game.stop();
+  else if (game.phase === 'learned') game.goOn();
+  else if (game.phase === 'time') game.play();
+  else game.listen();
+}
+
+function Buttons({ game }: { game: EarGameState }) {
+  const { phase, playing } = game;
+  const go = playing
+    ? t('Stop')
+    : phase === 'learned'
+      ? game.next() < 0
+        ? t('From the start')
+        : t('Go on')
+      : phase === 'time'
+        ? t('Play along')
+        : t('Listen');
+  return (
+    <div className="ear-play">
+      {phase === 'find' ? (
+        <button type="button" aria-pressed={game.slow} onClick={() => game.setSlow(!game.slow)}>
+          {t('Slowly')}
+        </button>
+      ) : (
+        <button type="button" disabled={playing} onClick={() => game.listen()}>
+          {t('Listen')}
+        </button>
+      )}
+      <button
+        type="button"
+        className="ear-go"
+        onClick={(event) => {
+          // The space bar plays along; it must not press this button again.
+          event.currentTarget.blur();
+          goOn(game);
+        }}
+      >
+        {go}
+      </button>
+      {phase === 'find' ? (
+        <button type="button" disabled={game.shown} onClick={() => game.showNote()}>
+          {t('Show note')}
+        </button>
+      ) : phase === 'learned' ? (
+        <button type="button" disabled={playing} onClick={() => game.play()}>
+          {t('Once more')}
+        </button>
+      ) : (
+        <button type="button" disabled={playing} onClick={() => game.skip()}>
+          {t('Skip')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="ear-choice" role="group" aria-label={label}>
+      {options.map(([id, text]) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={value === id}
+          disabled={disabled}
+          onClick={() => value !== id && onChange(id)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The pieces in a row; learned neighbours have become one. */
+function Way({ game }: { game: EarGameState }) {
+  const row = useRef<HTMLDivElement>(null);
+  const { steps, learned, step } = game;
+  const blocks: { index: number; done: boolean }[] = [];
+  for (let piece = 0; piece < game.pieces;) {
+    let index = -1;
+    steps.forEach(({ from, to }, i) => {
+      if (!learned.has(i) || from > piece || to <= piece) return;
+      if (index < 0 || to - from > steps[index].to - steps[index].from) index = i;
+    });
+    const done = index >= 0;
+    if (!done) index = steps.findIndex(({ from, to }) => from === piece && to === piece + 1);
+    blocks.push({ index, done });
+    piece = steps[index].to;
+  }
+  useEffect(() => {
+    const here = row.current?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (row.current && here)
+      row.current.scrollTo?.({ left: here.offsetLeft - row.current.clientWidth / 3, behavior: 'smooth' });
+  }, [game.index]);
+  return (
+    <div className="ear-way" ref={row}>
+      {blocks.map(({ index, done }) => {
+        const { from, to } = steps[index];
+        return (
+          <button
+            key={from}
+            type="button"
+            className={done ? 'done' : ''}
+            style={{ flexGrow: to - from }}
+            aria-current={from < step.to && to > step.from}
+            aria-label={
+              done ? t('{step}, learned', { step: game.title(steps[index]) }) : game.title(steps[index])
+            }
+            onClick={() => game.start(index)}
+          >
+            {to - from > 1 ? `${from + 1}–${to}` : to}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Tempos({ game }: { game: EarGameState }) {
+  const { tempo, clean } = game.tempo,
+    learned = game.phase === 'learned';
+  const all = tempoLadder(game.options.rules, game.goal, tempo);
+  // Small steps make a long ladder: what lies around the current tempo.
+  const at = all.indexOf(tempo),
+    from = Math.max(0, Math.min(at - 2, all.length - 5));
+  return (
+    <div className="ear-tempo">
+      {all.slice(from, from + 5).map((value) => (
+        <button
+          key={value}
+          type="button"
+          className={value < tempo || learned ? 'done' : ''}
+          aria-current={value === tempo}
+          aria-label={t('Tempo {n} %', { n: value })}
+          onClick={() => game.setTempo(value)}
+        >
+          {value}
+          {value === tempo && ' %'}
+        </button>
+      ))}
+      <span
+        className="ear-dots"
+        role="img"
+        aria-label={t('{n} of {count} clean passes', { n: clean, count: game.options.rules.passes })}
+      >
+        {Array.from({ length: game.options.rules.passes }, (_, i) => (
+          <i key={i} className={i < clean || learned ? 'on' : ''} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function useWidth<T extends Element>() {
+  const box = useRef<T>(null);
+  const [width, setWidth] = useState(600);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setWidth(Math.max(200, element.clientWidth || 600)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [box, width] as const;
+}
+
+/** The notes of the piece in their rhythm; found ones rise to their pitch. */
+function Strip({ game }: { game: EarGameState }) {
+  const [box, W] = useWidth<HTMLDivElement>();
+  const line = useRef<SVGLineElement>(null);
+  const small = W < 500;
+  const H = small ? 88 : 104;
+  const { notes, pass, found, phase, sounding, count, step, solo } = game;
+  // As many whole pieces as are easy to read, so that the picture jumps rarely.
+  const offset = game.edge(step.from);
+  let first = step.from,
+    after = first + 1;
+  for (;;) {
+    const from = solo.notes[game.edge(first)].at;
+    while (after < step.to) {
+      const last = solo.notes[game.edge(after + 1) - 1];
+      if (last.at + last.length - from > (small ? 10 : 17)) break;
+      after++;
+    }
+    if (game.piece < after) break;
+    first = after;
+    after = first + 1;
+  }
+  const begin = game.edge(first) - offset,
+    shown = notes.slice(begin, game.edge(after) - offset);
+  const last = shown[shown.length - 1],
+    start = shown[0].at,
+    total = last.at + last.length - start;
+  const pitches = solo.notes.map((note) => note.midi),
+    low = Math.min(...pitches),
+    high = Math.max(...pitches);
+  const xOf = (units: number) => ((units - start) / total) * W;
+  const now = performance.now();
+
+  const running = !!pass;
+  useEffect(() => {
+    if (!running) return;
+    let frame = 0;
+    const draw = () => {
+      frame = requestAnimationFrame(draw);
+      const time = game.timeAt(performance.now());
+      if (time === null || !line.current) return;
+      const x = ((game.solo.grid.toUnits(time) - start) / total) * W;
+      line.current.setAttribute('x1', String(x));
+      line.current.setAttribute('x2', String(x));
+      line.current.style.opacity = x < 0 || x > W ? '0' : '1';
+    };
+    draw();
+    return () => cancelAnimationFrame(frame);
+  }, [running, game, start, total, W]);
+
+  return (
+    <div
+      className="ear-strip"
+      onPointerDown={(event) => {
+        if (!pass || game.options.answer !== 'tap') return;
+        event.preventDefault();
+        game.strike();
+      }}
+    >
+      <div ref={box}>
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          height={H}
+          role="img"
+          aria-label={t('The notes of the piece, found ones at their pitch')}
+        >
+          {shown.map((note, k) => {
+            const i = begin + k,
+              slim = note.length < 1,
+              x = xOf(note.at) + (slim ? 1 : 3),
+              width = Math.max(3, (note.length / total) * W - (slim ? 2 : 6));
+            const known = i < found,
+              hit = pass?.hits.get(i),
+              gone = game.isGone(i, now),
+              open = !!pass && hit === undefined && !gone;
+            const state = gone
+              ? 'gone'
+              : open
+                ? 'open'
+                : known
+                  ? 'known'
+                  : i === sounding
+                    ? 'sounds'
+                    : i === found && phase === 'find'
+                      ? 'next'
+                      : '';
+            const y = known ? H - 30 - ((note.midi - low) / Math.max(1, high - low)) * (H - 34) : H / 2 - 14;
+            return (
+              <g key={i} className={`ear-note ${state}${i === sounding && !pass ? ' now' : ''}`}>
+                <rect x={x} y={y} width={width} height={28} rx={Math.min(8, width / 3)} />
+                {width >= 13 && (
+                  <text x={x + width / 2} y={y + 19} fontSize={width < 24 ? 13 : 15}>
+                    {known ? noteName(note.midi) : '?'}
+                  </text>
+                )}
+                {hit !== undefined && (
+                  <path className="ear-hit" d={`M${Math.max(2, xOf(solo.grid.toUnits(hit)))} ${y - 6}v40`} />
+                )}
+              </g>
+            );
+          })}
+          {pass && <line ref={line} className="ear-now" y1={0} y2={H} style={{ opacity: 0 }} />}
+          {count > 0 && (
+            <>
+              <rect width={W} height={H} className="ear-dim" />
+              <text className="ear-count" x={W / 2} y={H / 2 + 20}>
+                {count}
+              </text>
+            </>
+          )}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+/** Where the hand is, and what the guitar was heard to play. */
+function Place({ game }: { game: EarGameState }) {
+  const place = game.placeOf(game.piece);
+  return (
+    <span className="ear-place">
+      {place.box !== null && (
+        <>
+          {t('Pentatonic')} <b>{t('Box {n}', { n: place.box })}</b>
+          <br />
+        </>
+      )}
+      {t('Frets {from} to {to}', { from: place.from, to: place.to })}
+      {game.options.answer === 'guitar' && (
+        <>
+          {' · '}
+          {t('Heard:')} <b>{game.heardName || '–'}</b>
+        </>
+      )}
+    </span>
+  );
+}
+
+const spotLabel = (game: EarGameState, spot: Spot) =>
+  t('{string} string, fret {fret}', { string: noteName(game.solo.strings[spot.string]), fret: spot.fret });
+
+/** The part of the neck with the notes it could be. */
+function Neck({ game }: { game: EarGameState }) {
+  const [box, W] = useWidth<HTMLDivElement>();
+  // As the fretboard under the notes: the high string on top.
+  const leftHanded = useMemo(
+    () => loadInstrumentSettings().leftHanded || loadFretboardPrefs().leftHanded,
+    [],
+  );
+  const { piece, found, phase, missed, shown, sounding, pass, notes, solo } = game;
+  const place = game.placeOf(piece),
+    own = game.notesOf(piece),
+    offset = game.edge(piece) - game.edge(game.step.from);
+  const count = solo.strings.length,
+    from = Math.max(0, place.from - 1),
+    to = place.to + 1,
+    LEFT = 24,
+    fretWidth = (W - LEFT - 2) / (to - from + 1),
+    gap = 44,
+    top = gap / 2 + 2,
+    high = gap * count,
+    H = top + gap * (count - 0.5) + 24,
+    radius = Math.min(gap * 0.4, fretWidth * 0.4, 18);
+  const x = (fret: number) => LEFT + ((leftHanded ? to - fret : fret - from) + 0.5) * fretWidth;
+  const y = (string: number) => top + string * gap;
+  const frets = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const numbers = new Map<string, number[]>();
+  own.slice(0, Math.max(0, found - offset)).forEach((note, i) => {
+    numbers.set(keyOf(note), [...(numbers.get(keyOf(note)) ?? []), i + 1]);
+  });
+  const wanted = phase === 'find' && shown ? keyOf(notes[found]) : '',
+    playing = sounding >= 0 && sounding < found ? keyOf(notes[sounding]) : '',
+    struck = pass && pass.hits.has(game.reached) ? keyOf(notes[game.reached]) : '';
+  const middle = (count - 1) / 2;
+  return (
+    <div className="ear-board" ref={box}>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        height={H}
+        role="group"
+        aria-label={t('Fretboard with the possible notes')}
+        onClick={(event) => {
+          const spot = (event.target as Element).closest<SVGGElement>('g[data-spot]');
+          if (!spot) return;
+          if (event.detail) spot.blur();
+          game.pick(spotAt(spot.dataset.spot!));
+        }}
+      >
+        <rect x={LEFT} y={top - gap / 2} width={W - LEFT - 2} height={high} rx={6} fill="#241d19" />
+        <rect
+          x={Math.min(x(place.from), x(place.to)) - fretWidth / 2}
+          y={top - gap / 2}
+          width={(place.to - place.from + 1) * fretWidth}
+          height={high}
+          fill="#ffffff14"
+        />
+        {frets.map((fret) => (
+          <g key={fret}>
+            {[3, 5, 7, 9, 15, 17, 19, 21].includes(fret) && (
+              <circle cx={x(fret)} cy={top + middle * gap} r={5} fill="#574a42" />
+            )}
+            {(fret === 12 || fret === 24) &&
+              [middle - 1, middle + 1].map((row) => (
+                <circle key={row} cx={x(fret)} cy={top + row * gap} r={5} fill="#574a42" />
+              ))}
+            <path
+              d={`M${x(fret) + ((leftHanded ? -1 : 1) * fretWidth) / 2} ${top - gap / 2}v${high}`}
+              stroke={fret === 0 ? '#e8e0d0' : '#7d736b'}
+              strokeWidth={fret === 0 ? 5 : 2}
+            />
+            <text className="ear-fret" x={x(fret)} y={H - 4}>
+              {fret}
+            </text>
+          </g>
+        ))}
+        {solo.strings.map((open, string) => (
+          <g key={string}>
+            <path d={`M${LEFT} ${y(string)}H${W - 2}`} stroke="#a9a39b" strokeWidth={0.9 + string * 0.35} />
+            <text className="ear-string" x={2} y={y(string) + 5}>
+              {noteName(open)}
+            </text>
+          </g>
+        ))}
+        {phase !== 'find' && own.length > 1 && (
+          <path
+            d={`M${own.map((note) => `${x(note.fret)} ${y(note.string)}`).join('L')}`}
+            fill="none"
+            stroke={AMBER}
+            strokeWidth={4}
+            strokeLinejoin="round"
+            opacity={0.7}
+          />
+        )}
+        {place.choices.map((spot) => {
+          const key = keyOf(spot),
+            found = numbers.get(key),
+            wrong = !!missed && keyOf(missed) === key;
+          return (
+            <g
+              key={key}
+              className={`ear-spot${wrong ? ' wrong' : found ? ' found' : ''}${key === wanted ? ' show' : ''}`}
+              data-spot={key}
+              tabIndex={0}
+              role="button"
+              aria-label={spotLabel(game, spot) + (found ? `, ${t('found')}` : '')}
+            >
+              <rect
+                x={x(spot.fret) - fretWidth / 2}
+                y={y(spot.string) - gap / 2}
+                width={fretWidth}
+                height={gap}
+                fill="transparent"
+              />
+              {(key === playing || key === struck) && (
+                <circle className="ear-ring" cx={x(spot.fret)} cy={y(spot.string)} r={radius + 4} />
+              )}
+              <circle className="ear-dot" cx={x(spot.fret)} cy={y(spot.string)} r={radius} />
+              {found ? (
+                <text x={x(spot.fret)} y={y(spot.string) + 5} fontSize={found.length > 2 ? 11 : 14}>
+                  {found.length > 3 ? `${found[0]}…` : found.join('·')}
+                </text>
+              ) : (
+                game.isRoot(spot) &&
+                !wrong && <circle className="ear-root" cx={x(spot.fret)} cy={y(spot.string)} r={4} />
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+/** The same in 3D: gates come towards the strings, notes are tapped there. */
+function Lane({ game }: { game: EarGameState }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const pads = useRef<HTMLDivElement>(null);
+  const scene = useRef<{ scene: EarScene; wake: () => void } | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+
+  useEffect(() => {
+    let live = true;
+    let end = () => {};
+    void (async () => {
+      const [{ createEarScene }] = await Promise.all([
+        import('./earScene'),
+        document.fonts?.load("700 84px 'Space Grotesk'").catch(() => []),
+      ]);
+      const element = canvas.current;
+      if (!live || !element) return;
+      const { lowOnTop, leftHanded } = loadInstrumentSettings();
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const made = createEarScene(element, game, { lowOnTop, leftHanded, still });
+      let frame = 0,
+        rest = 0;
+      const layButtons = () => {
+        for (const button of pads.current?.querySelectorAll<HTMLElement>('[data-spot]') ?? []) {
+          const box = made.boxOf(spotAt(button.dataset.spot!));
+          for (const [name, value] of Object.entries(box)) button.style.setProperty(name, `${value}px`);
+        }
+      };
+      const draw = (now: number) => {
+        const { moving, turned } = made.render(now);
+        if (turned) layButtons();
+        rest = moving ? 0 : rest + 1;
+        // Nothing moves: no need to draw until the game changes.
+        frame = rest < 3 ? requestAnimationFrame(draw) : 0;
+      };
+      const wake = () => {
+        rest = 0;
+        layButtons();
+        if (!frame) frame = requestAnimationFrame(draw);
+      };
+      const sized = new ResizeObserver(() => {
+        made.resize();
+        wake();
+      });
+      sized.observe(element);
+      scene.current = { scene: made, wake };
+      end = () => {
+        scene.current = null;
+        cancelAnimationFrame(frame);
+        sized.disconnect();
+        made.dispose();
+      };
+      setState('ready');
+    })().catch((reason) => {
+      console.error('Solo by ear in 3D:', reason);
+      if (live) setState('failed');
+    });
+    return () => {
+      live = false;
+      end();
+    };
+  }, [game]);
+
+  // After every change of the game: it redraws this component.
+  useEffect(() => {
+    scene.current?.scene.update();
+    scene.current?.wake();
+  });
+
+  const { choices } = game.placeOf(game.piece);
+  return (
+    <div className="ear-lane">
+      <canvas ref={canvas} aria-hidden="true" />
+      <div ref={pads} role="group" aria-label={t('Fretboard with the possible notes')}>
+        {state === 'ready' &&
+          choices.map((spot) => (
+            <button
+              key={keyOf(spot)}
+              type="button"
+              className="ear-pad"
+              data-spot={keyOf(spot)}
+              aria-label={spotLabel(game, spot)}
+              onClick={(event) => {
+                if (event.detail) event.currentTarget.blur();
+                game.pick(spot);
+              }}
+            />
+          ))}
+      </div>
+      {state !== 'ready' && (
+        <p className="ear-wait" role="status">
+          {state === 'loading'
+            ? t('Loading 3D …')
+            : t('The 3D view could not start on this device. The fretboard still works.')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Stepper({
+  label,
+  value,
+  unit,
+  step,
+  low,
+  high,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  unit: string;
+  step: number;
+  low: number;
+  high: number;
+  onChange: (value: number) => void;
+}) {
+  const set = (next: number) => onChange(Math.max(low, Math.min(high, next)));
+  return (
+    <div className="ear-row">
+      <span>{label}</span>
+      <div className="ear-stepper" role="group" aria-label={label}>
+        <button
+          type="button"
+          aria-label={t('Less')}
+          disabled={value <= low}
+          onClick={() => set(value - step)}
+        >
+          <Minus size={16} aria-hidden="true" />
+        </button>
+        <output>
+          {value} {unit}
+        </output>
+        <button
+          type="button"
+          aria-label={t('More')}
+          disabled={value >= high}
+          onClick={() => set(value + step)}
+        >
+          <Plus size={16} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Settings({
+  game,
+  prefs,
+  guitar,
+  byHand,
+  change,
+  onClose,
+}: {
+  game: EarGameState;
+  prefs: EarPrefs;
+  guitar: boolean;
+  byHand: boolean;
+  change: (part: Partial<EarPrefs>) => void;
+  onClose: () => void;
+}) {
+  const { rules, answer, delay } = prefs;
+  const [result, setResult] = useState('');
+  const rule = (part: Partial<EarPrefs['rules']>) => {
+    const next = { ...rules, ...part };
+    // The start never lies above the goal.
+    if (part.start !== undefined) next.goal = Math.max(next.goal, part.start);
+    if (part.goal !== undefined) next.start = Math.min(next.start, part.goal);
+    change({ rules: next });
+  };
+  const row = (label: string, control: ReactNode) => (
+    <div className="ear-row">
+      <span>{label}</span>
+      {control}
+    </div>
+  );
+  const { measuring } = game;
+  return (
+    <div className="ear-shade" onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="ear-settings" aria-label={t('Settings')}>
+        <header>
+          <h3>{t('Settings')}</h3>
+          <button type="button" className="ear-icon" aria-label={t('Close')} onClick={onClose}>
+            <X size={20} aria-hidden="true" />
+          </button>
+        </header>
+        {row(
+          t('Answer with'),
+          <Choice
+            label={t('Answer with')}
+            value={answer}
+            options={[
+              ['tap', t('Tapping')],
+              ['guitar', t('Guitar')],
+            ]}
+            disabled={!guitar}
+            onChange={(value) => {
+              setResult('');
+              change({ answer: value });
+            }}
+          />,
+        )}
+        <p>
+          {!guitar
+            ? t('The guitar can only be heard in the installed app, not in the browser.')
+            : answer === 'guitar'
+              ? t(
+                  'LoopStudio listens to the guitar input. In time both pitch and moment count. With a microphone, wear headphones, else it hears the chords as well.',
+                )
+              : t('In time only the moment counts: tap anywhere on the neck or press the space bar.')}
+        </p>
+        {row(
+          t('Length of the pieces'),
+          <Choice
+            label={t('Length of the pieces')}
+            value={prefs.length}
+            options={[
+              ['short', t('Short')],
+              ['medium', t('Medium')],
+              ['long', t('Long')],
+            ]}
+            disabled={byHand}
+            onChange={(length) => change({ length })}
+          />,
+        )}
+        {byHand && <p>{t('The pieces of this solo were set by hand when preparing it.')}</p>}
+        {row(
+          t('Notes to choose from'),
+          <Choice
+            label={t('Notes to choose from')}
+            value={prefs.level}
+            options={[
+              ['easy', t('Few')],
+              ['medium', t('The box')],
+              ['hard', t('Every fret')],
+            ]}
+            onChange={(level) => change({ level })}
+          />,
+        )}
+        <h4>{t('Tempo')}</h4>
+        <Stepper
+          label={t('Start with')}
+          value={rules.start}
+          unit="%"
+          step={5}
+          low={SLOWEST}
+          high={100}
+          onChange={(start) => rule({ start })}
+        />
+        <Stepper
+          label={t('Faster or slower by')}
+          value={rules.step}
+          unit="%"
+          step={rules.step < 5 ? 1 : 5}
+          low={1}
+          high={20}
+          onChange={(step) => rule({ step })}
+        />
+        <Stepper
+          label={t('After passes in a row')}
+          value={rules.passes}
+          unit="×"
+          step={1}
+          low={1}
+          high={5}
+          onChange={(passes) => rule({ passes })}
+        />
+        <Stepper
+          label={t('A piece is learned at')}
+          value={rules.goal}
+          unit="%"
+          step={5}
+          low={50}
+          high={100}
+          onChange={(goal) => rule({ goal })}
+        />
+        <p>{t('The whole solo always goes up to 100 %.')}</p>
+        <h4>{t('Delay of the strokes')}</h4>
+        <Stepper
+          label={answer === 'guitar' ? t('Of the guitar') : t('Of the taps')}
+          value={delay[answer]}
+          unit="ms"
+          step={5}
+          low={-100}
+          high={MOST_DELAY}
+          onChange={(value) => change({ delay: { ...delay, [answer]: value } })}
+        />
+        {measuring ? (
+          <button
+            type="button"
+            className="ear-measure on"
+            onPointerDown={() => answer === 'tap' && game.strike()}
+          >
+            {answer === 'guitar' ? t('Play one note on every click') : t('Tap here on every click')} (
+            {measuring.taps.length}/{MEASURE_CLICKS})
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="ear-measure"
+            onClick={(event) => {
+              event.currentTarget.blur();
+              setResult('');
+              game.measure((value) => {
+                if (value === null) setResult(t('Too few strokes heard. Please try again.'));
+                else {
+                  change({ delay: { ...delay, [answer]: value } });
+                  setResult(t('Measured: {n} ms', { n: value }));
+                }
+              });
+            }}
+          >
+            {t('Measure')}
+          </button>
+        )}
+        <p role="status">
+          {result ||
+            t(
+              'If you play in time but it says you are early or late, measure once. Loudspeakers over Bluetooth delay the most.',
+            )}
+        </p>
+      </section>
+    </div>
+  );
+}

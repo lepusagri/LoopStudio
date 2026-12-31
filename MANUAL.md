@@ -560,6 +560,42 @@ stellst du sie beim Vorbereiten unter **Soloabschnitte → Tonart** um. Formen u
 die übliche Gitarrenstimmung, auch tiefer gestimmt oder mit Drop D, nicht für offene Stimmungen.
 Am quer gehaltenen Handy steht das Griffbrett anstelle der Noten.
 
+### Solo nach Gehör
+
+Der Knopf **Nach Gehör** (Ohr-Symbol) über den Noten macht aus einem Solo eine Übung. Du lernst es
+Stück für Stück, ohne Noten zu lesen. Er erscheint, wenn Soloabschnitte markiert sind oder deine Spur
+einzelne Töne spielt.
+
+1. **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Unten steht die Lage mit
+   den möglichen Tönen. Liegst du daneben, erfährst du nur, ob der Ton höher oder tiefer liegt.
+   **Langsam** spielt langsamer vor, **Ton zeigen** hilft weiter.
+2. **Im Takt:** Nach einem Takt Einzähler spielst du mit. Der weiße Strich an jeder Note zeigt, wann
+   dein Anschlag kam. Ein Durchgang folgt auf den anderen, bis du stoppst oder das Stück sitzt.
+   Zwei saubere Durchgänge machen es schneller, zwei verpatzte langsamer. Sauber heißt: alles
+   getroffen und nichts zu viel; je zehn Noten ist ein Patzer erlaubt.
+3. **Zusammen:** Sitzen zwei Stücke, spielst du sie am Stück, und so weiter bis zum ganzen Solo. Die
+   Reihe oben zeigt, was sitzt; ein Tipp springt dorthin. LoopStudio merkt sich den Stand auf
+   diesem Gerät.
+
+**Griffbrett** und **3D** zeigen dasselbe. In 3D kommen gesuchte Töne als Tore, die nur zeigen, wann
+der Ton kommt, gefundene als farbige Blöcke.
+
+Das Regler-Symbol öffnet die Einstellungen:
+
+- **Antworten mit:** *Antippen* geht überall; im Takt zählt dabei nur der Zeitpunkt (irgendwo aufs
+  Griffbrett tippen oder Leertaste). Mit *Gitarre* hört LoopStudio am Gitarreneingang mit, im Takt
+  zählen dann Ton und Zeitpunkt. Das geht in der installierten App, nicht im Browser. Mit einem
+  Mikrofon brauchst du Kopfhörer.
+- **Länge der Stücke** und **Töne zur Auswahl** (wenige, die Pentatonik-Box, jeder Bund).
+- **Tempo:** womit du anfängst, um wie viel es schneller oder langsamer wird, nach wie vielen
+  Durchgängen, und ab wann ein Stück sitzt.
+- **Verzögerung der Anschläge:** Heißt es immer zu spät, obwohl du im Takt spielst, drück
+  **Messen** und spiel oder tippe auf jeden Klick.
+
+Geteilt wird nach dem Rhythmus: nach Pausen und langen Noten, sonst auf Taktgrenze oder Zählzeit.
+Passt dir das nicht, öffne beim Vorbereiten unter **Soloabschnitte** beim Solo die **Aufteilung** und
+tippe zwischen zwei Noten, um eine Grenze zu setzen oder zu löschen.
+
 ### Solo übernehmen
 
 Sind in den Noten Soloabschnitte markiert, steht in der Übungsansicht und im Noten-Vollbild der

@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { Plus, Repeat2, RotateCcw, Trash2 } from 'lucide-react';
+import { Fragment, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { Plus, Repeat2, RotateCcw, Scissors, Trash2 } from 'lucide-react';
 import type { ScoreDocument } from './ScoreStudio';
 import { scoreBars } from './ScoreSongSync';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
@@ -21,6 +21,7 @@ import {
   type SoloSection,
   type SoloSetup,
 } from './soloSections';
+import { SoloCuts } from './SoloCuts';
 import { backingChords, estimatedKey, keyName } from './SoloFretboard';
 import { t } from './i18n';
 
@@ -74,6 +75,8 @@ export function SoloSectionsPanel({ doc, clock, toScore, toMedia, disabled, onCh
   const currentBar = barIndexAt(bars, time) + 1;
   const area = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  /** The section whose pieces are shown. */
+  const [split, setSplit] = useState<string | null>(null);
 
   if (!count)
     return (
@@ -92,7 +95,9 @@ export function SoloSectionsPanel({ doc, clock, toScore, toMedia, disabled, onCh
   const moveEdge = (section: SoloSection, edge: 'from' | 'to', bar: number) => {
     if (!setup) return;
     const value = Math.max(1, Math.min(count, bar));
-    const changed = { ...section, [edge]: value };
+    // Other bars: the pieces are split anew.
+    const { cuts: _before, ...rest } = section;
+    const changed = { ...rest, [edge]: value };
     if (changed.from > changed.to) return;
     save({ ...setup, sections: setup.sections.map((item) => (item.id === section.id ? changed : item)) });
   };
@@ -305,50 +310,77 @@ export function SoloSectionsPanel({ doc, clock, toScore, toMedia, disabled, onCh
             const start = toMedia(span.start),
               end = toMedia(span.end);
             return (
-              <div key={section.id} className="solo-row">
-                <input
-                  aria-label={t('Name')}
-                  value={section.name ?? ''}
-                  placeholder={sectionName(setup, { ...section, name: '' })}
-                  disabled={disabled}
-                  onChange={(event) =>
-                    onChange({
-                      ...setup,
-                      sections: setup.sections.map((item) =>
-                        item.id === section.id ? { ...item, name: event.target.value } : item,
-                      ),
-                    })
-                  }
-                />
-                <span>{t('Bars {from}–{to}', { from: section.from, to: section.to })}</span>
-                <span className="muted">{t('{n} bars', { n: section.to - section.from + 1 })}</span>
-                <span className="muted">
-                  {formatTime(start)} – {formatTime(end)}
-                </span>
-                <span className="solo-row-actions">
-                  <button
-                    className="button subtle small"
-                    disabled={disabled || !(end > start)}
-                    onClick={() => onLoop(start, end, sectionName(setup, section))}
-                  >
-                    <Repeat2 size={14} /> {t('Save as loop')}
-                  </button>
-                  <button
-                    className="button subtle small"
-                    aria-label={t('Remove')}
-                    title={t('Remove')}
+              <Fragment key={section.id}>
+                <div className="solo-row">
+                  <input
+                    aria-label={t('Name')}
+                    value={section.name ?? ''}
+                    placeholder={sectionName(setup, { ...section, name: '' })}
                     disabled={disabled}
-                    onClick={() =>
+                    onChange={(event) =>
                       onChange({
                         ...setup,
-                        sections: setup.sections.filter((item) => item.id !== section.id),
+                        sections: setup.sections.map((item) =>
+                          item.id === section.id ? { ...item, name: event.target.value } : item,
+                        ),
                       })
                     }
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </span>
-              </div>
+                  />
+                  <span>{t('Bars {from}–{to}', { from: section.from, to: section.to })}</span>
+                  <span className="muted">{t('{n} bars', { n: section.to - section.from + 1 })}</span>
+                  <span className="muted">
+                    {formatTime(start)} – {formatTime(end)}
+                  </span>
+                  <span className="solo-row-actions">
+                    <button
+                      className="button subtle small"
+                      disabled={disabled || !(end > start)}
+                      onClick={() => onLoop(start, end, sectionName(setup, section))}
+                    >
+                      <Repeat2 size={14} /> {t('Save as loop')}
+                    </button>
+                    <button
+                      className="button subtle small"
+                      aria-expanded={split === section.id}
+                      title={t('The pieces for learning the solo by ear')}
+                      onClick={() => setSplit(split === section.id ? null : section.id)}
+                    >
+                      <Scissors size={14} /> {t('Pieces')}
+                    </button>
+                    <button
+                      className="button subtle small"
+                      aria-label={t('Remove')}
+                      title={t('Remove')}
+                      disabled={disabled}
+                      onClick={() =>
+                        onChange({
+                          ...setup,
+                          sections: setup.sections.filter((item) => item.id !== section.id),
+                        })
+                      }
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </span>
+                </div>
+                {split === section.id && (
+                  <SoloCuts
+                    doc={doc}
+                    track={setup.track}
+                    section={section}
+                    disabled={disabled}
+                    onChange={(cuts) => {
+                      const { cuts: _before, ...rest } = section;
+                      onChange({
+                        ...setup,
+                        sections: setup.sections.map((item) =>
+                          item.id === section.id ? (cuts ? { ...rest, cuts } : rest) : item,
+                        ),
+                      });
+                    }}
+                  />
+                )}
+              </Fragment>
             );
           })}
           {short.map((run) => (

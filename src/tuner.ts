@@ -6,7 +6,13 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
  * about 30 times a second (`native_tuner`, event `native-tuner`; `src-tauri/src/native_audio/
  * tuner.rs`). Here: tunings, notes and cents for the tuner page.
  */
-export type TunerReading = { hz: number | null; clarity: number; levelDb: number };
+export type TunerReading = {
+  hz: number | null;
+  clarity: number;
+  levelDb: number;
+  /** Set once after a stroke: how long ago it was, in milliseconds. */
+  strokeMs?: number | null;
+};
 
 export type TuningId = 'standard' | 'dropD' | 'eFlat' | 'dStandard' | 'sevenString' | 'bass' | 'bass5';
 /** Strings from the lowest, as MIDI notes; `flats` names the notes with ♭. */
@@ -124,9 +130,12 @@ export function saveTunerPrefs(prefs: TunerPrefs) {
   }
 }
 
-/** Starts the tuner on `input` (0 = input 1) or stops it (null). Needs an open native engine. */
-export function setNativeTuner(input: number | null, mute: boolean): Promise<void> {
-  return invoke('native_tuner', { input, mute });
+/**
+ * Starts the tuner on `input` (0 = input 1) or stops it (null). Needs an open native engine.
+ * `notes` listens for played notes instead: twice as quick, a little less exact.
+ */
+export function setNativeTuner(input: number | null, mute: boolean, notes = false): Promise<void> {
+  return invoke('native_tuner', { input, mute, notes });
 }
 export function onTunerReading(handler: (reading: TunerReading) => void): Promise<UnlistenFn> {
   return listen<TunerReading>('native-tuner', (event) => handler(event.payload));

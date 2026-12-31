@@ -10,7 +10,14 @@ import type { ScoreBar } from './scoreSync';
 import type { SongKey } from './soloPosition';
 import { t } from './i18n';
 
-export type SoloSection = { id: string; from: number; to: number; name?: string };
+export type SoloSection = {
+  id: string;
+  from: number;
+  to: number;
+  name?: string;
+  /** Learning by ear: score times at which a piece starts, where set by hand. */
+  cuts?: number[];
+};
 export type SoloOptions = {
   /** Rests of up to this many bars inside a solo don't split it. */
   bridge: number;
@@ -124,6 +131,7 @@ export function soloSetup(
       from: run.from,
       to: run.to,
       ...(old?.name ? { name: old.name } : {}),
+      ...(old?.cuts && old.from === run.from && old.to === run.to ? { cuts: old.cuts } : {}),
     };
   });
   return { ...options, track, sections };
