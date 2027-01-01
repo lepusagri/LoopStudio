@@ -2755,10 +2755,17 @@ export const de: Record<string, string> = {
     'Es zählt nur der Anfang der Note: je näher am Licht, desto besser.',
   'Your signal is very quiet: turn up the input if you can.':
     'Dein Signal ist sehr leise: Dreh den Eingang lauter, wenn es geht.',
-  'Every ring is the start of a note: your light should pass it in time.':
-    'Jeder Ring ist der Anfang einer Note: Dein Licht soll ihn pünktlich treffen.',
-  'The rings show about how high the next note lies. Your pitch is the light: once it is in, they turn green.':
-    'Die Ringe zeigen, wie hoch die nächste Note ungefähr liegt. Dein Ton ist das Licht: Trifft er, werden sie grün.',
+  'Every gate is the start of a note: your ship should pass it in time.':
+    'Jedes Tor ist der Anfang einer Note: Dein Schiff soll es im richtigen Moment durchfliegen.',
+  'The rings show about how high the next note lies. Your pitch is the ship: once it is in, they turn green.':
+    'Die Ringe zeigen, wie hoch die nächste Note ungefähr liegt. Dein Ton ist das Schiff: Trifft er, werden sie grün.',
+  World: 'Welt',
+  'In turn': 'Im Wechsel',
+  'Outer space': 'Weltraum',
+  'Neon city': 'Neonstadt',
+  Islands: 'Inseln',
+  'In the signal view in 3D. In turn: every piece is another level.':
+    'Für die Signalansicht in 3D. Im Wechsel: Jedes Stück ist ein anderes Level.',
   'Sound of the guitar': 'Klang der Gitarre',
   Distorted: 'Verzerrt',
 };

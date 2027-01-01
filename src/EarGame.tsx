@@ -9,6 +9,7 @@ import {
   MOST_DELAY,
   saveEarPrefs,
   saveLearned,
+  WORLD_NAMES,
   type EarPrefs,
 } from './earPrefs';
 import type { EarScene } from './earScene';
@@ -390,6 +391,7 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Pr
                 game={game}
                 guitar={prefs.answer === 'guitar'}
                 deep={prefs.deep}
+                world={prefs.world === 'auto' ? WORLD_NAMES[game.index % WORLD_NAMES.length] : prefs.world}
                 onDeep={(deep) => change({ deep })}
               />
             ) : (
@@ -1147,6 +1149,23 @@ function Settings({
             onChange={(level) => change({ level })}
           />,
         )}
+        {row(
+          t('World'),
+          <Choice
+            label={t('World')}
+            value={prefs.world}
+            options={[
+              ['auto', t('In turn')],
+              ['space', t('Outer space')],
+              ['city', t('Neon city')],
+              ['sky', t('Islands')],
+            ]}
+            onChange={(world) => change({ world })}
+          />,
+        )}
+        <p className="ear-note-line">
+          {t('In the signal view in 3D. In turn: every piece is another level.')}
+        </p>
         {row(
           t('Sound of the guitar'),
           <Choice

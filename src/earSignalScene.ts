@@ -1,38 +1,44 @@
 /**
- * The guitar's signal as a flight in 3D: every wanted note is a glowing rail with a ring at its
- * start, the played pitch a comet that should pass the rings in time, and the level piles up to a
- * landscape behind them. While searching, tunnels of rings tell how high the next notes lie.
+ * The guitar's signal as a flight in 3D: every wanted note is a tunnel as high as its pitch, the
+ * played pitch a ship that should be in it in time, and the level piles up to a landscape behind
+ * them. The world around is one of the levels in earWorlds.ts.
  */
 import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
-  CatmullRomCurve3,
+  ACESFilmicToneMapping,
+  ConeGeometry,
   Color,
   DoubleSide,
-  Fog,
   Group,
   LineBasicMaterial,
   LineSegments,
   Mesh,
   MeshBasicMaterial,
+  NormalBlending,
   PerspectiveCamera,
   PlaneGeometry,
   Points,
   PointsMaterial,
+  PMREMGenerator,
   Scene,
-  SphereGeometry,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
   TorusGeometry,
-  TubeGeometry,
+  Vector2,
   Vector3,
   WebGLRenderer,
   type Object3D,
 } from 'three';
-import type { EarGameState } from './earGameState';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { FALL, type EarGameState } from './earGameState';
 import {
   courseAt,
   courseLengths,
@@ -47,15 +53,14 @@ import {
   wantedPitch,
   type SignalFrame,
 } from './earTake';
+import { createShip } from './earShip';
+import { blackHole, buildLane, createWorld, GATE, type Lane, type WorldName } from './earWorlds';
 import { stringColors } from './laneData';
 import { noteName } from './music';
 
 const FONT = "'Space Grotesk', 'Inter Variable', system-ui, sans-serif";
 /** The rails lie between these heights. */
 const LOW = 1.5;
-const COMET = '#7df3ff',
-  GOOD = '#63f5a4',
-  BAD = '#ff5470';
 /** The landscape: columns of this many seconds, and rows going back. */
 const STEP = 0.05;
 const COLUMNS = 300;
@@ -66,9 +71,7 @@ const SPARKS = 22;
 const AHEAD = 0.8,
   TUNNEL = 2.6,
   BETWEEN = 0.7;
-const NEAR = '#ffc24a';
-/** The comet while it shows how the piece goes. */
-const GUIDE = '#ffd68a';
+const SHIP = 0.46;
 /** How long a burst is seen (ms). */
 const BURST = 800;
 
@@ -79,17 +82,31 @@ const noise = (a: number, b: number) => {
   return value - Math.floor(value);
 };
 
-export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState, still: boolean) {
+export function createSignalScene(
+  canvas: HTMLCanvasElement,
+  game: EarGameState,
+  still: boolean,
+  level: WorldName,
+) {
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({ canvas, antialias: true });
   } catch {
     renderer = new WebGLRenderer({ canvas });
   }
-  renderer.setClearColor('#0a0820');
+  renderer.toneMapping = ACESFilmicToneMapping;
   const scene = new Scene();
-  scene.fog = new Fog('#150e38', 14, 42);
-  const camera = new PerspectiveCamera(50, 1, 0.1, 200);
+  // Something for metal and lacquer to mirror.
+  const mirror = new PMREMGenerator(renderer),
+    room = mirror.fromScene(new RoomEnvironment(), 0.04);
+  mirror.dispose();
+  scene.environment = room.texture;
+  const world = createWorld(level, scene);
+  const { ink } = world;
+  renderer.toneMappingExposure = world.exposure;
+  /** Light adds up at night; by day it has to cover. */
+  const blending = world.bright ? NormalBlending : AdditiveBlending;
+  const camera = new PerspectiveCamera(50, 1, 0.1, 900);
   const colors = stringColors(game.solo.strings.length);
 
   const textures = new Map<string, CanvasTexture>();
@@ -126,9 +143,11 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
       g.font = `700 64px ${FONT}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.shadowColor = color;
+      g.shadowColor = world.bright ? '#ffffff' : color;
       g.shadowBlur = 16;
       g.fillStyle = color;
+      // By day a pale edge, so that it stands off from sea and sky.
+      if (world.bright) for (let i = 0; i < 3; i++) g.fillText(text, 128, 52);
       g.fillText(text, 128, 52);
     });
   const sign = (text: string, color: string, size: number) => {
@@ -148,7 +167,7 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
         transparent: true,
         depthWrite: false,
         fog: false,
-        blending: AdditiveBlending,
+        blending,
       }),
     );
     sprite.scale.set(size, size, 1);
@@ -173,96 +192,18 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     }
   };
 
-  // The sky goes with the camera: stars and a low sun.
-  const sky = new Mesh(
-    new PlaneGeometry(170, 85),
-    new MeshBasicMaterial({
-      fog: false,
-      depthWrite: false,
-      map: texture('sky', 1024, 512, (g) => {
-        const light = g.createLinearGradient(0, 0, 0, 512);
-        light.addColorStop(0, '#070518');
-        light.addColorStop(0.3, '#150d3c');
-        light.addColorStop(0.47, '#4a1a72');
-        light.addColorStop(0.545, '#c23a8c');
-        light.addColorStop(0.55, '#0e0a28');
-        light.addColorStop(1, '#0a0820');
-        g.fillStyle = light;
-        g.fillRect(0, 0, 1024, 512);
-      }),
-    }),
-  );
-  sky.renderOrder = -10;
-  const sun = new Mesh(
-    new PlaneGeometry(30, 30),
-    new MeshBasicMaterial({
-      fog: false,
-      depthWrite: false,
-      transparent: true,
-      map: texture('sun', 512, 512, (g) => {
-        const halo = g.createRadialGradient(256, 256, 120, 256, 256, 256);
-        halo.addColorStop(0, 'rgba(255,90,160,.55)');
-        halo.addColorStop(1, 'rgba(255,90,160,0)');
-        g.fillStyle = halo;
-        g.fillRect(0, 0, 512, 512);
-        const light = g.createLinearGradient(0, 110, 0, 400);
-        light.addColorStop(0, '#ffe27a');
-        light.addColorStop(0.5, '#ff7a6b');
-        light.addColorStop(1, '#e0378f');
-        g.fillStyle = light;
-        g.beginPath();
-        g.arc(256, 256, 146, 0, 7);
-        g.fill();
-        // The stripes of every sunset in an arcade.
-        g.globalCompositeOperation = 'destination-out';
-        for (let i = 0; i < 7; i++) g.fillRect(0, 236 + i * 24, 512, 3 + i * 2.2);
-        // Below the horizon there is none.
-        g.clearRect(0, 330, 512, 182);
-      }),
-    }),
-  );
-  sun.renderOrder = -9;
-  const stars = new Points(
-    new BufferGeometry(),
-    new PointsMaterial({
-      color: '#ffffff',
-      size: 1.7,
-      sizeAttenuation: false,
-      fog: false,
-      transparent: true,
-      opacity: 0.75,
-      depthWrite: false,
-    }),
-  );
-  stars.geometry.setAttribute(
-    'position',
-    new BufferAttribute(
-      new Float32Array(
-        Array.from({ length: 420 }, (_, i) => [
-          (noise(i, 1) - 0.5) * 420,
-          6 + noise(i, 2) ** 1.4 * 60,
-          0,
-        ]).flat(),
-      ),
-      3,
-    ),
-  );
-  stars.frustumCulled = false;
-  stars.renderOrder = -9.5;
-  scene.add(sky, stars, sun);
-
-  const world = new Group(),
+  const stage = new Group(),
     track = new Group(),
     strokes = new Group(),
     bursts = new Group(),
     course = new Group();
-  scene.add(world);
-  world.add(track, strokes, bursts, course);
+  scene.add(stage);
+  stage.add(track, strokes, bursts, course);
 
   // Landscape: dark slopes with glowing ridges, always drawn around the camera.
   const count = (COLUMNS + 1) * ROWS;
   const land = new Float32Array(count * 3),
-    tint = new Float32Array(count * 3);
+    tint = new Float32Array(count * 4);
   const slopes: number[] = [],
     ridges: number[] = [];
   for (let row = 0; row < ROWS; row++)
@@ -272,7 +213,7 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
       if (row) slopes.push(a, a + 1, a - COLUMNS - 1, a + 1, a - COLUMNS, a - COLUMNS - 1);
     }
   const landAt = new BufferAttribute(land, 3),
-    landTint = new BufferAttribute(tint, 3);
+    landTint = new BufferAttribute(tint, 4);
   const landscape = (index: number[]) => {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', landAt);
@@ -283,7 +224,11 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
   const slope = new Mesh(
     landscape(slopes),
     new MeshBasicMaterial({
-      color: '#171040',
+      // Darker than its ridges, and fading out where it is quiet.
+      color: world.bright ? '#9cc4e0' : '#3a3358',
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
       side: DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: 1,
@@ -291,10 +236,10 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
   );
   const ridge = new LineSegments(
     landscape(ridges),
-    new LineBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending }),
+    new LineBasicMaterial({ vertexColors: true, transparent: true, blending }),
   );
   slope.frustumCulled = ridge.frustumCulled = false;
-  world.add(slope, ridge);
+  stage.add(slope, ridge);
 
   // The comet's trail: a thin bright ribbon in a wide faint one.
   const ribbon = (opacity: number) => {
@@ -310,13 +255,13 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     const mesh = new Mesh(
       geometry,
       new MeshBasicMaterial({
-        color: COMET,
+        color: ink.heard,
         opacity,
         transparent: true,
         depthWrite: false,
         side: DoubleSide,
         fog: false,
-        blending: AdditiveBlending,
+        blending,
       }),
     );
     mesh.frustumCulled = false;
@@ -328,28 +273,77 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     { ...ribbon(0.28), half: 0.08 },
     { ...ribbon(0.1), half: 0.17 },
   ];
-  world.add(...trail.map((item) => item.mesh));
-  const comet = new Group();
-  const core = new Mesh(
-      new SphereGeometry(0.13, 20, 14),
-      new MeshBasicMaterial({ color: '#ffffff', fog: false }),
+  stage.add(...trail.map((item) => item.mesh));
+  const ship = createShip(world.ship),
+    halo = light(ink.heard, 2.2, 0.9);
+  ship.group.rotation.order = 'YZX';
+  halo.renderOrder = -1;
+  stage.add(halo, ship.group);
+  // A haze between the world and the tunnels, so that they stand out.
+  const haze = new Mesh(
+    new PlaneGeometry(1, 1),
+    new MeshBasicMaterial({
+      color: world.bright ? '#d9f0ff' : '#05040f',
+      opacity: world.haze,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+    }),
+  );
+  haze.renderOrder = -5;
+  scene.add(haze);
+  const hole = blackHole();
+  hole.mesh.scale.setScalar(1.9);
+  stage.add(hole.mesh);
+  /** When the ship last stumbled over a wrong note, was swallowed, or came out again (ms). */
+  let stumbled = -Infinity,
+    swallowed = -Infinity,
+    emerged = -Infinity;
+  let said: unknown = game.message,
+    gone = 0;
+  let tilt = 0,
+    power = 0.3;
+  // While searching: the height of the wanted note, drawn back to the ship, and which way to go.
+  const DOTS = 16;
+  const dots = new Points(
+      new BufferGeometry(),
+      new PointsMaterial({
+        map: glow,
+        size: world.bright ? 0.34 : 0.2,
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+        blending,
+      }),
     ),
-    halo = light(COMET, 2.2, 0.9);
-  comet.add(core, halo);
-  world.add(comet);
+    pointer = new Mesh(new ConeGeometry(0.13, 0.3, 4), new MeshBasicMaterial({ fog: false }));
+  dots.geometry.setAttribute('position', new BufferAttribute(new Float32Array(DOTS * 3), 3));
+  dots.frustumCulled = false;
+  stage.add(dots, pointer);
 
   const floor = new LineSegments(
     new BufferGeometry(),
     new LineBasicMaterial({
       vertexColors: true,
       transparent: true,
-      blending: AdditiveBlending,
+      blending,
       depthWrite: false,
     }),
   );
   floor.frustumCulled = false;
-  world.add(floor);
+  stage.add(floor);
 
+  let sharp = Math.min(1.75, window.devicePixelRatio || 1);
+  let since = 0,
+    slow = 16,
+    frames = 0;
+  // Lights that glow over their edge.
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const shine = new UnrealBloomPass(new Vector2(256, 256), ...world.bloom);
+  composer.addPass(shine);
+  composer.addPass(new OutputPass());
   let width = 0,
     tall = 0;
   /** Way per second as heard: more in a wide window. */
@@ -357,9 +351,9 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
   let drawn: unknown = null,
     drawnKey = '';
   let marked = 0;
-  let rails: { tube: MeshBasicMaterial; shine: MeshBasicMaterial; ring: Mesh; color: string }[] = [];
+  let rails: Lane[] = [];
   let live: Burst[] = [];
-  let tunnels: { start: number; long: number; rings: Mesh[]; shell: MeshBasicMaterial }[] = [];
+  let tunnels: { start: number; long: number; lane: Lane }[] = [];
   let coursed: unknown = null,
     coursedKey = '',
     passedNotes = 0;
@@ -372,6 +366,9 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
   /** Camera: where it looks along the way, and how far it stands. */
   let eye = { x: 0, distance: 7, side: 1 };
   let fresh = true;
+  /** While searching: where the ship is along the tunnels, and how high a pitch lies there. */
+  let at = 0,
+    heightOf: (midi: number) => number = () => LOW;
   /** Dragged along the way when looking back at a pass. */
   let pan = 0;
 
@@ -381,37 +378,17 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     rails = [];
     const x = (time: number) => ((time - from) / take.speed) * unit;
     take.notes.forEach((note) => {
-      const color = colors[note.string];
       const points: Vector3[] = [];
       for (let i = 0; i <= 16; i++)
         points.push(
-          new Vector3(x(note.time + (i / 16) * note.duration * 0.96), yOf(wantedPitch(note, i / 16)), 0),
+          new Vector3(x(note.time + (i / 16) * note.duration * 0.92), yOf(wantedPitch(note, i / 16)), 0),
         );
-      const path = new CatmullRomCurve3(points, false, 'chordal');
-      const tube = new MeshBasicMaterial({ color, transparent: true, fog: false });
-      const shine = new MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.14,
-        depthWrite: false,
-        fog: false,
-        blending: AdditiveBlending,
-      });
-      const ring = new Mesh(
-        new TorusGeometry(0.5, 0.05, 12, 44),
-        new MeshBasicMaterial({ color, transparent: true, fog: false }),
-      );
-      ring.position.copy(points[0]);
-      ring.rotation.y = Math.PI / 2;
-      const name = sign(noteName(note.midi), '#ffffff', 0.5);
-      name.position.set(points[0].x, points[0].y + 0.85, 0);
-      track.add(
-        new Mesh(new TubeGeometry(path, 24, 0.07, 8), tube),
-        new Mesh(new TubeGeometry(path, 24, 0.2, 10), shine),
-        ring,
-        name,
-      );
-      rails.push({ tube, shine, ring, color });
+      // One gate for the moment that counts; the tunnel behind it is the length of the note.
+      const lane = buildLane(world, track, points, 1);
+      const name = sign(noteName(note.midi), ink.text, 0.5);
+      name.position.set(points[0].x, points[0].y + GATE + 0.34, 0);
+      track.add(name);
+      rails.push(lane);
     });
     lines(from, to, (time) => x(time));
   }
@@ -426,34 +403,7 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
         { length: 17 },
         (_, k) => new Vector3(start + (k / 16) * long, yOf(wantedPitch(note, k / 16)), 0),
       );
-      const path = new CatmullRomCurve3(points, false, 'chordal');
-      const shell = new MeshBasicMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: DoubleSide,
-        fog: false,
-        blending: AdditiveBlending,
-      });
-      course.add(new Mesh(new TubeGeometry(path, 32, 0.4, 20), shell));
-      const many = Math.max(3, Math.round(long / 0.42));
-      const rings = Array.from({ length: many }, (_, k) => {
-        const ring = new Mesh(
-          new TorusGeometry(0.42, k ? 0.018 : 0.035, 8, 40),
-          new MeshBasicMaterial({
-            transparent: true,
-            depthWrite: false,
-            fog: false,
-            blending: AdditiveBlending,
-          }),
-        );
-        const part = k / (many - 1);
-        ring.position.copy(path.getPointAt(part));
-        // A ring faces along the way.
-        ring.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), path.getTangentAt(part));
-        course.add(ring);
-        return ring;
-      });
-      const tunnel = { start, long, rings, shell };
+      const tunnel = { start, long, lane: buildLane(world, course, points) };
       start += long + BETWEEN;
       return tunnel;
     });
@@ -475,40 +425,32 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     const soft = part * part * (3 - 2 * part);
     return { note, along, y: end + (yOf(wantedPitch(notes[note + 1], 0)) - end) * soft };
   }
-  /** Moves the tunnels up to the comet and lights the wanted one, warmer the nearer one plays. */
-  function fly(heard: number | null, passed: number, now: number, listening: number | null) {
-    const place = -(listening ?? (tunnels[game.found]?.start ?? 0) - AHEAD);
-    // While the piece plays the tunnels keep exactly to its time.
-    course.position.x =
-      still || fresh || listening !== null
-        ? place
-        : course.position.x + (place - course.position.x) * (1 - Math.exp(-passed * 4));
+  /** Lights the tunnels: the wanted one most, green as soon as the played pitch is right. */
+  function glowCourse(heard: number | null, time: number, soften: number) {
     const wanted = game.notes[game.found];
     const inside = heard !== null && !!wanted && Math.abs(offBy(wanted, heard)) < IN_RING;
-    tunnels.forEach(({ rings, shell }, i) => {
-      const next = i === game.found,
-        sounds = game.playing && game.sounding === i;
+    tunnels.forEach(({ start, long, lane }, i) => {
+      const next = i === game.found;
       const color =
         i < game.found
-          ? GOOD
+          ? world.colors.found
           : next
             ? inside
-              ? GOOD
+              ? world.colors.hit
               : game.shownString === null
-                ? NEAR
+                ? world.colors.next
                 : colors[game.notes[i].string]
-            : '#9a7bff';
-      shell.color.set(color);
-      shell.opacity = sounds ? 0.3 : next ? (inside ? 0.28 : 0.13) : 0.05;
-      rings.forEach((ring, k) => {
-        const material = ring.material as MeshBasicMaterial;
-        material.color.set(color);
-        // Lights run through the tunnel the way one should fly.
-        const wave = still ? 0.5 : Math.max(0, Math.sin(now / 230 - k * 1.1)) ** 3;
-        material.opacity = sounds ? 1 : next ? 0.6 + 0.4 * wave : i < game.found ? 0.3 : 0.28;
-        ring.scale.setScalar(next && !still ? 1 + 0.06 * wave : 1);
-      });
+            : world.colors.later;
+      const sounds = game.playing && game.sounding === i;
+      lane.paint(
+        sounds ? world.colors.sounds : color,
+        sounds || (next && inside) ? 1.05 : next ? 0.85 : i < game.found ? 0.35 : 0.3,
+        time,
+        soften,
+      );
+      lane.pipe.visible = start + long > eye.x - 12 && start < eye.x + 24;
     });
+    return inside;
   }
   /** The floor: a line for every beat, brighter on the one, and the lanes going along. */
   function lines(from: number, to: number, x: (time: number) => number) {
@@ -519,9 +461,9 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
       tone.push(color.r, color.g, color.b, color.r * far, color.g * far, color.b * far);
     };
     const { grid } = game.solo;
-    const beat = new Color('#8a3ffc').multiplyScalar(0.75),
-      bar = new Color('#ff4fd8'),
-      along = new Color('#3d2a8f');
+    const beat = new Color(ink.beat).multiplyScalar(0.75),
+      bar = new Color(ink.bar),
+      along = new Color(ink.beat).multiplyScalar(world.bright ? 0.9 : 0.35);
     const first = Math.floor(grid.toUnits(from) / grid.beat) - 8,
       end = Math.ceil(grid.toUnits(to) / grid.beat) + 12;
     for (let i = first; i <= end; i++) {
@@ -537,6 +479,13 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     floor.geometry.setAttribute('color', new BufferAttribute(new Float32Array(tone), 3));
   }
 
+  function showHole(x: number, y: number, open: number, now: number) {
+    hole.mesh.visible = open > 0.01;
+    hole.mesh.position.set(x, y, 0.2);
+    hole.mesh.quaternion.copy(camera.quaternion);
+    hole.material.uniforms.time.value = still ? 0 : now / 1000;
+    hole.material.uniforms.open.value = open;
+  }
   function burst(x: number, y: number, color: string, now: number) {
     const ring = new Mesh(
       new TorusGeometry(0.5, 0.014, 8, 44),
@@ -545,7 +494,7 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
         transparent: true,
         depthWrite: false,
         fog: false,
-        blending: AdditiveBlending,
+        blending,
       }),
     );
     ring.position.set(x, y, 0);
@@ -561,7 +510,7 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
         transparent: true,
         depthWrite: false,
         fog: false,
-        blending: AdditiveBlending,
+        blending,
       }),
     );
     sparks.frustumCulled = false;
@@ -600,16 +549,35 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     if (!width) return;
     const passed = Math.min(0.1, (now - last) / 1000);
     last = now;
-    const { take, from, to, now: playing } = frame;
+    const { take, from, to } = frame;
     const finding = !take.notes.length;
+    // A failed pass: the ship stays at the end, where the black hole opens.
+    const fall = game.fell === null || finding ? null : Math.min(1, (now - game.fell) / 1000 / FALL);
+    if (fall !== null) swallowed = now;
+    else if (frame.now !== null && now - swallowed < 600) {
+      emerged = now;
+      swallowed = -Infinity;
+    }
+    const playing = fall === null ? frame.now : to;
+    if (said !== game.message) {
+      said = game.message;
+      if (finding && game.message.tone === 'bad') stumbled = now;
+    }
     const speed = take.speed;
-    // While searching the world flows past; else the step stands still and the camera flies.
+    // While searching the ship waits before the next tunnel and its trail flows past; else it flies.
+    if (finding && coursed === game.notes) {
+      const time = game.playing ? game.timeAt(now) : null;
+      const goal = (tunnels[game.found]?.start ?? 0) - AHEAD;
+      at += (goal - at) * (still || fresh ? 1 : 1 - Math.exp(-passed * 4));
+      if (time !== null) at = placeAt(time, heightOf).along;
+    }
     const origin = finding ? to : from;
-    const x = (time: number) => ((time - origin) / speed) * unit;
+    const x = (time: number) => (finding ? at : 0) + ((time - origin) / speed) * unit;
     const range = finding ? searchRange(game.notes) : pitchRange(take);
-    const rise = Math.min(3, Math.max(1.3, (range.high - range.low) * 0.26));
+    const rise = Math.min(3.2, Math.max(1.5, (range.high - range.low) * 0.28));
     const yOf = (midi: number) =>
       LOW + (Math.max(-0.1, Math.min(1.1, (midi - range.low) / (range.high - range.low))) * rise || 0);
+    if (finding) heightOf = yOf;
 
     const key = `${finding}|${take.number}|${from}|${speed}|${unit}`;
     if (!finding && (drawn !== take.notes || key !== drawnKey)) {
@@ -629,6 +597,7 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     }
     course.visible = finding;
     let guide: ReturnType<typeof placeAt> | null = null;
+    floor.visible = !finding;
     if (finding) {
       const shape = `${unit}|${rise}`;
       if (coursed !== game.notes || coursedKey !== shape) {
@@ -636,33 +605,21 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
         coursed = game.notes;
         coursedKey = shape;
         passedNotes = game.found;
-        course.position.x = AHEAD - (tunnels[game.found]?.start ?? 0);
+        at = (tunnels[game.found]?.start ?? 0) - AHEAD;
       }
       const time = game.playing ? game.timeAt(now) : null;
       guide = time === null ? null : placeAt(time, yOf);
-      fly(soundingPitch(take, to), passed, now, guide && guide.along);
       if (!guide) {
         flown = [];
         guided = -1;
       } else {
         flown.push([guide.along, guide.y]);
         if (flown.length > 600) flown.shift();
-        if (guide.note !== guided && guide.along >= 0 && !still) burst(0, guide.y, GUIDE, now);
+        if (guide.note !== guided && guide.along >= 0 && !still) burst(guide.along, guide.y, ink.guide, now);
         if (guide.along >= 0) guided = guide.note;
       }
-      if (game.found > passedNotes && !still) burst(0, heightNow, GOOD, now);
+      if (game.found > passedNotes && !still) burst(at, heightNow, ink.good, now);
       passedNotes = game.found;
-      // Half seconds instead of beats.
-      const at: number[] = [],
-        tone: number[] = [];
-      const a = new Color('#8a3ffc').multiplyScalar(0.6);
-      for (let t = Math.floor((to - 9) * 2) / 2; t < to + 6; t += 0.5) at.push(x(t), 0, 5, x(t), 0, -9);
-      for (let z = -9; z <= 5; z++) at.push(-30, 0, z, 30, 0, z);
-      for (let i = 0; i < at.length / 3; i++) tone.push(a.r, a.g, a.b);
-      floor.geometry.dispose();
-      floor.geometry = new BufferGeometry();
-      floor.geometry.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
-      floor.geometry.setAttribute('color', new BufferAttribute(new Float32Array(tone), 3));
       empty(strokes);
       marked = 0;
     }
@@ -671,8 +628,8 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     for (; marked < take.strokes.length; marked++) {
       const stroke = take.strokes[marked];
       const good = stroke.kind === 'hit',
-        color = good ? GOOD : stroke.kind === 'heard' ? COMET : BAD;
-      const at = x(stroke.time),
+        color = good ? ink.good : stroke.kind === 'heard' ? ink.heard : ink.bad;
+      const where = x(stroke.time),
         height = stroke.midi === null ? LOW + rise / 2 : yOf(pitchAt(take, stroke.time, stroke.midi));
       const post = new Mesh(
         new PlaneGeometry(0.07, height),
@@ -682,20 +639,22 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
           transparent: true,
           depthWrite: false,
           fog: false,
-          blending: AdditiveBlending,
+          blending,
         }),
       );
-      post.position.set(at, height / 2, 0.02);
+      post.position.set(where, height / 2, 0.02);
       const spot = light(color, 1.1, 0.8);
-      spot.position.set(at, 0.05, 0);
+      spot.position.set(where, 0.05, 0);
       const label = sign(labelOfStroke(take, stroke), color, 0.46);
       // Neighbours take turns, so that they can be read.
-      label.position.set(at, marked % 2 ? 0.78 : 0.36, 0.9);
+      label.position.set(where, marked % 2 ? 0.78 : 0.36, 0.9);
       strokes.add(post, spot, label);
-      if (playing !== null && !still) burst(at, height, good ? GOOD : BAD, now);
+      if (playing !== null && !good) stumbled = now;
+      if (playing !== null && !still) burst(where, height, good ? ink.good : ink.bad, now);
     }
     moveBursts(now);
 
+    let lostNotes = 0;
     take.notes.forEach((note, i) => {
       const rail = rails[i];
       if (!rail) return;
@@ -704,30 +663,35 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
       const gone = playing === null || playing > note.time + note.duration + 0.25 * speed;
       const sounds = playing !== null && playing >= note.time && playing < note.time + note.duration;
       const missed = !hit && (gone || mine.length > 0);
-      rail.tube.color.set(missed ? '#6b5470' : rail.color);
-      if (hit) rail.tube.color.lerp(new Color('#ffffff'), sounds ? 0.65 : 0.3);
-      rail.tube.opacity = hit ? 1 : missed ? 0.55 : 0.8;
-      rail.shine.color.set(missed ? '#7a2a48' : rail.color);
-      rail.shine.opacity = hit ? (sounds ? 0.55 : 0.3) : sounds ? 0.3 : 0.13;
-      const ring = rail.ring.material as MeshBasicMaterial;
-      ring.color.set(hit ? GOOD : missed ? BAD : '#ffffff');
-      // Rings on the way breathe, the next one most.
+      if (missed) lostNotes++;
       const ahead = playing === null ? 9 : (note.time - playing) / speed;
       const near = ahead > 0 && ahead < 1.2 ? 1 - ahead / 1.2 : 0;
-      ring.opacity = hit || missed ? 0.9 : 0.55 + near * 0.45;
-      rail.ring.scale.setScalar(still ? 1 : 1 + near * 0.35);
+      const { colors: inks } = world;
+      rail.paint(
+        hit ? inks.hit : missed ? inks.missed : near || sounds ? inks.next : colors[note.string],
+        hit ? (sounds ? 1.2 : 0.75) : missed ? 0.4 : sounds ? 1 : 0.5 + near * 0.6,
+        still ? 0 : now / 1000,
+        still ? 1 : Math.min(1, passed * 12),
+      );
+      // The gates on the way breathe, the next one most.
+      rail.gates[0].scale.setScalar(GATE * (still ? 1 : 1 + near * 0.22));
     });
 
+    // A note that passed without a stroke makes it stumble as well.
+    const lost = playing === null || fall !== null ? 0 : lostNotes;
+    if (lost > gone) stumbled = now;
+    gone = lost;
+
     // The camera: beside the comet while it flies, before the whole step after it.
-    const head = playing === null ? (finding ? x(to) : x(to) / 2) : x(playing);
+    const head = playing === null ? (finding ? at : x(to) / 2) : x(playing);
     const aspect = camera.aspect;
     const flying = playing !== null || finding;
     let goal: typeof eye;
     if (flying)
       // Closer while searching: there the next tunnels matter, not the whole step.
       goal = finding
-        ? { x: head + (aspect < 1 ? 0.8 : 1.5), distance: aspect < 1 ? 7.4 : 5.4, side: 1 }
-        : { x: head + 1, distance: aspect < 1 ? 9 : aspect < 2 ? 7.4 : 6, side: 1 };
+        ? { x: head + Math.min(2, aspect * 0.85), distance: aspect < 1 ? 7 : aspect < 2 ? 5.6 : 4.9, side: 1 }
+        : { x: head + 1, distance: aspect < 1 ? 8 : aspect < 2 ? 6.2 : 5.2, side: 1 };
     else {
       const length = x(to);
       const fit = (length / 2 + 0.8) / (Math.tan((camera.fov * Math.PI) / 360) * aspect);
@@ -751,24 +715,18 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
           item.scale.set(item.userData.size * size * 2.67, item.userData.size * size, 1);
     const sway = still ? 0 : Math.sin(now / 2600) * 0.25;
     camera.position.set(
-      eye.x - eye.side * eye.distance * 0.52 + sway,
-      2.4 + eye.distance * 0.14,
+      // From the side, so that heights can be compared; a little from behind for the depth.
+      eye.x - eye.side * eye.distance * 0.26 + sway,
+      2.3 + eye.distance * 0.12,
       eye.distance,
     );
-    camera.lookAt(eye.x + eye.side * 0.8, LOW * 0.75 + rise * 0.35, -0.6);
-    // Upright before the camera, its horizon as high as the eye.
-    const ahead = camera.getWorldDirection(new Vector3()).setY(0).normalize();
-    const turn = Math.atan2(-ahead.x, -ahead.z);
-    sky.scale.x = Math.max(1, camera.aspect * 0.8);
-    sky.position.copy(camera.position).addScaledVector(ahead, 90);
-    sky.position.y += 85 * 0.0475;
-    sky.rotation.y = turn;
-    stars.position.copy(camera.position).addScaledVector(ahead, 88);
-    stars.rotation.y = turn;
-    sun.position.copy(camera.position).addScaledVector(ahead, 85);
-    sun.position.x += 5 + Math.min(2.5, camera.aspect) * 5;
-    sun.position.y += 30 * (330 / 512 - 0.5);
-    sun.rotation.y = turn;
+    camera.lookAt(eye.x + eye.side * 0.5, LOW * 0.8 + rise * 0.4, -0.6);
+    camera.updateMatrixWorld();
+    haze.position
+      .copy(camera.position)
+      .addScaledVector(camera.getWorldDirection(new Vector3()), eye.distance + 7.6);
+    haze.quaternion.copy(camera.quaternion);
+    haze.scale.set(eye.distance * 6 * Math.max(1, aspect), eye.distance * 6, 1);
 
     // The landscape of the level, as far as it is seen.
     const aim = levelScale(take);
@@ -792,9 +750,7 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
       if (column > COLUMNS) break;
       row[column] = Math.max(row[column], (levels[low][1] - scale.top + scale.range) / scale.range);
     }
-    const quiet = new Color('#2a1d80'),
-      mid = new Color('#22d3ee'),
-      peak = new Color('#ff5ed2'),
+    const [quiet, mid, peak] = world.slopes.map((color) => new Color(color)),
       mix = new Color();
     for (let back = 0; back < ROWS; back++)
       for (let column = 0; column <= COLUMNS; column++) {
@@ -804,17 +760,15 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
         const level = Math.min(1, row[Math.max(0, Math.min(COLUMNS, column - (back % 3) + 1))]);
         const shape = Math.sin(((back + 0.6) / ROWS) * Math.PI) ** 0.8;
         const height =
-          level ** 1.5 * 2.5 * shape * (0.5 + 0.5 * noise(Math.floor(place / 2), back)) +
+          level ** 1.5 * 1.5 * shape * (0.5 + 0.5 * noise(Math.floor(place / 2), back)) +
           0.05 * noise(place, back + 20);
         land[i * 3] = x(place * STEP * speed);
         land[i * 3 + 1] = height;
         land[i * 3 + 2] = -1.5 - back * 0.55;
-        const warm = Math.min(1, height / 1.7);
+        const warm = Math.min(1, height / 1.05);
         if (warm < 0.5) mix.copy(quiet).lerp(mid, warm * 2);
         else mix.copy(mid).lerp(peak, warm * 2 - 1);
-        tint[i * 3] = mix.r;
-        tint[i * 3 + 1] = mix.g;
-        tint[i * 3 + 2] = mix.b;
+        tint.set([mix.r, mix.g, mix.b, Math.min(1, Math.max(0, height - 0.04) * 4)], i * 4);
       }
     landAt.needsUpdate = landTint.needsUpdate = true;
 
@@ -822,10 +776,10 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     const { pitch } = take;
     // While listening: the way the comet showed.
     const way: [number, number][] = guide ? flown : pitch;
-    for (const { mesh } of trail) mesh.material.color.set(guide ? GUIDE : COMET);
-    halo.material.color.set(guide ? GUIDE : COMET);
+    for (const { mesh } of trail) mesh.material.color.set(guide ? ink.guide : ink.heard);
+    halo.material.color.set(guide ? ink.guide : ink.heard);
     let first = Math.max(0, way.length - MOST_POINTS);
-    const place = (at: number) => (guide ? at - guide.along : x(at));
+    const place = (where: number) => (guide ? where : x(where));
     while (first < way.length && place(way[first][0]) < eye.x - 24) first++;
     let points = 0,
       before: { x: number; y: number } | null = null;
@@ -852,7 +806,9 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
       mesh.geometry.setDrawRange(0, Math.max(0, points - 1) * 6);
     }
 
-    comet.visible = flying;
+    ship.group.visible = halo.visible = flying;
+    dots.visible = pointer.visible = hole.mesh.visible = false;
+    let strength = 0.3;
     if (flying) {
       const clock = playing ?? to;
       const heard = pitch.length ? pitch[pitch.length - 1] : null;
@@ -864,20 +820,106 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
           : finding
             ? heightNow
             : yOf(pitchAt(take, clock, null));
+      const before = heightNow;
       heightNow += (height - heightNow) * (still || guide ? 1 : 1 - Math.exp(-passed * (sounds ? 26 : 6)));
-      comet.position.set(x(clock), heightNow, 0.05);
       const loud = guide
-        ? 0.2
+        ? 0.5
         : Math.max(0, Math.min(1, row[Math.floor(clock / (STEP * speed)) - begin] || 0));
-      const flicker = still ? 1 : 0.94 + Math.random() * 0.12;
-      halo.scale.setScalar((sounds ? 1.9 + loud * 1.9 : 1.1) * flicker);
-      (halo.material as SpriteMaterial).opacity = sounds ? 0.95 : 0.4;
-      core.scale.setScalar(sounds ? 1 : 0.7);
+      strength = sounds ? 0.45 + loud * 0.55 : 0.2;
+      // The nose goes up and down with the pitch; the body leans to the camera and shows its face.
+      const climb = Math.atan2(heightNow - before, Math.max(0.01, passed) * unit);
+      tilt += (Math.max(-0.5, Math.min(0.5, climb)) - tilt) * (still ? 1 : Math.min(1, passed * 9));
+      const place = finding ? at : x(clock);
+      ship.group.position.set(place - 0.35, heightNow + (still ? 0 : Math.sin(now / 480) * 0.02), 0.05);
+      ship.group.rotation.set(1.02 + (still ? 0 : Math.sin(now / 1100) * 0.08), 0, tilt);
+      ship.group.scale.setScalar(SHIP);
+      // A wrong note: it tumbles for a moment and flickers.
+      const daze = still ? 0 : Math.max(0, 1 - (now - stumbled) / 650);
+      if (daze) {
+        ship.group.rotation.x += Math.sin(now / 45) * 0.5 * daze;
+        ship.group.rotation.y += Math.sin(now / 62) * 0.28 * daze;
+        ship.group.position.y += Math.sin(now / 38) * 0.07 * daze;
+        ship.group.visible = daze < 0.25 || Math.sin(now / 24) > -0.4;
+      }
+      // Out of the hole again, at the start.
+      const birth = still ? 1 : Math.min(1, (now - emerged) / 700);
+      if (birth < 1) {
+        ship.group.scale.setScalar(SHIP * birth);
+        ship.group.rotation.x += (1 - birth) * 7;
+        showHole(place - 0.5, heightNow, Math.sin(birth * Math.PI) * 0.8, now);
+      } else hole.mesh.visible = false;
+      if (fall !== null) {
+        // First it opens, then the ship is drawn in on a spiral and it closes.
+        const open = Math.min(1, fall * 4) * Math.min(1, (1 - fall) * 7),
+          drawn = Math.max(0, Math.min(1, (fall - 0.18) / 0.62)) ** 2;
+        const turn = drawn * 9,
+          wide = (1 - drawn) * 1.9;
+        const hx = place + 1.6,
+          hy = LOW + rise * 0.55;
+        showHole(hx, hy, open, now);
+        ship.group.position.set(
+          hx - Math.cos(turn) * wide,
+          hy + Math.sin(turn) * wide * 0.7 + (heightNow - hy) * (1 - drawn) ** 2,
+          0.3,
+        );
+        ship.group.rotation.set(1.02 + turn, 0, -turn * 0.6);
+        ship.group.scale.setScalar(Math.max(0.001, SHIP * (1 - drawn)));
+        ship.group.visible = drawn < 0.98;
+      }
+      halo.position.set(place - 0.35, heightNow, -0.1);
+      halo.scale.setScalar(sounds ? 1.9 + loud * 1.3 : 1.3);
+      (halo.material as SpriteMaterial).opacity = (sounds ? 0.55 : 0.2) * (world.bright ? 0.6 : 1);
+      if (finding) {
+        const inside = glowCourse(
+          guide ? null : soundingPitch(take, to),
+          still ? 0 : now / 1000,
+          still ? 1 : Math.min(1, passed * 10),
+        );
+        const note = game.notes[game.found],
+          tunnel = tunnels[game.found];
+        if (!guide && note && tunnel) {
+          const aim = yOf(wantedPitch(note, 0));
+          const spots = dots.geometry.getAttribute('position') as BufferAttribute;
+          for (let i = 0; i < DOTS; i++)
+            spots.setXYZ(i, tunnel.start - GATE * 0.2 - (i / DOTS) * (AHEAD + 1.5), aim, 0);
+          spots.needsUpdate = true;
+          const color = inside ? world.colors.hit : world.bright ? ink.guide : world.colors.next;
+          (dots.material as PointsMaterial).color.set(color);
+          dots.visible = true;
+          // Above or below the ship, pointing to where the note lies.
+          const gap = aim - heightNow;
+          pointer.visible = heard !== null && Math.abs(gap) > GATE * 0.7;
+          pointer.rotation.set(gap > 0 ? 0 : Math.PI, now / 700, 0, 'YXZ');
+          const hop = still ? 0 : Math.abs(Math.sin(now / 260)) * 0.12;
+          pointer.position.set(place - 0.3, heightNow + Math.sign(gap) * (0.52 + hop), 0.3);
+          (pointer.material as MeshBasicMaterial).color.set(color);
+        }
+      }
     }
+    power += (strength - power) * (still ? 1 : Math.min(1, passed * 12));
+    ship.update(still ? 0 : now / 1000, power);
+    world.update({ time: still ? 0 : now / 1000, dt: passed, x: eye.x, power, camera });
     // The floor beats along.
     const beat = playing === null || still ? 1 : (game.solo.grid.toUnits(playing) / game.solo.grid.beat) % 1;
     (floor.material as LineBasicMaterial).opacity = 0.5 + 0.5 * Math.exp(-Math.max(0, beat) * 5);
-    renderer.render(scene, camera);
+    pace(now);
+    composer.render(passed);
+  }
+  /** Drops the glow, then sharpness, on devices that cannot keep up. */
+  function pace(now: number) {
+    if (since && now - since < 250) {
+      slow += (now - since - slow) * 0.05;
+      frames++;
+    }
+    since = now;
+    if (frames < 60 || slow < 30) return;
+    frames = 0;
+    slow = 16;
+    // Only the glow: the colours are mixed for the passes around it.
+    if (shine.enabled) shine.enabled = false;
+    else if (sharp > 0.7) sharp = sharp > 1 ? 1 : 0.7;
+    else return;
+    resize();
   }
 
   function resize() {
@@ -886,8 +928,12 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     if (!w || !h) return;
     width = w;
     tall = h;
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setPixelRatio(sharp);
     renderer.setSize(width, tall, false);
+    composer.setPixelRatio(sharp);
+    composer.setSize(width, tall);
+    // In a small picture the same glow would only blur.
+    shine.strength = world.bloom[0] * Math.min(1, Math.max(0.3, width / 1000));
     camera.aspect = w / h;
     unit = Math.min(5.5, 2.7 * Math.max(1, camera.aspect) ** 0.5);
     camera.updateProjectionMatrix();
@@ -904,6 +950,9 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     dispose() {
       free(scene);
       for (const item of textures.values()) item.dispose();
+      for (const pass of composer.passes) pass.dispose();
+      composer.dispose();
+      room.dispose();
       renderer.dispose();
     },
   };

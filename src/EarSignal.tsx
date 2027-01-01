@@ -20,6 +20,7 @@ import {
   type SignalFrame,
   type Take,
 } from './earTake';
+import type { WorldName } from './earWorlds';
 import { t } from './i18n';
 import { stringColors } from './laneData';
 import { noteName } from './music';
@@ -42,12 +43,15 @@ export function EarSignal({
   game,
   guitar,
   deep: deepWanted,
+  world,
   onDeep,
 }: {
   game: EarGameState;
   guitar: boolean;
   /** As a flight in 3D. */
   deep: boolean;
+  /** The level it flies through. */
+  world: WorldName;
   onDeep: (deep: boolean) => void;
 }) {
   const [failed, setFailed] = useState(false);
@@ -100,7 +104,7 @@ export function EarSignal({
       const sheet = canvas.current;
       if (!live || !sheet) return;
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const scene = createSignalScene(sheet, game, still);
+      const scene = createSignalScene(sheet, game, still, world);
       let frame = 0;
       const draw = (now: number) => {
         frame = requestAnimationFrame(draw);
@@ -124,7 +128,7 @@ export function EarSignal({
       live = false;
       end();
     };
-  }, [game, deep]);
+  }, [game, deep, world]);
   return (
     <div className="ear-signal">
       <div
@@ -190,7 +194,7 @@ export function EarSignal({
           ) : finding ? (
             deep ? (
               t(
-                'The rings show about how high the next note lies. Your pitch is the light: once it is in, they turn green.',
+                'The rings show about how high the next note lies. Your pitch is the ship: once it is in, they turn green.',
               )
             ) : (
               t(
@@ -203,7 +207,7 @@ export function EarSignal({
               <b style={{ color: GUITAR }}>{t('Your guitar')}</b>
               {' · '}
               {deep
-                ? t('Every ring is the start of a note: your light should pass it in time.')
+                ? t('Every gate is the start of a note: your ship should pass it in time.')
                 : t('Only the start of a note counts: the closer to its light, the better.')}
               {take && !game.pass && take.levels.length > 0 && loudestOf(take) < QUIET && (
                 <> {t('Your signal is very quiet: turn up the input if you can.')}</>

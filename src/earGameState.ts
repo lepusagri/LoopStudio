@@ -115,6 +115,8 @@ const mod12 = (value: number) => ((value % 12) + 12) % 12;
 const LEAD = 0.5;
 /** Pause between two passes. */
 const BREAK = 0.7;
+/** After a failed pass it is longer: the black hole needs its time (s). */
+export const FALL = 1.5;
 /** Beats further apart than this get soft clicks between them (s). */
 const SLOW_BEAT = 0.7;
 /** Passes kept to look at. */
@@ -167,6 +169,8 @@ export class EarGameState {
 
   private readonly root: number;
   private clock: { at: number; from: number; speed: number } | null = null;
+  /** When the last pass failed (ms), until the next one begins. */
+  fell: number | null = null;
   /** Counts up whenever something begins or ends. */
   private turn = 0;
   private timers = new Set<ReturnType<typeof setTimeout>>();
@@ -403,6 +407,7 @@ export class EarGameState {
   }
   private halt() {
     this.turn++;
+    this.fell = null;
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     this.sound.stop();
@@ -812,7 +817,8 @@ export class EarGameState {
     }
     // The next pass follows by itself: hands stay on the guitar.
     this.playing = true;
-    this.later(() => this.play(), BREAK);
+    if (!clean) this.fell = performance.now();
+    this.later(() => this.play(), clean ? BREAK : FALL);
     this.onChange();
   }
   /** What was wrong with the first note missed. */

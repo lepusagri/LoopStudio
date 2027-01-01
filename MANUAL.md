@@ -586,14 +586,21 @@ einzelne Töne spielt.
 **Griffbrett** und **3D** zeigen dasselbe. In 3D kommen gesuchte Töne als Tore, die nur zeigen, wann
 der Ton kommt, gefundene als farbige Blöcke.
 
-**Signal** zeigt, was LoopStudio von deiner Gitarre hört. Beim Suchen zeigen Ringe, wie hoch die
-nächsten Noten ungefähr liegen, ohne ihren Namen zu verraten; ein Bending biegt sich nach oben. Liegt
-dein Ton in den Ringen, werden sie grün. Beim **Anhören** fliegt ein Licht im Rhythmus hindurch. Im Takt gilt: In **3D** fliegt dein Ton als Licht durch
-Ringe: Jeder Ring ist der Anfang einer Note, die Schiene dahinter ihre Tonhöhe, und deine Lautstärke
-wächst als Landschaft mit. In **2D** liegen Tonhöhe und Lautstärke genau über dem Soll. Jeder erkannte
-Anschlag bekommt seinen Abstand in Millisekunden (+ heißt zu spät) oder den falschen Ton. Es zählt nur
-der Anfang einer Note. Nach **Stopp** blätterst du durch die letzten Durchgänge; lange Stücke schiebst
-du zur Seite.
+**Signal** zeigt, was LoopStudio von deiner Gitarre hört. In **3D** fliegst du mit einem Raumschiff in
+Form einer Gitarre durch drei Welten: Weltraum, Neonstadt und Inseln. Mit jedem Stück wechselt
+das Level. Auf langsamen Geräten vereinfacht sich die Grafik von selbst.
+
+- **Beim Finden** stehen die Röhren so hoch wie die nächsten Noten, ohne ihren Namen zu verraten; ein
+  Bending biegt sich nach oben. Die Punktlinie zeigt die gesuchte Höhe, der Pfeil am Schiff die
+  Richtung. Passt dein Ton, wird die Röhre grün und das Schiff fliegt hindurch. Ein falscher Ton lässt es
+  nur kurz trudeln. Beim **Anhören** fliegt das Schiff vor.
+- **Im Takt** ist jedes Tor der Anfang einer Note und die Röhre dahinter ihre Länge. Deine Lautstärke
+  wächst als Landschaft mit. Ging der Durchgang daneben, verschluckt ein schwarzes Loch das Schiff und
+  spuckt es am Anfang des Stücks wieder aus.
+
+In **2D** liegen Tonhöhe und Lautstärke genau über dem Soll. Jeder erkannte Anschlag bekommt seinen
+Abstand in Millisekunden (+ heißt zu spät) oder den falschen Ton. Es zählt nur der Anfang einer Note.
+Nach **Stopp** blätterst du durch die letzten Durchgänge; lange Stücke schiebst du zur Seite.
 
 Das Regler-Symbol öffnet die Einstellungen:
 
@@ -605,6 +612,7 @@ Das Regler-Symbol öffnet die Einstellungen:
   *E-Standard* klingt das ganze Spiel passend zur normal gestimmten Gitarre, die Bünde bleiben
   gleich. *Wie in den Noten* nimmt die Stimmung der Datei.
 - **Länge der Stücke** und **Töne zur Auswahl** (wenige, die Pentatonik-Box, jeder Bund).
+- **Welt:** das Level der Signalansicht in 3D, im Wechsel oder immer dasselbe.
 - **Klang der Gitarre:** *Crunch* (Vorgabe), *Verzerrt* oder *Clean*. Zu hören sind Aufnahmen einer
   echten E-Gitarre.
 - **Saite zeigen:** nur als Tipp oder immer.

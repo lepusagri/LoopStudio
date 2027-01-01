@@ -3,6 +3,7 @@ import { recordingFor, strokeOf, type EarSound } from './earAudio';
 import {
   delayOf,
   EarGameState,
+  FALL,
   fromStandard,
   MEASURE_CLICKS,
   shifted,
@@ -334,7 +335,10 @@ describe('playing in time', () => {
     game.play();
     playPass(game, [0, 2, 3], 0.09);
     expect(game.message.text).toBe('1 of 4 notes missed. Note 2: not heard');
-    vi.advanceTimersByTime(700);
+    // The black hole takes the ship back before the next pass.
+    expect(game.fell).not.toBeNull();
+    vi.advanceTimersByTime(FALL * 1000);
+    expect([game.playing, game.fell]).toEqual([true, null]);
     playPass(game, [0, 0, 1, 2, 3]);
     expect(game.message.text).toBe('A stroke too many');
     expect(game.tempo.tempo).toBe(60);
