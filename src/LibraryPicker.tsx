@@ -216,6 +216,7 @@ const lastFilter: Record<LibraryKind, Filter> = {
  */
 export function LibraryPicker({
   kind,
+  category,
   library,
   current,
   onPick,
@@ -224,6 +225,8 @@ export function LibraryPicker({
   onClose,
 }: {
   kind: LibraryKind;
+  /** The category to open with; none: the filters as they were last. */
+  category?: LibraryCategory | null;
   library: LibraryItem[];
   /** The file in the block now. */
   current: LibraryItem | undefined;
@@ -234,7 +237,7 @@ export function LibraryPicker({
   onLibrary: () => void;
   onClose: () => void;
 }) {
-  const [filter, setFilter] = useState(lastFilter[kind]);
+  const [filter, setFilter] = useState<Filter>(category ? { category, tone: null } : lastFilter[kind]);
   const [query, setQuery] = useState('');
   useEffect(() => {
     lastFilter[kind] = filter;

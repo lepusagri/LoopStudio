@@ -129,6 +129,19 @@ impl ChainSpec {
             })
     }
 
+    /// Switches every cabinet off, for a real one on the output. Impulse responses that
+    /// `is_pedal` knows as pedals (by their file) go on sounding.
+    pub fn skip_cabinets(&mut self, is_pedal: impl Fn(&str) -> bool) {
+        for link in &mut self.links {
+            if link.kind == builtin::CABINET
+                && !link.bypass
+                && !link.files.get("ir").is_some_and(|file| is_pedal(file))
+            {
+                link.bypass = true;
+            }
+        }
+    }
+
     /// The switches and values a chain built from this spec has.
     pub fn state(&self) -> Result<ChainState, String> {
         let links = self
@@ -388,6 +401,51 @@ mod tests {
             files: BTreeMap::new(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_real_cabinet_takes_the_place_of_those_in_the_chain() {
+        let cabinet = |file: &str| {
+            let mut cabinet = link("cabinet", &[("level", -12.0)]);
+            cabinet.files.insert("ir".into(), file.into());
+            cabinet
+        };
+        let spec = ChainSpec {
+            links: vec![
+                cabinet("acoustic.wav"),
+                link("eq", &[]),
+                cabinet("4x12.wav"),
+            ],
+            level_db: 0.0,
+        };
+        let mut heard = spec.clone();
+        heard.skip_cabinets(|file| file == "acoustic.wav");
+        let off: Vec<bool> = heard.links.iter().map(|l| l.bypass).collect();
+        assert_eq!(
+            off,
+            [false, false, true],
+            "only the speaker cabinet is passed over"
+        );
+        // So switching fades instead of loading the chain anew.
+        assert!(spec.same_structure(&heard));
+
+        let plain = ChainSpec {
+            links: vec![link("cabinet", &[("level", -12.0)])],
+            level_db: 0.0,
+        };
+        let mut skipped = plain.clone();
+        skipped.skip_cabinets(|_| false);
+        let mut chain = Chain::build(&plain, 48_000).unwrap();
+        chain.adjust(&skipped.state().unwrap(), true);
+        let (mut left, mut right) = (vec![0.5f32; 4800], vec![0.0f32; 4800]);
+        chain.process(&mut left, &mut right);
+        assert!(left[0] < 0.2, "fades from the cabinet: {}", left[0]);
+        let jump = left
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max);
+        assert!(jump < 0.01, "no click: {jump}");
+        assert_eq!(left[4799], 0.5, "then the signal passes as it is");
     }
 
     #[test]

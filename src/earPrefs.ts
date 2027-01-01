@@ -70,6 +70,18 @@ function store(key: string, value: unknown) {
 }
 export const saveEarPrefs = (prefs: EarPrefs) => store(KEY, prefs);
 
+/** The two games that teach a solo by ear. */
+export type EarGameKind = 'flight' | 'jump';
+const KIND = 'loopstudio.earGameKind';
+export function loadEarGameKind(): EarGameKind {
+  try {
+    return JSON.parse(localStorage.getItem(KIND) ?? 'null') === 'jump' ? 'jump' : 'flight';
+  } catch {
+    return 'flight';
+  }
+}
+export const saveEarGameKind = (kind: EarGameKind) => store(KIND, kind);
+
 const PROGRESS = 'loopstudio.earProgress';
 /** Solos whose progress is kept. */
 const KEPT = 60;

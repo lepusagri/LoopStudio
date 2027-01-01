@@ -30,6 +30,8 @@ pub struct AudioSettings {
     pub output: u16,
     /// Both sides go out mixed into one, for a single speaker.
     pub mono: bool,
+    /// A real guitar cabinet hangs on the output: the chains' cabinets are passed over.
+    pub real_cab: bool,
     /// Recording: the input device (Native; with ASIO the output's driver records); none = the
     /// system default.
     pub input_device: Option<String>,
@@ -63,6 +65,7 @@ impl Default for AudioSettings {
             buffer_size: None,
             output: 0,
             mono: false,
+            real_cab: false,
             input_device: None,
             inputs: vec![0],
             input_names: Vec::new(),
@@ -77,6 +80,12 @@ impl AudioSettings {
     /// does not go through the engine there, and the switch is not offered.
     pub fn mixes_to_mono(&self) -> bool {
         self.mono && self.mode != Mode::Browser
+    }
+
+    /// Whether the engine passes over the chains' cabinets. Like [`Self::mixes_to_mono`] not with
+    /// the browser's playback.
+    pub fn skips_cabinets(&self) -> bool {
+        self.real_cab && self.mode != Mode::Browser
     }
 }
 
@@ -120,6 +129,7 @@ pub fn set_native_audio_settings(
     )
     .map_err(|e| e.to_string())?;
     super::engine::apply_mono(&app);
+    super::engine::apply_real_cab(&app);
     Ok(())
 }
 

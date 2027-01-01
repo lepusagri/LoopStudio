@@ -131,8 +131,7 @@ import {
   type AudioSettings,
 } from './nativeAudio';
 import { NativeEngine } from './nativeEngine';
-import { EarGame } from './EarGame';
-import { RockerView } from './RockerView';
+import { EarGames } from './EarGames';
 import { useTakes } from './takes';
 import { TakeBar } from './TakeBar';
 import { TakeMixer } from './TakeMixer';
@@ -239,7 +238,15 @@ import {
 import { StemMixer } from './StemMixer';
 import { SoundPanel } from './SoundPanel';
 import { LoopSoundTable } from './LoopSoundTable';
-import { normalizeLoopSound, useSound, withRole, withScene, type LoopSound, type Role } from './sound';
+import {
+  audioSettingsSaved,
+  normalizeLoopSound,
+  useSound,
+  withRole,
+  withScene,
+  type LoopSound,
+  type Role,
+} from './sound';
 import { useStemMix } from './useStemMix';
 import { loadMyTrack, preferredTrack } from './myTrack';
 import { useExpressionPedal } from './expressionPedal';
@@ -451,6 +458,10 @@ function App() {
       cancelled = true;
     };
   }, []);
+  const changeAudioSettings = (next: AudioSettings) => {
+    setAudioSettings(next);
+    void saveAudioSettings(next).then(audioSettingsSaved, (e: unknown) => setMessage(String(e)));
+  };
   const nativeAudio = audioSettings.mode !== 'browser' && isTauri() && !!media?.nativePath;
   /** The tuner needs a song open in the app (it listens through the native engine). */
   const tunerAvailable = isTauri() && !webClient && !!media;
@@ -642,8 +653,6 @@ function App() {
   const [earGame, setEarGame] = useState<number | null>(null);
   const closeEarGame = useCallback(() => setEarGame(null), []);
   /** The jump game: the track it was opened from. */
-  const [rocker, setRocker] = useState<number | null>(null);
-  const closeRocker = useCallback(() => setRocker(null), []);
   const closeKaraoke = useCallback(() => setKaraoke(false), []);
   const [lyricsView, setLyricsView] = useState(false);
   const closeLyricsView = useCallback(() => setLyricsView(false), []);
@@ -1687,6 +1696,12 @@ function App() {
     flushSync(() => setScoreDocument({ ...scoreDocument, solo }));
     await storageFlushRef.current();
   }
+  /** Keys set by hand belong to the score, like the solo sections. */
+  async function changeKeys(keys: ScoreDocument['keys']) {
+    if (!scoreDocument) return;
+    flushSync(() => setScoreDocument({ ...scoreDocument, keys }));
+    await storageFlushRef.current();
+  }
   async function changeRecordingSync(sync: ScoreSync | undefined) {
     if (!scoreDocument) return;
     flushSync(() => setScoreDocument({ ...scoreDocument, recordingSync: sync }));
@@ -2426,16 +2441,14 @@ function App() {
       songDuration={duration}
       songBpm={songTempo.bpm}
       onSyncChange={(sync) => void changeRecordingSync(sync)}
+      onSeekScore={(scoreTime) => seek(mediaTimeOf(scoreTime))}
+      onKeysChange={webClient || band.role === 'slave' ? undefined : (keys) => void changeKeys(keys)}
       autoSyncSource={scoreAutoSource}
       onSeparateSong={separateSong}
       wizardNext={wizardNext}
       onEarGame={(own) => {
         player.pause();
         setEarGame(own);
-      }}
-      onRocker={(own) => {
-        player.pause();
-        setRocker(own);
       }}
     />
   ) : (
@@ -2760,6 +2773,7 @@ function App() {
           onSeek={seek}
           playing={playing}
           onPlayPause={() => void playPause()}
+          onSongStart={toSongStart}
           onSkip={(delta) => seek(clock.get() + delta)}
           looping={looping}
           onLoop={loopValid ? () => !masterControls() && setLooping(!looping) : undefined}
@@ -2775,6 +2789,12 @@ function App() {
           title={media.name}
           bpm={songTempo.bpm}
           loop={a !== null && b !== null ? { a, b } : null}
+          onPlayPause={() => void playPause()}
+          playing={playing}
+          onSongStart={toSongStart}
+          onSkip={(delta) => seek(clock.get() + delta)}
+          looping={looping}
+          onLoop={loopValid ? () => !masterControls() && setLooping(!looping) : undefined}
           onClose={closeKaraoke}
         />
       )}
@@ -2795,6 +2815,7 @@ function App() {
           onTrack={setTrack}
           playing={playing}
           onPlayPause={() => void playPause()}
+          onSongStart={toSongStart}
           onSeek={(delta) => seek(clock.get() + delta)}
           looping={looping}
           onLoop={loopValid ? () => !masterControls() && setLooping(!looping) : undefined}
@@ -2937,10 +2958,7 @@ function App() {
                 engineEnabled={engineEnabled}
                 onEngineEnabled={changeEngineEnabled}
                 settings={audioSettings}
-                onChange={(next) => {
-                  setAudioSettings(next);
-                  void saveAudioSettings(next).catch((e: unknown) => setMessage(String(e)));
-                }}
+                onChange={changeAudioSettings}
               />
             )}
             onSave={async (settings) => {
@@ -3429,6 +3447,7 @@ function App() {
               onChooseLoop={(loop) => void chooseLoop(loop)}
               marks={soloMarks}
               onSeek={seek}
+              onSongStart={toSongStart}
               rhythm={rhythm}
               snap={songTempo.snap}
               onRange={changeRange}
@@ -3469,7 +3488,22 @@ function App() {
                 onRecord={() => void toggleRecording()}
                 onMix={() => openSheet(null)}
                 compact={landscape && !phonePrepare}
-                lead={landscape ? <PlaybackTime clock={clock} duration={duration} /> : undefined}
+                lead={
+                  landscape ? (
+                    <>
+                      <button
+                        className="phone-icon song-start"
+                        title={t('To the song start (Home)')}
+                        aria-label={t('To the song start (Home)')}
+                        disabled={!duration}
+                        onClick={toSongStart}
+                      >
+                        <ChevronFirst size={20} />
+                      </button>
+                      <PlaybackTime clock={clock} duration={duration} />
+                    </>
+                  ) : undefined
+                }
               />
             )}
             <div className="transport" hidden={phonePractice || phonePrepare}>
@@ -3938,6 +3972,7 @@ function App() {
             settingsOpenAt('recording');
             showSettings();
           }}
+          onCabinets={() => changeAudioSettings({ ...audioSettings, realCab: false })}
           song={
             media
               ? {
@@ -3983,23 +4018,13 @@ function App() {
         />
       )}
       {earGame !== null && scoreDocument && area === 'studio' && (
-        <EarGame
+        <EarGames
           doc={scoreDocument}
           track={earGame}
           engine={nativeEngine}
           guitar={tunerAvailable}
           guitarInput={sound.inputs.guitar}
           onClose={closeEarGame}
-        />
-      )}
-      {rocker !== null && scoreDocument && area === 'studio' && (
-        <RockerView
-          doc={scoreDocument}
-          track={rocker}
-          engine={nativeEngine}
-          guitar={tunerAvailable}
-          guitarInput={sound.inputs.guitar}
-          onClose={closeRocker}
         />
       )}
       {unlockAsked && project && (

@@ -7,6 +7,7 @@ import {
   doubleCabinet,
   findInLibrary,
   placeInChain,
+  realCabinet,
   soundingCategory,
   withFile,
   withoutAmpModel,
@@ -68,6 +69,18 @@ it('a capture with its own cabinet switches the cabinet block behind it off, a h
   expect(doubleCabinet(withRig, 0, library)).toBe('on');
   expect(doubleCabinet([nam(rig), box(cab, true)], 0, library)).toBe('off');
   expect(doubleCabinet(withHead, 0, library)).toBeNull();
+});
+
+it('a real cabinet passes over the cabinets that are on, not over pedals', () => {
+  expect(realCabinet([box(acoustic), nam(head), box(cab), box(cab, true)], library)).toEqual({
+    skipped: [2],
+    rig: -1,
+  });
+  expect(realCabinet([nam(drive), nam(rig), box(cab, true)], library)).toEqual({ skipped: [], rig: 1 });
+  expect(realCabinet([{ ...nam(rig), bypass: true }, { kind: 'cabinet' }], library)).toEqual({
+    skipped: [1],
+    rig: -1,
+  });
 });
 
 it('the model of the scene counts', () => {

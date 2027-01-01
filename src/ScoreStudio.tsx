@@ -15,7 +15,6 @@ import { t } from './i18n';
 import { ScoreSongSync } from './ScoreSongSync';
 import { SoloMenu } from './SoloMenu';
 import { EarGameChip } from './EarGame';
-import { RockerChip } from './RockerView';
 import { FretboardToggle, SoloFretboard } from './SoloFretboard';
 import { soloStack, takenSections, useSoloPrefs } from './soloSections';
 import { scoreTimeAt, type ScoreBar, type ScoreSync, type SyncAnchor } from './scoreSync';
@@ -61,6 +60,8 @@ export type ScoreDocument = {
   stemMap?: Record<number, number | null>;
   /** Solo sections of a solo track, taken over by a guitarist on his device; see soloSections.ts. */
   solo?: import('./soloSections').SoloSetup;
+  /** Keys set by hand for some bars; estimated elsewhere. See songTheory.ts. */
+  keys?: import('./songTheory').SectionKey[];
 };
 export function ScoreStudio({
   document: doc,
@@ -89,6 +90,8 @@ export function ScoreStudio({
   phonePrepare = false,
   audioOnly = false,
   semitones = 0,
+  onSeekScore,
+  onKeysChange,
   projectPath,
   externalContext,
   songDuration = 0,
@@ -98,14 +101,11 @@ export function ScoreStudio({
   onSeparateSong,
   wizardNext,
   onEarGame,
-  onRocker,
 }: {
   /** The way on after a sync the new-project wizard started. */
   wizardNext?: import('./wizardStart').WizardNext;
   /** Opens learning a solo by ear (practice view). */
   onEarGame?: (track: number) => void;
-  /** Opens the jump game with a solo (practice view). */
-  onRocker?: (track: number) => void;
   /** What the automatic sync listens to; none where it cannot run. */
   autoSyncSource?: import('./scoreAutoSync').AutoSyncSource | null;
   /** Leads to separating the whole song into tracks. */
@@ -125,6 +125,10 @@ export function ScoreStudio({
   audioOnly?: boolean;
   /** Transposition of the playback, for the names of chords on the fretboard. */
   semitones?: number;
+  /** Moves the recording to a time in the score. */
+  onSeekScore?: (scoreTime: number) => void;
+  /** Saves keys set by hand with the score (without counting as a note edit). */
+  onKeysChange?: (keys: ScoreDocument['keys']) => void;
   loadLabel?: string;
   editRequest?: number;
   active?: boolean;
@@ -508,7 +512,6 @@ export function ScoreStudio({
           </span>
           <FretboardToggle doc={doc} track={track} />
           {onEarGame && <EarGameChip doc={doc} track={track} onOpen={() => onEarGame(track)} />}
-          {onRocker && <RockerChip doc={doc} track={track} onOpen={() => onRocker(track)} />}
           <SoloMenu doc={doc} ownTrack={track} />
         </div>
       ) : (
@@ -759,7 +762,16 @@ export function ScoreStudio({
         />
       )}
       {compact && <ScaleHandle value={practiceScale} onChange={changePracticeScale} />}
-      {compact && <SoloFretboard doc={doc} track={track} time={time} semitones={semitones} />}
+      {compact && (
+        <SoloFretboard
+          doc={doc}
+          track={track}
+          time={time}
+          semitones={semitones}
+          onSeek={onSeekScore}
+          onKeys={locked ? undefined : onKeysChange}
+        />
+      )}
       {!compact &&
         !phonePrepare &&
         (view === 'guitar' ? (

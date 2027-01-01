@@ -534,7 +534,7 @@ das Instrument und die Darstellung:
   ein Tipp springt dorthin.
 
 Dazu Größe von Noten und Text und die **Songtextzeile** ein- oder ausblenden. Ein Tipp auf die
-Noten blendet die Wiedergabe (±5 s, Play, Loop) und rechts das Panel Üben & Mix (**P**) für zwei
+Noten blendet die Wiedergabe (Songanfang, ±5 s, Play, Loop) und rechts das Panel Üben & Mix (**P**) für zwei
 Sekunden ein.
 
 ### Griffbrett
@@ -564,7 +564,8 @@ Am quer gehaltenen Handy steht das Griffbrett anstelle der Noten.
 
 Der Knopf **Nach Gehör** (Ohr-Symbol) über den Noten macht aus einem Solo eine Übung. Du lernst es
 Stück für Stück, ohne Noten zu lesen. Er erscheint, wenn Soloabschnitte markiert sind oder deine Spur
-einzelne Töne spielt.
+einzelne Töne spielt. Oben wählst du zwischen zwei Spielen: **Gitarrenflug** (hier beschrieben) und
+**Hüpfspiel**. Beide nehmen dasselbe Solo.
 
 1. **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Die Kästchen oben stehen wie
    Stufen: je höher der Ton, desto höher das Kästchen. Unten steht die Lage mit
@@ -632,7 +633,7 @@ tippe zwischen zwei Noten, um eine Grenze zu setzen oder zu löschen.
 
 ### Hüpfspiel
 
-Der Knopf **Hüpfspiel** (Gamepad-Symbol) neben **Nach Gehör** macht aus demselben Solo ein Spiel. Ein
+**Hüpfspiel** wählst du oben unter **Nach Gehör**. Es nimmt dasselbe Solo. Ein
 Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige Ton ist ein Sprung.
 
 - **Anhören:** Ein Glühwürmchen springt das Stück vor. Die Verstärker stehen so hoch wie ihre Töne,
@@ -655,6 +656,26 @@ lässt das Spiel von selbst erst das Leuchten und dann die Schatten weg.
 Am Ende steht der Rocker auf der Bühne. Die Pfeile neben **Stück** springen zu einem anderen Stück;
 LoopStudio merkt sich auf diesem Gerät, wo du warst. Antippen oder Gitarre, Stimmung, Länge der Stücke,
 Töne zur Auswahl, Klang und Genauigkeit gelten für **Solo nach Gehör** und das Hüpfspiel gemeinsam.
+
+### Song-Analyse
+
+Oben im Griffbrett schaltest du zwischen **Takt** und **Song-Analyse** um. Die Analyse zeigt,
+woraus der Song besteht, und läuft beim Spielen mit. Sie rechnet nur mit den Noten, ohne KI und
+ohne Internet.
+
+- **Tonart** des Abschnitts. Die Abschnitte kommen aus der Guitar-Pro-Datei („Strophe“,
+  „Refrain“); stehen dort keine, teilt LoopStudio den Song an Tonartwechseln. Liegen zwei Tonarten
+  dicht beieinander, stehen beide da.
+- **Akkorde** mit ihrer Stufe, kleine Stufen sind Moll-Akkorde. Unterstrichelte Stufen gehören zu
+  Akkorden mit Tönen außerhalb der Tonart.
+- **Skala des Solos**, z. B. „A-Mixolydisch“, mit den Tönen auf dem Griffbrett: gefüllt sind die
+  gespielten, umrandet die übrigen Töne der Skala. Vor einem Solo steht schon die Skala des nächsten
+  da. Passen mehrere Skalen, werden sie genannt. Bendings zählen mit dem Ton, den sie erreichen (nur
+  aus Guitar-Pro-Dateien).
+
+Ein Tipp auf einen Abschnitt, Takt oder Teil des Solos springt dorthin. Das Info-Symbol zeigt die
+Begründungen, wie lange jeder Ton klingt, und die Wahl der **Tonart** für den Abschnitt, falls die
+Schätzung nicht stimmt (nicht im Vollbild und nicht bei verriegelten Projekten).
 
 ### Solo übernehmen
 
@@ -680,7 +701,9 @@ Die Wahl gilt für dieses Gerät; in der Probe wählt jeder Musiker an seinem Ta
 ### Karaoke-Vollbild
 
 Der Text bildschirmfüllend für den Gesang, Wort für Wort eingefärbt, mit Countdown vor jedem
-Einsatz. Größer/kleiner und heller/dunkler Hintergrund unten rechts.
+Einsatz. Unten liegt die Wiedergabe (Songanfang, ±5 s, Play, Loop), daneben größer/kleiner und
+heller/dunkler Hintergrund. Die Leiste verschwindet beim Abspielen und kommt mit einem Tipp zurück;
+bei Pause bleibt sie stehen.
 
 ![Karaoke-Vollbild](docs/manual/img/10-karaoke.jpg)
 
@@ -689,7 +712,8 @@ Einsatz. Größer/kleiner und heller/dunkler Hintergrund unten rechts.
 Der ganze Text, über jeder Zeile die Akkorde; die aktuelle Zeile ist hervorgehoben und scrollt mit.
 Unter **Anzeigen als** wechselst du zwischen **Songtext** und **Takte** (die Akkorde in Takten,
 Wiederholungen als %, Taktnummer am Zeilenanfang). **Akkorde an/aus**, **Text an/aus** und die
-Textgröße stellst du oben ein; ein Tipp auf eine Zeile oder einen Takt spielt ab dort.
+Textgröße stellst du oben ein; ein Tipp auf eine Zeile oder einen Takt spielt ab dort. Die Wiedergabe
+unten (Songanfang, ±5 s, Play, Loop) bleibt bei Pause stehen.
 
 ---
 
@@ -716,6 +740,14 @@ Wiedergabe zurück auf den Player und meldet das.
 werden zusammengemischt und kommen auf beiden Ausgängen gleich heraus, Song und Gitarre. Der
 Schalter gilt für dieses Gerät und ändert keine Presets. Ping-Pong im Delay spielt so lange als
 normales Delay, damit kein Echo leiser wird. Im Bereich Klang steht dann **Mono** am Ende der Kette.
+
+**Echte Gitarrenbox** (bei Nativ, ASIO und USB direkt) ist für ein Audio-Interface, das über eine
+Endstufe an einer Gitarrenbox hängt: Alle Boxen in den Effektketten werden umgangen, auch nach einem
+Preset- oder Szenenwechsel und beim Abhören von Takes. Der Schalter gilt für dieses Gerät und ändert
+keine Presets. Impulsantworten, die in der Bibliothek als Pedal einsortiert sind, klingen weiter.
+Steckt die Box schon im Amp-Modell (Rubrik **Amp + Cab**), lässt sie sich nicht abschalten; die App
+weist darauf hin und öffnet auf Wunsch deine Amp-Heads. Eine Box in einem fremden Plugin schaltest du
+im Plugin selbst aus. Der Song läuft über denselben Ausgang und klingt über die Gitarrenbox dumpf.
 
 ### Takes aufnehmen
 

@@ -67,35 +67,85 @@ function correlation(a: number[], b: number[]): number {
   return aa > 0 && bb > 0 ? ab / Math.sqrt(aa * bb) : 0;
 }
 
+/** What may sound in a key: major with its ♭7, minor with its major sixth or its leading tone. */
+const MAJOR_SCALES = [
+    [0, 2, 4, 5, 7, 9, 11],
+    [0, 2, 4, 5, 7, 9, 10],
+  ],
+  MINOR_SCALES = [
+    [0, 2, 3, 5, 7, 8, 10],
+    [0, 2, 3, 5, 7, 9, 10],
+    [0, 2, 3, 5, 7, 8, 11],
+  ];
+
+/** Without chords only the notes speak: compared with how much each step belongs to a key. */
+function keysOfNotes(weights: number[]): (SongKey & { fit: number })[] {
+  return Array.from({ length: 12 }, (_, root) =>
+    [false, true].map((minor) => {
+      const own = weights.map((_weight, step) => weights[(root + step) % 12]);
+      return { root, minor, fit: correlation(own, minor ? MINOR : MAJOR) };
+    }),
+  )
+    .flat()
+    .sort((a, b) => b.fit - a.fit);
+}
+
 /**
- * The key, estimated from how long each pitch sounds and from the roots of the chords, which tell
- * relative keys (A minor, C major) apart. An estimate: the user can set the key himself.
+ * The possible keys, the best first. Only the root of a chord that is played can be the tonic.
+ * What counts: how much of the chords and notes belongs to the key, whether the chords start and
+ * end on it, how long its chord sounds, and a seventh chord that leads to it. That tells relative
+ * keys (A minor, C major) apart, which share all their notes.
  */
-export function estimateKey(notes: Note[], chords: ChordEvent[], duration: number): SongKey | null {
-  const weights = new Array<number>(12).fill(0);
-  for (const note of notes) weights[mod12(note.midi)] += Math.max(0, note.duration);
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  if (total <= 0) return null;
-  const roots = new Array<number>(12).fill(0);
+export function rankKeys(notes: Note[], chords: ChordEvent[], end: number): (SongKey & { fit: number })[] {
+  const played = new Array<number>(12).fill(0);
+  for (const note of notes) played[mod12(note.midi)] += Math.max(0, note.duration);
+  const sounding = played.reduce((sum, weight) => sum + weight, 0);
+  const lengths = chords.map((chord, i) => Math.max(0, (chords[i + 1]?.time ?? end) - chord.time));
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  if (total <= 0) return sounding > 0 ? keysOfNotes(played) : [];
+  // The chords count twice as much as the notes.
+  const weights = played.map((weight) => (sounding > 0 ? (weight / sounding) * 0.5 : 0));
   chords.forEach((chord, i) => {
-    roots[chord.root] += Math.max(0, (chords[i + 1]?.time ?? duration) - chord.time);
+    const tones = chordTones(chord);
+    for (const tone of tones) weights[mod12(chord.root + tone)] += lengths[i] / total / tones.length;
   });
-  const rooted = roots.reduce((sum, weight) => sum + weight, 0);
-  if (rooted > 0) roots.forEach((weight, i) => (weights[i] += (weight / rooted) * total * 0.5));
-  let best: (SongKey & { fit: number }) | null = null;
-  for (let root = 0; root < 12; root++)
-    for (const minor of [false, true]) {
-      const profile = minor ? MINOR : MAJOR;
-      const own = Array.from({ length: 12 }, (_, step) => weights[(root + step) % 12]);
-      let fit = correlation(own, profile);
-      // Songs mostly start and end on the tonic.
-      if (chords.length) {
-        if (chords[0].root === root) fit += 0.04;
-        if (chords[chords.length - 1].root === root) fit += 0.04;
-      }
-      if (!best || fit > best.fit) best = { root, minor, fit };
+  const all = weights.reduce((sum, weight) => sum + weight, 0);
+  const found = new Map<string, SongKey & { fit: number }>();
+  for (const chord of chords) {
+    const tones = chordTones(chord);
+    // A power chord or a lone bass note may stand for either.
+    const modes = tones.includes(3) ? [true] : tones.includes(4) ? [false] : [false, true];
+    for (const minor of modes) {
+      const { root } = chord;
+      const id = `${root}-${minor}`;
+      if (found.has(id)) continue;
+      const inside = Math.max(
+        ...(minor ? MINOR_SCALES : MAJOR_SCALES).map(
+          (scale, i) =>
+            scale.reduce((sum, step) => sum + weights[mod12(root + step)], 0) / all - (i ? 0.03 : 0),
+        ),
+      );
+      const own = chords.reduce((sum, item, i) => sum + (item.root === root ? lengths[i] : 0), 0) / total;
+      const leading = chords.some(
+        (item) =>
+          mod12(item.root - root) === 7 && chordTones(item).includes(4) && chordTones(item).includes(10),
+      );
+      const fit =
+        inside +
+        own * 0.25 +
+        (chords[0].root === root ? 0.16 : 0) +
+        (chords[chords.length - 1].root === root ? 0.1 : 0) +
+        (leading ? 0.1 : 0);
+      found.set(id, { root, minor, fit });
     }
-  return best && { root: best.root, minor: best.minor };
+  }
+  return [...found.values()].sort((a, b) => b.fit - a.fit);
+}
+
+/** The most likely key. An estimate: the user can set the key himself. */
+export function estimateKey(notes: Note[], chords: ChordEvent[], end: number): SongKey | null {
+  const [best] = rankKeys(notes, chords, end);
+  return best ? { root: best.root, minor: best.minor } : null;
 }
 
 /** The six guitar strings in standard intervals; how many frets each lies off them. */

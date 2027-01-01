@@ -20,6 +20,7 @@ export function SoundPage({
   monitor,
   onMonitor,
   onInputs,
+  onCabinets,
   song,
   expression,
   back,
@@ -28,6 +29,8 @@ export function SoundPage({
   monitor?: Partial<Record<Role, boolean>>;
   onMonitor?: (role: Role) => void;
   onInputs?: () => void;
+  /** Lets the cabinets sound again (no real one on the output any more). */
+  onCabinets?: () => void;
   /** With a song open: start on its presets and offer to assign the one shown. */
   song?: SongSound;
   /** The expression pedal that moves the wah. */
@@ -76,6 +79,7 @@ export function SoundPage({
         monitor={monitor}
         onMonitor={onMonitor}
         onInputs={onInputs}
+        onCabinets={onCabinets}
         song={song}
         expression={expression}
         actions={actions}

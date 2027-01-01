@@ -97,7 +97,10 @@ pub fn fx_library_sort(
     id: String,
     category: Option<Category>,
 ) -> Result<(), String> {
-    store::sort(&library_dir(&app)?, &id, category, store::now())
+    store::sort(&library_dir(&app)?, &id, category, store::now())?;
+    // With a real cabinet on the output it matters whether an impulse response is a pedal.
+    crate::native_audio::engine::refresh_fx(&app);
+    Ok(())
 }
 
 /// Says how an amp model of the library sounds (none: as measured).

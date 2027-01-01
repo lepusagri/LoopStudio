@@ -22,13 +22,8 @@ import type { NativeEngine } from './nativeEngine';
 import { EarSignal } from './EarSignal';
 import type { ScoreDocument } from './ScoreStudio';
 import { scoreBars } from './ScoreSongSync';
-import {
-  backingChords,
-  estimatedKey,
-  loadFretboardPrefs,
-  usePlacedNotes,
-  type Placed,
-} from './SoloFretboard';
+import { backingChords, estimatedKey } from './scoreKey';
+import { loadFretboardPrefs, usePlacedNotes, type Placed } from './SoloFretboard';
 import { WINDOWS, earNotes, scoreGrid, splitSolo, SLOWEST, tempoLadder, type EarNote } from './soloEar';
 import type { Spot } from './soloPosition';
 import { sectionName, sectionTimes, type SoloSection } from './soloSections';
@@ -197,11 +192,25 @@ export type EarGameProps = {
   guitar: boolean;
   guitarInput: number | null;
   onClose: () => void;
+  /** The solo to play; null is the first one. */
+  chosen: string | null;
+  onChoose: (id: string) => void;
+  /** The choice between the games, for the head. */
+  games: ReactNode;
 };
 
 /** Over the whole window: learning a solo by ear, piece by piece. */
-export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: EarGameProps) {
-  const [chosen, setChosen] = useState<string | null>(null);
+export function EarGame({
+  doc,
+  track,
+  engine,
+  guitar,
+  guitarInput,
+  onClose,
+  chosen,
+  onChoose,
+  games,
+}: EarGameProps) {
   const [prefs, setPrefs] = useState<EarPrefs>(() => {
     const saved = loadEarPrefs();
     return guitar ? saved : { ...saved, answer: 'tap' };
@@ -323,7 +332,8 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Ea
                     : ` · ${t('then: {step}', { step: game.title(game.steps[next]) })}`)}
             </small>
           </div>
-          <SoloPicker doc={doc} sections={source?.sections} value={section?.id} onChange={setChosen} />
+          {games}
+          <SoloPicker doc={doc} sections={source?.sections} value={section?.id} onChange={onChoose} />
           <button
             type="button"
             className={`ear-icon${settings ? ' on' : ''}`}

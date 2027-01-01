@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { AudioSettings, UsbBuffer } from './nativeAudio';
 import { t } from './i18n';
-import { MonoSwitch } from './MonoSwitch';
+import { MonoSwitch, RealCabSwitch } from './MonoSwitch';
 import { loadBuiltins, nativeText } from './sound';
 import { usbAudioDevices, usbAudioStatus, type UsbAudioStatus } from './usbAudio';
 
@@ -193,6 +193,7 @@ export function UsbPlaybackSettings({ settings, change, status }: Props) {
         </select>
       </label>
       <MonoSwitch on={settings.mono} onChange={(mono) => change({ mono })} />
+      <RealCabSwitch on={settings.realCab} onChange={(realCab) => change({ realCab })} />
       <p className={running ? 'usb-status usb-status-running' : 'usb-status'}>
         {running
           ? t('Running · latency ≈ {ms} ms · real time {realtime} · effects load {load} %', {

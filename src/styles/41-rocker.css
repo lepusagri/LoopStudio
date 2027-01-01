@@ -2,12 +2,6 @@
 .ear-view.rocker {
   grid-template-rows: minmax(0, 1fr) auto auto;
 }
-.rocker h2 {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font: 600 20px/1.15 var(--font-head);
-}
 .rocker-main {
   display: flex;
   flex-direction: column;

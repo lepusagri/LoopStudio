@@ -143,15 +143,23 @@
 }
 .phone .timeline-wrap.compact .time-labels {
   display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
   justify-content: space-between;
   align-items: baseline;
   order: 2;
   margin-top: 6px;
 }
 .phone .timeline-wrap.compact .time-labels > span:first-child {
+  flex: none;
   font: 600 22px/26px var(--font-head);
   font-variant-numeric: tabular-nums;
   color: var(--text);
+}
+.phone .timeline-wrap.compact .time-labels > span:first-child .song-start {
+  height: 36px;
+  margin-right: 10px;
+  vertical-align: middle;
 }
 .phone .timeline-wrap.compact {
   display: flex;
@@ -611,8 +619,25 @@
   justify-content: center;
   flex-wrap: nowrap;
 }
+.phone .instrument-playback .karaoke-button:not(.play) {
+  width: 44px;
+  height: 44px;
+}
+.phone .instrument-playback .karaoke-button {
+  flex: none;
+}
 .phone .instrument-time {
   white-space: nowrap;
+}
+/* Upright, position above length: that leaves room for every transport button in one row. */
+.phone:not(.phone-landscape) .instrument-playback {
+  gap: clamp(4px, 2vw, 10px);
+}
+.phone:not(.phone-landscape) .instrument-time {
+  display: grid;
+  min-width: 0;
+  text-align: center;
+  font-size: 13px;
 }
 /* Every control stays in sight: the row wraps instead of scrolling sideways. */
 .phone .instrument-settings {
@@ -633,8 +658,14 @@
   flex: none;
 }
 .phone-landscape .instrument-bar {
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
   flex-direction: row;
   align-items: center;
+}
+/* Sideways the words are centred above the bar, so the next line never lies under it. */
+.phone-landscape .karaoke-body {
+  padding-bottom: 76px;
 }
 /* Closing never depends on the hidden bar: on phones the X sits top right in the heading. */
 .phone .fullscreen-titlebar .fullscreen-close {

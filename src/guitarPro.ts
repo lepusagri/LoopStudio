@@ -227,3 +227,15 @@ export async function parseGuitarPro(
       ),
   };
 }
+
+/** The section names written in the file ("Verse", "Solo"), by written bar number from 1. */
+export async function guitarProSections(buffer: ArrayBuffer): Promise<Map<number, string>> {
+  const { importer, Settings } = await import('@coderline/alphatab');
+  const score = importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(buffer), new Settings());
+  const names = new Map<number, string>();
+  for (const bar of score.masterBars) {
+    const name = bar.section?.text?.trim() || bar.section?.marker?.trim();
+    if (name) names.set(bar.index + 1, name);
+  }
+  return names;
+}

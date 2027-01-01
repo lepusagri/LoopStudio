@@ -283,20 +283,6 @@
   font-size: 18px;
   color: var(--k-muted);
 }
-.karaoke-controls {
-  position: absolute;
-  right: 4vw;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  display: flex;
-  gap: 10px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s;
-}
-.karaoke-controls.shown {
-  opacity: 1;
-  pointer-events: auto;
-}
 .karaoke-button {
   display: grid;
   place-items: center;

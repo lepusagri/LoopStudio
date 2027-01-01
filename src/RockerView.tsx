@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Gamepad2, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
 import { Choice, SoloPicker, useEarSolo, type EarGameProps } from './EarGame';
-import { earSource, loadEarPrefs, saveEarPrefs, type EarPrefs } from './earPrefs';
+import { loadEarPrefs, saveEarPrefs, type EarPrefs } from './earPrefs';
 import { t } from './i18n';
 import { loadInstrumentSettings } from './InstrumentView';
 import { useKeepAwake } from './keepAwake';
@@ -28,34 +28,6 @@ const spotAt = (key: string): Spot => {
   return { string, fret };
 };
 
-/** Opens the jump game from the practice view; hidden where there is no solo. */
-export function RockerChip({
-  doc,
-  track,
-  onOpen,
-}: {
-  doc: ScoreDocument;
-  track: number;
-  onOpen: () => void;
-}) {
-  const source = useMemo(() => earSource(doc, track), [doc, track]);
-  if (!source) return null;
-  return (
-    <button
-      type="button"
-      className="solo-chip"
-      title={t('Jump through the solo: every right note is a jump')}
-      onClick={(event) => {
-        event.stopPropagation();
-        onOpen();
-      }}
-    >
-      <Gamepad2 size={16} aria-hidden="true" />
-      <span>{t('Jump game')}</span>
-    </button>
-  );
-}
-
 const optionsOf = (ear: EarPrefs, own: RockerPrefs): RockerOptions => ({
   length: ear.length,
   level: ear.level,
@@ -67,8 +39,17 @@ const optionsOf = (ear: EarPrefs, own: RockerPrefs): RockerOptions => ({
 });
 
 /** Over the whole window: a rocker jumps from note to note of a solo. */
-export function RockerView({ doc, track, engine, guitar, guitarInput, onClose }: EarGameProps) {
-  const [chosen, setChosen] = useState<string | null>(null);
+export function RockerView({
+  doc,
+  track,
+  engine,
+  guitar,
+  guitarInput,
+  onClose,
+  chosen,
+  onChoose,
+  games,
+}: EarGameProps) {
   const [ear, setEar] = useState<EarPrefs>(() => {
     const saved = loadEarPrefs();
     return guitar ? saved : { ...saved, answer: 'tap' };
@@ -194,8 +175,11 @@ export function RockerView({ doc, track, engine, guitar, guitarInput, onClose }:
           <button type="button" className="ear-icon" aria-label={t('Back')} onClick={onClose}>
             <ChevronLeft size={22} aria-hidden="true" />
           </button>
-          <h2>{t('Jump game')}</h2>
-          <SoloPicker doc={doc} sections={source?.sections} value={section?.id} onChange={setChosen} />
+          <div className="ear-title">
+            <h2>{t('Solo by ear')}</h2>
+          </div>
+          {games}
+          <SoloPicker doc={doc} sections={source?.sections} value={section?.id} onChange={onChoose} />
           <button
             type="button"
             className={`ear-icon${settings ? ' on' : ''}`}

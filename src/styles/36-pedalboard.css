@@ -919,6 +919,14 @@
 .fx-block.off .pedal-label {
   opacity: 0.6;
 }
+/* On in the preset, but passed over for a real cabinet: its light is out. */
+.fx-block.passed-over .pedal-light {
+  filter: brightness(0.25) saturate(0.4);
+}
+.fx-fold .fx-block.passed-over .fx-led.on {
+  border-color: var(--border-strong);
+  color: var(--muted);
+}
 .pedal-knob,
 .pedal-slider,
 .pedal-foot,

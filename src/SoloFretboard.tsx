@@ -1,24 +1,25 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Grid3x3, SlidersHorizontal } from 'lucide-react';
-import { chordName, chordTones, chordsOfScore, type ChordEvent } from './chords';
+import { chordName, chordTones, type ChordEvent } from './chords';
 import { assignFingerings } from './fingering';
+import { Neck, placeKey } from './FretNeck';
 import { isActive, noteName, type FretPosition, type Note } from './music';
 import type { ScoreDocument } from './ScoreStudio';
+import { backingChords, estimatedKey } from './scoreKey';
 import { scoreBars } from './ScoreSongSync';
-import { barIndexAt, soloAt, takenSections, useSoloPrefs } from './soloSections';
+import { barIndexAt, soloAt, takenSections, useSoloPrefs, type BarRun } from './soloSections';
+import { SongAnalysis } from './SongAnalysis';
+import { manualKey, type SectionKey } from './songTheory';
 import {
   cagedShape,
   cagedShapes,
   chordUnder,
-  estimateKey,
   fretWindow,
   intervalName,
-  isMelody,
   kingBox,
   pentatonicBox,
   pentatonicBoxes,
   pentatonicRoot,
-  type SongKey,
   type Spot,
 } from './soloPosition';
 import { t } from './i18n';
@@ -31,6 +32,8 @@ export type FretboardPrefs = {
   back: 'none' | 'caged' | 'box' | 'chord';
   whole: boolean;
   leftHanded: boolean;
+  /** The notes of the bar, or what the song is made of. */
+  view: 'bar' | 'song';
 };
 const KEY = 'loopstudio.soloFretboard';
 const DEFAULTS: FretboardPrefs = {
@@ -39,6 +42,7 @@ const DEFAULTS: FretboardPrefs = {
   back: 'caged',
   whole: false,
   leftHanded: false,
+  view: 'bar',
 };
 
 export function loadFretboardPrefs(): FretboardPrefs {
@@ -50,6 +54,7 @@ export function loadFretboardPrefs(): FretboardPrefs {
       back: raw.back === 'none' || raw.back === 'box' || raw.back === 'chord' ? raw.back : 'caged',
       whole: raw.whole === true,
       leftHanded: raw.leftHanded === true,
+      view: raw.view === 'song' ? 'song' : 'bar',
     };
   } catch {
     return DEFAULTS;
@@ -78,30 +83,6 @@ function useFretboardPrefs(): [FretboardPrefs, (change: Partial<FretboardPrefs>)
     },
   ];
 }
-
-/**
- * The chords a track is played over: written ones, or worked out from the other tracks. A track
- * that plays the chords itself counts too, a solo or melody does not.
- */
-export function backingChords(doc: ScoreDocument, track: number): ChordEvent[] {
-  const solo = doc.solo?.track === track || isMelody(doc.notes.filter((note) => note.track === track));
-  return chordsOfScore(doc, { without: solo ? track : undefined, bassRoots: true });
-}
-
-/** The key as estimated from the score. */
-export function estimatedKey(doc: ScoreDocument, chords: ChordEvent[]): SongKey | null {
-  const drums = new Set(doc.tracks.filter((item) => item.percussion).map((item) => item.id));
-  return estimateKey(
-    doc.notes.filter((note) => !drums.has(note.track)),
-    chords,
-    doc.duration,
-  );
-}
-
-export const keyName = (key: SongKey) =>
-  key.minor
-    ? t('{root} minor', { root: chordName({ root: key.root, suffix: '' }) })
-    : t('{root} major', { root: chordName({ root: key.root, suffix: '' }) });
 
 const isDrums = (doc: ScoreDocument, track: number) =>
   !!doc.tracks.find((item) => item.id === track)?.percussion;
@@ -146,17 +127,57 @@ type Props = {
   time: number;
   /** Transposition of the playback, for the names of chords and notes. */
   semitones?: number;
+  /** Jumps to a time in the score. */
+  onSeek?: (scoreTime: number) => void;
+  /** Saves keys set by hand; without it they can only be read. */
+  onKeys?: (keys: SectionKey[] | undefined) => void;
 };
 
 export function SoloFretboard(props: Props) {
-  const [prefs] = useFretboardPrefs();
+  const [prefs, setPrefs] = useFretboardPrefs();
   const [soloPrefs] = useSoloPrefs();
   const { doc, track, time } = props;
   const taken = useMemo(() => takenSections(doc.solo, soloPrefs, track), [doc.solo, soloPrefs, track]);
   if (!prefs.on || track < 0 || isDrums(doc, track)) return null;
   const moment = doc.solo && taken.length ? soloAt(doc, doc.solo, taken, time) : null;
   const shown = moment && moment.phase !== 'warn' ? doc.solo!.track : track;
-  return <Board key={shown} {...props} track={shown} />;
+  const views = (
+    <div className="fret-views" role="radiogroup" aria-label={t('Fretboard view')}>
+      {(
+        [
+          ['bar', t('Bar')],
+          ['song', t('Song analysis')],
+        ] as const
+      ).map(([id, text]) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={prefs.view === id}
+          onClick={() => setPrefs({ view: id })}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <div className="solo-fretboard" onClick={(event) => event.stopPropagation()}>
+      {prefs.view === 'song' ? (
+        <SongAnalysis
+          doc={doc}
+          time={time}
+          semitones={props.semitones}
+          leftHanded={prefs.leftHanded}
+          views={views}
+          onSeek={props.onSeek}
+          onKeys={props.onKeys}
+        />
+      ) : (
+        <Board key={shown} {...props} track={shown} views={views} />
+      )}
+    </div>
+  );
 }
 
 export type Placed = Note & { position: FretPosition };
@@ -189,13 +210,12 @@ export function usePlacedNotes(doc: ScoreDocument, track: number): { notes: Plac
   return { notes, status };
 }
 
-const MARKS = [3, 5, 7, 9, 15, 17, 19, 21];
 const spotOf = (note: Placed): Spot => ({ string: note.position.string, fret: note.position.fret });
-const placeKey = (spot: Spot) => `${spot.string}-${spot.fret}`;
+const barInRun = (bar: number, run: BarRun) => bar >= run.from && bar <= run.to;
 /** Bars that share one part of the neck where no solo section says how long the passage is. */
 const BLOCK = 4;
 
-function Board({ doc, track, time, semitones = 0 }: Props) {
+function Board({ doc, track, time, semitones = 0, views }: Props & { views: ReactNode }) {
   const [prefs, setPrefs] = useFretboardPrefs();
   const [options, setOptions] = useState(false);
   const { notes, status } = usePlacedNotes(doc, track);
@@ -206,11 +226,6 @@ function Board({ doc, track, time, semitones = 0 }: Props) {
     () => (position ? position.tuning.map((open) => open + position.capo) : []),
     [position],
   );
-  const root = useMemo(() => {
-    const key = doc.solo?.key ?? estimatedKey(doc, chords);
-    return key && { key, pentatonic: pentatonicRoot(key, notes) };
-  }, [doc, chords, notes]);
-
   const index = Math.max(0, barIndexAt(bars, time));
   const span = (bar: number) => ({
     start: bars[bar]?.time ?? 0,
@@ -227,6 +242,18 @@ function Board({ doc, track, time, semitones = 0 }: Props) {
     doc.solo?.track === track
       ? doc.solo.sections.find((item) => index + 1 >= item.from && index + 1 <= item.to)
       : undefined;
+  // A solo may stand in a key of its own. Set by hand for its bars, for all solos, or estimated.
+  const root = useMemo(() => {
+    const key =
+      (section ? manualKey(doc.keys, section) : doc.keys?.find((item) => barInRun(index + 1, item))) ??
+      doc.solo?.key ??
+      estimatedKey(doc, chords, section);
+    if (!key) return null;
+    const own = section
+      ? notes.filter((note) => barInRun(barIndexAt(bars, note.time + 1e-3) + 1, section))
+      : notes;
+    return { key, pentatonic: pentatonicRoot(key, own.length ? own : notes) };
+  }, [doc, chords, notes, bars, section, index]);
   const block = Math.floor(index / BLOCK);
   const blockFrom = section ? section.from - 1 : block * BLOCK,
     blockTo = section ? section.to - 1 : blockFrom + BLOCK - 1;
@@ -352,8 +379,9 @@ function Board({ doc, track, time, semitones = 0 }: Props) {
   );
 
   return (
-    <div className="solo-fretboard" onClick={(event) => event.stopPropagation()}>
+    <>
       <div className="fret-head">
+        {views}
         <span className="fret-chords">
           {barChords.map((item) => (
             <strong key={item.time} className={item.time === chord?.time ? 'on' : ''}>
@@ -493,161 +521,6 @@ function Board({ doc, track, time, semitones = 0 }: Props) {
           )}
         </Neck>
       )}
-    </div>
-  );
-}
-
-type NeckProps = {
-  strings: string[];
-  from: number;
-  to: number;
-  leftHanded: boolean;
-  zone: { from: number; to: number } | null;
-  /** The shapes or boxes along the whole neck, below it. */
-  strip: { from: number; to: number; name: string; hit: boolean }[];
-  children: (draw: (spot: Spot, label: string, className: string) => ReactNode) => ReactNode;
-};
-
-/** The neck, drawn at its size on the screen so that the labels stay readable. */
-function Neck({ strings, from, to, leftHanded, zone, strip, children }: NeckProps) {
-  const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 700, low: false });
-  useEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    const measure = () => setSize({ width: element.clientWidth || 700, low: window.innerHeight < 520 });
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  const { width, low } = size;
-  const LEFT = 30;
-  const count = to - from + 1,
-    fretWidth = (width - LEFT - 4) / count,
-    gap = low ? 22 : Math.min(38, Math.max(30, width / 22)),
-    top = gap / 2 + 4,
-    bottom = top + gap * (strings.length - 1) + gap / 2,
-    height = bottom + 22,
-    radius = Math.min(gap * 0.44, fretWidth * 0.46, 18);
-  const x = (fret: number) => LEFT + ((leftHanded ? to - fret : fret - from) + 0.5) * fretWidth;
-  const y = (string: number) => top + string * gap;
-  const wire = (fret: number) => x(fret) + ((leftHanded ? -1 : 1) * fretWidth) / 2;
-  const middle = (strings.length - 1) / 2;
-  const frets = Array.from({ length: count }, (_, i) => from + i);
-  const draw = (spot: Spot, label: string, className: string) => {
-    const r = className.includes('now') ? Math.min(radius * 1.16, gap * 0.5) : radius;
-    return (
-      <g
-        key={`${className.split(' ')[0] === 'next' ? 'next' : 'at'}-${placeKey(spot)}`}
-        className={`fret-dot ${className}`}
-        data-string={spot.string + 1}
-        data-fret={spot.fret}
-      >
-        {className.includes('now') && (
-          <circle className="ring" cx={x(spot.fret)} cy={y(spot.string)} r={r + 3} />
-        )}
-        <circle cx={x(spot.fret)} cy={y(spot.string)} r={r} />
-        <text x={x(spot.fret)} y={y(spot.string) + r * 0.36} fontSize={r * (label.length > 2 ? 0.8 : 1)}>
-          {label}
-        </text>
-      </g>
-    );
-  };
-  const last = Math.max(17, ...strip.filter((item) => item.hit).map((item) => item.to));
-  const place = (item: { from: number; to: number }) => {
-    const start = (item.from / (last + 1)) * 100,
-      length = ((Math.min(last, item.to) - item.from + 1) / (last + 1)) * 100;
-    return { [leftHanded ? 'right' : 'left']: `${start}%`, width: `${length}%` };
-  };
-  const zoneFrom = zone ? Math.max(from, zone.from) : 0,
-    zoneTo = zone ? Math.min(to, zone.to) : -1;
-  return (
-    <div className="fret-neck" ref={box}>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        style={{ height }}
-        role="img"
-        aria-label={t('Fretboard with the notes of the bar, frets {from} to {to}', { from, to })}
-      >
-        <rect
-          className="wood"
-          x={LEFT}
-          y={top - gap / 2}
-          width={width - LEFT - 4}
-          height={bottom - top + gap / 2}
-          rx={6}
-        />
-        {zoneTo >= zoneFrom && (
-          <rect
-            className="zone"
-            x={Math.min(x(zoneFrom), x(zoneTo)) - fretWidth / 2}
-            y={top - gap / 2}
-            width={(zoneTo - zoneFrom + 1) * fretWidth}
-            height={bottom - top + gap / 2}
-          />
-        )}
-        {frets.map((fret) => (
-          <g key={fret}>
-            {MARKS.includes(fret) && <circle className="mark" cx={x(fret)} cy={y(middle)} r={5} />}
-            {fret % 12 === 0 && fret > 0 && (
-              <>
-                <circle className="mark" cx={x(fret)} cy={y(middle - 1)} r={5} />
-                <circle className="mark" cx={x(fret)} cy={y(middle + 1)} r={5} />
-              </>
-            )}
-            <line
-              className={fret === 0 ? 'nut' : 'wire'}
-              x1={wire(fret)}
-              x2={wire(fret)}
-              y1={top - gap / 2}
-              y2={bottom}
-            />
-            <text className="number" x={x(fret)} y={height - 4}>
-              {fret}
-            </text>
-          </g>
-        ))}
-        {from === 1 && (
-          <line
-            className="nut"
-            x1={x(1) + ((leftHanded ? 1 : -1) * fretWidth) / 2}
-            x2={x(1) + ((leftHanded ? 1 : -1) * fretWidth) / 2}
-            y1={top - gap / 2}
-            y2={bottom}
-          />
-        )}
-        {strings.map((name, string) => (
-          <g key={string}>
-            <line
-              className="string"
-              x1={LEFT}
-              x2={width - 4}
-              y1={y(string)}
-              y2={y(string)}
-              strokeWidth={0.8 + string * 0.3}
-            />
-            <text className="open" x={2} y={y(string) + 5}>
-              {name}
-            </text>
-          </g>
-        ))}
-        {children(draw)}
-      </svg>
-      {strip.length > 0 && !low && (
-        <div className="fret-strip" aria-hidden="true">
-          {strip
-            .filter((item) => item.from <= last)
-            .map((item, i) => (
-              <span
-                key={`${item.name}-${item.from}`}
-                className={item.hit ? 'hit' : ''}
-                style={{ ...place(item), top: i % 2 ? 22 : 0 }}
-              >
-                {item.name}
-              </span>
-            ))}
-        </div>
-      )}
-    </div>
+    </>
   );
 }

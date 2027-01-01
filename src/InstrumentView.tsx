@@ -9,14 +9,14 @@ import {
   type ReactNode,
 } from 'react';
 import type { AlphaTabApi } from '@coderline/alphatab';
-import { ArrowLeft, ArrowRight, Minus, Moon, Pause, Play, Plus, Repeat2, Sun, Type, X } from 'lucide-react';
+import { Minus, Moon, Plus, Sun, Type, X } from 'lucide-react';
 import { karaokeAt, voiceLines } from './karaoke';
 import { timeLyrics, type LyricLine } from './lyrics';
 import { notationTex } from './notationData';
 import { assignFingerings } from './fingering';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
 import type { ScoreDocument } from './ScoreStudio';
-import { formatTime } from './music';
+import { FullscreenTransport } from './FullscreenTransport';
 import type { ChordEvent } from './chords';
 import { LyricsLines } from './LyricsView';
 import { BarChartView, PER_ROW, defaultPerRow, nextPerRow, type PerRow } from './BarChartView';
@@ -133,6 +133,7 @@ type Props = {
   onTrack: (id: number) => void;
   playing: boolean;
   onPlayPause: () => void;
+  onSongStart: () => void;
   /** Moves the playback by this many seconds. */
   onSeek: (delta: number) => void;
   looping: boolean;
@@ -164,6 +165,7 @@ export function InstrumentView({
   onTrack,
   playing,
   onPlayPause,
+  onSongStart,
   onSeek,
   looping,
   onLoop,
@@ -482,7 +484,13 @@ export function InstrumentView({
               onError={setError}
             />
           )}
-          <SoloFretboard doc={doc} track={trackId} time={scoreTime} semitones={semitones} />
+          <SoloFretboard
+            doc={doc}
+            track={trackId}
+            time={scoreTime}
+            semitones={semitones}
+            onSeek={(at) => toMedia && onSeekTo?.(toMedia(at))}
+          />
           {lyricLine && !textMode && <div className="instrument-lyrics">{lyricLine}</div>}
         </div>
         {side && (
@@ -492,34 +500,16 @@ export function InstrumentView({
         )}
       </div>
       <div className={`instrument-bar${controls ? ' shown' : ''}`} {...overlay}>
-        <div className="instrument-playback">
-          <button className="karaoke-button" title={t('Back 5 seconds (←)')} onClick={() => onSeek(-5)}>
-            <ArrowLeft size={20} />
-          </button>
-          <button
-            className="karaoke-button play"
-            title={playing ? t('Pause (space)') : t('Play (space)')}
-            disabled={!duration}
-            onClick={onPlayPause}
-          >
-            {playing ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}
-          </button>
-          <button className="karaoke-button" title={t('Forward 5 seconds (→)')} onClick={() => onSeek(5)}>
-            <ArrowRight size={20} />
-          </button>
-          <span className="instrument-time">
-            {formatTime(time)} / {formatTime(duration)}
-          </span>
-          <button
-            className={`karaoke-button${looping && onLoop ? ' active' : ''}`}
-            title={t('Toggle loop (L)')}
-            aria-pressed={looping}
-            disabled={!onLoop}
-            onClick={onLoop}
-          >
-            <Repeat2 size={20} />
-          </button>
-        </div>
+        <FullscreenTransport
+          time={time}
+          duration={duration}
+          playing={playing}
+          onPlayPause={onPlayPause}
+          onSongStart={onSongStart}
+          onSkip={onSeek}
+          looping={looping}
+          onLoop={onLoop}
+        />
         <div className="instrument-settings">
           <div className="instrument-staff" role="radiogroup" aria-label={t('Staff')}>
             {(

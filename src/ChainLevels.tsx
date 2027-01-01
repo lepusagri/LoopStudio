@@ -187,6 +187,7 @@ export function OutputFader({
   across,
   levels,
   mono,
+  cabinet,
 }: {
   value: number;
   onChange: (db: number) => void;
@@ -194,6 +195,8 @@ export function OutputFader({
   levels?: ChainLevelSource;
   /** Both sides go out mixed into one: said here, so that it is not forgotten with headphones. */
   mono?: boolean;
+  /** A real guitar cabinet is on the output: the chain's are out, or one is inside the amp model. */
+  cabinet?: 'none' | 'amp';
 }) {
   const drag = useRef<{ x: number; y: number; share: number; moved: boolean } | null>(null);
   const lastTap = useRef(-Infinity);
@@ -309,9 +312,18 @@ export function OutputFader({
       foot={row(across ? slider : shown)}
     >
       <strong>OUT</strong>
-      {mono && (
-        <span className="fx-mono" title={t('Mono output is on (settings → Playback).')}>
-          {t('Mono')}
+      {(mono || cabinet) && (
+        <span className="fx-signs">
+          {mono && (
+            <span className="fx-mono" title={t('Mono output is on (settings → Playback).')}>
+              {t('Mono')}
+            </span>
+          )}
+          {cabinet && (
+            <span className="fx-mono" title={t('“Real guitar cabinet” is on (settings → Playback).')}>
+              {cabinet === 'amp' ? t('Cab in the amp') : t('No cab')}
+            </span>
+          )}
         </span>
       )}
       {across && shown}

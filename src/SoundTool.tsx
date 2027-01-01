@@ -69,6 +69,7 @@ import {
   useFx,
   type BuiltinInfo,
   type ChainSpec,
+  type LibraryCategory,
   type LibraryItem,
   type LibraryKind,
   type LinkSpec,
@@ -79,7 +80,7 @@ import {
   type Preset,
   type Role,
 } from './sound';
-import { inputName, mixesToMono } from './nativeAudio';
+import { inputName, mixesToMono, skipsCabinets } from './nativeAudio';
 import { createTapper } from './tapTempo';
 import {
   applyScene,
@@ -121,7 +122,14 @@ import { SoundLibrary } from './SoundLibrary';
 import { LibraryInfoButton, libraryLabel, LibraryPicker } from './LibraryPicker';
 import { ChainMeter, LevelNote, OutputFader, useChainLevels } from './ChainLevels';
 import { ChainWire } from './ChainWire';
-import { cabinetSwitch, doubleCabinet, placeInChain, withFile, withoutAmpModel } from './libraryChain';
+import {
+  cabinetSwitch,
+  doubleCabinet,
+  placeInChain,
+  realCabinet,
+  withFile,
+  withoutAmpModel,
+} from './libraryChain';
 import { t } from './i18n';
 
 /** The expression pedal for the wah, as its settings show it. */
@@ -185,6 +193,7 @@ export function SoundTool({
   monitor,
   onMonitor,
   onInputs,
+  onCabinets,
   song,
   expression,
   actions,
@@ -200,6 +209,8 @@ export function SoundTool({
   onMonitor?: (role: Role) => void;
   /** Opens the settings where the inputs are chosen. */
   onInputs?: () => void;
+  /** Lets the cabinets sound again (no real one on the output any more). */
+  onCabinets?: () => void;
   /** With a song open: the presets its loop uses now, shown first, and assigning one to it. */
   song?: SongSound;
   /** The expression pedal that moves the wah. */
@@ -219,6 +230,12 @@ export function SoundTool({
   const [adding, setAdding] = useState<number | null>(null);
   /** The file slot of the chosen block that a library file is chosen for. */
   const [picking, setPicking] = useState<string | null>(null);
+  /** The category the library opens with; null: as it was last. */
+  const [pickCategory, setPickCategory] = useState<LibraryCategory | null>(null);
+  const openPicker = (slot: string, category: LibraryCategory | null = null) => {
+    setPickCategory(category);
+    setPicking(slot);
+  };
   const [selected, setSelected] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -670,8 +687,8 @@ export function SoundTool({
     setAdding(null);
     select(at);
     // An amp or cabinet is nothing without its file.
-    if (info.kind === 'nam') setPicking(ampSlot(1));
-    else if (info.kind === 'cabinet') setPicking('ir');
+    if (info.kind === 'nam') openPicker(ampSlot(1));
+    else if (info.kind === 'cabinet') openPicker('ir');
   };
   /** Takes the file out of `slot` of the chosen block. */
   const clearSlot = (slot: string) => {
@@ -683,6 +700,36 @@ export function SoundTool({
     change({ ...base, links: base.links.map((l, i) => (i === chosen ? cleared(l) : l)) });
     if (n && scenes) setScenes(forgetInScenes(scenes, chosen, 'model', n));
   };
+  /** A real guitar cabinet hangs on the output: what the engine passes over in this chain. */
+  const realCab = skipsCabinets(fx.settings) ? realCabinet(chain.links, fx.library) : undefined;
+  const cabinetNotice =
+    realCab && realCab.rig >= 0 ? (
+      <div className="fx-real-cab warn" role="status">
+        <p>
+          {t(
+            'This amp model already has a cabinet. It cannot be switched off, so through your cabinet the sound is filtered twice. Take a model from “Amp heads” instead.',
+          )}
+        </p>
+        <button
+          className="button light"
+          onClick={() => {
+            select(realCab.rig);
+            openPicker(ampSlot(Math.round(chain.links[realCab.rig].params?.model ?? 1)), 'head');
+          }}
+        >
+          {t('Choose an amp head')}
+        </button>
+      </div>
+    ) : realCab && realCab.skipped.length > 0 ? (
+      <div className="fx-real-cab" role="status">
+        <p>{t('The cabinet is bypassed because “Real guitar cabinet” is on.')}</p>
+        {onCabinets && (
+          <button className="button subtle" onClick={onCabinets}>
+            {t('Switch the cabinets on again')}
+          </button>
+        )}
+      </div>
+    ) : null;
   const linkWarning = link ? skipReason(link, plugins) : '';
   const linkWindowOpen = !!link?.id && windows.includes(link.id);
   /** The chosen block's settings: under the chain, or where blocks fold, inside the opened block. */
@@ -716,9 +763,10 @@ export function SoundTool({
         setSelected(Math.max(0, chosen - 1));
         setEditorOpen(false);
       }}
-      onPickFile={setPicking}
+      onPickFile={openPicker}
       scene={scene}
       cabinet={doubleCabinet(chain.links, chosen, fx.library)}
+      realCab={!!realCab}
       warning={linkWarning}
       windowOpen={linkWindowOpen}
       onWindow={() => void openWindow(chosen)}
@@ -731,6 +779,7 @@ export function SoundTool({
     <LibraryPicker
       key={picking}
       kind={kindOfSlot(picking)}
+      category={pickCategory}
       library={fx.library}
       current={fx.library.find((item) => isLibraryFile(item, pickedPath))}
       onPick={(item) => putInSlot(chosen, picking, item)}
@@ -1143,6 +1192,8 @@ export function SoundTool({
             />
           )}
 
+          {/* On a phone the chain is longer than the screen: said above it. */}
+          {fold && cabinetNotice}
           <SignalPath
             links={chain.links}
             marked={(index) => sceneChanges(scenes, scene, index).bypass || !!sceneNote(index)}
@@ -1173,12 +1224,15 @@ export function SoundTool({
             mouse={mouse}
             levelDb={chain.levelDb ?? 0}
             mono={mixesToMono(fx.settings)}
+            realCab={realCab}
             onLevel={(levelDb) =>
               scene > 1
                 ? setScenes(setSceneLevel(base, scenes, scene, levelDb))
                 : change({ ...base, levelDb })
             }
           />
+
+          {!fold && cabinetNotice}
 
           {!fold && link && <div className="fx-editor-wrap">{editor}</div>}
         </section>
@@ -1262,6 +1316,7 @@ function SignalPath({
   levelDb,
   onLevel,
   mono,
+  realCab,
 }: {
   links: LinkSpec[];
   /** Whether the chosen scene switches link `index` (shown with a dot). */
@@ -1300,6 +1355,8 @@ function SignalPath({
   onLevel: (levelDb: number) => void;
   /** Whether left and right go out mixed into one. */
   mono: boolean;
+  /** With a real guitar cabinet on the output: what it means for the chain (see `realCabinet`). */
+  realCab?: ReturnType<typeof realCabinet>;
 }) {
   const levels = useChainLevels(live ? input : null);
   const frame = useRef<HTMLDivElement | null>(null);
@@ -1457,10 +1514,12 @@ function SignalPath({
           const on = !link.bypass;
           const name = linkName(link, infos);
           const skipped = warning(link);
+          const passedOver = !!realCab?.skipped.includes(index);
           const windowed = !!link.external && !!onWindow && !skipped;
           const classes = ['fx-block'];
           if (index === selected) classes.push('selected');
-          if (!on || skipped) classes.push('off');
+          if (!on || skipped || passedOver) classes.push('off');
+          if (passedOver) classes.push('passed-over');
           if (marked(index)) classes.push('scene-own');
           if (target?.from === index) classes.push('dragging');
           if (target && target.to === index && target.from !== index) classes.push('drop-here');
@@ -1490,6 +1549,7 @@ function SignalPath({
           const notes = (
             <>
               {skipped && <span className="fx-plugin-note">{skipped}</span>}
+              {passedOver && <span className="fx-passed-over">{t('Bypassed')}</span>}
               {note(index) && <span className="fx-scene-note">{note(index)}</span>}
             </>
           );
@@ -1505,7 +1565,7 @@ function SignalPath({
                 tabIndex={0}
                 aria-pressed={fold ? undefined : index === selected}
                 aria-expanded={fold ? open : undefined}
-                aria-label={`${index + 1}. ${name}${on ? '' : ` (${t('off')})`}`}
+                aria-label={`${index + 1}. ${name}${passedOver ? ` (${t('Bypassed')})` : on ? '' : ` (${t('off')})`}`}
                 style={{ ['--fx-color' as string]: cat.color }}
                 onPointerDown={(event) => down(event, index)}
                 onPointerMove={moveDrag}
@@ -1603,6 +1663,7 @@ function SignalPath({
         across={across}
         levels={live === undefined ? undefined : levels}
         mono={mono}
+        cabinet={realCab && (realCab.rig >= 0 ? 'amp' : 'none')}
       />
     </div>
   );
@@ -1932,6 +1993,7 @@ function LinkEditor({
   onPickFile,
   scene,
   cabinet,
+  realCab,
   mono,
   warning,
   windowOpen,
@@ -1968,6 +2030,8 @@ function LinkEditor({
   scene: number;
   /** The chosen amp model has a cabinet of its own: whether the cabinet block behind it is on. */
   cabinet: 'on' | 'off' | null;
+  /** A real cabinet hangs on the output: the blocks are passed over, two in a row cannot be. */
+  realCab: boolean;
   /** Whether left and right go out mixed into one: then ping-pong does not bounce. */
   mono: boolean;
 }) {
@@ -2083,7 +2147,7 @@ function LinkEditor({
           onPickFile={onPickFile}
         />
       )}
-      {cabinet && (
+      {cabinet && !(realCab && cabinet === 'on') && (
         <small className="muted">
           {cabinet === 'off'
             ? t('This amp model already has a cabinet, so the cabinet block behind it is off.')

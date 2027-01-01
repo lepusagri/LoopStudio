@@ -44,6 +44,41 @@
   margin: 0;
   font: 600 20px/1.15 var(--font-head);
 }
+/* On a phone the choice of the game takes the place of the title. */
+@media (max-width: 699px), (max-height: 520px) {
+  .ear-head {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .ear-games {
+    flex: 1;
+    order: 1;
+  }
+  .ear-head .ear-games .ear-choice {
+    display: flex;
+  }
+  .ear-games button {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .ear-head > .ear-icon {
+    order: 1;
+  }
+  .ear-head > .ear-icon:first-child {
+    order: 0;
+  }
+  .ear-title {
+    order: 2;
+    flex: 1 0 40%;
+  }
+  .ear-title h2,
+  .ear-title:not(:has(small)) {
+    display: none;
+  }
+  .ear-solos {
+    order: 3;
+  }
+}
 .ear-title small {
   color: #98a2b2;
   font-size: 13px;
