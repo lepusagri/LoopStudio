@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Minus, Moon, Plus, Sun, X } from 'lucide-react';
 import { karaokeAt, lineMelody, vocalSections, voiceLines } from './karaoke';
 import {
@@ -10,6 +10,7 @@ import {
   type TimedLine,
 } from './lyrics';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
+import { FullscreenTransport } from './FullscreenTransport';
 import { t } from './i18n';
 import { holdScreenAwake } from './keepAwake';
 
@@ -52,6 +53,14 @@ type Props = {
   bpm?: number | null;
   /** The A/B loop, marked on the timeline. */
   loop?: { a: number; b: number } | null;
+  playing: boolean;
+  onPlayPause: () => void;
+  onSongStart: () => void;
+  /** Moves the playback by this many seconds. */
+  onSkip: (delta: number) => void;
+  looping: boolean;
+  /** Switches the loop on or off; missing while no loop passage is set. */
+  onLoop?: () => void;
   onClose: () => void;
 };
 
@@ -60,7 +69,22 @@ type Props = {
  * filling up word by word, the next line, and a countdown before each entry after a pause.
  * Follows the playback clock, so on a band tablet it follows the master by itself.
  */
-export function KaraokeView({ lyrics, melody = [], clock, duration, title, bpm, loop, onClose }: Props) {
+export function KaraokeView({
+  lyrics,
+  melody = [],
+  clock,
+  duration,
+  title,
+  bpm,
+  loop,
+  playing,
+  onPlayPause,
+  onSongStart,
+  onSkip,
+  looping,
+  onLoop,
+  onClose,
+}: Props) {
   const time = usePlaybackTime(clock);
   const [settings, setSettings] = useState(loadKaraokeSettings);
   const [controls, setControls] = useState(true);
@@ -86,11 +110,12 @@ export function KaraokeView({ lyrics, melody = [], clock, duration, title, bpm, 
   const length = duration > 0 ? duration : Math.max(1, ...lines.map((l) => l.end));
   const share = (value: number) => `${Math.max(0, Math.min(100, (value / length) * 100))}%`;
 
-  function showControls() {
+  // The bar hides while the song runs; paused, it stays, so Play is always in sight.
+  const showControls = useCallback(() => {
     setControls(true);
     if (hide.current) clearTimeout(hide.current);
     hide.current = setTimeout(() => setControls(false), 4000);
-  }
+  }, []);
   function change(next: KaraokeSettings) {
     setSettings(next);
     saveKaraokeSettings(next);
@@ -101,6 +126,7 @@ export function KaraokeView({ lyrics, melody = [], clock, duration, title, bpm, 
     hide.current = setTimeout(() => setControls(false), 4000);
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
+      else showControls();
     };
     window.addEventListener('keydown', close);
     // Keep the screen on while singing.
@@ -110,14 +136,17 @@ export function KaraokeView({ lyrics, melody = [], clock, duration, title, bpm, 
       window.removeEventListener('keydown', close);
       release();
     };
-  }, [onClose]);
+  }, [onClose, showControls]);
 
   return (
     <div
       className={`karaoke-view theme-${settings.theme} size-${settings.size}`}
       role="dialog"
       aria-label={t('Karaoke full screen')}
-      onClick={showControls}
+      onPointerMove={(event) => {
+        if (event.pointerType === 'mouse') showControls();
+      }}
+      onPointerDown={showControls}
     >
       <header className="karaoke-head with-title">
         <div className="fullscreen-titlebar">
@@ -190,45 +219,54 @@ export function KaraokeView({ lyrics, melody = [], clock, duration, title, bpm, 
         )}
         {!lines.length && <p className="karaoke-empty">{t('This song has no synced lyrics yet.')}</p>}
       </div>
-      <div
-        className={`karaoke-controls${controls ? ' shown' : ''}`}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <button
-          className="karaoke-button"
-          aria-label={t('Smaller text')}
-          disabled={settings.size === 0}
-          onClick={() => change({ ...settings, size: (settings.size - 1) as KaraokeSettings['size'] })}
-        >
-          <Minus size={20} />
-        </button>
-        <button
-          className="karaoke-button"
-          aria-label={t('Larger text')}
-          disabled={settings.size === 2}
-          onClick={() => change({ ...settings, size: (settings.size + 1) as KaraokeSettings['size'] })}
-        >
-          <Plus size={20} />
-        </button>
-        <button
-          className="karaoke-button"
-          aria-label={settings.theme === 'dark' ? t('Light background') : t('Dark background')}
-          onClick={() => change({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark' })}
-        >
-          {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
-        </button>
-        {duet && (
+      <div className={`instrument-bar karaoke-controls${controls || !playing ? ' shown' : ''}`}>
+        <FullscreenTransport
+          time={time}
+          duration={duration}
+          playing={playing}
+          onPlayPause={onPlayPause}
+          onSongStart={onSongStart}
+          onSkip={onSkip}
+          looping={looping}
+          onLoop={onLoop}
+        />
+        <div className="instrument-settings">
           <button
-            className="karaoke-button voice"
-            aria-label={t('Sing voice {voice}', { voice: theirs })}
-            onClick={() => change({ ...settings, voice: theirs })}
+            className="karaoke-button"
+            aria-label={t('Smaller text')}
+            disabled={settings.size === 0}
+            onClick={() => change({ ...settings, size: (settings.size - 1) as KaraokeSettings['size'] })}
           >
-            P{mine}
+            <Minus size={20} />
           </button>
-        )}
-        <button className="karaoke-button bar-close" aria-label={t('Close')} onClick={onClose}>
-          <X size={20} />
-        </button>
+          <button
+            className="karaoke-button"
+            aria-label={t('Larger text')}
+            disabled={settings.size === 2}
+            onClick={() => change({ ...settings, size: (settings.size + 1) as KaraokeSettings['size'] })}
+          >
+            <Plus size={20} />
+          </button>
+          <button
+            className="karaoke-button"
+            aria-label={settings.theme === 'dark' ? t('Light background') : t('Dark background')}
+            onClick={() => change({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+          >
+            {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+          </button>
+          {duet && (
+            <button
+              className="karaoke-button voice"
+              aria-label={t('Sing voice {voice}', { voice: theirs })}
+              onClick={() => change({ ...settings, voice: theirs })}
+            >
+              P{mine}
+            </button>
+          )}
+          <button className="karaoke-button bar-close" aria-label={t('Close')} onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
       </div>
     </div>
   );

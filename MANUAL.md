@@ -534,7 +534,7 @@ das Instrument und die Darstellung:
   ein Tipp springt dorthin.
 
 Dazu Größe von Noten und Text und die **Songtextzeile** ein- oder ausblenden. Ein Tipp auf die
-Noten blendet die Wiedergabe (±5 s, Play, Loop) und rechts das Panel Üben & Mix (**P**) für zwei
+Noten blendet die Wiedergabe (Songanfang, ±5 s, Play, Loop) und rechts das Panel Üben & Mix (**P**) für zwei
 Sekunden ein.
 
 ### Griffbrett
@@ -584,7 +584,9 @@ Die Wahl gilt für dieses Gerät; in der Probe wählt jeder Musiker an seinem Ta
 ### Karaoke-Vollbild
 
 Der Text bildschirmfüllend für den Gesang, Wort für Wort eingefärbt, mit Countdown vor jedem
-Einsatz. Größer/kleiner und heller/dunkler Hintergrund unten rechts.
+Einsatz. Unten liegt die Wiedergabe (Songanfang, ±5 s, Play, Loop), daneben größer/kleiner und
+heller/dunkler Hintergrund. Die Leiste verschwindet beim Abspielen und kommt mit einem Tipp zurück;
+bei Pause bleibt sie stehen.
 
 ![Karaoke-Vollbild](docs/manual/img/10-karaoke.jpg)
 
@@ -593,7 +595,8 @@ Einsatz. Größer/kleiner und heller/dunkler Hintergrund unten rechts.
 Der ganze Text, über jeder Zeile die Akkorde; die aktuelle Zeile ist hervorgehoben und scrollt mit.
 Unter **Anzeigen als** wechselst du zwischen **Songtext** und **Takte** (die Akkorde in Takten,
 Wiederholungen als %, Taktnummer am Zeilenanfang). **Akkorde an/aus**, **Text an/aus** und die
-Textgröße stellst du oben ein; ein Tipp auf eine Zeile oder einen Takt spielt ab dort.
+Textgröße stellst du oben ein; ein Tipp auf eine Zeile oder einen Takt spielt ab dort. Die Wiedergabe
+unten (Songanfang, ±5 s, Play, Loop) bleibt bei Pause stehen.
 
 ---
 

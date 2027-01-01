@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Minus, Pause, Play, Plus, Repeat2, X } from 'lucide-react';
-import { formatTime } from './music';
+import { Minus, Plus, X } from 'lucide-react';
+import { FullscreenTransport } from './FullscreenTransport';
 import { chordName, type ChordEvent } from './chords';
 import { timeLyrics, type LyricLine } from './lyrics';
 import { voiceLines } from './karaoke';
@@ -62,6 +62,7 @@ type Props = {
   onSeek: (time: number) => void;
   playing: boolean;
   onPlayPause: () => void;
+  onSongStart: () => void;
   /** Moves the playback by this many seconds. */
   onSkip: (delta: number) => void;
   looping: boolean;
@@ -89,6 +90,7 @@ export function LyricsView({
   onSeek,
   playing,
   onPlayPause,
+  onSongStart,
   onSkip,
   looping,
   onLoop,
@@ -107,7 +109,7 @@ export function LyricsView({
   );
   const barMode = settings.mode === 'bars' && chart.length > 0;
   // The playback bar lies over the lyrics: a touch, the mouse or a key shows it, it hides again
-  // shortly after, but not while the pointer is on it.
+  // shortly after, but not while the pointer is on it or the song is paused.
   const [controls, setControls] = useState(true);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onBar = useRef(false);
@@ -256,7 +258,7 @@ export function LyricsView({
         />
       )}
       <div
-        className={`instrument-bar lyrics-view-bar${controls ? ' shown' : ''}`}
+        className={`instrument-bar lyrics-view-bar${controls || !playing ? ' shown' : ''}`}
         onPointerEnter={() => {
           onBar.current = true;
           showControls();
@@ -266,34 +268,16 @@ export function LyricsView({
           showControls();
         }}
       >
-        <div className="instrument-playback">
-          <button className="karaoke-button" title={t('Back 5 seconds (←)')} onClick={() => onSkip(-5)}>
-            <ArrowLeft size={20} />
-          </button>
-          <button
-            className="karaoke-button play"
-            title={playing ? t('Pause (space)') : t('Play (space)')}
-            disabled={!duration}
-            onClick={onPlayPause}
-          >
-            {playing ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}
-          </button>
-          <button className="karaoke-button" title={t('Forward 5 seconds (→)')} onClick={() => onSkip(5)}>
-            <ArrowRight size={20} />
-          </button>
-          <span className="instrument-time">
-            {formatTime(time)} / {formatTime(duration)}
-          </span>
-          <button
-            className={`karaoke-button${looping && onLoop ? ' active' : ''}`}
-            title={t('Toggle loop (L)')}
-            aria-pressed={looping}
-            disabled={!onLoop}
-            onClick={onLoop}
-          >
-            <Repeat2 size={20} />
-          </button>
-        </div>
+        <FullscreenTransport
+          time={time}
+          duration={duration}
+          playing={playing}
+          onPlayPause={onPlayPause}
+          onSongStart={onSongStart}
+          onSkip={onSkip}
+          looping={looping}
+          onLoop={onLoop}
+        />
       </div>
     </div>
   );

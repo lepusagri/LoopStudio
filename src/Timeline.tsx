@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
-import { Grid3x3, Maximize2, Minus, Plus, ScanSearch } from 'lucide-react';
+import { ChevronFirst, Grid3x3, Maximize2, Minus, Plus, ScanSearch } from 'lucide-react';
 import { formatTime, validLoop, type Loop } from './music';
 import { loopColor } from './loopColors';
 import { usePlaybackTime, type PlaybackClock } from './playbackClock';
@@ -37,6 +37,8 @@ type Props = Range & {
   rhythm?: Pick<LoopRhythm, 'bpm' | 'beatsPerBar' | 'beatUnit'> | null;
   snap?: boolean;
   onSeek: (time: number) => void;
+  /** Back to the very beginning of the song. */
+  onSongStart: () => void;
   /** `moved` says which marker changed; 'both' moves the whole loop. */
   onRange: (range: Range, moved: 'a' | 'b' | 'both') => void;
   /** Increments to request a quick zoom on the current A/B (e.g. from a keyboard shortcut). */
@@ -73,6 +75,7 @@ export function Timeline({
   rhythm = null,
   snap = false,
   onSeek,
+  onSongStart,
   onRange,
   zoomRequest = 0,
   practice = false,
@@ -237,6 +240,17 @@ export function Timeline({
     <div className={`timeline-wrap ${compact ? 'compact' : ''}`}>
       <div className="time-labels">
         <span>
+          {compact && (
+            <button
+              className="phone-icon song-start"
+              title={t('To the song start (Home)')}
+              aria-label={t('To the song start (Home)')}
+              disabled={!duration}
+              onClick={onSongStart}
+            >
+              <ChevronFirst size={20} />
+            </button>
+          )}
           {formatTime(time)}
           {compact && <small> / {formatTime(duration)}</small>}
         </span>

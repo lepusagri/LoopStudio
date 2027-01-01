@@ -2744,6 +2744,7 @@ function App() {
           onSeek={seek}
           playing={playing}
           onPlayPause={() => void playPause()}
+          onSongStart={toSongStart}
           onSkip={(delta) => seek(clock.get() + delta)}
           looping={looping}
           onLoop={loopValid ? () => !masterControls() && setLooping(!looping) : undefined}
@@ -2759,6 +2760,12 @@ function App() {
           title={media.name}
           bpm={songTempo.bpm}
           loop={a !== null && b !== null ? { a, b } : null}
+          onPlayPause={() => void playPause()}
+          playing={playing}
+          onSongStart={toSongStart}
+          onSkip={(delta) => seek(clock.get() + delta)}
+          looping={looping}
+          onLoop={loopValid ? () => !masterControls() && setLooping(!looping) : undefined}
           onClose={closeKaraoke}
         />
       )}
@@ -2779,6 +2786,7 @@ function App() {
           onTrack={setTrack}
           playing={playing}
           onPlayPause={() => void playPause()}
+          onSongStart={toSongStart}
           onSeek={(delta) => seek(clock.get() + delta)}
           looping={looping}
           onLoop={loopValid ? () => !masterControls() && setLooping(!looping) : undefined}
@@ -3413,6 +3421,7 @@ function App() {
               onChooseLoop={(loop) => void chooseLoop(loop)}
               marks={soloMarks}
               onSeek={seek}
+              onSongStart={toSongStart}
               rhythm={rhythm}
               snap={songTempo.snap}
               onRange={changeRange}
@@ -3453,7 +3462,22 @@ function App() {
                 onRecord={() => void toggleRecording()}
                 onMix={() => openSheet(null)}
                 compact={landscape && !phonePrepare}
-                lead={landscape ? <PlaybackTime clock={clock} duration={duration} /> : undefined}
+                lead={
+                  landscape ? (
+                    <>
+                      <button
+                        className="phone-icon song-start"
+                        title={t('To the song start (Home)')}
+                        aria-label={t('To the song start (Home)')}
+                        disabled={!duration}
+                        onClick={toSongStart}
+                      >
+                        <ChevronFirst size={20} />
+                      </button>
+                      <PlaybackTime clock={clock} duration={duration} />
+                    </>
+                  ) : undefined
+                }
               />
             )}
             <div className="transport" hidden={phonePractice || phonePrepare}>

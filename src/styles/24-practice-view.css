@@ -181,9 +181,15 @@
 .lyrics-view-bar {
   left: 50%;
   right: auto;
+  /* Without a width of its own it gets only the half right of `left` and wraps on tablets. */
+  width: max-content;
+  max-width: 96vw;
+  box-sizing: border-box;
   transform: translateX(-50%);
 }
 .phone .lyrics-view-bar {
+  width: auto;
+  max-width: none;
   transform: none;
 }
 .lyrics-view-lines {
