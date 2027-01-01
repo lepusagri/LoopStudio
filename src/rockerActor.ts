@@ -20,6 +20,9 @@ export * from './rockerTrack';
 
 /** So long he takes to get to where the solo is (s). */
 const CATCH_UP = 0.24;
+/** Over the highest and under the lowest platform in the picture (steps): he and a name, the amplifier. */
+const HEAD = 128;
+const FOOT = 68;
 
 /** What the picture may add to the moves. */
 export type Effects = {
@@ -95,9 +98,7 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     rolled: 0,
     /** Where the solo is right now; null while nothing runs. */
     head: null as number | null,
-    /** The next platform to be seen, and how many steps of the way have to fit in front of him. */
-    goal: undefined as Platform | undefined,
-    reach: 0,
+    look,
     /** Something quick is going on. */
     get busy() {
       return !!motion || !!hover || game.playing || actor.shake > 0 || actor.party > 0;
@@ -263,20 +264,52 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
       jump({ x: stageX + 124, y: end.y + 6 }, 0.7, 95);
     }
   }
-  /** What should be in the picture. */
-  function look(x: number | null) {
+  /** The platforms that come next, as far as the eye should see ahead. */
+  function coming(x: number | null): Platform[] {
     const { x: here } = actor.seen;
     let next = game.at + 1;
     if (x !== null) {
       next = 1;
       while (next < platforms.length - 1 && platforms[next].x <= here) next++;
     }
-    actor.goal = platforms[next];
-    const from = platforms[next - 1]?.x ?? here;
-    const way = actor.goal ? actor.goal.x - (x === null ? here : Math.max(from, here - step * 2)) : 0;
-    // In time the eye needs about a second ahead.
-    const pace = x === null || actor.head === null ? 0 : paceAt(game.playhead(last * 1000) ?? 0);
-    actor.reach = Math.max(way + 60, pace * 1.1);
+    // At least three, and in fast runs what comes within a good second.
+    const far = x === null ? 0 : paceAt(game.playhead(last * 1000) ?? 0) * 1.4;
+    let end = next + 3;
+    while (end < platforms.length && end < next + 12 && platforms[end].x < here + far) end++;
+    return platforms.slice(next, end);
+  }
+  /**
+   * Where the camera looks (`y`, steps) and how much further away than usual it is (`zoom`), so that
+   * he and the next platforms are in the picture before he jumps. `high`: what the picture shows, and
+   * `front`: of that in front of him.
+   */
+  const aim = { y: hero.y, zoom: 1 };
+  let aimed = false;
+  function look(passed: number, high: number, front: number) {
+    const { seen, head } = actor,
+      party = actor.party > 0;
+    const next = party ? [] : coming(head);
+    let low = seen.y,
+      top = seen.y;
+    for (const { y } of next) {
+      low = Math.max(low, y);
+      top = Math.min(top, y);
+    }
+    // The next one has to fit in whole, those after it as far as that does not make all too small.
+    const way = next.reduce((far, { x }, i) => (!i || x - seen.x < step * 4 ? x - seen.x : far), 0) + 60;
+    const pace = head === null ? 0 : paceAt(game.playhead(last * 1000) ?? 0);
+    const zoom = Math.max(
+      1,
+      (low - top + HEAD + FOOT) / high,
+      party ? 0 : Math.min(1.7, Math.max(way, pace * 1.1) / front),
+    );
+    const y = (low + FOOT + top - HEAD) / 2;
+    if (!aimed) Object.assign(aim, { y, zoom });
+    aimed = true;
+    // Out in time, and in again slowly: to and fro would only disturb.
+    aim.zoom += (zoom - aim.zoom) * Math.min(1, passed * (zoom > aim.zoom ? 4 : 0.7));
+    aim.y += (y - aim.y) * Math.min(1, passed * 3.5);
+    return aim;
   }
   const paceAt = (time: number) => (track.xAt(time + 0.1) - track.xAt(time)) * 10 * game.speed;
   /** Everything as it is at `time` (s); returns the seconds since the last time. */
@@ -304,7 +337,6 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     }
     trip = Math.max(0, trip - passed * 1.9);
     if (!motion) hero.turn = still ? 0 : Math.sin((1 - trip) * 15) * 0.42 * trip;
-    look(x);
     actor.shake = Math.max(0, actor.shake - passed * 3);
     return passed;
   }

@@ -15,6 +15,7 @@ import {
   type Thing,
 } from './rockerActor';
 import { drawRest } from './rockerBeats';
+import { createNames, drawName } from './rockerNames';
 import type { Move, RockerGame } from './rockerState';
 
 type Spark = Point & { vx: number; vy: number; at: number; life: number; color: string; r: number };
@@ -83,6 +84,7 @@ export function createRockerScene(
     { still },
   );
   const { hero, platforms, rests, beats, monsters, rings, bends, end, stageX, bites } = actor;
+  const names = createNames(game, actor);
   const camera = { x: hero.x + 90, y: hero.y };
 
   const box = (x: number, y: number, w: number, h: number, r: number, color: string) => {
@@ -199,7 +201,6 @@ export function createRockerScene(
       own = game.notes[note];
     const sounds = note >= 0 && game.sounding === note,
       lit = (note >= 0 && index <= game.at && game.phase !== 'demo') || sounds,
-      known = game.known.has(note),
       next = index === game.at + 1 && !!game.wanted;
     g.save();
     g.translate(platform.x, platform.y);
@@ -264,7 +265,6 @@ export function createRockerScene(
     for (let x = 12; x < w - 16 && x < 52; x += 9) disc(x, 12.5, 2.6, '#d9c7a8');
     disc(w - 10, 12.5, 3, lit ? '#ff5347' : '#5c2b2b');
     if (own) {
-      label(game.labelOf(note), Math.min(w / 2, 30), 38, 24, known || lit || own.dead ? '#fff' : '#cdbfae');
       if (next) {
         g.globalAlpha = 0.55 + 0.4 * Math.sin(time * 6);
         g.beginPath();
@@ -538,12 +538,12 @@ export function createRockerScene(
       last = time;
       const { seen } = actor;
       const lead = (W / S) * zoom * (W < 600 ? 0.13 : 0.18);
-      const party = actor.party > 0,
-        fits = W / S / 2 + lead;
-      zoom += (Math.max(1, party ? 1 : Math.min(1.7, actor.reach / fits)) - zoom) * Math.min(1, passed * 3);
+      const aim = actor.look(passed, (H / S) * 0.9, W / S / 2 + lead / zoom);
+      zoom = aim.zoom;
       camera.x += actor.rolled;
       camera.x += (seen.x + (actor.party ? 20 : lead) - camera.x) * Math.min(1, passed * 4.5);
-      camera.y += (seen.y - camera.y) * Math.min(1, passed * 3);
+      // He stands a little below the middle.
+      camera.y = aim.y + (H / S) * zoom * 0.12;
 
       g.setTransform(sharp, 0, 0, sharp, 0, 0);
       sky(time);
@@ -584,6 +584,19 @@ export function createRockerScene(
         const age = Math.max(0, time - at);
         g.globalAlpha = 1 - age / life;
         disc(x + vx * age, y + vy * age + 260 * age * age, r, color);
+      }
+      g.setTransform(sharp, 0, 0, sharp, 0, 0);
+      const scale = S / zoom;
+      const spot = ({ x, y }: Point) => ({
+        x: W / 2 + (x - camera.x) * scale,
+        y: H * 0.62 + (y - camera.y) * scale,
+      });
+      for (const { x, y, size, alpha, text, color } of names(spot, W, H, passed).reverse()) {
+        g.save();
+        g.globalAlpha = alpha;
+        g.translate(x, y);
+        drawName(g, text, size, color);
+        g.restore();
       }
       g.globalAlpha = 1;
       return { busy: actor.busy || sparks.length > 0 };

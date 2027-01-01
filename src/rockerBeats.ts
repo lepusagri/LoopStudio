@@ -109,9 +109,9 @@ export function makeBeats({ beats, platforms, rests }: Track, steps: number, dee
     transparent: true,
     depthWrite: false,
     side: DoubleSide,
-    uniforms: { eye: { value: 0 }, head: { value: -1e6 }, bright: { value: bright } },
-    vertexShader: `attribute vec3 look;uniform float eye;varying vec3 k;varying float up;
-      void main(){k=look;vec3 p=position;up=p.y;if(look.z<.5)p.y=eye+p.y*${TALL.toFixed(1)};
+    uniforms: { eye: { value: 0 }, tall: { value: TALL }, head: { value: -1e6 }, bright: { value: bright } },
+    vertexShader: `attribute vec3 look;uniform float eye,tall;varying vec3 k;varying float up;
+      void main(){k=look;vec3 p=position;up=p.y;if(look.z<.5)p.y=eye+p.y*tall;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     // A line lights up the moment the solo passes it, and fades again.
     fragmentShader: `uniform float head,bright;varying vec3 k;varying float up;void main(){
@@ -160,8 +160,9 @@ export function makeBeats({ beats, platforms, rests }: Track, steps: number, dee
   }
   return {
     group,
-    /** `head`: where the solo is (steps), null while nothing runs. */
-    update(eye: number, head: number | null) {
+    /** `eye`: how high the camera looks, `zoom`: how far away it is; `head`: where the solo is (steps), null while nothing runs. */
+    update(eye: number, head: number | null, zoom: number) {
+      material.uniforms.tall.value = TALL * zoom;
       material.uniforms.eye.value = eye;
       material.uniforms.head.value = head === null ? -1e6 : head / steps;
     },

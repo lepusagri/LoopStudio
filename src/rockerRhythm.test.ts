@@ -3,6 +3,7 @@ import type { Band } from './earBand';
 import type { EarSolo } from './earGameState';
 import { tuning } from './music';
 import { createActor } from './rockerActor';
+import { createNames, spread } from './rockerNames';
 import { RockerGame, type RockerOptions } from './rockerState';
 import { layWorld } from './rockerTrack';
 import { scoreGrid, type EarNote } from './soloEar';
@@ -57,13 +58,13 @@ const solo: EarSolo = {
   cuts: [0, notes[4].time, notes[7].time],
 };
 const LATE = 0.12;
-function start(change: Partial<RockerOptions> = {}, band: Band | null = null) {
+function start(change: Partial<RockerOptions> = {}, band: Band | null = null, of = solo) {
   /** When each click is heard (performance.now()). */
   const clicks: number[] = [],
     plucks: number[] = [];
   const heard = (at: number) => (at + LATE) * 1000;
   const game = new RockerGame(
-    solo,
+    of,
     {
       help: 'ear',
       length: 'medium',
@@ -240,5 +241,97 @@ describe('picture and sound', () => {
     expect(actor.hero.x).toBeLessThan(actor.platforms[2].x);
     expect(actor.hero.x).toBeGreaterThan(actor.platforms[2].x - 70);
     expect(waits).toBeGreaterThan(0);
+  });
+});
+
+describe('the camera', () => {
+  /** Up and down by two octaves. */
+  const wild: EarSolo = {
+    ...solo,
+    notes: Array.from({ length: 16 }, (_, i) => ({
+      ...notes[0],
+      midi: [64, 66, 88, 64, 86, 62, 62, 64][i % 8],
+      at: 8 + i,
+      length: 1,
+      time: grid.toTime(8 + i),
+      duration: 0.23,
+    })),
+    cuts: undefined,
+  };
+  it('a far reach brings the heights together, each half step alike', () => {
+    const { actor } = start({}, null, wild);
+    const [, a, b, c] = actor.platforms;
+    expect(a.y - c.y).toBeCloseTo(12 * (a.y - b.y));
+    expect(a.y - c.y).toBeLessThan(360);
+    expect(start().actor.track.rise).toBe(24);
+  });
+  it.each([100, 60])('has him and the next platforms in the picture all the time, at %i percent', (tempo) => {
+    const { game, actor } = start({ tempo, back: 'none' }, null, wild);
+    const HIGH = 295,
+      FRONT = 330;
+    let zooms = 0,
+      before = 0,
+      way = 0;
+    game.play();
+    film(9, () => {
+      if (game.phase === 'turn' && game.due(performance.now())! <= -LATE) game.press(null, 0, true);
+      const passed = actor.update(performance.now() / 1000);
+      const { y, zoom } = actor.look(passed, HIGH, FRONT);
+      if (!game.running) return;
+      const half = (HIGH * zoom) / 2,
+        { x } = actor.hero;
+      const coming = actor.platforms.filter((one) => one.x > x).slice(0, 2);
+      for (const one of [actor.hero, ...coming]) {
+        // With room for him on top of it and some of the amplifier below.
+        expect(one.y - 60).toBeGreaterThan(y - half);
+        expect(one.y + 15).toBeLessThan(y + half);
+      }
+      // In the count-in the first note may still lie a bar ahead.
+      if (coming[0] && x > 0) expect(coming[0].x - x).toBeLessThan(FRONT * zoom);
+      const to = Math.sign(zoom - before);
+      if (before && Math.abs(zoom - before) > 0.002 && to !== way) {
+        zooms++;
+        way = to;
+      }
+      before = zoom;
+    });
+    // Not in and out all the time.
+    expect(zooms).toBeLessThan(6);
+  });
+});
+
+describe('the names', () => {
+  it('make room for each other, and the first one stays', () => {
+    const box = { y: 0, w: 30, h: 20 };
+    expect(
+      spread([
+        { ...box, x: 0 },
+        { ...box, x: 10 },
+        { ...box, x: 50 },
+        { ...box, x: 20 },
+        { ...box, x: 5 },
+      ]),
+    ).toEqual([0, 20, 0, 40, null]);
+  });
+  it('are as large from far away, the next one larger, and say a quick repeat once', () => {
+    const same: EarSolo = {
+      ...solo,
+      notes: notes.slice(0, 4).map((note, i) => (i === 2 ? { ...note, midi: notes[1].midi } : note)),
+      cuts: undefined,
+    };
+    const { game, actor } = start({ mode: 'calm', help: 'names' }, null, same);
+    const names = createNames(game, actor);
+    const seen = (scale: number) => {
+      let all: ReturnType<typeof names> = [];
+      for (let i = 0; i < 90; i++)
+        all = names(({ x, y }) => ({ x: x * scale, y: y * scale }), 900, 500, 1 / 60);
+      return all;
+    };
+    const near = seen(1);
+    expect(near.map((one) => one.note).sort()).toEqual([0, 1, 3]);
+    const [next, other] = near;
+    expect(next.note).toBe(0);
+    expect(next.size).toBeCloseTo(other.size * 1.5, 1);
+    expect(seen(0.5)[1].size).toBeCloseTo(other.size, 1);
   });
 });

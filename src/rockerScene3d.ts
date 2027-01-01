@@ -23,6 +23,7 @@ import {
   Sprite,
   SpriteMaterial,
   Vector2,
+  Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
   HalfFloatType,
@@ -35,7 +36,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { stringColors } from './laneData';
-import { bendMark, chance, clamp, createActor, onBend, type Point } from './rockerActor';
+import { bendMark, chance, createActor, onBend, type Point } from './rockerActor';
 import {
   AMP_DEEP,
   AMP_HIGH,
@@ -49,6 +50,7 @@ import {
   severalPillars,
 } from './rockerModels';
 import { makeBeats } from './rockerBeats';
+import { createNames, createNameSheet } from './rockerNames';
 import type { RockerScene } from './rockerScene';
 import type { RockerGame } from './rockerState';
 import { makeWorld, WORLDS, type World, type WorldName } from './rockerWorlds';
@@ -255,6 +257,13 @@ export function createRockerScene3d(
   scene.add(stage.group);
   const beats = makeBeats(actor.track, STEPS, AMP_DEEP);
   scene.add(beats.group);
+  const names = createNames(game, actor),
+    sheet = createNameSheet(),
+    place = new Vector3();
+  const spotOf = ({ x, y }: Point): Point => {
+    place.set(X(x), Y(y), 0.3).project(camera);
+    return { x: ((place.x + 1) / 2) * W, y: ((1 - place.y) / 2) * H };
+  };
   const rocker = makeRocker();
   rocker.figure.scale.setScalar(SIZE);
   const turned = new Group();
@@ -452,7 +461,6 @@ export function createRockerScene3d(
         next = i === game.at + 1 && !!game.wanted;
       const here = i === game.at && !hero.flies;
       amp.show(
-        own ? game.labelOf(note) : null,
         game.missed.has(note) && !sounds
           ? '#ff1f2e'
           : lit || own?.dead
@@ -551,20 +559,15 @@ export function createRockerScene3d(
       const { seen } = actor;
       const high = Math.max(5.9, 7.8 / camera.aspect);
       const party = actor.party > 0;
-      const { goal } = actor,
-        front = W < 600 ? 0.28 : 0.34;
-      // Further away for a leap or a long note that would not fit in, and where the solo runs fast.
-      const needed = goal && !party ? Math.abs(goal.y - seen.y) / STEPS + 4.2 : 0,
-        ahead = party ? 0 : actor.reach / STEPS / ((high * camera.aspect * (1 + front)) / 2);
-      zoom += (Math.max(1, needed / high, Math.min(1.7, ahead)) - zoom) * Math.min(1, passed * 3);
+      const front = W < 600 ? 0.28 : 0.34;
+      const aim = actor.look(passed, high * STEPS, ((high * camera.aspect * (1 + front)) / 2) * STEPS);
+      zoom = aim.zoom;
       const away = far * zoom,
         wide = (high * zoom * camera.aspect) / 2;
       // Along with the clock, so that the picture runs evenly.
       view.x += actor.rolled / STEPS;
       view.x += (X(seen.x) + (party ? 0.3 : wide * front) - view.x) * Math.min(1, passed * 4.5);
-      // Between here and the next platform, so that a wide leap is seen as a whole.
-      const middle = goal && !party ? seen.y + clamp(goal.y - seen.y, -130, 130) * 0.45 : seen.y;
-      view.y += (Y(middle) - view.y) * Math.min(1, passed * 3);
+      view.y = Y(aim.y) - 0.55;
       const shake = still ? 0 : Math.sin(time * 70) * actor.shake * 0.1;
       // A little from behind and above: deep, and yet the heights of the notes stay clear to see.
       camera.position.set(view.x - away * 0.16 + shake, view.y + 0.55 + away * 0.1, away * 0.98);
@@ -581,7 +584,7 @@ export function createRockerScene3d(
 
       showAmps(time, ease, from, to);
       showThings(time, from, to);
-      beats.update(view.y, actor.head);
+      beats.update(view.y + 0.55, actor.head, zoom);
 
       const vx = (hero.x - before.x) / STEPS / Math.max(passed, 0.001),
         vy = -(hero.y - before.y) / STEPS / Math.max(passed, 0.001);
@@ -668,6 +671,7 @@ export function createRockerScene3d(
       drawBehind();
       if (quality === 3) composer.render(passed);
       else renderer.render(scene, camera);
+      sheet.render(renderer, names(spotOf, W, H, passed), W, H, 1 - dark);
       quick = actor.busy || sparks.length > 0 || dark > 0 || wanted !== world.name;
       return { busy: quick };
     },
@@ -683,6 +687,7 @@ export function createRockerScene3d(
       for (const sheet of sheets) sheet.dispose();
       blur.material.dispose();
       blur.dispose();
+      sheet.dispose();
       composer.dispose();
       bloom.dispose();
       room.dispose();

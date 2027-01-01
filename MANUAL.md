@@ -694,6 +694,9 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
   steht da, welche Töne gefehlt haben, ihre Verstärker sind rot und tragen ein **!**, und es geht von vorn
   los. Soll er lieber zurückpurzeln, stell in den Einstellungen unter **Nach einem falschen Ton** ein, wie
   weit: ein Sprung, der Anfang des Stücks oder des Solos.
+- **Notennamen** schweben über den Verstärkern und sind immer gleich gut lesbar, der nächste ist größer und
+  heller. Wiederholt sich ein Ton schnell, steht der Name nur einmal da. Vor großen Tonsprüngen geht die
+  Kamera rechtzeitig weiter weg, damit du die nächsten Verstärker siehst.
 - **Monster:** Es sitzt vor jedem Bending. Spiel den Ton und zieh ihn hoch, dann fliegst du darüber.
   Ein Pfeil wie in der Tabulatur zeigt, wie weit du ziehen musst (1 = ein Ganzton), und füllt sich
   dabei. Beim Antippen hältst du den Ton gedrückt und ziehst nach oben oder unten. Bendings kommen aus der Guitar-Pro-Datei.

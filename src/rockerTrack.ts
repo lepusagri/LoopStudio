@@ -27,8 +27,11 @@ export const onBend = ({ x, y, long, high }: Bend, part: number): Point => ({
   y: y - high * part,
 });
 
-/** Steps per semitone. */
+/** Steps per semitone; fewer where a solo reaches so far that it would not fit. */
 const RISE = 24;
+const LEAST_RISE = 10;
+/** So high at most is a solo, from its lowest note to the highest. */
+const TALLEST = 360;
 export const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 export const mix = (a: number, b: number, part: number) => a + (b - a) * part;
 /** Always the same number between 0 and 1 for the same seed. */
@@ -74,7 +77,9 @@ export function layWorld(game: Pick<RockerGame, 'notes' | 'solo' | 'gapBefore'>)
   const short = notes
     .map((note, i) => ((starts[i + 1] ?? ends[i]) - starts[i]) * (note.bend ? 0.6 : 1))
     .sort((a, b) => a - b);
-  const step = clamp(ROOM / Math.max(0.05, short[Math.floor(short.length / 10)] ?? 1), 76, 170);
+  const step = clamp(ROOM / Math.max(0.05, short[Math.floor(short.length / 10)] ?? 1), 76, 200);
+  const tops = notes.map((note) => note.midi + (note.bend ?? 0));
+  const rise = clamp(TALLEST / Math.max(1, Math.max(...tops) - (sorted[0] ?? 0)), LEAST_RISE, RISE);
   const origin = starts[0] ?? 0;
   const xOf = (units: number) => (units - origin) * step;
 
@@ -99,8 +104,8 @@ export function layWorld(game: Pick<RockerGame, 'notes' | 'solo' | 'gapBefore'>)
   notes.forEach((note, i) => {
     const gap = game.gapBefore(i),
       x = xOf(starts[i]),
-      y = -(note.midi + (note.bend ?? 0) - middle) * RISE,
-      high = (note.bend ?? 0) * RISE;
+      y = -(note.midi + (note.bend ?? 0) - middle) * rise,
+      high = (note.bend ?? 0) * rise;
     leap({ x, y: y + high }, gap === 'ring' ? 62 : 46);
     if (gap === 'ring') {
       const { from, to } = way[way.length - 1];
@@ -160,6 +165,8 @@ export function layWorld(game: Pick<RockerGame, 'notes' | 'solo' | 'gapBefore'>)
     rings,
     bends,
     beats,
+    /** Steps of a semitone. */
+    rise,
     /** Steps of an eighth note. */
     step,
     /** Where a moment of the solo (score seconds) lies. */

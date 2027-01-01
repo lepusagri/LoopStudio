@@ -257,28 +257,7 @@ export function ampMakerHd() {
     };
   };
   const known = new Map<string, ReturnType<typeof build>>();
-  const words = new Map<string, MeshBasicMaterial>();
-  const word = (text: string) => {
-    let found = words.get(text);
-    if (!found) {
-      const map = painted(384, 256, (g) => {
-        g.font = "700 188px 'Space Grotesk', sans-serif";
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.lineJoin = 'round';
-        g.lineWidth = 34;
-        g.strokeStyle = '#0c0a0e';
-        g.strokeText(text, 192, 136);
-        g.fillStyle = '#fff';
-        g.fillText(text, 192, 136);
-      });
-      words.set(text, (found = new MeshBasicMaterial({ map, transparent: true, depthWrite: false })));
-      found.color.setScalar(1.25);
-    }
-    return found;
-  };
-  const label = new PlaneGeometry(0.93, 0.62),
-    light = new SphereGeometry(0.04, 18, 12);
+  const light = new SphereGeometry(0.04, 18, 12);
   return (wide: number) => {
     const w = Math.max(LEAST_AMP, wide),
       amp = new Group(),
@@ -306,18 +285,12 @@ export function ampMakerHd() {
     const jewel = new MeshBasicMaterial({ color: '#5a1a1a' });
     mesh(light, jewel, amp, [w / 2 - 0.31, -0.245, Z + 0.035]).castShadow = false;
     const rim = mesh(own.rim, halo, amp);
-    const text = mesh(label, word('?'), amp, [0, -AMP_HIGH / 2 - 0.14, Z + 0.04]);
-    rim.castShadow = text.castShadow = false;
-    // The name stands where the note begins.
-    text.position.x = Math.min(0, 0.62 - w / 2);
-    text.scale.setScalar(Math.min(1, w / 0.95));
+    rim.castShadow = false;
     const goal = new Color();
     return {
       group: amp,
       halo,
-      show(name: string | null, color: string | null, loud: number, next: boolean, ease: number) {
-        text.visible = name !== null;
-        if (name !== null) text.material = word(name);
+      show(color: string | null, loud: number, next: boolean, ease: number) {
         rim.visible = next;
         front.emissive.lerp(
           color ? goal.set(color).multiplyScalar(0.95 + loud * 1.3) : goal.set('#000'),
