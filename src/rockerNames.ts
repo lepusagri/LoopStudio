@@ -15,10 +15,19 @@ import {
 import { stringColors } from './laneData';
 import type { Actor } from './rockerActor';
 import type { RockerGame } from './rockerState';
+import { drawBoard } from './rockerBoard';
 import { partsOf, type Point } from './rockerTrack';
 
 /** In pixels of the page; `x`, `y`: its middle. */
-export type Name = Point & { note: number; text: string; size: number; alpha: number; color: string };
+export type Name = Point & {
+  note: number;
+  text: string;
+  size: number;
+  alpha: number;
+  color: string;
+  /** On the board over the rocker (rockerBoard.ts); `size`: how wide that is. */
+  board?: boolean;
+};
 
 /** The same note again this soon (eighth notes) does not say its name again. */
 const AGAIN = 1.1;
@@ -89,6 +98,7 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
           note,
           text,
           main,
+          his,
           state,
           x: at.x,
           y: spot({ x: place.x, y: y - state.over }).y - state.size * 0.62,
@@ -101,11 +111,13 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
     seen.sort((a, b) => Number(b.main) - Number(a.main) || a.note - b.note);
     const ups = spread(seen);
     for (const note of states.keys()) if (!seen.some((one) => one.note === note)) states.delete(note);
-    return seen.map(({ note, text, main, state, x, y }, i) => {
+    return seen.map(({ note, text, main, his, state, x, y }, i) => {
       const up = ups[i],
         done = game.at > note && game.phase !== 'demo';
       state.up += ((up ?? state.up) - state.up) * ease;
-      state.alpha += ((up === null ? 0 : main ? 1 : done ? 0.6 : 0.85) - state.alpha) * ease;
+      // On the board he has it over his head already.
+      const covered = game.options.board && his;
+      state.alpha += ((up === null || covered ? 0 : main ? 1 : done ? 0.6 : 0.85) - state.alpha) * ease;
       const color = main
         ? '#fff3c4'
         : game.missed.has(note)
@@ -138,17 +150,18 @@ export function createNameSheet() {
     plane = new PlaneGeometry(1, 1);
   const maps = new Map<string, { map: CanvasTexture; wide: number }>();
   /** One texture for a name in a color, four pixels to one of a usual name. */
-  const mapOf = (text: string, color: string) => {
-    const key = `${color}${text}`;
+  const mapOf = (text: string, color: string, onBoard = false) => {
+    const key = `${onBoard ? 'board' : ''}${color}${text}`;
     let found = maps.get(key);
     if (!found) {
-      const size = 84,
+      const size = onBoard ? 224 : 84,
         canvas = document.createElement('canvas');
-      canvas.width = Math.ceil(wideOf(text, size) + size * 0.5);
-      canvas.height = Math.ceil(size * 1.5);
+      canvas.width = onBoard ? size : Math.ceil(wideOf(text, size) + size * 0.5);
+      canvas.height = onBoard ? size : Math.ceil(size * 1.5);
       const g = canvas.getContext('2d')!;
       g.translate(canvas.width / 2, canvas.height / 2);
-      drawName(g, text, size, color);
+      if (onBoard) drawBoard(g, text, size, color);
+      else drawName(g, text, size, color);
       const map = new CanvasTexture(canvas);
       map.colorSpace = SRGBColorSpace;
       maps.set(key, (found = { map, wide: canvas.width / canvas.height }));
@@ -180,11 +193,12 @@ export function createNameSheet() {
         const one = shown[i];
         sheet.visible = !!one;
         if (!one) return;
-        const { map, wide } = mapOf(one.text, one.color);
+        const { map, wide } = mapOf(one.text, one.color, one.board);
         sheet.material.map = map;
         sheet.material.opacity = one.alpha * light;
         sheet.position.set(one.x, -one.y, 0);
-        sheet.scale.set(one.size * 1.5 * wide, one.size * 1.5, 1);
+        const tall = one.board ? one.size : one.size * 1.5;
+        sheet.scale.set(tall * wide, tall, 1);
       });
       const { autoClear } = renderer;
       renderer.autoClear = false;

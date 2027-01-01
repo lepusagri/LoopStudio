@@ -68,6 +68,8 @@ const options: RockerOptions = {
   back: 'piece',
   tempo: 100,
   land: 'change',
+  board: true,
+  follow: true,
 };
 function start(change: Partial<RockerOptions> = {}, piece = 0) {
   const sound: EarSound = {

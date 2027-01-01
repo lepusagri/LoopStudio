@@ -57,6 +57,10 @@ export type RockerOptions = Pick<
   land: 'change' | 'canyon' | 'lava' | 'night';
   /** In time: percent of the original tempo. */
   tempo: number;
+  /** The next note stands on a board over him. */
+  board: boolean;
+  /** In time the camera is near when the tempo is slow, and further away the faster it is. */
+  follow: boolean;
 };
 /** What lies between two platforms: a bend jumps over a monster, legato and wide leaps through a ring. */
 export type Gap = 'monster' | 'ring' | null;
@@ -78,6 +82,8 @@ const LEAD = 0.4;
 const LOOSE = 0.12;
 /** A guitar note is known only this long after its stroke (s). */
 const LISTEN = 0.25;
+/** So many missed notes one that is played right may leave behind it. */
+const MOST_SKIPPED = 4;
 /** So long a bend may take when there is no beat (s). */
 const BEND_TIME = 2.6;
 /** Falling into the gap, then hopping back: seconds for the first part, for one hop, and for all. */
@@ -829,16 +835,16 @@ export class RockerGame {
     }
     this.fail(this.options.back === 'none' ? t('Missed! Keep going.') : t('Jumped too late! Once more.'));
   }
-  /** Something was played at `now`: a tap (only its moment counts) or a note of the guitar. */
-  private strike(now: number, note?: HeardNote): boolean {
+  /** Whether something played at `now` may be meant for a note: a tap (only its moment counts), or the guitar. */
+  private meant(now: number, note?: HeardNote): (i: number) => boolean {
     const time = this.timeAt(now - this.lag),
       { accuracy, answer } = this.options,
-      { speed } = this;
-    if (time === null) return false;
-    const { begin, end } = this.stretch(),
+      { speed } = this,
+      { begin, end } = this.stretch(),
       piece = this.notes.slice(begin, end);
     const share = answer === 'guitar' && accuracy === 'loose' ? WIDE_SHARE : undefined;
-    const fits = (i: number) =>
+    return (i) =>
+      time !== null &&
       i < end &&
       (!note ||
         fitsNote(this.notes[i], note, accuracy) ||
@@ -846,15 +852,28 @@ export class RockerGame {
         (!!this.notes[i].dead && !note.legato && accuracy === 'loose')) &&
       Math.abs(this.notes[i].time - time) / speed <=
         windowOf(piece, i - begin, speed, windowAt(accuracy, speed), share);
-    // The note after the next one was played: the one between was missed, which may happen.
-    if (!fits(this.at) && fits(this.at + 1) && this.phase === 'turn') {
+  }
+  /**
+   * A later note was played: those before it were missed, which may happen. In fast runs several are
+   * due before the first one counts as missed, and one mistake must not take the next notes with it.
+   */
+  private catchUp(now: number, note?: HeardNote) {
+    if (!this.running || this.phase !== 'turn') return;
+    const fits = this.meant(now, note);
+    let goal = this.at;
+    while (goal < this.at + MOST_SKIPPED && !fits(goal)) goal++;
+    if (!fits(goal) || (this.options.back !== 'none' && this.spare < goal - this.at)) return;
+    while (this.at < goal && this.phase === 'turn') {
       if (this.options.back === 'none') this.stumble(t('Missed! Keep going.'));
-      else if (this.spare > 0) {
+      else {
         this.spare--;
         this.land(t('That was close!'));
       }
     }
-    if (this.phase !== 'turn' || !fits(this.at)) return false;
+  }
+  private strike(now: number, note?: HeardNote): boolean {
+    this.catchUp(now, note);
+    if (this.phase !== 'turn' || !this.meant(now, note)(this.at)) return false;
     const { bend = 0, midi } = this.notes[this.at];
     const up = note ? mod12(asFretted(this.notes[this.at], note).midi - midi + 1) - 1 : 0;
     this.leap(undefined, !!note && bend > 0 && up >= this.reachOf(this.notes[this.at]));
@@ -873,6 +892,7 @@ export class RockerGame {
     this.release();
     if (this.phase !== 'turn' && this.phase !== 'idle' && this.phase !== 'done') return;
     this.sound.resume();
+    this.catchUp(performance.now());
     const note = this.phase === 'turn' ? this.notes[this.at] : undefined;
     const midi = this.running && note ? note.midi : spot && this.pitch(spot);
     if (midi === null) return;
@@ -906,7 +926,7 @@ export class RockerGame {
   }
   private bendAlone(part: number) {
     const { held } = this;
-    if (!held?.bends) return;
+    if (!held?.bends || this.phase !== 'hover') return;
     this.pulled(part * this.notes[this.at].bend!);
     if (this.phase === 'hover') this.later(() => this.bendAlone(part + 0.1), AUTO_BEND / 10);
   }

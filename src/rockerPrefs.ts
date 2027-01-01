@@ -2,9 +2,16 @@
 import type { Back, RockerOptions } from './rockerState';
 
 export type Graphics = 'high' | 'simple';
-export type RockerPrefs = Pick<RockerOptions, 'mode' | 'back' | 'tempo' | 'land'>;
+export type RockerPrefs = Pick<RockerOptions, 'mode' | 'back' | 'tempo' | 'land' | 'board' | 'follow'>;
 export const TEMPOS = [50, 60, 70, 80, 90, 100];
-export const ROCKER_DEFAULTS: RockerPrefs = { mode: 'calm', back: 'none', tempo: 60, land: 'change' };
+export const ROCKER_DEFAULTS: RockerPrefs = {
+  mode: 'calm',
+  back: 'none',
+  tempo: 60,
+  land: 'change',
+  board: true,
+  follow: true,
+};
 const KEY = 'loopstudio.rocker';
 /** Of both games. The jump game had it first, among its own settings. */
 const GRAPHICS = 'loopstudio.gameGraphics';
@@ -37,10 +44,12 @@ export function loadRockerPrefs(): RockerPrefs {
     back: backs.find((back) => back === raw.after) ?? ROCKER_DEFAULTS.back,
     tempo: TEMPOS.find((tempo) => tempo === raw.tempo) ?? ROCKER_DEFAULTS.tempo,
     land: lands.find((land) => land === raw.land) ?? ROCKER_DEFAULTS.land,
+    board: raw.board !== false,
+    follow: raw.follow !== false,
   };
 }
-export const saveRockerPrefs = ({ mode, back, tempo, land }: RockerPrefs) =>
-  store(KEY, { mode, after: back, tempo, land });
+export const saveRockerPrefs = ({ mode, back, tempo, land, board, follow }: RockerPrefs) =>
+  store(KEY, { mode, after: back, tempo, land, board, follow });
 
 /** Without a choice of one's own the graphics card decides (rockerGraphics.ts). */
 export function loadGraphics(): Graphics | undefined {

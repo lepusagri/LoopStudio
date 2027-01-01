@@ -697,6 +697,9 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
 - **Notennamen** schweben über den Verstärkern und sind immer gleich gut lesbar, der nächste ist größer und
   heller. Wiederholt sich ein Ton schnell, steht der Name nur einmal da. Vor großen Tonsprüngen geht die
   Kamera rechtzeitig weiter weg, damit du die nächsten Verstärker siehst.
+- **Nächste Note:** Über dem Rocker schwebt eine runde Tafel mit dem Ton, der als nächster dran ist, in der
+  Farbe seiner Saite. Bei Doppelgriffen stehen die Töne übereinander, die höhere Saite oben. So kannst du den
+  Ton auch lesen, wenn alles schnell vorbeizieht.
 - **Monster:** Es sitzt vor jedem Bending. Spiel den Ton und zieh ihn hoch, dann fliegst du darüber.
   Ein Pfeil wie in der Tabulatur zeigt, wie weit du ziehen musst (1 = ein Ganzton), und füllt sich
   dabei. Beim Antippen hältst du den Ton gedrückt und ziehst nach oben oder unten. Bendings kommen aus der Guitar-Pro-Datei.
@@ -713,6 +716,8 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
   dem Schlag. Spiel jeden Ton in dem Moment, in dem er landet: mit der Gitarre, mit einem Tipp ins Bild oder
   der Leertaste.
   Das Tempo wählst du daneben.
+- **Kamera:** Im Takt folgt sie dem Tempo. Langsam ist sie nah dran und zeigt wenige Verstärker, schnell geht
+  sie weiter weg und zeigt mehr. Tafel und Kamera schaltest du in den Einstellungen ab.
 
 Es gibt drei Level: **Canyon**, **Vulkan** und **Festival**. Im Wechsel liegt jedes Stück in einer
 anderen Welt; in den Einstellungen legst du eine fest. Kommt ein Gerät mit der 3D-Grafik nicht mit,

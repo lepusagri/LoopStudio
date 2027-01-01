@@ -24,6 +24,15 @@ const CATCH_UP = 0.24;
 const HEAD = 128;
 const FOOT = 68;
 
+/** In time the camera keeps so much of the music in front of him in the picture (s as heard). */
+const SIGHT = 1.5;
+/** Nearer than that the world would not fit, further away he could hardly be seen. */
+const NEAREST = 0.72;
+const FURTHEST = 2;
+/** Heights count this long before and after him (s), so that the picture does not breathe with each leap. */
+const PAST = 0.2;
+const SOON = 1;
+
 /** What the picture may add to the moves. */
 export type Effects = {
   land(at: Point, hard: boolean): void;
@@ -281,11 +290,11 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
   /**
    * Where the camera looks (`y`, steps) and how much further away than usual it is (`zoom`), so that
    * he and the next platforms are in the picture before he jumps. `high`: what the picture shows, and
-   * `front`: of that in front of him.
+   * `front`: of that in front of him, `over`: of that kept free at the top for the board.
    */
   const aim = { y: hero.y, zoom: 1 };
   let aimed = false;
-  function look(passed: number, high: number, front: number) {
+  function look(passed: number, high: number, front: number, over = 0) {
     const { seen, head } = actor,
       party = actor.party > 0;
     const next = party ? [] : coming(head);
@@ -298,18 +307,43 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     // The next one has to fit in whole, those after it as far as that does not make all too small.
     const way = next.reduce((far, { x }, i) => (!i || x - seen.x < step * 4 ? x - seen.x : far), 0) + 60;
     const pace = head === null ? 0 : paceAt(game.playhead(last * 1000) ?? 0);
-    const zoom = Math.max(
-      1,
-      (low - top + HEAD + FOOT) / high,
-      party ? 0 : Math.min(1.7, Math.max(way, pace * 1.1) / front),
-    );
-    const y = (low + FOOT + top - HEAD) / 2;
+    const even = game.options.follow && !party ? paceOn(head) : 0;
+    // Near there is no room to spare; with the board no name stands over his head.
+    const above = even && over ? HEAD - 24 : HEAD,
+      below = even ? FOOT - 12 : FOOT;
+    const tall = (range: number) => (range + above + below) / (high - over);
+    const zoom = even
+      ? Math.max(
+          Math.min(FURTHEST, Math.max(NEAREST, (even * SIGHT) / front)),
+          tall(low - top),
+          tall(rangeAt(seen.x - even * PAST, seen.x + even * SOON)),
+        )
+      : Math.max(1, tall(low - top), party ? 0 : Math.min(1.7, Math.max(way, pace * 1.1) / front));
+    const y = (low + below + top - above - over * zoom) / 2;
     if (!aimed) Object.assign(aim, { y, zoom });
     aimed = true;
     // Out in time, and in again slowly: to and fro would only disturb.
-    aim.zoom += (zoom - aim.zoom) * Math.min(1, passed * (zoom > aim.zoom ? 4 : 0.7));
+    aim.zoom +=
+      (zoom - aim.zoom) * Math.min(1, passed * (zoom > aim.zoom ? (even ? 2.5 : 4) : even ? 0.4 : 0.7));
     aim.y += (y - aim.y) * Math.min(1, passed * 3.5);
     return aim;
+  }
+  /** Steps a second in the set tempo, evenly over the next seconds; 0 at one's own pace. */
+  function paceOn(head: number | null) {
+    if (game.options.mode !== 'beat') return 0;
+    const from = (head === null ? null : game.playhead(last * 1000)) ?? game.notes[game.at]?.time ?? 0;
+    return ((track.xAt(from + 2) - track.xAt(from)) / 2) * game.speed;
+  }
+  /** From the lowest to the highest platform on a stretch of the way. */
+  function rangeAt(from: number, to: number) {
+    let low = -Infinity,
+      top = Infinity;
+    for (const { x, w, y, note } of platforms) {
+      if (note < 0 || x + w < from || x > to) continue;
+      low = Math.max(low, y);
+      top = Math.min(top, y);
+    }
+    return Math.max(0, low - top);
   }
   const paceAt = (time: number) => (track.xAt(time + 0.1) - track.xAt(time)) * 10 * game.speed;
   /** Everything as it is at `time` (s); returns the seconds since the last time. */

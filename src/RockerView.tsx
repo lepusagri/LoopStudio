@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
 import type { SongKind } from './earBand';
@@ -58,6 +67,8 @@ const optionsOf = (ear: EarPrefs, own: RockerPrefs): RockerOptions => ({
   back: own.back,
   tempo: own.tempo,
   land: own.land,
+  board: own.board,
+  follow: own.follow,
 });
 
 /** Over the whole window: a rocker jumps from note to note of a solo. */
@@ -124,13 +135,15 @@ export function RockerView({
   }, [solo, docId, sectionId, band, shift]);
 
   const change = useCallback((part: Partial<EarPrefs & RockerPrefs>) => {
-    const { mode, back, tempo, land, ...shared } = part;
+    const { mode, back, tempo, land, board, follow, ...shared } = part;
     const before = current.current;
     const own = {
       mode: mode ?? before.own.mode,
       back: back ?? before.own.back,
       tempo: tempo ?? before.own.tempo,
       land: land ?? before.own.land,
+      board: board ?? before.own.board,
+      follow: follow ?? before.own.follow,
     };
     const ear = { ...before.ear, ...shared };
     saveRockerPrefs(own);
@@ -749,6 +762,30 @@ function Settings({
           />,
         )}
         <p>{t('In turn, every piece of the solo lies in another world.')}</p>
+        {(
+          [
+            ['board', t('Next note over the rocker')],
+            ['follow', t('Camera follows the tempo')],
+          ] as const
+        ).map(([key, label]) => (
+          <Fragment key={key}>
+            {row(
+              label,
+              <Choice
+                label={label}
+                value={own[key] ? 'on' : 'off'}
+                options={[
+                  ['on', t('On')],
+                  ['off', t('Off')],
+                ]}
+                onChange={(to) => change({ [key]: to === 'on' })}
+              />,
+            )}
+          </Fragment>
+        ))}
+        <p>
+          {t('In time the camera is near when the tempo is slow, and shows more platforms the faster it is.')}
+        </p>
         <GraphicsChoice {...graphics} />
         <h4>{t('The same as in Solo by ear')}</h4>
         {voice}

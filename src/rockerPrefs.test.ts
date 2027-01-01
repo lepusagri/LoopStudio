@@ -7,8 +7,14 @@ it('the rocker goes on after a mistake, also where tumbling back was saved befor
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => void kept.set(key, value),
   });
-  expect(loadRockerPrefs()).toMatchObject({ mode: 'beat', back: 'none', tempo: 80 });
-  saveRockerPrefs({ ...loadRockerPrefs(), back: 'piece' });
-  expect(loadRockerPrefs().back).toBe('piece');
+  expect(loadRockerPrefs()).toMatchObject({
+    mode: 'beat',
+    back: 'none',
+    tempo: 80,
+    board: true,
+    follow: true,
+  });
+  saveRockerPrefs({ ...loadRockerPrefs(), back: 'piece', follow: false });
+  expect(loadRockerPrefs()).toMatchObject({ back: 'piece', board: true, follow: false });
   vi.unstubAllGlobals();
 });

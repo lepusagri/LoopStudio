@@ -80,6 +80,8 @@ function start(change: Partial<RockerOptions> = {}, band: Band | null = null, of
       back: 'piece',
       tempo: 100,
       land: 'change',
+      board: true,
+      follow: true,
       ...change,
     },
     {

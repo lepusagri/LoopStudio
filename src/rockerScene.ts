@@ -16,6 +16,7 @@ import {
   type Thing,
 } from './rockerActor';
 import { drawRest } from './rockerBeats';
+import { boardRoom, createBoard, drawBoard } from './rockerBoard';
 import { createNames, drawName } from './rockerNames';
 import type { Move, RockerGame } from './rockerState';
 
@@ -90,7 +91,8 @@ export function createRockerScene(
     { still },
   );
   const { hero, platforms, rests, beats, monsters, rings, bends, end, stageX, bites } = actor;
-  const names = createNames(game, actor);
+  const names = createNames(game, actor),
+    overhead = createBoard(game, actor);
   const camera = { x: hero.x + 90, y: hero.y };
 
   const box = (x: number, y: number, w: number, h: number, r: number, color: string) => {
@@ -539,7 +541,12 @@ export function createRockerScene(
       last = time;
       const { seen } = actor;
       const lead = (W / S) * zoom * (W < 600 ? 0.13 : 0.18);
-      const aim = actor.look(passed, (free() / S) * 0.9, W / S / 2 + lead / zoom);
+      const aim = actor.look(
+        passed,
+        (free() / S) * 0.9,
+        W / S / 2 + lead / zoom,
+        boardRoom(game, free()) / S,
+      );
       zoom = aim.zoom;
       camera.x += actor.rolled;
       camera.x += (seen.x + (actor.party ? 20 : lead) - camera.x) * Math.min(1, passed * 4.5);
@@ -592,11 +599,13 @@ export function createRockerScene(
         x: W / 2 + (x - camera.x) * scale,
         y: cover.top + free() * 0.62 + (y - camera.y) * scale,
       });
-      for (const { x, y, size, alpha, text, color } of names(spot, W, H, passed).reverse()) {
+      const said = names(spot, W, H, passed);
+      const all = [...overhead(spot, said, W, H, cover, passed), ...said].reverse();
+      for (const { x, y, size, alpha, text, color, board } of all) {
         g.save();
         g.globalAlpha = alpha;
         g.translate(x, y);
-        drawName(g, text, size, color);
+        (board ? drawBoard : drawName)(g, text, size, color);
         g.restore();
       }
       g.globalAlpha = 1;
