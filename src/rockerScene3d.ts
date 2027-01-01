@@ -27,7 +27,6 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
   HalfFloatType,
-  type Object3D,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -39,16 +38,14 @@ import { stringColors } from './laneData';
 import { bendMark, chance, createActor, onBend, type Point } from './rockerActor';
 import {
   AMP_DEEP,
-  AMP_HIGH,
   ampMaker,
   makeBendArrow,
-  makeFlag,
   makeMonster,
   makeRing,
   makeRocker,
   makeStage,
-  severalPillars,
 } from './rockerModels';
+import { createStands } from './rockerStands';
 import { makeBeats } from './rockerBeats';
 import { createNames, createNameSheet } from './rockerNames';
 import type { RockerScene } from './rockerScene';
@@ -216,26 +213,14 @@ export function createRockerScene3d(
     },
     { still },
   );
-  const { hero, platforms, rests, monsters, rings, bends, stageX, end } = actor;
+  const { hero, platforms, monsters, rings, bends, stageX, end } = actor;
   const X = (x: number) => x / STEPS,
     Y = (y: number) => -y / STEPS;
 
   // ---- What stands along the way
 
-  const makeAmp = ampMaker();
-  const amps = [...platforms, ...rests.filter((rest) => rest.w > 0)].map((platform, i) => {
-    const w = platform.w / STEPS,
-      made = makeAmp(w);
-    made.group.position.set(X(platform.x) + w / 2, Y(platform.y), 0);
-    scene.add(made.group);
-    const last = i > 0 && i < game.notes.length && game.cuts.includes(i);
-    const flag = last ? makeFlag() : null;
-    if (flag) {
-      flag.group.position.set(w / 2 - 0.28, 0, -0.45);
-      made.group.add(flag.group);
-    }
-    return { ...made, platform, w, flag, pillars: {} as Partial<Record<WorldName, Object3D>> };
-  });
+  const stands = createStands(game, actor, ampMaker(), STEPS);
+  scene.add(stands.group);
   const beasts = monsters.map((one) => {
     const holder = new Group();
     holder.position.set(X(one.x), Y(one.y + 20), 0);
@@ -370,8 +355,6 @@ export function createRockerScene3d(
     sky.intensity = look.sky[2];
     scene.environmentIntensity = look.shine;
     [bloom.strength, bloom.radius, bloom.threshold] = look.bloom;
-    for (const amp of amps)
-      for (const [key, pillar] of Object.entries(amp.pillars)) pillar.visible = key === name;
     for (const beast of beasts)
       for (const [key, one] of Object.entries(beast.looks))
         one.group.visible = one.pillar.visible = key === name;
@@ -448,44 +431,6 @@ export function createRockerScene3d(
   const view = { x: X(hero.x) + 1.8, y: Y(hero.y) };
   const before = { x: hero.x, y: hero.y };
 
-  function showAmps(time: number, ease: number, from: number, to: number) {
-    amps.forEach((amp, i) => {
-      const { platform, w, group, flag, pillars } = amp,
-        middle = group.position.x;
-      group.visible = middle + w / 2 > from && middle - w / 2 < to;
-      if (!group.visible) return;
-      if (!pillars[world.name]) {
-        const pillar = severalPillars(w, i, (wide, seed) => world.made.pillar(wide, seed));
-        pillar.position.y = -AMP_HIGH + 0.02;
-        group.add(pillar);
-        pillars[world.name] = pillar;
-      }
-      const note = i < platforms.length ? platform.note : -1,
-        own = game.notes[note];
-      const sounds = note >= 0 && game.sounding === note,
-        lit = (note >= 0 && i <= game.at && game.phase !== 'demo') || sounds,
-        next = i === game.at + 1 && !!game.wanted;
-      const here = i === game.at && !hero.flies;
-      amp.show(
-        game.missed.has(note) && !sounds
-          ? '#ff1f2e'
-          : lit || own?.dead
-            ? sounds
-              ? '#ffe9ad'
-              : colors[own.string]
-            : null,
-        sounds ? 1.5 : here ? 0.35 + beat * 0.8 : 0.1,
-        next,
-        ease,
-      );
-      // The amplifier gives way a little under the rocker and trembles while it sounds.
-      const press = here ? hero.squash * 0.09 : 0,
-        hum = sounds && !still ? Math.sin(time * 70) * 0.012 : 0;
-      group.position.y = Y(platform.y) - press + hum;
-      flag?.update(time, game.at >= i && game.phase !== 'demo', ease);
-    });
-    amps[0].halo.color.set('#fff2cf').multiplyScalar(1.3 + Math.sin(time * 6) * 0.7);
-  }
   function showThings(time: number, from: number, to: number) {
     for (const { one, holder, looks } of beasts) {
       holder.visible = holder.position.x > from - 1 && holder.position.x < to + 1;
@@ -593,7 +538,9 @@ export function createRockerScene3d(
       rim.target.position.copy(sun.target.position);
       rim.position.set(...back[2]).add(rim.target.position);
 
-      showAmps(time, ease, from, to);
+      stands.update(time, ease, from, to, beat, still);
+      // The world of what has come into the picture.
+      stands.enter(world.name, world.made.pillar, false);
       showThings(time, from, to);
       beats.update(view.y + 0.55, actor.head, zoom);
 

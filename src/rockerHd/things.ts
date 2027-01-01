@@ -268,7 +268,7 @@ export function ampMakerHd() {
       key = w.toFixed(2);
     let own = known.get(key);
     if (!own) known.set(key, (own = build(w)));
-    amp.scale.x = wide / w;
+    amp.scale.setScalar(wide / w);
     const bump = cloth.clone();
     bump.repeat.set(w * 20, 13);
     const front = new MeshStandardMaterial({

@@ -15,7 +15,7 @@ import {
 import { stringColors } from './laneData';
 import type { Actor } from './rockerActor';
 import type { RockerGame } from './rockerState';
-import type { Point } from './rockerTrack';
+import { partsOf, type Point } from './rockerTrack';
 
 /** In pixels of the page; `x`, `y`: its middle. */
 export type Name = Point & { note: number; text: string; size: number; alpha: number; color: string };
@@ -73,7 +73,8 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
       if (note < 0) return [];
       const main = note === next || note === game.sounding;
       if (quiet.has(note) && !main && !game.missed.has(note)) return [];
-      const place = { x: x + Math.min(w / 2, 30), y },
+      const { amp } = partsOf({ x, y, w, note }),
+        place = { x: amp ? amp.x + amp.w / 2 : x, y },
         at = spot(place);
       if (at.x < -60 || at.x > width + 60) return [];
       const state = states.get(note) ?? { up: 0, over: OVER, alpha: 0, size: usual };

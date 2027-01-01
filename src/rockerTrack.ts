@@ -195,5 +195,18 @@ function heightIn({ kind, from, to, high }: Part, x: number) {
   if (kind === 'bend') return from.y - high * (1 - Math.sqrt(1 - part * part));
   return arc(from.y, to.y, Math.min(from.y, to.y) - high, part);
 }
+/** An amplifier of the usual size (steps), and the shortest footbridge worth it. */
+const AMP = 84;
+const LEAST_BRIDGE = 26;
+type Span = { x: number; w: number };
+/** What a platform consists of: an amplifier where the note begins, then a footbridge as long as it lasts. */
+export function partsOf(platform: Platform | Rest): { amp: Span | null; rail: Span | null } {
+  const { x, w, note } = platform;
+  if ('long' in platform) return { amp: null, rail: { x, w } };
+  if (w < AMP + LEAST_BRIDGE) return { amp: { x, w }, rail: null };
+  // At the start he waits on the amplifier, at the end of the run-up.
+  if (note < 0) return { amp: { x: x + w - AMP, w: AMP }, rail: { x, w: w - AMP } };
+  return { amp: { x, w: AMP }, rail: { x: x + AMP, w: w - AMP } };
+}
 /** Where he comes down on a platform. */
 export const standing = ({ x, y, w }: Platform): Point => ({ x: x + Math.min(w * 0.42, 30), y });

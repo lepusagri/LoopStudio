@@ -16,6 +16,12 @@ const GRAINS = {
   denim: ['(sin((p.y*1.3+atan(p.z,p.x)*.11)*330.)*.5+.5)*.28+noise3(p*vec3(60.,18.,60.))*.55', '60.'],
   cloth: ['noise3(p*70.)*.35+noise3(p*13.)*.5', '60.'],
   skin: ['noise3(p*85.)*.22', '70.'],
+  wood: [
+    '(sin((p.z*1.4+noise3(p*vec3(9.,9.,2.5))*.5)*6.+p.x*150.)*.5+.5)*.35+noise3(p*vec3(70.,40.,5.))*.6',
+    '45.',
+  ],
+  rock: ['fbm3(p*8.)*1.5+noise3(p*46.)*.3', '30.'],
+  steel: ['noise3(p*vec3(6.,160.,6.))*.25', '60.'],
   brushed: ['noise3(p*vec3(6.,160.,6.))*.25', '60.'],
 } as const;
 export type Grain = keyof typeof GRAINS;

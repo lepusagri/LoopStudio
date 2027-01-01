@@ -22,6 +22,7 @@ import {
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
+  type Object3D,
   Quaternion,
   ShaderMaterial,
   Shape,
@@ -34,7 +35,6 @@ import {
   Vector3,
   type BufferGeometry,
   type Material,
-  type Object3D,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -595,7 +595,7 @@ export function ampMaker() {
     const w = Math.max(LEAST_AMP, wide),
       amp = new Group(),
       own = shapes(w);
-    amp.scale.x = wide / w;
+    amp.scale.setScalar(wide / w);
     const front = new MeshStandardMaterial({
       map: own.cloth,
       emissiveMap: own.cloth,
@@ -625,29 +625,10 @@ export function ampMaker() {
   };
 }
 
-/** Narrower ones are only squeezed. */
-export const LEAST_AMP = 0.7;
+/** Narrower ones are smaller as a whole. */
+export const LEAST_AMP = 1.3;
 /** How many speakers stand side by side. */
 export const speakersIn = (w: number) => Math.max(1, Math.round(w / 1.5));
-/** What carries an amplifier: under a long one several pillars. */
-export function severalPillars(
-  w: number,
-  seed: number,
-  make: (w: number, seed: number) => Object3D,
-): Object3D {
-  const wide = Math.max(LEAST_AMP, w),
-    many = Math.ceil(wide / 3.6);
-  if (many === 1) return make(wide, seed);
-  const group = new Group(),
-    each = wide / many;
-  for (let i = 0; i < many; i++) {
-    const one = make(Math.min(2.4, each * 0.8), seed + i * 7.3);
-    one.position.x = (i + 0.5) * each - wide / 2;
-    group.add(one);
-  }
-  return group;
-}
-
 // ---- Monsters
 
 /** A shaggy ball with horns, big eyes and teeth that stands between two amplifiers. */

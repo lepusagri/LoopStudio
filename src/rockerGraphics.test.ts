@@ -19,7 +19,8 @@ describe('shortCard', () => {
 });
 
 it('puts a knob even on the narrowest amplifier, else the high graphics do not start', () => {
-  expect(knobsOn(LEAST_AMP)).toBe(1);
+  expect(knobsOn(0.7)).toBe(1);
+  expect(knobsOn(LEAST_AMP)).toBeGreaterThan(0);
   expect(knobsOn(9)).toBe(7);
 });
 

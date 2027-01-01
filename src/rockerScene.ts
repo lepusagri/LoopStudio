@@ -9,6 +9,7 @@ import {
   clamp,
   createActor,
   onBend,
+  partsOf,
   type Bend,
   type Platform,
   type Point,
@@ -201,47 +202,41 @@ export function createRockerScene(
     g.fillStyle = color;
     g.fillText(text, x, y);
   }
+  /** A footbridge as long as the note sounds; lit as far as he has come. */
+  function bridge({ x, w }: { x: number; w: number }, y: number, color: string | null, part: number) {
+    for (let at = x + w - 24; at > x + 60; at -= 160)
+      shape('#35171d', [at - 16, y + 12], [at + 16, y + 12], [at + 7, y + 640], [at - 7, y + 640]);
+    box(x, y, w, 13, 3, '#7a4a28');
+    for (let at = x + 13; at < x + w; at += 14) line('#4b2a17', 1.5, [at, y + 1], [at, y + 8]);
+    box(x, y + 8, w, 5, 2, '#2a171b');
+    if (color && part > 0) box(x, y + 8, w * part, 5, 2, color);
+  }
   function amplifier(platform: Platform, index: number, time: number) {
-    const { note, w } = platform,
+    const { note } = platform,
+      { amp, rail } = partsOf(platform),
+      { x: left, w } = amp!,
       own = game.notes[note];
     const sounds = note >= 0 && game.sounding === note,
       lit = (note >= 0 && index <= game.at && game.phase !== 'demo') || sounds,
       next = index === game.at + 1 && !!game.wanted;
+    if (rail) {
+      const him = sounds ? actor.firefly?.x : index === game.at ? hero.x : undefined;
+      const color = game.missed.has(note) ? '#ff4a55' : sounds ? '#fff0c8' : lit ? colors[own.string] : null;
+      bridge(rail, platform.y, color, him === undefined ? 1 : clamp((him - rail.x) / rail.w, 0, 1));
+    }
     g.save();
-    g.translate(platform.x, platform.y);
+    g.translate(left, platform.y);
     // A rock carries the amplifier the rocker stands on.
-    if (w > 170) {
-      box(4, 54, w - 8, 10, 3, '#35171d');
-      for (let x = 60; x < w - 40; x += 150)
-        shape(
-          '#35171d',
-          [x - 42, 60],
-          [x + 42, 60],
-          [x + 20, 118],
-          [x + 9, 640],
-          [x - 11, 640],
-          [x - 22, 110],
-        );
-    } else
-      shape(
-        '#35171d',
-        [5, 54],
-        [w - 5, 54],
-        [w * 0.74, 118],
-        [w * 0.6, 640],
-        [w * 0.36, 640],
-        [w * 0.24, 110],
-      );
-    if (w <= 170)
-      shape(
-        '#6b2d2c',
-        [5, 54],
-        [w * 0.4, 54],
-        [w * 0.36, 118],
-        [w * 0.42, 640],
-        [w * 0.36, 640],
-        [w * 0.24, 110],
-      );
+    shape('#35171d', [5, 54], [w - 5, 54], [w * 0.74, 118], [w * 0.6, 640], [w * 0.36, 640], [w * 0.24, 110]);
+    shape(
+      '#6b2d2c',
+      [5, 54],
+      [w * 0.4, 54],
+      [w * 0.36, 118],
+      [w * 0.42, 640],
+      [w * 0.36, 640],
+      [w * 0.24, 110],
+    );
     box(0, 0, w, HIGH, 7, '#1d1a1c');
     box(0, 0, w, 5, 4, '#57494a');
     box(
@@ -283,7 +278,7 @@ export function createRockerScene(
     // A flag where a piece ends.
     if (index > 0 && index < game.notes.length && game.cuts.includes(index)) {
       const up = game.at >= index,
-        x = w - 15,
+        x = platform.x + platform.w - left - 15,
         y = up ? -53 : -24,
         wave = Math.sin(time * 5) * 3;
       line('#e9dcc4', 3, [x, 0], [x, -54]);
@@ -544,12 +539,12 @@ export function createRockerScene(
       last = time;
       const { seen } = actor;
       const lead = (W / S) * zoom * (W < 600 ? 0.13 : 0.18);
-      const aim = actor.look(passed, (H / S) * 0.9, W / S / 2 + lead / zoom);
+      const aim = actor.look(passed, (free() / S) * 0.9, W / S / 2 + lead / zoom);
       zoom = aim.zoom;
       camera.x += actor.rolled;
       camera.x += (seen.x + (actor.party ? 20 : lead) - camera.x) * Math.min(1, passed * 4.5);
       // He stands a little below the middle.
-      camera.y = aim.y + (H / S) * zoom * 0.12;
+      camera.y = aim.y + (free() / S) * zoom * 0.12;
 
       g.setTransform(sharp, 0, 0, sharp, 0, 0);
       sky(time);
@@ -573,9 +568,9 @@ export function createRockerScene(
       platforms.forEach((platform, i) => near(platform) && amplifier(platform, i, time));
       for (const rest of rests) {
         if (!near(rest)) continue;
-        if (rest.w) box(rest.x, rest.y, rest.w, HIGH, 7, '#1d1a1c');
+        if (rest.w) bridge(rest, rest.y, null, 0);
         g.save();
-        g.translate(rest.x + rest.w / 2, rest.y + HIGH / 2);
+        g.translate(rest.x + rest.w / 2, rest.y + (rest.w ? 38 : HIGH / 2));
         drawRest(g, rest.long, 40, '#e9eef7');
         g.restore();
       }
@@ -595,7 +590,7 @@ export function createRockerScene(
       const scale = S / zoom;
       const spot = ({ x, y }: Point) => ({
         x: W / 2 + (x - camera.x) * scale,
-        y: H * 0.62 + (y - camera.y) * scale,
+        y: cover.top + free() * 0.62 + (y - camera.y) * scale,
       });
       for (const { x, y, size, alpha, text, color } of names(spot, W, H, passed).reverse()) {
         g.save();

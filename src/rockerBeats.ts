@@ -14,7 +14,7 @@ import {
   ShaderMaterial,
   SRGBColorSpace,
 } from 'three';
-import type { Rest, Track } from './rockerTrack';
+import { partsOf, type Rest, type Track } from './rockerTrack';
 
 /** Draws the sign of a rest around the middle, `size` high: whole, half, quarter or eighth. */
 export function drawRest(g: CanvasRenderingContext2D, long: number, size: number, color: string) {
@@ -50,6 +50,10 @@ export function drawRest(g: CanvasRenderingContext2D, long: number, size: number
   }
   g.restore();
 }
+
+/** How deep the footbridges are. */
+const BRIDGE = 0.86;
+const inside = ({ x, w }: { x: number; w: number }, at: number) => at > x - 1 && at < x + w - 1;
 
 /** Lines stand so far up and down around the eye. */
 const TALL = 4.6;
@@ -87,7 +91,7 @@ export function makeBeats({ beats, platforms, rests }: Track, steps: number, dee
     const under = grounds.find((one) => at > one.x - 1 && at < one.x + one.w - 4);
     if (!under) continue;
     const y = -under.y / steps + 0.012,
-      z = deep / 2 - 0.05,
+      z = partsOf(under).amp && inside(partsOf(under).amp!, at) ? deep / 2 - 0.05 : BRIDGE / 2,
       left = Math.max(x - w * 1.6, under.x / steps + 0.03);
     quad(
       [
@@ -152,8 +156,8 @@ export function makeBeats({ beats, platforms, rests }: Track, steps: number, dee
     const one = new Mesh(plate, sign(rest));
     one.position.set(
       (rest.x + rest.w / 2) / steps,
-      -rest.y / steps - (rest.w ? 0.7 : 0),
-      rest.w ? deep / 2 + 0.05 : 0,
+      -rest.y / steps - (rest.w ? 0.62 : 0),
+      rest.w ? BRIDGE / 2 + 0.12 : 0,
     );
     one.renderOrder = 1;
     group.add(one);

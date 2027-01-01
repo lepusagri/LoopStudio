@@ -704,7 +704,9 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
   hindurch, ohne etwas Besonderes zu tun.
 - **Rhythmus:** Der Weg ist eine Zeitachse, gleich lange Zeit ist ein gleich langer Weg. Eine Viertel ist
   also doppelt so lang wie eine Achtel. Dünne Striche zeigen die Zählzeiten, dicke den Anfang eines Takts.
-  In Pausen klafft eine Lücke mit Pausenzeichen; in langen liegt darin ein dunkler Verstärker.
+  Am Anfang jeder Note steht ein Verstärker, dahinter liegt ein Steg, so lang wie der Ton klingt. Er leuchtet
+  auf, während der Rocker darüber läuft. Ganz kurze Noten haben nur einen kleinen Verstärker.
+  In Pausen klafft eine Lücke mit Pausenzeichen, in langen liegt darin ein Steg ohne Verstärker.
 - Bei **Finden** läuft der Rocker nach jedem richtigen Ton so lange, wie der Ton dauert, und wartet dann am
   Rand auf dich.
 - **Im Takt** (oder unten **Mitspielen**) läuft er nach einem Takt Einzähler von selbst und landet genau auf

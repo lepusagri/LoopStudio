@@ -5,7 +5,7 @@ import { tuning } from './music';
 import { createActor } from './rockerActor';
 import { createNames, spread } from './rockerNames';
 import { RockerGame, type RockerOptions } from './rockerState';
-import { layWorld } from './rockerTrack';
+import { layWorld, partsOf } from './rockerTrack';
 import { scoreGrid, type EarNote } from './soloEar';
 
 /** Bars of a band that does not keep its tempo exactly. */
@@ -146,6 +146,32 @@ describe('the way as an axis of time', () => {
       expect(Math.abs(spot.y - y)).toBeLessThan(22);
       ({ y } = spot);
     }
+  });
+});
+
+describe('amplifier and footbridge', () => {
+  const { platforms, rests, step } = layWorld({
+    notes,
+    solo,
+    gapBefore: (i) => (notes[i].bend ? 'monster' : null),
+  });
+  it('an amplifier of one size where the note begins, and a bridge to its end', () => {
+    for (const platform of platforms.slice(1)) {
+      const { amp, rail } = partsOf(platform);
+      expect(amp!.x).toBe(platform.x);
+      expect(amp!.w).toBeLessThan(111);
+      const last = rail ?? amp!;
+      expect(last.x + last.w).toBeCloseTo(platform.x + platform.w);
+      if (rail) expect(rail.x).toBeCloseTo(amp!.x + amp!.w);
+    }
+    // The half note is a bridge above all, a short one has none.
+    expect(partsOf(platforms[7]).rail!.w).toBeGreaterThan(step * 2);
+    expect(partsOf({ x: 0, y: 0, w: 50, note: 3 })).toEqual({ amp: { x: 0, w: 50 }, rail: null });
+  });
+  it('the run-up ends on an amplifier, and a rest is only a bridge', () => {
+    const { amp } = partsOf(platforms[0]);
+    expect(amp!.x + amp!.w).toBeCloseTo(platforms[0].x + platforms[0].w);
+    expect(partsOf(rests[0]).amp).toBeNull();
   });
 });
 
