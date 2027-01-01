@@ -289,10 +289,13 @@ describe('the tempo', () => {
     expect(pass(true)).toEqual([80, 'learned']);
     expect(state.learned).toBe(true);
   });
-  it('never gets slower than the slowest tempo', () => {
+  it('never gets slower than the chosen start', () => {
     let state = { tempo: 45, clean: 0, failed: 0, learned: false };
     for (let i = 0; i < 6; i++) state = afterPass(state, false, rules, 80);
-    expect(state.tempo).toBe(40);
+    expect(state.tempo).toBe(45);
+    state = { ...state, tempo: 75 };
+    for (let i = 0; i < 6; i++) state = afterPass(state, false, rules, 80);
+    expect(state.tempo).toBe(60);
   });
   it('keeps the rules within reason', () => {
     expect(normalizeRules(null)).toEqual(DEFAULT_RULES);
@@ -305,7 +308,11 @@ describe('the tempo', () => {
     expect(tempoLadder(rules, 100, 55)).toEqual([55, 60, 70, 80, 90, 100]);
   });
   it('allows one slip per ten notes', () => {
-    expect([isClean(4, 0, 3, 'loose'), isClean(4, 1, 0, 'loose')]).toEqual([true, false]);
+    expect([isClean(4, 0, 3, 'loose'), isClean(4, 1, 0, 'loose'), isClean(7, 2, 0, 'loose')]).toEqual([
+      true,
+      true,
+      false,
+    ]);
     expect([isClean(9, 1, 0), isClean(10, 1, 0), isClean(10, 1, 1)]).toEqual([false, true, false]);
   });
 });
@@ -321,6 +328,9 @@ describe('a stroke in time', () => {
     expect(noteForStroke(slow, (i) => i !== 1, 0.5, 1)).toBe(-1);
     const run = rhythm([0.5, 0.5, 0.5]);
     expect(noteForStroke(run, open, 0.125 + 0.05, 1)).toBe(1);
+    // With the pitch known, nearly up to the neighbour.
+    expect(noteForStroke(slow, (i) => i === 1, 0.8, 1, 0.35, 0.9)).toBe(1);
+    expect(noteForStroke(run, (i) => i === 1, 0.125 + 0.1, 1, 0.35, 0.9)).toBe(1);
     expect(noteForStroke([], open, 0, 1)).toBe(-1);
   });
 });

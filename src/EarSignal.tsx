@@ -11,9 +11,11 @@ const WANTED = '#f5a524',
   GUITAR = '#4cc9f0',
   GOOD = '#5fd38a',
   BAD = '#ff6b6b';
-/** Quietest and loudest level shown (dBFS). */
-const FLOOR = -62,
-  LOUD = -8;
+/** The level shown reaches from the loudest moment this far down (dB). */
+const RANGE = 45;
+/** A guitar whose strokes stay below this is hard to hear (dBFS). */
+const QUIET = -50;
+const loudestOf = (take: Take) => take.levels.reduce((most, item) => Math.max(most, item[1]), -Infinity);
 /** Seconds of the last sound shown while searching. */
 const RECENT = 5;
 
@@ -94,6 +96,9 @@ export function EarSignal({ game, guitar }: { game: EarGameState; guitar: boolea
               <b style={{ color: GUITAR }}>{t('Your guitar')}</b>
               {' · '}
               {t('Only the start of a note counts, within the bright strip.')}
+              {take && !game.pass && take.levels.length > 0 && loudestOf(take) < QUIET && (
+                <> {t('Your signal is very quiet: turn up the input if you can.')}</>
+              )}
             </>
           )}
         </small>
@@ -142,8 +147,8 @@ function paint(sheet: HTMLCanvasElement, width: number, height: number, { take, 
   // The time in which a stroke counts.
   notes.forEach((note, i) => {
     if (!take.window) return;
-    const spare = windowOf(notes, i, speed, take.window) * speed;
-    g.fillStyle = '#f5a52426';
+    const spare = windowOf(notes, i, speed, take.window, take.share) * speed;
+    g.fillStyle = '#342d20';
     g.fillRect(x(note.time - spare), 0, x(note.time + spare) - x(note.time - spare), height);
   });
   g.fillStyle = '#29313d';
@@ -205,8 +210,11 @@ function paint(sheet: HTMLCanvasElement, width: number, height: number, { take, 
 
   // Level: the guitar as a filled shape, the wanted one as a line over it.
   const bottom = height - 4;
+  const loudest = loudestOf(take);
+  const top = Math.max(-56, Math.min(-8, (loudest > -65 ? loudest : -20) + 4)),
+    floor = top - RANGE;
   const down = (level: number) =>
-    bottom - Math.max(0, Math.min(1, (level - FLOOR) / (LOUD - FLOOR))) * (bottom - middle - 36);
+    bottom - Math.max(0, Math.min(1, (level - floor) / RANGE)) * (bottom - middle - 36);
   if (take.levels.length) {
     g.fillStyle = '#4cc9f066';
     g.beginPath();
@@ -216,11 +224,10 @@ function paint(sheet: HTMLCanvasElement, width: number, height: number, { take, 
     g.fill();
   }
   if (notes.length) {
-    const loudest = take.levels.reduce((most, item) => Math.max(most, item[1]), -Infinity);
     g.strokeStyle = WANTED;
     g.lineWidth = 2;
     g.beginPath();
-    wantedLevels(take, loudest > -50 ? loudest : -20).forEach(([time, level], i) =>
+    wantedLevels(take, loudest > -65 ? loudest : -20).forEach(([time, level], i) =>
       i ? g.lineTo(x(time), down(level)) : g.moveTo(x(time), down(level)),
     );
     g.stroke();

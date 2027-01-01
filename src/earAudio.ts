@@ -12,7 +12,8 @@ export type EarSound = {
   /** `glide`: how the pitch moves, as seconds from the start and semitones. */
   pluck(midi: number, at: number, length: number, volume: number, glide?: [number, number][]): void;
   chord(midis: number[], at: number, length: number): void;
-  click(at: number, strong: boolean): void;
+  /** `soft`: between the beats. */
+  click(at: number, strong: boolean, soft?: boolean): void;
   /** Ends everything that sounds or is planned. */
   stop(): void;
   close(): void;
@@ -111,14 +112,14 @@ export function createEarSound(): EarSound {
         play(source, gain, at, at + length);
       }
     },
-    click(at, strong) {
+    click(at, strong, soft) {
       if (!context) return;
       const source = context.createOscillator(),
         gain = context.createGain(),
         from = Math.max(at, context.currentTime);
       source.type = 'square';
-      source.frequency.value = strong ? 1500 : 1000;
-      gain.gain.setValueAtTime(strong ? 0.09 : 0.05, from);
+      source.frequency.value = strong ? 1500 : soft ? 800 : 1000;
+      gain.gain.setValueAtTime(strong ? 0.09 : soft ? 0.02 : 0.05, from);
       gain.gain.exponentialRampToValueAtTime(0.001, from + 0.05);
       play(source, gain, from, from + 0.06);
     },

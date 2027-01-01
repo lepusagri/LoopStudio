@@ -52,7 +52,11 @@ export class NoteListener {
       if (this.moving !== null) return { midi: (this.current = this.moving), time, legato: false };
     }
     if (reading.hz === null) {
-      if (++this.silent >= 6) this.current = -1;
+      // The pick stops a string for a moment: what follows is a new note, even the same one.
+      if (++this.silent >= 3) {
+        this.current = -1;
+        this.candidate = { midi: -1, count: 0, since: 0 };
+      }
       return null;
     }
     this.silent = 0;

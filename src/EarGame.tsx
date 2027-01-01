@@ -1168,11 +1168,11 @@ function Settings({
         <p>
           {prefs.accuracy === 'loose'
             ? t(
-                'In time, notes count up to {ms} ms early or late. Noise between them does not matter, and one note in five may be missed.',
+                'In time, notes count up to {ms} ms early or late; slower tempos give more, fast runs less. Noise between them does not matter, and one note in four may be missed.',
                 { ms: WINDOWS.loose * 1000 },
               )
             : t(
-                'In time, notes count up to {ms} ms early or late. One slip per ten notes is allowed; a stroke too many is one as well.',
+                'In time, notes count up to {ms} ms early or late; slower tempos give more, fast runs less. One slip per ten notes is allowed; a stroke too many is one as well.',
                 { ms: WINDOWS[prefs.accuracy] * 1000 },
               )}
         </p>

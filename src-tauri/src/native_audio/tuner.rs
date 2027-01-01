@@ -186,6 +186,7 @@ struct Strokes {
     before: f32,
     /// The last levels, newest last.
     levels: [f32; STROKE_MEMORY],
+    loudest: f32,
     /// Samples since the last stroke, and since the one not yet reported.
     since: usize,
     found: Option<usize>,
@@ -200,8 +201,12 @@ const STROKE_STEPS: usize = 4;
 const STROKE_MEMORY: usize = 15;
 /// How much the level must rise over the quietest moment before (6 dB).
 const STROKE_RISE: f32 = 2.0;
-/// Quieter than this (RMS of the high part) nothing counts.
-const STROKE_FLOOR: f32 = 0.0012;
+/// Quieter than this (RMS of the high part, -70 dB) nothing counts.
+const STROKE_FLOOR: f32 = 0.0003;
+/// Nor does what is this much quieter than the loudest stroke of the last seconds (42 dB).
+const STROKE_SHARE: f32 = 0.008;
+/// The loudest stroke is forgotten by this factor each step: half in about seven seconds.
+const STROKE_FORGET: f32 = 0.9997;
 
 impl Strokes {
     fn new(rate: u32) -> Self {
@@ -213,6 +218,7 @@ impl Strokes {
             in_hop: 0,
             before: 0.0,
             levels: [0.0; STROKE_MEMORY],
+            loudest: 0.0,
             since: usize::MAX,
             found: None,
             // No two strokes within 60 ms: sixteenths at 250 BPM.
@@ -243,7 +249,9 @@ impl Strokes {
         self.levels.copy_within(1.., 0);
         self.levels[STROKE_MEMORY - 1] = level;
         self.fresh.push(20.0 * level.max(1e-5).log10());
-        if level > STROKE_FLOOR && level > quietest * STROKE_RISE && self.since > self.rest {
+        self.loudest = (self.loudest * STROKE_FORGET).max(level);
+        let floor = STROKE_FLOOR.max(self.loudest * STROKE_SHARE);
+        if level > floor && level > quietest * STROKE_RISE && self.since > self.rest {
             self.since = 0;
             // The rise shows about one step after the stroke.
             self.found = Some(self.hop);
@@ -379,6 +387,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn finds_the_strokes_of_a_quiet_guitar() {
+        let rate = 48_000;
+        let mut sound = vec![0.0; 4_800];
+        for i in 0..5 {
+            // Each one weaker, the last at a hundredth, over a little hiss.
+            let gain = 0.03 / (1.0 + i as f32 * 0.5);
+            sound.extend(pluck(329.63, rate, 12_000, 7 + i).iter().map(|x| x * gain));
+        }
+        let mut seed = 1u32;
+        for x in &mut sound {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            *x += (seed as f32 / u32::MAX as f32 - 0.5) * 0.0002;
+        }
+        let found = strokes_in(&sound, rate);
+        assert_eq!(found.len(), 5, "{found:?}");
     }
 
     #[test]

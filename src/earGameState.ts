@@ -12,7 +12,8 @@ import {
   afterPass,
   cutsAt,
   isClean,
-  WINDOWS,
+  WIDE_SHARE,
+  windowAt,
   type Accuracy,
   learningPlan,
   noteForStroke,
@@ -109,6 +110,8 @@ const mod12 = (value: number) => ((value % 12) + 12) % 12;
 const LEAD = 0.5;
 /** Pause between two passes. */
 const BREAK = 0.7;
+/** Beats further apart than this get soft clicks between them (s). */
+const SLOW_BEAT = 0.7;
 /** Passes kept to look at. */
 const KEPT_TAKES = 8;
 /** While searching, the signal of the last seconds is shown. */
@@ -117,7 +120,7 @@ const RECENT = 5;
 const SLOW = 0.6;
 /** So much later than the last moment that counts, a note was missed (s). */
 const GONE = 0.02;
-/** Strokes of the right note this far off are told as too early or too late (s). */
+/** Strokes of the right note this far off are told as too early or too late (s at full tempo). */
 const NEAR = 0.45;
 /** A guitar note is known only this long after its stroke (s). */
 const LISTEN = 0.25;
@@ -250,6 +253,11 @@ export class EarGameState {
     return this.pieceOf(note);
   }
   /** Score seconds right now while something sounds. */
+  /** When loose, a right note may come nearly as late as the next one: its pitch tells it apart. */
+  private get share() {
+    const { answer, accuracy } = this.options;
+    return answer === 'guitar' && accuracy === 'loose' ? WIDE_SHARE : undefined;
+  }
   /** How much later than played the guitar's signal arrives here (ms). */
   get lag() {
     return this.options.delay[this.options.answer] + this.sound.latency() * 1000;
@@ -619,7 +627,7 @@ export class EarGameState {
     const at = (time: number) => start + (time - from) / speed;
     const wait = (time: number) => lead + (time - from) / speed;
     this.passes++;
-    const take = newTake(this.notes, this.passes, speed, WINDOWS[this.options.accuracy]);
+    const take = newTake(this.notes, this.passes, speed, windowAt(this.options.accuracy, speed), this.share);
     this.takes = [...this.takes.filter(isHeard), take].slice(-KEPT_TAKES);
     const pass: Pass = { hits: new Map(), wrong: new Map(), off: new Map(), extra: 0, take };
     this.pass = pass;
@@ -631,6 +639,12 @@ export class EarGameState {
       if (time >= this.end - 0.02) break;
       const before = units < first.at - LOOSE;
       this.sound.click(at(time), before ? n === 1 : mod(units, grid.bar) < 0.01);
+      // Beats far apart are hard to keep: soft clicks between them.
+      const parts = grid.beat % 3 ? 2 : 3,
+        gap = grid.toTime(units + grid.beat) - time;
+      if (gap / speed > SLOW_BEAT)
+        for (let part = 1; part < parts; part++)
+          this.sound.click(at(time + (gap * part) / parts), false, true);
       if (before) {
         const number = n++;
         this.later(() => {
@@ -667,7 +681,12 @@ export class EarGameState {
   /** How long after a note a stroke for it may still arrive (s). */
   private get tolerance() {
     const { answer, delay, accuracy } = this.options;
-    return WINDOWS[accuracy] + GONE + Math.max(0, delay[answer]) / 1000 + (answer === 'guitar' ? LISTEN : 0);
+    return (
+      windowAt(accuracy, this.tempo.tempo / 100) +
+      GONE +
+      Math.max(0, delay[answer]) / 1000 +
+      (answer === 'guitar' ? LISTEN : 0)
+    );
   }
   /** Whether a note went by without being hit. */
   isGone(note: number, now: number): boolean {
@@ -684,11 +703,11 @@ export class EarGameState {
     const time = this.timeAt(now - this.lag)!;
     const right = (i: number) => !note || reaches(notes[i], note.midi);
     const open = (i: number) => !pass.hits.has(i);
-    const find = (which: (i: number) => boolean) =>
-      noteForStroke(notes, which, time, clock.speed, WINDOWS[accuracy]);
+    const find = (which: (i: number) => boolean, share?: number) =>
+      noteForStroke(notes, which, time, clock.speed, windowAt(accuracy, clock.speed), share);
     const mark = (kind: StrokeKind, on: number) =>
       pass.take.strokes.push({ time, midi: note?.midi ?? null, kind, note: on });
-    const hit = find((i) => open(i) && right(i));
+    const hit = find((i) => open(i) && right(i), this.share);
     if (hit >= 0) {
       // Whatever sounded just before, the right note came in time after all.
       if (pass.wrong.delete(hit) || pass.off.delete(hit)) pass.extra++;
@@ -709,7 +728,7 @@ export class EarGameState {
           open(i) &&
           right(i) &&
           !pass.off.has(i) &&
-          Math.abs(late(i)) < NEAR &&
+          Math.abs(late(i)) < NEAR / clock.speed &&
           (best < 0 || Math.abs(late(i)) < Math.abs(late(best)))
             ? i
             : best,

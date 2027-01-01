@@ -10,6 +10,8 @@ export type Take = {
   speed: number;
   /** How far off a stroke may be (s as heard). */
   window: number;
+  /** And how much of the way to the next note. */
+  share?: number;
   /** Level every few milliseconds: [time, dBFS]. */
   levels: [number, number][];
   /** [time, MIDI pitch]. */
@@ -17,11 +19,12 @@ export type Take = {
   strokes: { time: number; midi: number | null; kind: StrokeKind; note: number }[];
 };
 
-export const newTake = (notes: EarNote[], number = 0, speed = 1, window = 0): Take => ({
+export const newTake = (notes: EarNote[], number = 0, speed = 1, window = 0, share?: number): Take => ({
   notes,
   number,
   speed,
   window,
+  share,
   levels: [],
   pitch: [],
   strokes: [],

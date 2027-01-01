@@ -2737,10 +2737,10 @@ export const de: Record<string, string> = {
   'Note {n}: {ms} ms too late': 'Note {n}: {ms} ms zu spät',
   'Note {n}: heard {heard}, not {wanted}': 'Note {n}: {heard} gehört statt {wanted}',
   'Note {n}: not heard': 'Note {n}: nicht gehört',
-  'In time, notes count up to {ms} ms early or late. Noise between them does not matter, and one note in five may be missed.':
-    'Im Takt zählen Noten bis {ms} ms zu früh oder zu spät. Nebengeräusche sind egal, und von fünf Noten darf eine fehlen.',
-  'In time, notes count up to {ms} ms early or late. One slip per ten notes is allowed; a stroke too many is one as well.':
-    'Im Takt zählen Noten bis {ms} ms zu früh oder zu spät. Je zehn Noten ist ein Patzer erlaubt, auch ein Anschlag zu viel ist einer.',
+  'In time, notes count up to {ms} ms early or late; slower tempos give more, fast runs less. Noise between them does not matter, and one note in four may be missed.':
+    'Im Takt zählen Noten bis {ms} ms zu früh oder zu spät, bei langsamerem Tempo mehr, in schnellen Läufen weniger. Nebengeräusche sind egal, und von vier Noten darf eine fehlen.',
+  'In time, notes count up to {ms} ms early or late; slower tempos give more, fast runs less. One slip per ten notes is allowed; a stroke too many is one as well.':
+    'Im Takt zählen Noten bis {ms} ms zu früh oder zu spät, bei langsamerem Tempo mehr, in schnellen Läufen weniger. Je zehn Noten ist ein Patzer erlaubt, auch ein Anschlag zu viel ist einer.',
   Signal: 'Signal',
   'Your signal over the wanted notes': 'Dein Signal über den gesuchten Noten',
   'Earlier pass': 'Früherer Durchgang',
@@ -2753,4 +2753,6 @@ export const de: Record<string, string> = {
     'Das hört der Gitarreneingang. Die Linie oben ist die Tonhöhe, jeder erkannte Anschlag bekommt einen Strich.',
   'Only the start of a note counts, within the bright strip.':
     'Es zählt nur der Anfang der Note, innerhalb des hellen Streifens.',
+  'Your signal is very quiet: turn up the input if you can.':
+    'Dein Signal ist sehr leise: Dreh den Eingang lauter, wenn es geht.',
 };

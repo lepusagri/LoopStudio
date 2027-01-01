@@ -323,7 +323,7 @@ describe('playing in time', () => {
     game.goOn();
     expect([game.index, game.phase]).toEqual([1, 'find']);
   });
-  it('counts missed notes and strokes too many, and gets slower', () => {
+  it('counts missed notes and strokes too many, and gets no slower than the start', () => {
     const { game } = start();
     game.inTime();
     game.play();
@@ -331,8 +331,8 @@ describe('playing in time', () => {
     expect(game.message.text).toBe('1 of 4 notes missed. Note 2: not heard');
     vi.advanceTimersByTime(700);
     playPass(game, [0, 0, 1, 2, 3]);
-    expect(game.message.text).toBe('A little slower, now 50 %');
-    expect(game.tempo.tempo).toBe(50);
+    expect(game.message.text).toBe('A stroke too many');
+    expect(game.tempo.tempo).toBe(60);
   });
   it('waits when nobody plays', () => {
     const { game } = start();
@@ -373,8 +373,9 @@ describe('playing in time', () => {
       return game.message.text;
     };
     expect(noisy('loose', 0.18)).toBe('Clean! Once more.');
+    expect(noisy('loose', 0.4)).toBe('Clean! Once more.');
     expect(noisy('normal', 0.02)).toBe('A stroke too many');
-    expect(noisy('normal', 0.18)).toBe('4 of 4 notes missed. Note 1: 180 ms too late');
+    expect(noisy('normal', 0.26)).toBe('4 of 4 notes missed. Note 1: 260 ms too late');
   });
   it('keeps the signal of a pass to look at', () => {
     const { game } = start({ answer: 'guitar', delay: { tap: 0, guitar: 100 } });

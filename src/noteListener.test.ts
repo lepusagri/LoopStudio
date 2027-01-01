@@ -49,6 +49,19 @@ describe('hearing notes from the guitar', () => {
     expect(heard.map((note) => note.midi)).toEqual([60, 65]);
   });
 
+  it('hears the same note again after a short stop, even without a stroke found', () => {
+    const heard = hear([
+      { midi: 64, ms: 200, stroke: 5 },
+      { midi: null, ms: 64 },
+      { midi: 64, ms: 200 },
+    ]);
+    expect(heard.map((note) => [note.midi, note.legato])).toEqual([
+      [64, false],
+      [64, true],
+    ]);
+    expect(heard[1].time).toBeGreaterThan(220);
+  });
+
   it('hears hammer-ons as legato, but no pitch on its way', () => {
     const heard = hear([
       { midi: 60, ms: 200, stroke: 5 },

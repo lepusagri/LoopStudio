@@ -357,7 +357,8 @@ export function afterPass(
   }
   if (state.failed + 1 < rules.passes)
     return { ...state, clean: 0, failed: state.failed + 1, learned: false, change: null };
-  const tempo = Math.max(Math.min(SLOWEST, state.tempo), state.tempo - rules.step);
+  // Never below the chosen start: too slow is no easier to play in time.
+  const tempo = Math.max(Math.min(rules.start, state.tempo), state.tempo - rules.step);
   return {
     tempo,
     clean: 0,
@@ -369,11 +370,13 @@ export function afterPass(
 
 /** How exactly one has to play in time. */
 export type Accuracy = 'loose' | 'normal' | 'strict';
-/** How far off the beat a stroke still counts, in seconds as heard. */
-export const WINDOWS: Record<Accuracy, number> = { loose: 0.22, normal: 0.14, strict: 0.08 };
-/** One slip is allowed per ten notes; when loose, one missed note per five and any noise between. */
+/** How far off the beat a stroke still counts, in seconds at the original tempo. */
+export const WINDOWS: Record<Accuracy, number> = { loose: 0.28, normal: 0.14, strict: 0.08 };
+/** The same as heard: between notes further apart one keeps time less exactly, so slower means more. */
+export const windowAt = (accuracy: Accuracy, speed: number) => WINDOWS[accuracy] / Math.min(1, speed);
+/** One slip is allowed per ten notes; when loose, one missed note per four and any noise between. */
 export const isClean = (count: number, missed: number, extra: number, accuracy: Accuracy = 'normal') =>
-  accuracy === 'loose' ? missed <= Math.floor(count / 5) : missed + extra <= Math.floor(count / 10);
+  accuracy === 'loose' ? missed <= Math.floor(count / 4) : missed + extra <= Math.floor(count / 10);
 
 /**
  * The note a stroke at score time `at` was meant for: the nearest one still open, within a window
@@ -385,6 +388,7 @@ export function noteForStroke(
   at: number,
   speed: number,
   most = WINDOWS.normal,
+  share = SHARE,
 ): number {
   let best = -1,
     distance = Infinity;
@@ -396,13 +400,17 @@ export function noteForStroke(
     }
   });
   if (best < 0) return -1;
-  return distance / speed <= windowOf(notes, best, speed, most) ? best : -1;
+  return distance / speed <= windowOf(notes, best, speed, most, share) ? best : -1;
 }
+/** A stroke may take up this much of the way to the next note. */
+const SHARE = 0.45;
+/** The same where the pitch tells which note was meant. */
+export const WIDE_SHARE = 0.9;
 /** How far off a stroke for note `i` may be (s as heard): less where others are close. */
-export function windowOf(notes: EarNote[], i: number, speed: number, most: number): number {
+export function windowOf(notes: EarNote[], i: number, speed: number, most: number, share = SHARE): number {
   const near = Math.min(
     i ? notes[i].time - notes[i - 1].time : Infinity,
     i + 1 < notes.length ? notes[i + 1].time - notes[i].time : Infinity,
   );
-  return Math.min(most, Math.max(0.07, (0.45 * near) / speed));
+  return Math.min(most, Math.max(0.07, (share * near) / speed));
 }
