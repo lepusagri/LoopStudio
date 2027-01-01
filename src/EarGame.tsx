@@ -1149,13 +1149,13 @@ function Settings({
           t('Sound of the guitar'),
           <Choice
             label={t('Sound of the guitar')}
-            value={prefs.tone}
+            value={prefs.guitar}
             options={[
-              ['lead', t('Distorted')],
               ['crunch', t('Crunch')],
+              ['lead', t('Distorted')],
               ['clean', t('Clean')],
             ]}
-            onChange={(tone) => change({ tone })}
+            onChange={(guitar) => change({ guitar })}
           />,
         )}
         {row(

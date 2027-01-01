@@ -56,7 +56,7 @@ const options: EarOptions = {
   answer: 'tap',
   strings: false,
   accuracy: 'normal',
-  tone: 'lead',
+  guitar: 'crunch',
   rules: DEFAULT_RULES,
   delay: { tap: 0, guitar: 0 },
 };

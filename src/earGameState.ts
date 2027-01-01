@@ -84,7 +84,7 @@ export type EarOptions = {
   /** The string of the wanted note is always shown, not only as a hint. */
   strings: boolean;
   /** How the guitar of the game sounds. */
-  tone: Tone;
+  guitar: Tone;
   /** How exactly one has to play in time. */
   accuracy: Accuracy;
   rules: TempoRules;
@@ -189,7 +189,7 @@ export class EarGameState {
     learned: number[] = [],
     private readonly onLearned: (learned: number[]) => void = () => {},
   ) {
-    sound.setTone(options.tone);
+    sound.setTone(options.guitar);
     this.root = solo.key ? pentatonicRoot(solo.key, asNotes(solo.notes)) : 0;
     this.split();
     this.resumeFrom(learned);
@@ -304,7 +304,7 @@ export class EarGameState {
   setOptions(options: EarOptions) {
     const before = this.options;
     this.options = options;
-    this.sound.setTone(options.tone);
+    this.sound.setTone(options.guitar);
     if (options.length !== before.length && !this.solo.cuts) {
       this.halt();
       this.split();
