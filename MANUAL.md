@@ -609,6 +609,13 @@ Das Regler-Symbol öffnet die Einstellungen:
   Griffbrett tippen oder Leertaste). Mit *Gitarre* hört LoopStudio am Gitarreneingang mit, im Takt
   zählen dann Ton und Zeitpunkt. Das geht in der installierten App, nicht im Browser. Mit einem
   Mikrofon brauchst du Kopfhörer.
+- **Eigene Gitarre hören:** Beim Antworten mit der Gitarre hörst du dich mit der Effektkette, die für
+  den Loop oder Song eingestellt ist. Schalte es aus, wenn du dich schon über das Interface oder einen
+  Verstärker hörst. Auf Handy und Tablet ist es zuerst aus, weil es ohne Kopfhörer pfeifen kann.
+- **Begleitung im Takt:** *Aufnahme* (Vorgabe) lässt ab dem Einzähler den echten Song mitlaufen, im
+  Tempo des Spiels und passend zur Stimmung deiner Gitarre. Sind die Spuren getrennt, ist seine Gitarre
+  sehr leise, sonst spielt sie mit. Die Aufnahme muss mit den Noten abgeglichen sein; ohne sie hörst
+  du nur den Klick. *Nur Klick* und *Akkorde* gibt es auch.
 - **Stimmung der Gitarre:** erscheint, wenn der Song tiefer oder höher gestimmt notiert ist. Mit
   *E-Standard* klingt das ganze Spiel passend zur normal gestimmten Gitarre, die Bünde bleiben
   gleich. *Wie in den Noten* nimmt die Stimmung der Datei.
@@ -654,7 +661,7 @@ anderen Welt; in den Einstellungen legst du eine fest. Kommt ein Gerät mit der 
 lässt das Spiel von selbst erst das Leuchten und dann die Schatten weg.
 
 Am Ende steht der Rocker auf der Bühne. Die Pfeile neben **Stück** springen zu einem anderen Stück;
-LoopStudio merkt sich auf diesem Gerät, wo du warst. Antippen oder Gitarre, Stimmung, Länge der Stücke,
+LoopStudio merkt sich auf diesem Gerät, wo du warst. Antippen oder Gitarre, eigene Gitarre hören, Begleitung, Stimmung, Länge der Stücke,
 Töne zur Auswahl, Klang und Genauigkeit gelten für **Solo nach Gehör** und das Hüpfspiel gemeinsam.
 
 ### Song-Analyse

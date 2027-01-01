@@ -59,6 +59,7 @@ const options: RockerOptions = {
   answer: 'tap',
   accuracy: 'normal',
   guitar: 'crunch',
+  backing: 'song',
   delay: { tap: 0, guitar: 0 },
   mode: 'calm',
   back: 'piece',

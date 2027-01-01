@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, Ear, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
+import type { Band, SongKind } from './earBand';
+import { Accompaniment, HearMyself } from './EarSoundSettings';
 import { bendSize, fromStandard, shifted, EarGameState, MEASURE_CLICKS, type EarSolo } from './earGameState';
 import {
   earSource,
@@ -191,6 +193,11 @@ export type EarGameProps = {
   /** The guitar can be heard on this device at all. */
   guitar: boolean;
   guitarInput: number | null;
+  /** The recording, to play along. */
+  band: Band;
+  song: SongKind;
+  /** One's own guitar shall be heard through the effect chain. */
+  onHearMyself: (on: boolean) => void;
   onClose: () => void;
   /** The solo to play; null is the first one. */
   chosen: string | null;
@@ -206,6 +213,9 @@ export function EarGame({
   engine,
   guitar,
   guitarInput,
+  band,
+  song,
+  onHearMyself,
   onClose,
   chosen,
   onChoose,
@@ -247,11 +257,12 @@ export function EarGame({
       redraw,
       first ? loadLearned(soloId, first) : [],
       (learned) => saveLearned(soloId, pieces(), learned),
+      band,
     );
     if (!first) next.resumeFrom(loadLearned(soloId, pieces()));
     setGame(next);
     return () => next?.dispose();
-  }, [solo, docId, sectionId]);
+  }, [solo, docId, sectionId, band]);
 
   const change = useCallback((part: Partial<EarPrefs>) => {
     const next = { ...current.current.prefs, ...part };
@@ -303,6 +314,11 @@ export function EarGame({
 
   // The guitar: the engine listens to its input before the effect chain, as for the tuner.
   const listening = prefs.answer === 'guitar' && !!engine;
+  const hears = listening && prefs.monitor;
+  useEffect(() => {
+    onHearMyself(hears);
+    return () => onHearMyself(false);
+  }, [hears, onHearMyself]);
   const guitarError = useGuitarNotes(listening, guitarInput, {
     watch: (midi, levels) => current.current.game?.watch(midi, levels),
     hear: (note) => current.current.game?.hear(note),
@@ -419,6 +435,7 @@ export function EarGame({
           guitar={guitar}
           byHand={!!solo?.cuts}
           retuned={retuned}
+          song={song}
           change={change}
           onClose={() => setSettings(false)}
         />
@@ -1049,6 +1066,7 @@ function Settings({
   guitar,
   byHand,
   retuned,
+  song,
   change,
   onClose,
 }: {
@@ -1058,6 +1076,7 @@ function Settings({
   byHand: boolean;
   /** The notes are written for a guitar tuned down or up. */
   retuned: boolean;
+  song: SongKind;
   change: (part: Partial<EarPrefs>) => void;
   onClose: () => void;
 }) {
@@ -1107,10 +1126,12 @@ function Settings({
             ? t('The guitar can only be heard in the installed app, not in the browser.')
             : answer === 'guitar'
               ? t(
-                  'LoopStudio listens to the guitar input. In time both pitch and moment count. With a microphone, wear headphones, else it hears the chords as well.',
+                  'LoopStudio listens to the guitar input. In time both pitch and moment count. With a microphone, wear headphones, else it hears the accompaniment as well.',
                 )
               : t('In time only the moment counts: tap anywhere on the neck or press the space bar.')}
         </p>
+        {guitar && answer === 'guitar' && <HearMyself prefs={prefs} change={change} />}
+        <Accompaniment prefs={prefs} song={song} change={change} />
         {retuned && (
           <>
             {row(

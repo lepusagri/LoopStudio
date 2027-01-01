@@ -681,14 +681,14 @@ function RemoteStages({ progress }: { progress: Progress }) {
   );
 }
 
-type StreamDescription = {
+export type StreamDescription = {
   source: { paths: string[]; origin: number };
   start: number;
   end: number;
   ids: number[];
 };
 /** What the engine needs to stream a result's tracks, or '' when their offsets differ. */
-function streamDescription(result: AnalysisResult): string {
+export function streamDescription(result: AnalysisResult): string {
   const offset = result.stems[0]?.audioOffset ?? 0;
   if (result.stems.some((stem) => (stem.audioOffset ?? 0) !== offset)) return '';
   const description: StreamDescription = {

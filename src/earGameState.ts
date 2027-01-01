@@ -3,6 +3,7 @@
  * step is learned. EarGame.tsx shows it and passes on taps and the notes of the guitar.
  */
 import { chordTones, type ChordEvent } from './chords';
+import type { Band } from './earBand';
 import type { EarSound, Tone } from './earAudio';
 import { language, t } from './i18n';
 import { addReading, forget, isHeard, newTake, type StrokeKind, type Take } from './earTake';
@@ -40,6 +41,8 @@ export type EarSolo = {
   key: SongKey | null;
   /** Score times of the pieces' first notes where they were set by hand. */
   cuts?: number[];
+  /** Semitones it sounds above the score. */
+  shift?: number;
 };
 /** Standard tunings by their number of strings, highest first: basses and guitars. */
 const STANDARD: Record<number, number[]> = {
@@ -66,6 +69,7 @@ export function shifted(solo: EarSolo, by: number): EarSolo {
   const move = (note: number) => note + by;
   return {
     ...solo,
+    shift: (solo.shift ?? 0) + by,
     notes: solo.notes.map((note) => ({ ...note, midi: move(note.midi), along: note.along.map(move) })),
     chords: solo.chords.map((chord) => ({
       ...chord,
@@ -83,6 +87,8 @@ export type EarOptions = {
   answer: 'tap' | 'guitar';
   /** The string of the wanted note is always shown, not only as a hint. */
   strings: boolean;
+  /** What plays along: the recording (without one only the clicks), just the clicks, or chords. */
+  backing: 'song' | 'clicks' | 'chords';
   /** How the guitar of the game sounds. */
   guitar: Tone;
   /** How exactly one has to play in time. */
@@ -192,6 +198,7 @@ export class EarGameState {
     private readonly onChange: () => void,
     learned: number[] = [],
     private readonly onLearned: (learned: number[]) => void = () => {},
+    private readonly band: Band | null = null,
   ) {
     sound.setTone(options.guitar);
     this.root = solo.key ? pentatonicRoot(solo.key, asNotes(solo.notes)) : 0;
@@ -411,6 +418,7 @@ export class EarGameState {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     this.sound.stop();
+    this.band?.stop();
     this.clock = null;
     this.playing = false;
     this.sounding = -1;
@@ -448,6 +456,7 @@ export class EarGameState {
     return true;
   }
   private playChords(from: number, to: number, at: (time: number) => number, speed: number) {
+    if (this.options.backing !== 'chords') return;
     const { chords } = this.solo;
     chords.forEach((chord, i) => {
       const start = Math.max(from, chord.time),
@@ -661,11 +670,22 @@ export class EarGameState {
     this.pass = pass;
     this.playing = true;
     this.clock = { at: performance.now() + lead * 1000, from, speed };
+    // The recording plays from the count-in on; then its drums keep the time, not the clicks.
+    const band =
+      this.options.backing === 'song' &&
+      !!this.band?.start(
+        (now) => this.timeAt(now - this.sound.latency() * 1000),
+        from,
+        this.end,
+        speed,
+        this.solo.shift ?? 0,
+      );
     for (let beat = beatFrom, n = 1; ; beat++) {
       const units = beat * grid.beat,
         time = grid.toTime(units);
       if (time >= this.end - 0.02) break;
       const before = units < first.at - LOOSE;
+      if (band && !before) break;
       this.sound.click(at(time), before ? n === 1 : mod(units, grid.bar) < 0.01);
       // Beats far apart are hard to keep: soft clicks between them.
       const parts = grid.beat % 3 ? 2 : 3,

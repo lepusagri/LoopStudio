@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { inputOrder } from './nativeEngine';
 import { NoteListener, type HeardNote } from './noteListener';
 import { loadTunerPrefs, midiOf, onTunerReading, setNativeTuner } from './tuner';
-
-/** One order to the engine after the other: the next game must not be switched off by the last. */
-let orders: Promise<unknown> = Promise.resolve();
-function order(send: () => Promise<void>): Promise<void> {
-  const done = orders.then(send);
-  orders = done.catch(() => {});
-  return done;
-}
 
 type Heard = {
   /** The pitch and level all the time. */
@@ -33,7 +26,7 @@ export function useGuitarNotes(listening: boolean, guitarInput: number | null, h
     let end: (() => void) | null = null;
     const { reference, input } = loadTunerPrefs();
     const listener = new NoteListener(reference);
-    order(() => setNativeTuner(input ?? guitarInput ?? 0, false, true)).then(
+    inputOrder(() => setNativeTuner(input ?? guitarInput ?? 0, false, true)).then(
       () => live && setProblem(''),
       (error: unknown) => live && setProblem(String(error)),
     );
@@ -51,7 +44,7 @@ export function useGuitarNotes(listening: boolean, guitarInput: number | null, h
     return () => {
       live = false;
       end?.();
-      order(() => setNativeTuner(null, false)).catch(() => {});
+      inputOrder(() => setNativeTuner(null, false)).catch(() => {});
     };
   }, [listening, guitarInput]);
   return problem;

@@ -1,6 +1,7 @@
 /** What this device remembers of learning solos by ear: how it is played, and how far one got. */
 import type { ScoreDocument } from './ScoreStudio';
 import type { EarOptions } from './earGameState';
+import { mobileApp } from './platform';
 import type { WorldName } from './earWorlds';
 import { DEFAULT_RULES, normalizeRules } from './soloEar';
 import { isMelody } from './soloPosition';
@@ -14,6 +15,8 @@ export type EarPrefs = EarOptions & {
   world: 'auto' | WorldName;
   /** A guitar in standard tuning, or tuned as the notes are written. */
   tuning: 'standard' | 'written';
+  /** One's own guitar is heard through the song's effect chain while playing. */
+  monitor: boolean;
 };
 /** In the order of the levels. */
 export const WORLD_NAMES = ['space', 'city', 'sky'] as const satisfies WorldName[];
@@ -27,6 +30,9 @@ export const EAR_DEFAULTS: EarPrefs = {
   view: '3d',
   tuning: 'standard',
   guitar: 'crunch',
+  backing: 'song',
+  // A phone hears its own speaker through its microphone: there it is switched on deliberately.
+  monitor: !mobileApp,
   deep: true,
   world: 'auto',
   rules: DEFAULT_RULES,
@@ -53,6 +59,8 @@ export function loadEarPrefs(): EarPrefs {
       deep: raw.deep !== false,
       world: one(raw.world, ['auto', ...WORLD_NAMES], EAR_DEFAULTS.world),
       guitar: one(raw.guitar, ['lead', 'crunch', 'clean'], EAR_DEFAULTS.guitar),
+      backing: one(raw.backing, ['song', 'clicks', 'chords'], EAR_DEFAULTS.backing),
+      monitor: typeof raw.monitor === 'boolean' ? raw.monitor : EAR_DEFAULTS.monitor,
       strings: raw.strings === true,
       rules: normalizeRules(raw.rules),
       delay: { tap: delay('tap'), guitar: delay('guitar') },

@@ -112,7 +112,7 @@ import {
 } from './music';
 import { loadSessions, saveSessions } from './storage';
 import { parseGuitarPro } from './guitarPro';
-import { AnalysisPanel } from './AnalysisPanel';
+import { AnalysisPanel, streamDescription, type StreamDescription } from './AnalysisPanel';
 import {
   hasDetectedNotes,
   isSongStems,
@@ -132,6 +132,8 @@ import {
 } from './nativeAudio';
 import { NativeEngine } from './nativeEngine';
 import { EarGames } from './EarGames';
+import type { Song } from './earBand';
+import { earSource } from './earPrefs';
 import { useTakes } from './takes';
 import { TakeBar } from './TakeBar';
 import { TakeMixer } from './TakeMixer';
@@ -267,6 +269,8 @@ import { MEDIA_EXTENSIONS, SCORE_EXTENSIONS } from './mediaTypes';
 import { TunerPage, TuningForkIcon } from './TunerPage';
 
 const AUTOSAVE_DELAY_MS = 600;
+/** Tells one opening of the wizard from the next. */
+const freshId = () => Date.now();
 const ENGINE_SETTING = 'loopstudio.audioEngine';
 function readEngineSetting() {
   try {
@@ -652,7 +656,8 @@ function App() {
   /** Learning a solo by ear: the track it was opened from. */
   const [earGame, setEarGame] = useState<number | null>(null);
   const closeEarGame = useCallback(() => setEarGame(null), []);
-  /** The jump game: the track it was opened from. */
+  /** It wants one's own guitar heard. */
+  const [gameHears, setGameHears] = useState(false);
   const closeKaraoke = useCallback(() => setKaraoke(false), []);
   const [lyricsView, setLyricsView] = useState(false);
   const closeLyricsView = useCallback(() => setLyricsView(false), []);
@@ -720,17 +725,44 @@ function App() {
   }
   /** A time in the score as the recording's time; the reverse of scoreTimeOf. */
   function mediaTimeOf(scoreTime: number) {
+    const position = recordingTimeOf(scoreTime);
+    return scoreDocument ? Math.max(0, duration > 0 ? Math.min(duration, position) : position) : position;
+  }
+  /** The same without an end: before the recording starts it is below zero. */
+  function recordingTimeOf(scoreTime: number) {
     if (!scoreDocument) return scoreTime;
     const link = scoreLink;
-    const position =
-      link && validAlignment(link)
-        ? link.mediaStart +
+    return link && validAlignment(link)
+      ? link.mediaStart +
           ((scoreTime - link.scoreStart) * (link.mediaEnd - link.mediaStart)) /
             (link.scoreEnd - link.scoreStart)
-        : scoreDocument.recordingSync
-          ? mediaTimeAt(scoreDocument.recordingSync, scoreTime)
-          : scoreTime;
-    return Math.max(0, duration > 0 ? Math.min(duration, position) : position);
+      : scoreDocument.recordingSync
+        ? mediaTimeAt(scoreDocument.recordingSync, scoreTime)
+        : scoreTime;
+  }
+  /** The recording as the band of a game that teaches a solo. */
+  function songForGame(own: number): Song {
+    const auto = scoreDocument?.recordingSync?.auto;
+    const transpose = auto ? ((((auto.transpose + 6) % 12) + 12) % 12) - 6 : 0;
+    const result = songStems ?? analysis;
+    const text = result?.stems.length && isTauri() ? streamDescription(result) : '';
+    const tracks = text ? (JSON.parse(text) as StreamDescription) : null;
+    const solo = scoreDocument && (earSource(scoreDocument, own)?.track ?? own);
+    const stem = scoreDocument && result ? stemForScoreTrack(scoreDocument, result, solo!) : null;
+    const guitar = tracks && stem !== null ? tracks.ids.indexOf(stem) : -1;
+    return {
+      engine: player.engine,
+      synced:
+        !!scoreDocument && ((!!scoreLink && validAlignment(scoreLink)) || !!scoreDocument.recordingSync),
+      mediaTime: recordingTimeOf,
+      // The fine tuning set by hand counts more than what was measured.
+      semitones: (cents ? cents : -(auto?.tuningCents ?? 0)) / 100 - transpose,
+      volume,
+      stems:
+        tracks && guitar >= 0
+          ? { source: tracks.source, start: tracks.start, end: tracks.end, guitar }
+          : null,
+    };
   }
   /** The solo sections as passages of the recording, for the waveform. */
   const soloMarks =
@@ -790,6 +822,7 @@ function App() {
     songKey: project?.path,
     loopKey: selectedLoop?.id,
     keepAcrossLoops: midiPrefs.sound.keepAcrossLoops,
+    hearGuitar: gameHears,
     onError: setMessage,
   });
   useSceneMarks({
@@ -1826,7 +1859,7 @@ function App() {
   function openWizard(start: Omit<WizardOpen, 'id'>) {
     setProjectError('');
     wizardWork.reset();
-    setWizard({ ...start, id: Date.now() });
+    setWizard({ ...start, id: freshId() });
   }
   async function applyProject(loaded: OpenProject) {
     clearStarts();
@@ -3872,7 +3905,7 @@ function App() {
               end={b}
               valid={loopValid}
               duration={duration}
-              silent={bandSilent || band.stemsLoading}
+              silent={bandSilent || band.stemsLoading || (earGame !== null && area === 'studio')}
               onWholeSong={() => {
                 changeRange({ a: 0, b: duration }, 'both');
                 setLooping(false);
@@ -4024,6 +4057,9 @@ function App() {
           engine={nativeEngine}
           guitar={tunerAvailable}
           guitarInput={sound.inputs.guitar}
+          recording={songForGame(earGame)}
+          onRelease={player.reclaim}
+          onHearMyself={setGameHears}
           onClose={closeEarGame}
         />
       )}

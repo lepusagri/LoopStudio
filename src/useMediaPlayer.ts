@@ -471,6 +471,17 @@ export function useMediaPlayer({
     if (driven) return drivenPlaying.current;
     return !!ref.current && !ref.current.paused;
   }
+  /** Takes the engine back from a game that played it: everything as it was, and at its place. */
+  function reclaim() {
+    const active = engineActive ? engine.current : null;
+    if (!active) return;
+    active.pause();
+    active.setRate(rate);
+    active.setSemitones(semitones);
+    active.setLoop(looping && loopValid ? { start: a!, end: b! } : null);
+    applyOutput();
+    active.seek(driven ? clock.get() : (ref.current?.currentTime ?? 0));
+  }
   /** The stem mixer replaces the original sound inside the analysed passage. */
   function setOriginalMuted(muted: boolean) {
     if (originalMuted.current === muted) return;
@@ -541,6 +552,7 @@ export function useMediaPlayer({
     position,
     isPlaying,
     setOriginalMuted,
+    reclaim,
     /** Part of the element's key: changes when the element has to be replaced (iOS). */
     elementKey,
     /** The audio engine while it plays the sound, for the separated tracks. */

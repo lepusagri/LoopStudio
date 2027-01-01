@@ -2648,8 +2648,8 @@ export const de: Record<string, string> = {
   Tapping: 'Antippen',
   'The guitar can only be heard in the installed app, not in the browser.':
     'Die Gitarre hört nur die installierte App, nicht der Browser.',
-  'LoopStudio listens to the guitar input. In time both pitch and moment count. With a microphone, wear headphones, else it hears the chords as well.':
-    'LoopStudio hört am Gitarreneingang mit. Im Takt zählen Ton und Zeitpunkt. Mit einem Mikrofon brauchst du Kopfhörer, sonst hört es auch die Akkorde.',
+  'LoopStudio listens to the guitar input. In time both pitch and moment count. With a microphone, wear headphones, else it hears the accompaniment as well.':
+    'LoopStudio hört am Gitarreneingang mit. Im Takt zählen Ton und Zeitpunkt. Mit einem Mikrofon brauchst du Kopfhörer, sonst hört es auch die Begleitung.',
   'In time only the moment counts: tap anywhere on the neck or press the space bar.':
     'Im Takt zählt nur der Zeitpunkt: Tippe irgendwo aufs Griffbrett oder drück die Leertaste.',
   'Length of the pieces': 'Länge der Stücke',
@@ -2802,6 +2802,18 @@ export const de: Record<string, string> = {
   'Off you go': 'Los',
   'A rocker with an electric guitar jumps between amplifiers':
     'Ein Rocker mit E-Gitarre springt von Verstärker zu Verstärker',
+  'Hear my guitar': 'Eigene Gitarre hören',
+  'With effects': 'Mit Effekten',
+  'With the effect chain set for this loop or song. Switch it off if you already hear yourself through the interface or an amp, or if you play into a microphone without headphones.':
+    'Mit der Effektkette, die für diesen Loop oder Song eingestellt ist. Schalte es aus, wenn du dich schon über das Interface oder einen Verstärker hörst oder ohne Kopfhörer in ein Mikrofon spielst.',
+  'Plays along in time': 'Begleitung im Takt',
+  'Clicks only': 'Nur Klick',
+  'The recording plays at the game’s tempo, with its guitar very quiet.':
+    'Die Aufnahme läuft im Tempo des Spiels mit, ihre Gitarre ist sehr leise.',
+  'The recording plays at the game’s tempo. Separate its tracks in the preparation, and its guitar becomes very quiet.':
+    'Die Aufnahme läuft im Tempo des Spiels mit. Trennst du beim Vorbereiten ihre Spuren, wird ihre Gitarre sehr leise.',
+  'Only clicks for now: this needs a recording that is matched with the score.':
+    'Im Moment nur Klicks: Dafür braucht der Song eine Aufnahme, die mit den Noten abgeglichen ist.',
   'LoopStudio listens to the guitar input. With a microphone, wear headphones.':
     'LoopStudio hört am Gitarreneingang mit. Mit einem Mikrofon brauchst du Kopfhörer.',
   'After a wrong note': 'Nach einem falschen Ton',

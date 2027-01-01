@@ -4,6 +4,7 @@
  * and the notes of the guitar, rockerScene.ts draws it.
  */
 import { chordTones, type ChordEvent } from './chords';
+import type { Band } from './earBand';
 import type { EarSound, Held } from './earAudio';
 import { bendSize, glideOf, reaches, type EarOptions, type EarSolo, type Message } from './earGameState';
 import { t } from './i18n';
@@ -24,7 +25,7 @@ import { pentatonicRoot, type Spot } from './soloPosition';
 export type Back = 'one' | 'piece' | 'solo';
 export type RockerOptions = Pick<
   EarOptions,
-  'length' | 'level' | 'answer' | 'accuracy' | 'guitar' | 'delay'
+  'length' | 'level' | 'answer' | 'accuracy' | 'guitar' | 'delay' | 'backing'
 > & {
   /** At one's own pace, or along with the click. */
   mode: 'calm' | 'beat';
@@ -101,6 +102,7 @@ export class RockerGame {
     private readonly onMove: (move: Move) => void = () => {},
     piece = 0,
     private readonly onPiece: (piece: number) => void = () => {},
+    private readonly band: Band | null = null,
   ) {
     sound.setTone(options.guitar);
     this.root = solo.key
@@ -291,6 +293,7 @@ export class RockerGame {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     this.sound.stop();
+    this.band?.stop();
     this.held = null;
     this.clock = null;
     this.count = 0;
@@ -326,6 +329,7 @@ export class RockerGame {
       else this.sound.pluck(midi, at, length, 0.38);
   }
   private playChords(from: number, to: number, at: (time: number) => number, speed: number) {
+    if (this.options.backing !== 'chords') return;
     const { chords } = this.solo;
     const voicing = (chord: ChordEvent) => chordTones(chord).map((tone) => 45 + mod12(chord.root - 9) + tone);
     chords.forEach((chord, i) => {
@@ -530,11 +534,22 @@ export class RockerGame {
       start = this.sound.now() + lead;
     const wait = (time: number) => (time - from) / speed;
     this.clock = { at: performance.now() + lead * 1000, from, speed };
+    // The recording plays from the count-in on; then its drums keep the time, not the clicks.
+    const band =
+      this.options.backing === 'song' &&
+      !!this.band?.start(
+        (now) => this.timeAt(now - this.sound.latency() * 1000),
+        from,
+        end,
+        speed,
+        this.solo.shift ?? 0,
+      );
     for (let beat = beatFrom, n = 1; ; beat++) {
       const units = beat * grid.beat,
         time = grid.toTime(units);
       if (time >= end - 0.02) break;
       const before = units < first.at - LOOSE;
+      if (band && !before) break;
       const inBar = ((units % grid.bar) + grid.bar) % grid.bar;
       this.sound.click(start + wait(time), before ? n === 1 : inBar < 0.01);
       if (!before) continue;

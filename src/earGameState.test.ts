@@ -58,6 +58,7 @@ const options: EarOptions = {
   strings: false,
   accuracy: 'normal',
   guitar: 'crunch',
+  backing: 'song',
   rules: DEFAULT_RULES,
   delay: { tap: 0, guitar: 0 },
 };
@@ -202,7 +203,8 @@ describe('another tuning', () => {
   });
   it('moves all that sounds, but no fret', () => {
     const down = shifted(solo, -1);
-    expect(shifted(down, 1)).toEqual(solo);
+    expect(down.shift).toBe(-1);
+    expect(shifted(down, 1)).toEqual({ ...solo, shift: 0 });
     expect(down.key).toEqual({ root: 8, minor: true });
     expect(down.notes[0]).toEqual({ ...notes[0], midi: notes[0].midi - 1 });
   });
@@ -489,5 +491,56 @@ describe('the recorded guitar', () => {
     await Promise.resolve();
     expect(plucked).toEqual(game.notes.map((note) => note.midi));
     game.dispose();
+  });
+});
+
+describe('the recording as the band', () => {
+  const run = (backing: EarOptions['backing'], there: boolean) => {
+    const sounds = { clicks: 0, chords: 0, started: [] as number[][], stopped: 0 };
+    const sound: EarSound = {
+      resume() {},
+      setTone() {},
+      hold: () => null,
+      loading: () => null,
+      now: () => performance.now() / 1000,
+      latency: () => 0,
+      pluck() {},
+      chord: () => void sounds.chords++,
+      click: (_at, _strong, soft) => void (soft || sounds.clicks++),
+      stop() {},
+      close() {},
+    };
+    const band = {
+      start: (_: unknown, from: number, to: number, speed: number, shift: number) => {
+        sounds.started.push([from, to, speed, shift]);
+        return there;
+      },
+      stop: () => void sounds.stopped++,
+    };
+    const game = new EarGameState(
+      { ...solo, shift: 1 },
+      { ...options, backing },
+      sound,
+      () => {},
+      [],
+      () => {},
+      band,
+    );
+    game.play();
+    game.dispose();
+    return sounds;
+  };
+  it('replaces the clicks after the count-in, and no chords sound', () => {
+    const withBand = run('song', true),
+      without = run('song', false);
+    expect(withBand.started[0][3]).toBe(1);
+    expect(withBand.clicks).toBe(4);
+    expect(without.clicks).toBeGreaterThan(4);
+    expect(withBand.chords + without.chords).toBe(0);
+    expect(withBand.stopped).toBeGreaterThan(0);
+  });
+  it('is not asked when something else shall accompany', () => {
+    expect(run('chords', true).started).toEqual([]);
+    expect(run('chords', true).chords).toBeGreaterThan(0);
   });
 });

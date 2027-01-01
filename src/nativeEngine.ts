@@ -25,6 +25,17 @@ export type Recording = { inputs: { input: number; name: string }[]; sampleRate:
  * engine on the system's audio API or ASIO. The interface sends commands; the engine reports the
  * song position about 30 times a second, and `time` carries it on between reports.
  */
+let orders: Promise<unknown> = Promise.resolve();
+/**
+ * What opens or closes the guitar's input, one after the other: two orders at once would open the
+ * device twice, and the later one could be overtaken.
+ */
+export function inputOrder(send: () => Promise<void>): Promise<void> {
+  const done = orders.then(send);
+  orders = done.catch(() => {});
+  return done;
+}
+
 export class NativeEngine implements PlaybackEngine {
   private position = 0;
   /** When the last time report was logged (debug log). */
@@ -262,7 +273,7 @@ export class NativeEngine implements PlaybackEngine {
     if (inputs.length) await ensureMicrophone();
     this.monitor = key;
     try {
-      await invoke('native_monitor', { inputs });
+      await inputOrder(() => invoke('native_monitor', { inputs }));
     } catch (error) {
       this.monitor = '';
       throw error;

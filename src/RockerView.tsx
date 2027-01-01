@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
+import type { SongKind } from './earBand';
+import { Accompaniment, HearMyself } from './EarSoundSettings';
 import { Choice, SoloPicker, useEarSolo, type EarGameProps } from './EarGame';
 import { loadEarPrefs, saveEarPrefs, type EarPrefs } from './earPrefs';
 import { t } from './i18n';
@@ -33,6 +35,7 @@ const optionsOf = (ear: EarPrefs, own: RockerPrefs): RockerOptions => ({
   answer: ear.answer,
   accuracy: ear.accuracy,
   guitar: ear.guitar,
+  backing: ear.backing,
   delay: ear.delay,
   ...own,
 });
@@ -44,6 +47,9 @@ export function RockerView({
   engine,
   guitar,
   guitarInput,
+  band,
+  song,
+  onHearMyself,
   onClose,
   chosen,
   onChoose,
@@ -80,12 +86,13 @@ export function RockerView({
       (move: Move) => scene.current?.move(move),
       0,
       (piece) => saveReached(soloId, next.edge(piece)),
+      band,
     );
     const reached = loadReached(soloId);
     if (reached > 0 && reached < solo.notes.length) next.goTo(next.pieceOf(reached));
     setGame(next);
     return () => next.dispose();
-  }, [solo, docId, sectionId]);
+  }, [solo, docId, sectionId, band]);
 
   const change = useCallback((part: Partial<EarPrefs & RockerPrefs>) => {
     const { mode, back, tempo, land, ...shared } = part;
@@ -155,6 +162,11 @@ export function RockerView({
   }, []);
 
   const listening = ear.answer === 'guitar' && !!engine;
+  const hears = listening && ear.monitor;
+  useEffect(() => {
+    onHearMyself(hears);
+    return () => onHearMyself(false);
+  }, [hears, onHearMyself]);
   const guitarError = useGuitarNotes(listening, guitarInput, {
     watch: (midi) => current.current.game?.watch(midi),
     hear: (note) => current.current.game?.hear(note),
@@ -307,6 +319,7 @@ export function RockerView({
           guitar={guitar}
           byHand={!!solo?.cuts}
           retuned={retuned}
+          song={song}
           change={change}
           onClose={() => setSettings(false)}
         />
@@ -512,6 +525,7 @@ function Settings({
   guitar,
   byHand,
   retuned,
+  song,
   change,
   onClose,
 }: {
@@ -520,6 +534,7 @@ function Settings({
   guitar: boolean;
   byHand: boolean;
   retuned: boolean;
+  song: SongKind;
   change: (part: Partial<EarPrefs & RockerPrefs>) => void;
   onClose: () => void;
 }) {
@@ -558,6 +573,8 @@ function Settings({
               ? t('LoopStudio listens to the guitar input. With a microphone, wear headphones.')
               : t('In time only the moment counts: tap anywhere on the neck or press the space bar.')}
         </p>
+        {guitar && ear.answer === 'guitar' && <HearMyself prefs={ear} change={change} />}
+        <Accompaniment prefs={ear} song={song} change={change} />
         {row(
           t('After a wrong note'),
           <Choice

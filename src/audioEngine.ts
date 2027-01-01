@@ -25,6 +25,8 @@ export interface PlaybackEngine {
   readonly duration: number;
   /** Current position in the recording, in seconds. */
   readonly time: number;
+  /** How much later than `time` tells the sound is heard (s), if that is known. */
+  readonly outputDelay?: number;
   play(from: number): Promise<void>;
   pause(): void;
   seek(time: number): void;
@@ -114,6 +116,9 @@ export class AudioEngine implements PlaybackEngine {
   /** Current position in the recording, in seconds. */
   get time(): number {
     return this.node.inputTime;
+  }
+  get outputDelay(): number {
+    return this.ctx.outputLatency || this.ctx.baseLatency || 0;
   }
 
   private loopFields() {
