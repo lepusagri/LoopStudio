@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pluckedString, type EarSound } from './earAudio';
+import { recordingFor, strokeOf, type EarSound } from './earAudio';
 import {
   delayOf,
   EarGameState,
@@ -65,7 +65,7 @@ function start(change: Partial<EarOptions> = {}, learned: number[] = []) {
   const sound: EarSound = {
     resume() {},
     setTone() {},
-    prepare() {},
+    loading: () => null,
     now: () => performance.now() / 1000,
     latency: () => 0,
     pluck: (midi) => plucked.push(midi),
@@ -225,7 +225,7 @@ describe('bent notes', () => {
     const sound: EarSound = {
       resume() {},
       setTone() {},
-      prepare() {},
+      loading: () => null,
       now: () => performance.now() / 1000,
       latency: () => 0,
       pluck: (_midi, _at, _length, _volume, glide) => glides.push(glide),
@@ -444,22 +444,43 @@ it('measures the delay from strokes on the clicks', () => {
   expect(delayOf([1.2, 1.8])).toBeNull();
 });
 
-it('plucks a string in tune', () => {
-  const rate = 48000;
-  let seed = 1;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (const midi of [40, 64, 84]) {
-    const { samples, speed } = pluckedString(midi, rate, random);
-    const hz = 440 * 2 ** ((midi - 69) / 12);
-    // The best shift over ten periods tells the pitch to a few cents.
-    const around = (10 * rate * speed) / hz;
-    let best = 0,
-      most = -Infinity;
-    for (let shift = Math.round(around * 0.97); shift <= around * 1.03; shift++) {
-      let sum = 0;
-      for (let i = 4000; i < 12000; i++) sum += samples[i] * samples[i + shift];
-      if (sum > most) [most, best] = [sum, shift];
-    }
-    expect(Math.abs(1200 * Math.log2(around / best))).toBeLessThan(8);
-  }
+describe('the recorded guitar', () => {
+  const recordings = [40, 45, 50].flatMap((midi) => [1, 2].map((take) => ({ midi, take })));
+  it('plays a pitch from the nearest recording, its takes in turn', () => {
+    expect(recordingFor(recordings, 44, 0)).toEqual({ midi: 45, take: 1 });
+    expect(recordingFor(recordings, 44, 1)).toEqual({ midi: 45, take: 2 });
+    expect(recordingFor(recordings, 30, 2)).toEqual({ midi: 40, take: 1 });
+    expect(recordingFor([], 44, 0)).toBeUndefined();
+  });
+  it('starts with the stroke, whatever silence comes before', () => {
+    const samples = new Float32Array(4410);
+    samples.fill(0.001, 0, 882).fill(0.5, 882);
+    expect(strokeOf(samples, 44100)).toBeCloseTo(0.018, 4);
+  });
+  it('is waited for, and a later tap takes over', async () => {
+    let there = () => {};
+    let loading: Promise<void> | null = new Promise((resolve) => (there = resolve));
+    const plucked: number[] = [];
+    const sound: EarSound = {
+      resume() {},
+      setTone() {},
+      loading: () => loading,
+      now: () => 0,
+      latency: () => 0,
+      pluck: (midi) => plucked.push(midi),
+      chord() {},
+      click() {},
+      stop() {},
+      close() {},
+    };
+    const game = new EarGameState({ ...solo }, options, sound, () => {});
+    game.listen();
+    game.listen();
+    expect(plucked).toEqual([]);
+    loading = null;
+    there();
+    await Promise.resolve();
+    expect(plucked).toEqual(game.notes.map((note) => note.midi));
+    game.dispose();
+  });
 });

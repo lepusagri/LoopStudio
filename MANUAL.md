@@ -602,7 +602,8 @@ Das Regler-Symbol öffnet die Einstellungen:
   *E-Standard* klingt das ganze Spiel passend zur normal gestimmten Gitarre, die Bünde bleiben
   gleich. *Wie in den Noten* nimmt die Stimmung der Datei.
 - **Länge der Stücke** und **Töne zur Auswahl** (wenige, die Pentatonik-Box, jeder Bund).
-- **Klang der Gitarre:** *Verzerrt* wie ein Solo über einen Röhrenverstärker, oder *Clean*.
+- **Klang der Gitarre:** *Verzerrt*, *Crunch* oder *Clean*. Zu hören sind Aufnahmen einer
+  echten E-Gitarre.
 - **Saite zeigen:** nur als Tipp oder immer.
 - **Genauigkeit:** wie pünktlich du im Takt spielen musst. *Locker* lässt 280 ms Abstand zu und
   überhört Nebengeräusche; von vier Noten darf eine fehlen. Ein Bending um einen Ganzton oder mehr

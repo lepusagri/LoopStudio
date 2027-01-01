@@ -167,6 +167,8 @@ export class EarGameState {
 
   private readonly root: number;
   private clock: { at: number; from: number; speed: number } | null = null;
+  /** Counts up whenever something begins or ends. */
+  private turn = 0;
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private deaf = 0;
   /** The note just found on the guitar was bent or slid: its pitch may still move. */
@@ -396,6 +398,7 @@ export class EarGameState {
     this.message = { text, tone };
   }
   private halt() {
+    this.turn++;
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     this.sound.stop();
@@ -425,16 +428,15 @@ export class EarGameState {
     const last = this.notes[this.notes.length - 1];
     return last.time + last.duration;
   }
-  /** Strings take a moment to work out: done before the clock starts. */
-  private prepare() {
-    const { chords } = this.solo;
-    const from = this.notes[0].time;
-    this.sound.prepare([
-      ...this.notes.flatMap((note) => [note.midi, ...note.along]),
-      ...chords
-        .filter((chord, i) => chord.time < this.end && (chords[i + 1]?.time ?? Infinity) > from)
-        .flatMap(voicing),
-    ]);
+  /** Goes on once the guitar can sound, unless something else was asked for by then. */
+  private waits(goOn: () => void): boolean {
+    const loading = this.sound.loading();
+    if (!loading) return false;
+    const turn = this.turn;
+    void loading.then(() => {
+      if (turn === this.turn) goOn();
+    });
+    return true;
   }
   private playChords(from: number, to: number, at: (time: number) => number, speed: number) {
     const { chords } = this.solo;
@@ -469,7 +471,7 @@ export class EarGameState {
   private replay(then?: () => void) {
     this.halt();
     this.sound.resume();
-    this.prepare();
+    if (this.waits(() => this.replay(then))) return;
     const speed = this.phase === 'find' ? (this.slow ? SLOW : 1) : this.tempo.tempo / 100;
     const from = this.notes[0].time,
       start = this.sound.now() + LEAD;
@@ -629,7 +631,7 @@ export class EarGameState {
   play() {
     this.halt();
     this.sound.resume();
-    this.prepare();
+    if (this.waits(() => this.play())) return;
     this.phase = 'time';
     this.found = this.notes.length;
     const { grid } = this.solo;

@@ -45,7 +45,7 @@ export function loadEarPrefs(): EarPrefs {
       tuning: one(raw.tuning, ['standard', 'written'], EAR_DEFAULTS.tuning),
       accuracy: one(raw.accuracy, ['loose', 'normal', 'strict'], EAR_DEFAULTS.accuracy),
       deep: raw.deep !== false,
-      tone: one(raw.tone, ['lead', 'clean'], EAR_DEFAULTS.tone),
+      tone: one(raw.tone, ['lead', 'crunch', 'clean'], EAR_DEFAULTS.tone),
       strings: raw.strings === true,
       rules: normalizeRules(raw.rules),
       delay: { tap: delay('tap'), guitar: delay('guitar') },

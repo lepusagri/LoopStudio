@@ -1152,6 +1152,7 @@ function Settings({
             value={prefs.tone}
             options={[
               ['lead', t('Distorted')],
+              ['crunch', t('Crunch')],
               ['clean', t('Clean')],
             ]}
             onChange={(tone) => change({ tone })}
