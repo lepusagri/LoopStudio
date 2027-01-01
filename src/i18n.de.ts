@@ -2843,11 +2843,9 @@ export const de: Record<string, string> = {
     'Die hohe Grafik war für diesen Computer zu langsam oder ist nicht gestartet.',
   'High is made for computers with a graphics card.': 'Hoch ist für Computer mit Grafikkarte gedacht.',
   'Way to play': 'Spielart',
-  'At my pace': 'In Ruhe',
   'Previous piece': 'Voriges Stück',
   'Next piece': 'Nächstes Stück',
   Piece: 'Stück',
-  'Off you go': 'Los',
   'A rocker with an electric guitar jumps between amplifiers':
     'Ein Rocker mit E-Gitarre springt von Verstärker zu Verstärker',
   'Hear my guitar': 'Eigene Gitarre hören',

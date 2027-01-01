@@ -692,7 +692,7 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
   dabei. Beim Antippen hältst du den Ton gedrückt und ziehst nach oben oder unten. Bendings kommen aus der Guitar-Pro-Datei.
 - **Ringe:** Sie hängen bei Hammer-ons, Pull-offs, Slides und großen Tonsprüngen. Du springst
   hindurch, ohne etwas Besonderes zu tun.
-- **In Ruhe** wartet der Rocker auf dich. **Im Takt** läuft er nach einem Takt Einzähler von selbst,
+- Bei **Finden** wartet der Rocker auf dich. **Im Takt** (oder unten **Mitspielen**) läuft er nach einem Takt Einzähler von selbst,
   und du musst rechtzeitig abspringen: mit der Gitarre, mit einem Tipp ins Bild oder der Leertaste.
   Das Tempo wählst du daneben.
 

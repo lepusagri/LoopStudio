@@ -252,7 +252,7 @@ export function RockerView({
             label={t('Way to play')}
             value={own.mode}
             options={[
-              ['calm', t('At my pace')],
+              ['calm', t('Find')],
               ['beat', t('In time')],
             ]}
             onChange={(mode) => change({ mode })}
@@ -344,8 +344,22 @@ export function RockerView({
                 ? t('From the start')
                 : calm
                   ? t('Listen')
-                  : t('Off you go')}
+                  : t('Play along')}
           </button>
+          {calm && (
+            <button
+              type="button"
+              disabled={game.playing || game.phase === 'fall' || game.phase === 'clear'}
+              title={t('In time')}
+              onClick={(event) => {
+                event.currentTarget.blur();
+                change({ mode: 'beat' });
+                game.play();
+              }}
+            >
+              {t('Play along')}
+            </button>
+          )}
         </div>
       )}
       {settings && (
