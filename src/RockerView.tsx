@@ -18,7 +18,6 @@ import {
 import { createRockerScene, type RockerScene } from './rockerScene';
 import type { Quality } from './rockerScene3d';
 import { RockerGame, type Move, type RockerOptions } from './rockerState';
-import type { ScoreDocument } from './ScoreStudio';
 import { loadFretboardPrefs } from './SoloFretboard';
 import type { Spot } from './soloPosition';
 import { useGuitarNotes } from './useGuitarNotes';
