@@ -20,6 +20,8 @@ export type World = {
   exposure: number;
   /** How much of the world is veiled behind the tunnels. */
   haze: number;
+  /** How far what lies on the layer BLURRED is blurred, as a part of the height. */
+  blur?: number;
   ship: ShipLook;
   radius: number;
   sides: number;
@@ -30,6 +32,8 @@ export type World = {
 };
 /** Size of the gates here; they are built with a radius of about one. */
 export const GATE = 0.38;
+/** The layer of the background that is out of focus. */
+export const BLURRED = 1;
 /** Shaders paint in screen colours; this hands them on as the renderer wants them. */
 const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 
@@ -393,7 +397,7 @@ function space(scene: T.Scene): World {
 // ---- A city at night
 function city(scene: T.Scene): World {
   const r = rand(21);
-  scene.fog = new T.Fog('#3a1550', 14, 90);
+  scene.fog = new T.Fog('#3a1550', 14, 105);
   const sky = dome(
     scene,
     `void main(){float h=d.y;vec3 c=mix(vec3(.95,.25,.42),vec3(.32,.08,.42),smoothstep(-.02,.2,h));c=mix(c,vec3(.03,.02,.12),smoothstep(.14,.6,h));
@@ -401,11 +405,11 @@ function city(scene: T.Scene): World {
     c+=star(d,200.,.998)*smoothstep(.2,.5,h);gl_FragColor=vec4(pow(max(c*.9,vec3(0.)),vec3(2.2)),1.);}`,
   );
   scene.environmentIntensity = 0.5;
-  const key = new T.DirectionalLight('#ff9ad0', 2.6);
+  const key = new T.DirectionalLight('#ff9ad0', 1.3);
   key.position.set(-5, 8, 5);
-  const back = new T.DirectionalLight('#36c8ff', 2.4);
+  const back = new T.DirectionalLight('#36c8ff', 1.3);
   back.position.set(4, 3, -8);
-  scene.add(key, back, new T.AmbientLight('#4a2a7a', 1.6));
+  scene.add(key, back, new T.AmbientLight('#4a2a7a', 1.2));
   // A large sun behind the roofs.
   const sun = new T.Mesh(
     new T.CircleGeometry(66, 72),
@@ -425,19 +429,19 @@ function city(scene: T.Scene): World {
   const halo = glowSprite('#ff4f8b', 330, 0.5);
   scene.add(halo);
   // Houses with windows; they rise and glow with the level.
-  const SPAN = 132,
+  const SPAN = 280,
     rows: { x: number; z: number; w: number; d: number; h: number; tint: number; beat: number }[] = [],
-    N = 34;
+    N = 52;
   for (const [z, deep, most] of [
-    [-11, 7, 7],
-    [-21, 8, 14],
-    [-35, 11, 24],
+    [-34, 9, 11],
+    [-50, 11, 22],
+    [-72, 14, 38],
   ])
     for (let i = 0; i < N; i++)
       rows.push({
         x: (i / N) * SPAN,
         z: z + (r() - 0.5) * 2,
-        w: 2.5 + r() * 1.1,
+        w: 3.8 + r() * 1.8,
         d: deep * 0.8,
         h: most * (0.3 + 0.7 * r()),
         tint: r(),
@@ -457,11 +461,11 @@ function city(scene: T.Scene): World {
     fragmentShader: `uniform float power;varying vec3 w;varying vec3 n;flat varying vec4 sd;varying float up;varying vec3 size;
       #include <fog_pars_fragment>
       float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      void main(){vec2 q=abs(n.x)>.5?w.zy:w.xy;vec2 g=q*vec2(2.1,1.7);vec2 c=floor(g),f=fract(g);
+      void main(){vec2 q=abs(n.x)>.5?w.zy:w.xy;vec2 g=q*vec2(1.3,1.05);vec2 c=floor(g),f=fract(g);
       float lit=step(.56,h2(c+sd.xy*91.));float win=lit*step(.22,f.x)*step(f.x,.8)*step(.25,f.y)*step(f.y,.78)*(1.-abs(n.y));
       vec3 a=mix(vec3(1.,.72,.35),vec3(.3,.85,1.),step(.55,sd.x));a=mix(a,vec3(1.,.3,.75),step(.82,sd.x));
-      vec3 col=mix(vec3(.045,.03,.1),vec3(.09,.05,.17),up)+a*win*(.35+.65*h2(c+3.))*1.1;
-      float edge=smoothstep(.1,.0,size.y-w.y)*(1.-abs(n.y));col+=mix(vec3(1.,.2,.65),vec3(.1,.8,1.),step(.5,sd.y))*edge*(.9+power*1.6);
+      vec3 col=mix(vec3(.045,.03,.1),vec3(.09,.05,.17),up)+a*win*(.35+.65*h2(c+3.))*.68;
+      float edge=smoothstep(.22,.0,size.y-w.y)*(1.-abs(n.y));col+=mix(vec3(1.,.2,.65),vec3(.1,.8,1.),step(.5,sd.y))*edge*(.45+power*.8);
       gl_FragColor=vec4(pow(max(col,vec3(0.)),vec3(2.2)),1.);
       #include <fog_fragment>
       ${OUT}}`,
@@ -478,14 +482,14 @@ function city(scene: T.Scene): World {
       fog: true,
       uniforms: T.UniformsUtils.merge([
         T.UniformsLib.fog,
-        { time: { value: 0 }, shift: { value: 0 }, power: { value: 0 } },
+        { shift: { value: 0 }, power: { value: 0 }, near: { value: 1 } },
       ]),
       vertexShader: `varying vec2 p;
       #include <fog_pars_vertex>
       void main(){p=vec2(position.x,-position.y);vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
       }`,
-      fragmentShader: `uniform float shift,power;varying vec2 p;${NOISE}
+      fragmentShader: `uniform float shift,power,near;varying vec2 p;${NOISE}
       #include <fog_pars_fragment>
       float ln(float v,float w){float f=fwidth(v);return smoothstep(w+f,w,abs(v));}
       void main(){vec2 q=vec2(p.x+shift,p.y);float wet=fbm(vec3(q*vec2(.35,.9),1.));
@@ -496,30 +500,39 @@ function city(scene: T.Scene): World {
       vec2 g=abs(fract(q/vec2(4.,2.))-.5)*vec2(4.,2.);float gr=max(ln(2.-g.x,.02),ln(1.-g.y,.015));c+=vec3(.55,.2,1.)*gr*.45;
       float side=ln(abs(p.y)-5.6,.07);c+=vec3(.15,.9,1.)*side*1.8;
       float dash=ln(p.y,.06)*step(.45,fract(q.x*.25));c+=vec3(1.,.35,.75)*dash*1.5;
-      gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(2.2)),1.);
+      gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(2.2)),mix(1.,smoothstep(-24.,-10.,p.y),near));
       #include <fog_fragment>
       ${OUT}}`,
     }),
   );
-  road.rotation.x = -Math.PI / 2;
-  scene.add(road);
+  road.material.transparent = true;
+  road.material.depthWrite = false;
+  road.renderOrder = -10;
+  // The same road once more, blurred under the houses.
+  const street = new T.Mesh(road.geometry, road.material.clone());
+  street.material.transparent = false;
+  street.material.uniforms.near.value = 0;
+  const roads = [road, street];
+  for (const item of roads) item.rotation.x = -Math.PI / 2;
+  scene.add(...roads);
   // Traffic in the air.
   const cars = Array.from({ length: 26 }, () => {
     const way = r() < 0.5 ? 1 : -1,
       s = new T.Mesh(
-        new T.CapsuleGeometry(0.05, 1.3 + r(), 4, 8),
+        new T.CapsuleGeometry(0.11, 2.6 + r() * 2, 4, 8),
         new T.MeshBasicMaterial({ color: new T.Color(way > 0 ? '#ff3d5e' : '#aef1ff').multiplyScalar(1.6) }),
       );
     s.rotation.z = Math.PI / 2;
     scene.add(s);
-    return { s, way, x: r() * 120, y: 3.5 + r() * 9, z: -6.5 - r() * 10, v: 5 + r() * 8 };
+    return { s, way, x: r() * SPAN, y: 7 + r() * 16, z: -24 - r() * 20, v: 8 + r() * 12 };
   });
+  for (const item of [sky, sun, halo, houses, street, ...cars.map((car) => car.s)]) item.layers.set(BLURRED);
   const frameM = new T.MeshStandardMaterial({ color: '#2b2440', metalness: 0.9, roughness: 0.35 });
   const hex = new T.TorusGeometry(1.1, 0.07, 4, 6),
     neon = new T.TorusGeometry(1.0, 0.032, 8, 6),
     out = new T.TorusGeometry(1.2, 0.018, 6, 6);
   const colors = {
-    later: '#a04bff',
+    later: '#b57bff',
     next: '#ffcf3d',
     hit: '#3dffa0',
     sounds: '#ff4fc3',
@@ -569,7 +582,8 @@ function city(scene: T.Scene): World {
     },
     bloom: [0.5, 0.5, 0.85],
     exposure: 1.15,
-    haze: 0.5,
+    haze: 0.4,
+    blur: 0.01,
     ship: { paint: ['#ff8be0', '#b31aff', '#1b0750'], light: '#46f0ff', flame: '#ff4fd0' },
     update(f) {
       const { camera, x, time, power, dt } = f;
@@ -578,9 +592,11 @@ function city(scene: T.Scene): World {
       placeFar(sun.position, camera, 330, 34, 40);
       sun.lookAt(camera.position);
       halo.position.copy(sun.position);
-      road.position.set(x, -1.6, 0);
-      road.material.uniforms.shift.value = x;
-      road.material.uniforms.power.value = level;
+      for (const item of roads) {
+        item.position.set(x, -1.6, 0);
+        item.material.uniforms.shift.value = x;
+        item.material.uniforms.power.value = level;
+      }
       house.uniforms.power.value = level;
       const base = x - SPAN / 2;
       rows.forEach((o, i) => {
@@ -592,7 +608,7 @@ function city(scene: T.Scene): World {
       houses.instanceMatrix.needsUpdate = true;
       for (const c of cars) {
         const px = c.x + c.way * time * c.v - base;
-        c.s.position.set(base + (((px % 120) + 120) % 120), c.y, c.z);
+        c.s.position.set(base + (((px % SPAN) + SPAN) % SPAN), c.y, c.z);
       }
     },
   };

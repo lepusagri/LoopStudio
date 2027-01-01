@@ -4,15 +4,16 @@
  * them. The world around is one of the levels in earWorlds.ts.
  */
 import {
+  ACESFilmicToneMapping,
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
-  ACESFilmicToneMapping,
-  ConeGeometry,
   Color,
+  ConeGeometry,
   DoubleSide,
   Group,
+  HalfFloatType,
   LineBasicMaterial,
   LineSegments,
   Mesh,
@@ -20,18 +21,20 @@ import {
   NormalBlending,
   PerspectiveCamera,
   PlaneGeometry,
+  PMREMGenerator,
   Points,
   PointsMaterial,
-  PMREMGenerator,
   Scene,
+  ShaderMaterial,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
   TorusGeometry,
+  type Object3D,
   Vector2,
   Vector3,
   WebGLRenderer,
-  type Object3D,
+  WebGLRenderTarget,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -54,7 +57,7 @@ import {
   type SignalFrame,
 } from './earTake';
 import { createShip } from './earShip';
-import { blackHole, buildLane, createWorld, GATE, type Lane, type WorldName } from './earWorlds';
+import { BLURRED, blackHole, buildLane, createWorld, GATE, type Lane, type WorldName } from './earWorlds';
 import { stringColors } from './laneData';
 import { noteName } from './music';
 
@@ -293,6 +296,28 @@ export function createSignalScene(
   );
   haze.renderOrder = -5;
   scene.add(haze);
+  const backdrop = new Vector2();
+  // What is far off is drawn small and blurred once: the eye stays at the tunnels, and it costs less.
+  const far = world.blur ? new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 }) : null;
+  if (far) {
+    const sheet = new Mesh(
+      new PlaneGeometry(2, 2),
+      new ShaderMaterial({
+        depthTest: false,
+        depthWrite: false,
+        uniforms: { map: { value: far.texture }, reach: { value: backdrop } },
+        vertexShader: 'varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,1.,1.);}',
+        fragmentShader: `uniform sampler2D map;uniform vec2 reach;varying vec2 p;
+          void main(){vec3 c=texture2D(map,p).rgb;float all=1.;
+          for(int i=1;i<20;i++){float k=float(i),a=k*2.39996,l=sqrt(k/19.);float w=exp(-l*l*1.5);
+          c+=texture2D(map,p+vec2(cos(a),sin(a))*l*reach*2.).rgb*w;all+=w;}
+          gl_FragColor=vec4(c/all,1.);}`,
+      }),
+    );
+    sheet.frustumCulled = false;
+    sheet.renderOrder = -1000;
+    scene.add(sheet);
+  }
   const hole = blackHole();
   hole.mesh.scale.setScalar(1.9);
   stage.add(hole.mesh);
@@ -444,7 +469,19 @@ export function createSignalScene(
       const sounds = game.playing && game.sounding === i;
       lane.paint(
         sounds ? world.colors.sounds : color,
-        sounds ? 0.45 : next && inside ? 0.75 : next ? 0.7 : i < game.found ? 0.35 : world.bright ? 0.6 : 0.3,
+        sounds
+          ? 0.45
+          : next && inside
+            ? 0.75
+            : next
+              ? 0.7
+              : i < game.found
+                ? 0.35
+                : world.bright
+                  ? 0.6
+                  : world.blur
+                    ? 0.5
+                    : 0.3,
         time,
         soften,
       );
@@ -867,10 +904,10 @@ export function createSignalScene(
         ship.group.scale.setScalar(Math.max(0.001, SHIP * (1 - drawn)));
         ship.group.visible = drawn < 0.98;
       }
-      halo.position.set(place - 0.35, heightNow, -0.1);
+      halo.position.set(place - 0.35, heightNow, -0.3);
       halo.scale.setScalar(sounds ? 1.9 + loud * 1.3 : 1.3);
       (halo.material as SpriteMaterial).opacity =
-        (guide ? 0.15 : sounds ? 0.55 : 0.2) * (world.bright ? 0.6 : 1);
+        (guide ? 0.1 : sounds ? 0.3 : 0.15) * (world.bright ? 0.6 : 1);
       if (finding) {
         const inside = glowCourse(
           guide ? null : soundingPitch(take, to),
@@ -905,6 +942,14 @@ export function createSignalScene(
     const beat = playing === null || still ? 1 : (game.solo.grid.toUnits(playing) / game.solo.grid.beat) % 1;
     (floor.material as LineBasicMaterial).opacity = 0.5 + 0.5 * Math.exp(-Math.max(0, beat) * 5);
     pace(now);
+    if (far) {
+      camera.layers.set(BLURRED);
+      renderer.setRenderTarget(far);
+      renderer.clear();
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      camera.layers.set(0);
+    }
     composer.render(passed);
   }
   /** Drops the glow, then sharpness, on devices that cannot keep up. */
@@ -937,6 +982,11 @@ export function createSignalScene(
     // In a small picture the same glow would only blur.
     shine.strength = world.bloom[0] * Math.min(1, Math.max(0.3, width / 1000));
     camera.aspect = w / h;
+    if (far && world.blur) {
+      const part = Math.min(1, 200 / tall);
+      far.setSize(Math.round(width * part), Math.round(tall * part));
+      backdrop.set(world.blur / camera.aspect, world.blur);
+    }
     unit = Math.min(5.5, 2.7 * Math.max(1, camera.aspect) ** 0.5);
     camera.updateProjectionMatrix();
     fresh = true;
@@ -954,6 +1004,7 @@ export function createSignalScene(
       for (const item of textures.values()) item.dispose();
       for (const pass of composer.passes) pass.dispose();
       composer.dispose();
+      far?.dispose();
       room.dispose();
       renderer.dispose();
     },

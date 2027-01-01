@@ -190,7 +190,7 @@ export function createShip({ paint, light, flame }: ShipLook) {
     vertexShader:
       'varying float v;varying float e;void main(){v=uv.y;vec3 n=normalize(normalMatrix*normal);e=abs(n.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:
-      'uniform vec3 color;uniform float time,power;varying float v;varying float e;void main(){float f=pow(1.-v,1.6)*(.75+.25*sin(v*40.+time*30.));gl_FragColor=vec4(mix(color,vec3(1.),pow(1.-v,5.))*2.,f*e*power);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+      'uniform vec3 color;uniform float time,power;varying float v;varying float e;void main(){float f=pow(1.-v,1.6)*(.75+.25*sin(v*40.+time*30.));gl_FragColor=vec4(mix(color,vec3(1.),pow(1.-v,5.))*1.1,f*e*power);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   });
   for (const side of [-1, 1]) {
     const pod = add(new T.CapsuleGeometry(0.11, 0.55, 8, 20), chrome, -0.62, -0.13, side * 0.3);
@@ -209,7 +209,7 @@ export function createShip({ paint, light, flame }: ShipLook) {
     /** `power` 0…1: how loud one plays. */
     update(time: number, power: number) {
       fire.uniforms.time.value = time;
-      for (const f of flames) f.scale.set(0.35 + power * 0.9, 0.8 + power * 0.4, 0.8 + power * 0.4);
+      for (const f of flames) f.scale.set(0.35 + power * 0.7, 0.7 + power * 0.2, 0.7 + power * 0.2);
       strings.forEach((s, i) => {
         s.position.y = 0.16 + Math.sin(time * (60 + i * 9)) * 0.008 * power;
       });
