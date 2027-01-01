@@ -59,6 +59,7 @@ import {
 import { createShip } from './earShip';
 import { BLURRED, blackHole, buildLane, createWorld, GATE, type Lane, type WorldName } from './earWorlds';
 import { stringColors } from './laneData';
+import type { LadderOptions } from './rockerHd/ladder';
 import { struckNames, voicesOf, type EarNote } from './soloEar';
 import { noteName } from './music';
 
@@ -94,26 +95,36 @@ const noise = (a: number, b: number) => {
 const peakOf = (note: EarNote, part: number) =>
   Math.max(...voicesOf(note).flatMap((voice) => [0, 0.5, 1].map((k) => wantedPitch(voice, k * part))));
 
+/** The high graphics (earHd), loaded, and how finely this computer can draw them. */
+export type High = { parts: typeof import('./earHd') } & LadderOptions;
+
 export function createSignalScene(
   canvas: HTMLCanvasElement,
   game: EarGameState,
   still: boolean,
   level: WorldName,
+  high?: High,
 ) {
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer({ canvas, antialias: true });
+    renderer = new WebGLRenderer(
+      high ? { canvas, antialias: false, powerPreference: 'high-performance' } : { canvas, antialias: true },
+    );
   } catch {
     renderer = new WebGLRenderer({ canvas });
   }
   renderer.toneMapping = ACESFilmicToneMapping;
+  // The level before may have left the canvas in another state than a fresh one is in.
+  renderer.resetState();
+  high?.parts.prepare(renderer);
   const scene = new Scene();
   // Something for metal and lacquer to mirror.
   const mirror = new PMREMGenerator(renderer),
     room = mirror.fromScene(new RoomEnvironment(), 0.04);
   mirror.dispose();
   scene.environment = room.texture;
-  const world = createWorld(level, scene);
+  const fine = high?.parts.createWorldHd(level, scene, renderer);
+  const world = fine ?? createWorld(level, scene);
   const { ink } = world;
   renderer.toneMappingExposure = world.exposure;
   /** Light adds up at night; by day it has to cover. */
@@ -294,7 +305,7 @@ export function createSignalScene(
     { ...ribbon(0.1), half: 0.17 },
   ];
   stage.add(...trail.map((item) => item.mesh));
-  const ship = createShip(world.ship),
+  const ship = (high?.parts.createShipHd ?? createShip)(world.ship),
     halo = light(ink.heard, 2.2, 0.9);
   ship.group.rotation.order = 'YZX';
   halo.renderOrder = -1;
@@ -315,7 +326,7 @@ export function createSignalScene(
   scene.add(haze);
   const backdrop = new Vector2();
   // What is far off is drawn small and blurred once: the eye stays at the tunnels, and it costs less.
-  const far = world.blur ? new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 }) : null;
+  const far = world.blur && !high ? new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 }) : null;
   if (far) {
     const sheet = new Mesh(
       new PlaneGeometry(2, 2),
@@ -381,6 +392,8 @@ export function createSignalScene(
     slow = 16,
     frames = 0;
   // Lights that glow over their edge.
+  const lens = fine && high!.parts.createLens(renderer, scene, camera, fine, high!);
+  // Without the lens of the high graphics: a glow (both stay unused and tiny with it).
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const shine = new UnrealBloomPass(new Vector2(256, 256), ...world.bloom);
@@ -619,6 +632,7 @@ export function createSignalScene(
       const speed = 1.4 + Math.random() * 2.4;
       return new Vector3(Math.random() * 2.2 - 0.4, Math.sin(turn) * speed, Math.cos(turn) * speed);
     });
+    lens?.burst(x, y, GATE, color);
     bursts.add(ring, sparks);
     live.push({ at: now, x, y, ring, sparks, ways });
   }
@@ -677,7 +691,8 @@ export function createSignalScene(
     // Slim tunnels, tall steps: a whole tone bend climbs by about the width of its tunnel. Where little
     // of the picture can be seen, lower steps let the camera stay closer.
     const shown = Math.max(120, tall - cover.top - cover.bottom);
-    const rise = Math.min(shown < 260 ? 2.4 : 4.2, Math.max(1.8, (range.high - range.low) * 0.42));
+    const room = Math.max(0, Math.min(1, (shown - 260) / 260));
+    const rise = Math.min(2.4 + 1.8 * room, Math.max(1.8, (range.high - range.low) * 0.42));
     const yOf = (midi: number) =>
       LOW + (Math.max(-0.1, Math.min(1.1, (midi - range.low) / (range.high - range.low))) * rise || 0);
     if (finding) heightOf = yOf;
@@ -810,7 +825,7 @@ export function createSignalScene(
     const flying = playing !== null || finding;
     const view = Math.tan((camera.fov * Math.PI) / 360);
     // Far enough off for the highest tunnel and its name, in the part that can be seen.
-    const need = ((rise + (shown < 260 ? 1.9 : 2.6)) / 2 / view) * (tall / shown);
+    const need = ((rise + 1.9 + 0.7 * room) / 2 / view) * (tall / shown);
     let goal: typeof eye;
     if (flying) {
       // The ship flies at the left, so that most of the picture shows what comes.
@@ -933,7 +948,9 @@ export function createSignalScene(
       mesh.geometry.setDrawRange(0, Math.max(0, points - 1) * 6);
     }
 
-    ship.group.visible = halo.visible = flying;
+    ship.group.visible = flying;
+    // The lens has a light of its own at the ship.
+    halo.visible = flying && !lens;
     dots.visible = pointer.visible = hole.mesh.visible = false;
     let strength = 0.3;
     if (flying) {
@@ -1032,16 +1049,29 @@ export function createSignalScene(
     // The floor beats along.
     const beat = playing === null || still ? 1 : (game.solo.grid.toUnits(playing) / game.solo.grid.beat) % 1;
     (floor.material as LineBasicMaterial).opacity = 0.5 + 0.5 * Math.exp(-Math.max(0, beat) * 5);
-    pace(now);
-    if (far) {
-      camera.layers.set(BLURRED);
-      renderer.setRenderTarget(far);
-      renderer.clear();
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      camera.layers.set(0);
+    if (lens) {
+      const { x, y } = ship.group.position;
+      lens.render({
+        time: now / 1000,
+        x: eye.x,
+        ship: [x, y],
+        power: still ? 0.3 : power,
+        flash: still ? 0 : Math.max(0, 1 - (now - lit) / 260) ** 2,
+        kick: still ? 0 : Math.max(0, 1 - (now - stumbled) / 650),
+        still,
+      });
+    } else {
+      pace(now);
+      if (far) {
+        camera.layers.set(BLURRED);
+        renderer.setRenderTarget(far);
+        renderer.clear();
+        renderer.render(scene, camera);
+        renderer.setRenderTarget(null);
+        camera.layers.set(0);
+      }
+      composer.render(passed);
     }
-    composer.render(passed);
     camera.layers.set(NAMES);
     renderer.autoClear = false;
     renderer.render(scene, camera);
@@ -1071,12 +1101,14 @@ export function createSignalScene(
     if (!w || !h) return;
     width = w;
     tall = h;
-    renderer.setPixelRatio(sharp);
-    renderer.setSize(width, tall, false);
-    composer.setPixelRatio(sharp);
-    composer.setSize(width, tall);
-    // In a small picture the same glow would only blur.
-    shine.strength = world.bloom[0] * Math.min(1, Math.max(0.3, width / 1000));
+    if (!lens) {
+      renderer.setPixelRatio(sharp);
+      renderer.setSize(width, tall, false);
+      composer.setPixelRatio(sharp);
+      composer.setSize(width, tall);
+      // In a small picture the same glow would only blur.
+      shine.strength = world.bloom[0] * Math.min(1, Math.max(0.3, width / 1000));
+    }
     camera.aspect = w / h;
     if (far && world.blur) {
       const part = Math.min(1, 200 / tall);
@@ -1086,6 +1118,7 @@ export function createSignalScene(
     unit = Math.min(5.5, 2.7 * Math.max(1, camera.aspect) ** 0.5);
     // The middle of what can be seen is the middle of the flight.
     camera.setViewOffset(w, h, 0, (cover.bottom - cover.top) / 2, w, h);
+    lens?.resize(w, h);
     fresh = true;
   }
   resize();
@@ -1103,6 +1136,7 @@ export function createSignalScene(
       for (const pass of composer.passes) pass.dispose();
       composer.dispose();
       far?.dispose();
+      lens?.dispose();
       room.dispose();
       renderer.dispose();
     },

@@ -10,13 +10,10 @@ import {
   DoubleSide,
   Group,
   HemisphereLight,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
   Mesh,
   NoToneMapping,
   PCFSoftShadowMap,
   PerspectiveCamera,
-  PlaneGeometry,
   PMREMGenerator,
   PointLight,
   Points,
@@ -38,9 +35,11 @@ import { AMP_HIGH, makeBendArrow, makeFlag, makeRing, makeStage } from '../rocke
 import type { RockerScene } from '../rockerScene';
 import type { RockerGame } from '../rockerState';
 import { WORLDS, type WorldName } from '../rockerWorlds';
-import { BEHIND, createPipeline, type Fineness } from './pipeline';
+import { createLadder, type LadderOptions } from './ladder';
+import { BEHIND, createPipeline } from './pipeline';
 import { makePlace, type Place } from './places';
 import { makeRockerHd, type Parts } from './rocker';
+import { createSparks, swarm, type Spark } from './sparks';
 import { NOISE } from './surfaces';
 import { ampMakerHd, makeMonsterHd } from './things';
 
@@ -49,31 +48,7 @@ const STEPS = 50;
 const SIZE = 1.28;
 /** Seconds into the dark between two worlds. */
 const FADE = 0.28;
-const MOST = 6000;
 const PUFFS = 48;
-/** From fine to coarse: where a computer is too slow, the next one follows. */
-const LADDER: Fineness[] = [
-  { scale: 1, steps: 30, samples: 4, crowd: 1 },
-  { scale: 0.85, steps: 22, samples: 4, crowd: 0.8 },
-  { scale: 0.7, steps: 16, samples: 2, crowd: 0.6 },
-  { scale: 0.52, steps: 12, samples: 0, crowd: 0.4 },
-];
-/** More pixels than this bring nothing but work. */
-const PIXELS = 2560 * 1440;
-/** Pictures a second below which it gets coarser. */
-const SLOW = 1 / 38;
-/** And below which even the coarsest picture is no fun. */
-const HOPELESS = 1 / 24;
-
-type Spark = {
-  vx: number;
-  vy: number;
-  vz: number;
-  fall: number;
-  life: number;
-  size: number;
-};
-
 type Beast = ReturnType<typeof makeMonsterHd> & { pillar: Object3D };
 export type HdScene = RockerScene & {
   dispose(): void;
@@ -87,18 +62,11 @@ export function createRockerSceneHd(
   {
     still,
     parts,
-    step: begin = 0,
-    onStep,
-    onSlow,
+    ...ladderOptions
   }: {
     still: boolean;
     parts: Parts;
-    /** Where on the ladder from fine to coarse it starts, and where it goes to. */
-    step?: number;
-    onStep?: (to: number) => void;
-    /** This computer is too slow even for the coarsest picture. */
-    onSlow?: () => void;
-  },
+  } & LadderOptions,
 ): HdScene {
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = NoToneMapping;
@@ -141,70 +109,14 @@ export function createRockerSceneHd(
   let now = 0,
     beat = 0;
   const passedRings = new Map<number, number>();
-  // Sparks fly on the graphics card; here is only written where and when one begins.
-  const quad = new PlaneGeometry(1, 1),
-    swarm = new InstancedBufferGeometry();
-  swarm.index = quad.index;
-  swarm.setAttribute('position', quad.getAttribute('position'));
-  const field = (name: string, size: number, count: number, into: InstancedBufferGeometry) => {
-    const made = new InstancedBufferAttribute(new Float32Array(count * size), size);
-    into.setAttribute(name, made);
-    return made;
-  };
-  const from4 = field('from', 4, MOST, swarm),
-    fly4 = field('fly', 4, MOST, swarm),
-    look4 = field('look', 4, MOST, swarm),
-    life2 = field('life', 2, MOST, swarm);
-  for (let i = 0; i < MOST; i++) from4.setW(i, -99);
-  const sparkLook = new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    uniforms: { now: { value: 0 } },
-    vertexShader: `attribute vec4 from,fly,look;attribute vec2 life;uniform float now;varying vec4 c;varying vec2 q;
-      void main(){float age=now-from.w,part=age/life.x;q=position.xy*2.;
-      if(part<0.||part>1.){gl_Position=vec4(9.,9.,9.,1.);return;}
-      float drag=life.y,k=drag>0.?(1.-exp(-drag*age))/drag:age;
-      vec3 p=from.xyz+fly.xyz*k-vec3(0.,fly.w*age*age*.5,0.);vec3 v=fly.xyz*exp(-drag*age)-vec3(0.,fly.w*age,0.);
-      vec4 a=viewMatrix*vec4(p,1.);vec3 s=(viewMatrix*vec4(v,0.)).xyz;float size=look.w*(1.-part*.6);
-      float pace=length(s.xy);vec2 dir=pace>.01?s.xy/pace:vec2(0.,1.);
-      a.xy+=(dir*position.y*(size+min(pace*.045,.9))+vec2(dir.y,-dir.x)*position.x*size);
-      c=vec4(look.rgb*mix(2.6,.8,sqrt(part)),(1.-part)*.95);gl_Position=projectionMatrix*a;}`,
-    fragmentShader: `varying vec4 c;varying vec2 q;void main(){float r=length(q*vec2(1.,1.));float a=smoothstep(1.,.0,r);gl_FragColor=vec4(c.rgb*(1.+pow(a,6.)*1.6),c.a*a*a);}`,
-  });
-  const cloud = new Mesh(swarm, sparkLook);
-  cloud.frustumCulled = false;
-  scene.add(cloud);
-  let newest = 0;
-  const shade = new Color();
-  const spark = (
-    at: Point,
-    z: number,
-    color: string,
-    more: Partial<Spark> & { drag?: number; late?: number } = {},
-  ) => {
-    const i = newest++ % MOST,
-      life = more.life ?? 0.5;
-    shade.set(color);
-    from4.setXYZW(i, at.x / STEPS, -at.y / STEPS, z, now + (more.late ?? 0));
-    fly4.setXYZW(
-      i,
-      more.vx ?? (Math.random() - 0.5) * 2.6,
-      more.vy ?? Math.random() * 2,
-      more.vz ?? (Math.random() - 0.5) * 2.6,
-      more.fall ?? 5,
-    );
-    look4.setXYZW(i, shade.r, shade.g, shade.b, (more.size ?? 0.16) * 0.34);
-    life2.setXY(i, life, more.drag ?? 0);
-    for (const one of [from4, fly4, look4, life2]) one.needsUpdate = true;
-  };
+  const sparks = createSparks(scene, () => now);
+  const spark = (at: Point, z: number, color: string, more?: Spark) =>
+    sparks.add(at.x / STEPS, -at.y / STEPS, z, color, more);
 
   // Puffs of smoke where he lands.
-  const puffs = new InstancedBufferGeometry();
-  puffs.index = quad.index;
-  puffs.setAttribute('position', quad.getAttribute('position'));
-  const puffFrom = field('from', 4, PUFFS, puffs),
-    puffFly = field('fly', 4, PUFFS, puffs);
+  const puffs = swarm(),
+    puffFrom = puffs.field('from', 4, PUFFS),
+    puffFly = puffs.field('fly', 4, PUFFS);
   for (let i = 0; i < PUFFS; i++) puffFrom.setW(i, -99);
   const puffLook = new ShaderMaterial({
     transparent: true,
@@ -218,7 +130,7 @@ export function createRockerSceneHd(
       void main(){float n=fbm3(vec3(q.xy*1.7,q.z+part*1.4));float a=smoothstep(1.,.1,length(q.xy)+n*.35)*smoothstep(.25+part*.35,.75,n+.18);
       gl_FragColor=vec4(tint*(.25+n*.75+max(0.,q.y)*.35),a*(1.-part)*.5);}`,
   });
-  const smoke = new Mesh(puffs, puffLook);
+  const smoke = new Mesh(puffs.geometry, puffLook);
   smoke.frustumCulled = false;
   smoke.renderOrder = 2;
   scene.add(smoke);
@@ -403,10 +315,8 @@ export function createRockerSceneHd(
 
   // Scraps of paper rain down in the end.
   const SCRAPS = 900,
-    scraps = new InstancedBufferGeometry();
-  scraps.index = quad.index;
-  scraps.setAttribute('position', quad.getAttribute('position'));
-  const scrap = field('from', 4, SCRAPS, scraps);
+    scraps = swarm(),
+    scrap = scraps.field('from', 4, SCRAPS);
   for (let i = 0; i < SCRAPS; i++)
     scrap.setXYZW(i, chance(i) * 15, chance(i + 0.3) * 9, chance(i * 1.9) * 7 - 4.5, chance(i * 3.1));
   const paper = new ShaderMaterial({
@@ -424,12 +334,14 @@ export function createRockerSceneHd(
       vec3 w=p+vec3(x-5.+from.x+sin(t*1.3+s)*.35,y+4.+high,from.z+cos(t+s)*.25);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
     fragmentShader: 'varying vec3 c;varying float a;void main(){gl_FragColor=vec4(c,a);}',
   });
-  const rain = new Mesh(scraps, paper);
+  const rain = new Mesh(scraps.geometry, paper);
   rain.frustumCulled = false;
   rain.visible = false;
   scene.add(rain);
 
   // ---- The worlds: every piece lies in the next one
+
+  const ladder = createLadder(ladderOptions, () => resize());
 
   const places = new Map<WorldName, { made: Place; room: WebGLRenderTarget }>();
   const wantedPlace = (): WorldName => {
@@ -479,40 +391,15 @@ export function createRockerSceneHd(
     spots.forEach((spot, i) => spot.color.set(made.spots[i][0]));
     spots[0].intensity = made.spots[0][1];
     puffLook.uniforms.tint.value.set(made.smoke);
-    made.gather(LADDER[step].crowd);
+    made.gather(ladder.rung.crowd);
     pipeline.enter(made.ground, made.floor, made.bloom, made.flare);
     return { name, made };
   }
-  let step = Math.min(begin, LADDER.length - 1),
-    place = enter(wantedPlace()),
+  let place = enter(wantedPlace()),
     dark = 0,
     warm = false;
   const cover = { top: 0, bottom: 0 };
   let near = 0;
-  let lastFrame = 0;
-  let pace = { seen: -20, time: 0, stuck: 0 };
-  /** Too few pictures for a while, and they become coarser. */
-  function watchPace(time: number) {
-    const gap = time - lastFrame;
-    lastFrame = time;
-    if (document.hidden) return;
-    // One long pause may be anything, one after the other is this picture.
-    pace.stuck = gap > 1 ? pace.stuck + 1 : 0;
-    if (gap > 1 ? pace.stuck < 4 : ++pace.seen < 1) return;
-    pace.time += gap;
-    if (pace.time < 1.6) return;
-    const mean = pace.stuck ? gap : pace.time / pace.seen;
-    pace = { seen: 0, time: 0, stuck: 0 };
-    if (mean <= SLOW) return;
-    if (step === LADDER.length - 1) {
-      if (mean > HOPELESS) onSlow?.();
-      return;
-    }
-    onStep?.(++step);
-    resize();
-    pace.seen = -25;
-  }
-
   let W = 0,
     H = 0,
     fine = 0,
@@ -525,10 +412,9 @@ export function createRockerSceneHd(
     if (!clientWidth || !clientHeight) return;
     W = clientWidth;
     H = clientHeight;
-    const rung = LADDER[step],
-      sharp = Math.min(window.devicePixelRatio || 1, Math.sqrt(PIXELS / (W * H))) * rung.scale;
-    const wide = Math.round(W * sharp);
-    fine = Math.round(H * sharp);
+    const { rung } = ladder;
+    const [wide, tall] = ladder.pixels(W, H);
+    fine = tall;
     renderer.setSize(wide, fine, false);
     pipeline.setSize(wide, fine, rung);
     place.made.gather(rung.crowd);
@@ -616,7 +502,7 @@ export function createRockerSceneHd(
         ease = Math.min(1, passed * 10);
       now = time;
       if (!W) return { busy: false };
-      watchPace(time);
+      ladder.watch(time);
       beat = Math.max(0, beat - passed * 2.6);
 
       // From one world to the next through the dark.
@@ -625,7 +511,7 @@ export function createRockerSceneHd(
         dark = still ? 1 : Math.min(1, dark + passed / FADE);
         if (dark === 1) {
           place = enter(wanted);
-          pace = { seen: -12, time: 0, stuck: 0 };
+          ladder.rest(12);
         }
       } else dark = Math.max(0, dark - passed / FADE);
       const { made } = place;
@@ -766,7 +652,8 @@ export function createRockerSceneHd(
           ease,
         );
       }
-      sparkLook.uniforms.now.value = puffLook.uniforms.now.value = time;
+      sparks.update();
+      puffLook.uniforms.now.value = time;
       const since = time - waved;
       wave.visible = since < 0.55;
       if (wave.visible) {
@@ -807,7 +694,7 @@ export function createRockerSceneHd(
           for (const other of WORLDS) if (other !== name) draw(enter(other).made);
           place = enter(name);
         }
-        pace = { seen: -20, time: 0, stuck: 0 };
+        ladder.rest(20);
       }
       draw(made);
       return { busy: true };

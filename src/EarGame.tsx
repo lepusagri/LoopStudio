@@ -39,6 +39,8 @@ import { noteName, type Note } from './music';
 import { trackNotes } from './NoteLane';
 import type { NativeEngine } from './nativeEngine';
 import { EarSignal } from './EarSignal';
+import { GraphicsChoice } from './GraphicsChoice';
+import { useHighGraphics, type HighGraphics } from './rockerGraphics';
 import type { ScoreDocument } from './ScoreStudio';
 import { scoreBars } from './ScoreSongSync';
 import { backingChords, estimatedKey } from './scoreKey';
@@ -267,6 +269,7 @@ export function EarGame({
   const [made, setGame] = useState<EarGameState | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const [settings, setSettings] = useState(false);
+  const graphics = useHighGraphics();
   const { source, section, solo, retuned, hint } = useEarSolo(doc, track, chosen, prefs.tuning);
   // Another solo: the game before it is over.
   const game = made?.solo === solo ? made : null;
@@ -486,6 +489,7 @@ export function EarGame({
                   guitar={prefs.answer === 'guitar'}
                   deep={prefs.deep}
                   world={prefs.world === 'auto' ? WORLD_NAMES[game.index % WORLD_NAMES.length] : prefs.world}
+                  graphics={graphics}
                   onDeep={(deep) => change({ deep })}
                 />
                 {(prefs.neck || neckNeeded) && <Neck game={game} small />}
@@ -506,6 +510,7 @@ export function EarGame({
           retuned={retuned}
           song={song}
           midi={midi}
+          graphics={graphics}
           change={change}
           onClose={() => setSettings(false)}
         />
@@ -1229,6 +1234,7 @@ function Settings({
   retuned,
   song,
   midi,
+  graphics,
   change,
   onClose,
 }: {
@@ -1240,6 +1246,7 @@ function Settings({
   retuned: boolean;
   song: SongKind;
   midi: ListenSwitch;
+  graphics: HighGraphics;
   change: (part: Partial<EarPrefs>) => void;
   onClose: () => void;
 }) {
@@ -1362,6 +1369,7 @@ function Settings({
         <p className="ear-note-line">
           {t('In the signal view in 3D. In turn: every piece is another level.')}
         </p>
+        <GraphicsChoice {...graphics} />
         {row(
           t('Sound of the guitar'),
           <Choice

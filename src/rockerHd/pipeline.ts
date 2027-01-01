@@ -263,6 +263,11 @@ export function createPipeline(
     H = 4,
     frame = 0;
   const point = new Vector3();
+  let soften = 0.0125;
+  function focus() {
+    (bokeh.set.size.value as Vector2).set((soften * H) / W, soften);
+    (fill.set.size.value as Vector2).set((soften * 0.21 * H) / W, soften * 0.21);
+  }
   function wet() {
     if (!ground) return;
     const { uniforms } = ground.material as ShaderMaterial;
@@ -290,8 +295,7 @@ export function createPipeline(
       for (const one of haze) one.setSize(Math.round(w * half), Math.round(h * half));
       for (const one of streak) one.setSize(Math.round(w / 6), Math.round(h / 3));
       bloom.setSize(w, h);
-      (bokeh.set.size.value as Vector2).set((0.0125 * h) / w, 0.0125);
-      (fill.set.size.value as Vector2).set((0.0026 * h) / w, 0.0026);
+      focus();
       (march.set.size.value as Vector2).set(1 / haze[0].width, 1 / haze[0].height);
       (edge.set.px.value as Vector2).set(1 / w, 1 / h);
       if (march.material.defines.STEPS !== steps) {
@@ -300,12 +304,25 @@ export function createPipeline(
       }
       wet();
     },
-    /** Another world: its wet ground at the height `floor`, if it has one, and its glow. */
-    enter(to: Mesh | null, floor: number, glow: [number, number, number], flare: [number, number, number]) {
+    /**
+     * Another world: its wet ground at the height `floor`, if it has one, and its glow. `blur`: how far
+     * out of focus the distance is, as a part of the height. `all`: the ground mirrors what is in front, too.
+     */
+    enter(
+      to: Mesh | null,
+      floor: number,
+      glow: [number, number, number],
+      flare: [number, number, number],
+      { blur = 0.0125, all = false } = {},
+    ) {
       ground = to;
       march.set.floorAt.value = floor;
       under.makeScale(1, -1, 1).setPosition(0, 2 * floor, 0);
       [bloom.strength, bloom.radius, bloom.threshold] = glow;
+      soften = blur;
+      focus();
+      glass.layers.set(BEHIND);
+      if (all) glass.layers.enable(0);
       (grade.set.flare.value as Vector3).set(...flare);
       wet();
     },
@@ -340,6 +357,7 @@ export function createPipeline(
       scene.background = soft[1].texture;
       renderer.setRenderTarget(main);
       renderer.render(scene, camera);
+      scene.background = null;
 
       const { set } = march;
       (set.back.value as Matrix4).copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);

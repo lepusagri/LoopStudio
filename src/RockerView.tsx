@@ -13,14 +13,14 @@ import { t } from './i18n';
 import { loadInstrumentSettings } from './InstrumentView';
 import { useKeepAwake } from './keepAwake';
 import { noteName } from './music';
-import { highPossible, strongGraphics } from './rockerGraphics';
+import { GraphicsChoice } from './GraphicsChoice';
+import { painted, useHighGraphics, type HighGraphics } from './rockerGraphics';
 import {
   loadReached,
   loadRockerPrefs,
   saveReached,
   saveRockerPrefs,
   TEMPOS,
-  type Graphics,
   type RockerPrefs,
 } from './rockerPrefs';
 import { createRockerScene, type RockerScene } from './rockerScene';
@@ -53,9 +53,6 @@ const optionsOf = (ear: EarPrefs, own: RockerPrefs): RockerOptions => ({
   land: own.land,
 });
 
-/** The high graphics did not work out here; until one chooses them again or the app starts anew. */
-let highFailed = false;
-
 /** Over the whole window: a rocker jumps from note to note of a solo. */
 export function RockerView({
   doc,
@@ -83,9 +80,8 @@ export function RockerView({
   const [settings, setSettings] = useState(false);
   const { source, section, solo, retuned, hint } = useEarSolo(doc, track, chosen, ear.tuning);
   const game = made?.solo === solo ? made : null;
-  const [failed, setFailed] = useState(highFailed);
-  const high = highPossible && !failed && (own.graphics ?? (strongGraphics() ? 'high' : 'simple')) === 'high';
-  const noHigh = useCallback(() => setFailed((highFailed = true)), []);
+  const graphics = useHighGraphics(),
+    { high } = graphics;
   const scene = useRef<RockerScene | null>(null);
   const current = useRef({ ear, own, game, settings, onClose });
   useEffect(() => {
@@ -116,17 +112,15 @@ export function RockerView({
   }, [solo, docId, sectionId, band]);
 
   const change = useCallback((part: Partial<EarPrefs & RockerPrefs>) => {
-    const { mode, back, tempo, land, graphics, ...shared } = part;
+    const { mode, back, tempo, land, ...shared } = part;
     const before = current.current;
     const own = {
       mode: mode ?? before.own.mode,
       back: back ?? before.own.back,
       tempo: tempo ?? before.own.tempo,
       land: land ?? before.own.land,
-      graphics: graphics ?? before.own.graphics,
     };
     const ear = { ...before.ear, ...shared };
-    if (graphics) setFailed((highFailed = false));
     saveRockerPrefs(own);
     saveEarPrefs(ear);
     setOwn(own);
@@ -297,7 +291,7 @@ export function RockerView({
               game={game}
               sceneRef={scene}
               high={high}
-              onFail={noHigh}
+              onFail={graphics.fail}
             />
           )}
           {!!game?.count && <strong className="rocker-count">{game.count}</strong>}
@@ -366,8 +360,7 @@ export function RockerView({
         <Settings
           ear={ear}
           own={own}
-          graphics={high ? 'high' : 'simple'}
-          failed={failed}
+          graphics={graphics}
           guitar={guitar}
           byHand={!!solo?.cuts}
           retuned={retuned}
@@ -393,10 +386,6 @@ function goOn(game: RockerGame) {
 /** How finely this device could draw the last time; kept while the app runs. */
 let fineness: Quality = 3;
 let highStep = 0;
-
-/** Lets the browser show what was changed before something takes long. */
-const painted = () =>
-  new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
 function Picture({
   game,
@@ -657,7 +646,6 @@ function Settings({
   ear,
   own,
   graphics,
-  failed,
   guitar,
   byHand,
   retuned,
@@ -668,8 +656,7 @@ function Settings({
 }: {
   ear: EarPrefs;
   own: RockerPrefs;
-  graphics: Graphics;
-  failed: boolean;
+  graphics: HighGraphics;
   guitar: boolean;
   byHand: boolean;
   retuned: boolean;
@@ -745,27 +732,7 @@ function Settings({
           />,
         )}
         <p>{t('In turn, every piece of the solo lies in another world.')}</p>
-        {highPossible && (
-          <>
-            {row(
-              t('Graphics'),
-              <Choice
-                label={t('Graphics')}
-                value={graphics}
-                options={[
-                  ['high', t('High')],
-                  ['simple', t('Simple')],
-                ]}
-                onChange={(graphics) => change({ graphics })}
-              />,
-            )}
-            <p>
-              {failed
-                ? t('The high graphics were too slow for this computer or did not start.')
-                : t('High is made for computers with a graphics card.')}
-            </p>
-          </>
-        )}
+        <GraphicsChoice {...graphics} />
         <h4>{t('The same as in Solo by ear')}</h4>
         {retuned &&
           row(

@@ -24,6 +24,7 @@ import type { WorldName } from './earWorlds';
 import { t } from './i18n';
 import { stringColors } from './laneData';
 import { noteName } from './music';
+import { painted, type HighGraphics } from './rockerGraphics';
 import { deadName, struckNames, voicesOf, windowOf } from './soloEar';
 
 const WANTED = '#f5a524',
@@ -39,11 +40,15 @@ const HEARD_TO = 0.55;
 /** How long a fresh stroke sends out a ring (s). */
 const WAVE = 0.6;
 
+/** How finely this computer can draw the high graphics (rockerHd/ladder.ts). */
+let highStep = 0;
+
 export function EarSignal({
   game,
   guitar,
   deep: deepWanted,
   world,
+  graphics,
   onDeep,
 }: {
   game: EarGameState;
@@ -52,9 +57,12 @@ export function EarSignal({
   deep: boolean;
   /** The level it flies through. */
   world: WorldName;
+  graphics: Pick<HighGraphics, 'high' | 'fail'>;
   onDeep: (deep: boolean) => void;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(false),
+    [ready, setReady] = useState(false);
+  const { high, fail } = graphics;
   const box = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
   /** The pass looked at; null follows the newest. */
@@ -96,19 +104,37 @@ export function EarSignal({
     if (!deep) return;
     let live = true,
       end = () => {};
+    const slow = (reason: unknown) => {
+      if (!live) return;
+      console.warn('The flight keeps its simple graphics:', reason);
+      fail();
+    };
     void (async () => {
-      const [{ createSignalScene }] = await Promise.all([
+      const [{ createSignalScene }, , parts] = await Promise.all([
         import('./earSignalScene'),
         document.fonts?.load("700 64px 'Space Grotesk'").catch(() => []),
+        high ? import('./earHd') : null,
       ]);
+      if (parts) await painted();
       const sheet = canvas.current;
       if (!live || !sheet) return;
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const scene = createSignalScene(sheet, game, still, world);
+      const scene = createSignalScene(
+        sheet,
+        game,
+        still,
+        world,
+        parts
+          ? { parts, step: highStep, onStep: (to) => (highStep = to), onSlow: () => slow('too slow') }
+          : undefined,
+      );
+      const lost = () => slow('context lost');
+      if (parts) sheet.addEventListener('webglcontextlost', lost);
       let frame = 0;
       const draw = (now: number) => {
         frame = requestAnimationFrame(draw);
         scene.render(pictureOf(game, shown.current), now);
+        setReady(true);
       };
       const free = box.current?.parentElement;
       const sized = new ResizeObserver(() => {
@@ -131,10 +157,13 @@ export function EarSignal({
       end = () => {
         cancelAnimationFrame(frame);
         sized.disconnect();
+        sheet.removeEventListener('webglcontextlost', lost);
+        setReady(false);
         drag.current.move = () => {};
         scene.dispose();
       };
     })().catch((reason) => {
+      if (high) return slow(reason);
       console.error('Signal in 3D:', reason);
       if (live) setFailed(true);
     });
@@ -142,7 +171,7 @@ export function EarSignal({
       live = false;
       end();
     };
-  }, [game, deep, world]);
+  }, [game, deep, world, high, fail]);
   return (
     <div className="ear-signal">
       <div
@@ -159,11 +188,12 @@ export function EarSignal({
       >
         {/* A canvas keeps its first kind of picture, so each view has its own. */}
         <canvas
-          key={deep ? '3d' : '2d'}
+          key={deep ? (high ? 'high' : '3d') : '2d'}
           ref={canvas}
           role="img"
           aria-label={t('Your signal over the wanted notes')}
         />
+        {deep && high && !ready && <p className="rocker-wait">{t('Preparing the graphics …')}</p>}
       </div>
       <div className="ear-signal-foot">
         <span className="ear-deep" role="group" aria-label={t('Signal')}>

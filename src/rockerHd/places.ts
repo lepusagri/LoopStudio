@@ -80,11 +80,20 @@ function sphere(
   return scene;
 }
 
-/** Stone that is worked out in the shader: its color, height and glow at a place `p` of the world. */
-function stony(
+/**
+ * Stone that is worked out in the shader: its color, height and glow at a place `p` of the world, or of
+ * the thing itself (`own`).
+ */
+export function stony(
   options: ConstructorParameters<typeof MeshStandardMaterial>[0],
   name: string,
-  { color, high, deep, glow = 'vec3(0.)' }: { color: string; high: string; deep: number; glow?: string },
+  {
+    color,
+    high,
+    deep,
+    glow = 'vec3(0.)',
+    own = false,
+  }: { color: string; high: string; deep: number; glow?: string; own?: boolean },
 ) {
   const material = new MeshStandardMaterial(options);
   const beat = { value: 0 };
@@ -94,7 +103,7 @@ function stony(
       .replace('#include <common>', '#include <common>\nvarying vec3 stoneAt;')
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nstoneAt=(modelMatrix*vec4(position,1.)).xyz;',
+        `#include <begin_vertex>\nstoneAt=${own ? 'position' : '(modelMatrix*vec4(position,1.)).xyz'};`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
