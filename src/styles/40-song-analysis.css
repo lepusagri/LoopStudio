@@ -1,0 +1,242 @@
+/* Editor › Analysis: keys, chords as degrees and the scales of the solo. */
+.song-analysis {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.song-analysis h3 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+.theory-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.theory-sections,
+.theory-passages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.theory-sections button,
+.theory-passages button {
+  flex: 1 1 130px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text-2);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.theory-passages button {
+  flex: 1 1 170px;
+  min-height: 48px;
+}
+.theory-sections button[aria-pressed='true'],
+.theory-passages button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.theory-sections span,
+.theory-passages span {
+  display: block;
+  font-size: 13px;
+}
+.theory-sections b {
+  color: var(--text);
+  font: 600 18px/1.25 var(--font-head);
+}
+.theory-passages b {
+  color: var(--text);
+  font-weight: 600;
+}
+.theory-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+  color: var(--text-2);
+}
+.theory-key label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.theory-chords {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+.theory-chords button {
+  position: relative;
+  display: flex;
+  justify-content: space-evenly;
+  gap: 4px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 16px 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.theory-chords small {
+  position: absolute;
+  top: 3px;
+  left: 7px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.theory-chords span {
+  min-width: 0;
+  text-align: center;
+}
+.theory-chords b {
+  display: block;
+  color: var(--accent);
+  font: 600 19px/1.15 var(--font-head);
+}
+.theory-chords span + span b,
+.theory-chords span:has(+ span) b {
+  font-size: 15px;
+}
+.theory-chords i {
+  color: var(--text-2);
+  font-style: normal;
+}
+.theory-chords .foreign {
+  border: 1px dashed var(--accent-2);
+}
+.theory-chords .now {
+  background: var(--hover);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.theory-more {
+  margin-top: 8px;
+}
+.theory-facts {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+}
+.theory-facts b {
+  color: var(--text);
+}
+.theory-scale {
+  margin: 18px 0 4px;
+  font: 600 24px/1.15 var(--font-head);
+}
+.theory-why {
+  max-width: 72ch;
+  margin: 0 0 12px;
+  color: var(--text-2);
+}
+.theory-neck .fret-dot.played.other circle {
+  fill: #eef1f6;
+  stroke: #eef1f6;
+}
+.theory-neck .fret-neck .fret-dot.played.other text {
+  fill: #0b0e13;
+}
+.theory-key-colours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.theory-key-colours span::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border: 2px solid #aab3c2;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+.theory-key-colours .root::before {
+  border-color: #f5a524;
+  background: #f5a524;
+}
+.theory-key-colours .telling::before {
+  border-color: #4cc9f0;
+  background: #4cc9f0;
+}
+.theory-key-colours .played::before {
+  border-color: #eef1f6;
+  background: #eef1f6;
+}
+.theory-steps {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  margin: 18px 0 10px;
+  text-align: center;
+}
+.theory-steps span {
+  display: flex;
+  align-items: flex-end;
+  height: 60px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.theory-steps i {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  background: #eef1f6;
+}
+.theory-steps .root i {
+  background: #f5a524;
+}
+.theory-steps .telling i {
+  background: #4cc9f0;
+}
+.theory-steps b,
+.theory-steps small {
+  display: block;
+  font-size: 13px;
+}
+.theory-steps small {
+  color: var(--muted);
+}
+.theory-steps .silent {
+  opacity: 0.45;
+}
+@container (max-width: 620px) {
+  .theory-chords {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .theory-sections button {
+    flex-basis: 96px;
+    padding: 8px;
+  }
+  .theory-passages button {
+    flex-basis: 100%;
+  }
+  .theory-steps {
+    gap: 2px;
+  }
+}
+.theory-key select {
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+}
+.phone .theory-key select {
+  min-height: 44px;
+}

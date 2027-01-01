@@ -21,7 +21,8 @@ import {
   type SoloSection,
   type SoloSetup,
 } from './soloSections';
-import { backingChords, estimatedKey, keyName } from './SoloFretboard';
+import { backingChords, estimatedKey } from './SoloFretboard';
+import { keyName } from './songTheory';
 import { t } from './i18n';
 
 type Props = {

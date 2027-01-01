@@ -2,13 +2,18 @@
  * The pages of the editor, chosen in the sidebar (on the phone in a row of tabs). Only the loops
  * page shows the whole player; the others get a narrow play bar.
  */
-export type EditorSection = 'loops' | 'lyrics' | 'score' | 'midi' | 'sound';
+export type EditorSection = 'loops' | 'lyrics' | 'score' | 'theory' | 'midi' | 'sound';
 
 const KEY = 'loopstudio.editorSection';
 
 export function isEditorSection(value: unknown): value is EditorSection {
   return (
-    value === 'loops' || value === 'lyrics' || value === 'score' || value === 'midi' || value === 'sound'
+    value === 'loops' ||
+    value === 'lyrics' ||
+    value === 'score' ||
+    value === 'theory' ||
+    value === 'midi' ||
+    value === 'sound'
   );
 }
 

@@ -16,6 +16,8 @@ import { scoreTrackForStem, stemForScoreTrack } from './analysisTrack';
 import { alignmentForPractice, mappedTime, supersededAlignment, validAlignment } from './scoreTransport';
 import { mediaTimeAt, scoreTimeAt, type ScoreSync } from './scoreSync';
 import { SoloSectionsPanel } from './SoloSectionsPanel';
+import { SongAnalysis } from './SongAnalysis';
+import type { SectionKey } from './songTheory';
 import { sectionName, sectionTimes, type SoloSetup } from './soloSections';
 import { loopForScore, analysisForRange } from './loopResize';
 import { LoopTabTool } from './LoopTabTool';
@@ -38,6 +40,7 @@ import { flushSync } from 'react-dom';
 import { ensureGp7, reconcileScoreState } from './gp7Document';
 import { flushOpenEditor, hasOpenEditor } from './editorSession';
 import {
+  ChartNoAxesColumn,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -1691,6 +1694,12 @@ function App() {
     flushSync(() => setScoreDocument({ ...scoreDocument, solo }));
     await storageFlushRef.current();
   }
+  /** Keys set by hand belong to the score, like the solo sections. */
+  async function changeKeys(keys: SectionKey[] | undefined) {
+    if (!scoreDocument) return;
+    flushSync(() => setScoreDocument({ ...scoreDocument, keys }));
+    await storageFlushRef.current();
+  }
   async function changeRecordingSync(sync: ScoreSync | undefined) {
     if (!scoreDocument) return;
     flushSync(() => setScoreDocument({ ...scoreDocument, recordingSync: sync }));
@@ -2488,6 +2497,7 @@ function App() {
           badge: lyricsSummary.lines ? `${lyricsSummary.synced}/${lyricsSummary.lines}` : undefined,
         },
         { id: 'score' as const, label: t('Score'), badge: scoreDocument ? '✓' : undefined },
+        { id: 'theory' as const, label: t('Analysis') },
         {
           id: 'midi' as const,
           label: t('MIDI'),
@@ -2528,6 +2538,8 @@ function App() {
       <ScrollText size={20} aria-hidden="true" />
     ) : id === 'score' ? (
       <Music size={20} aria-hidden="true" />
+    ) : id === 'theory' ? (
+      <ChartNoAxesColumn size={20} aria-hidden="true" />
     ) : (
       <SlidersHorizontal size={20} aria-hidden="true" />
     );
@@ -3817,6 +3829,31 @@ function App() {
                 onChange={(next) => void changeSolo(next)}
                 onLoop={(start, end, name) => void saveLoop({ start, end, name })}
               />
+            </Fold>
+          )}
+          {media && showSection('theory') && (
+            <Fold id="theory" fixed className="theory-fold" title={t('Song analysis')}>
+              {scoreDocument ? (
+                <SongAnalysis
+                  doc={scoreDocument}
+                  clock={clock}
+                  toScore={scoreTimeOf}
+                  onSeek={(scoreTime) => seek(mediaTimeOf(scoreTime))}
+                  disabled={restoring || !!projectBusy || webClient}
+                  onKeys={(keys) => void changeKeys(keys)}
+                />
+              ) : (
+                <div className="theory-empty">
+                  <p className="analysis-hint">
+                    {t(
+                      'The analysis works from notes: load a Guitar Pro or MIDI file, or pick the instruments out of the recording.',
+                    )}
+                  </p>
+                  <button className="button light" onClick={() => chooseEditorSection('score')}>
+                    {t('To the score')}
+                  </button>
+                </div>
+              )}
             </Fold>
           )}
           {showSection('score') && (

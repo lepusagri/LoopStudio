@@ -59,6 +59,8 @@ export type ScoreDocument = {
   stemMap?: Record<number, number | null>;
   /** Solo sections of a solo track, taken over by a guitarist on his device; see soloSections.ts. */
   solo?: import('./soloSections').SoloSetup;
+  /** Keys set by hand for some bars; estimated elsewhere. See songTheory.ts. */
+  keys?: import('./songTheory').SectionKey[];
 };
 export function ScoreStudio({
   document: doc,

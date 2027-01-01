@@ -32,6 +32,7 @@ it('shows the whole player only for the loops', () => {
   expect(playerOnPage('loops')).toBe('full');
   expect(playerOnPage('lyrics')).toBe('bar');
   expect(playerOnPage('score')).toBe('bar');
+  expect(playerOnPage('theory')).toBe('bar');
   expect(playerOnPage('midi')).toBe('bar');
   expect(playerOnPage('sound')).toBe('bar');
 });

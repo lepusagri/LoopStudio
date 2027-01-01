@@ -5,7 +5,8 @@ import { assignFingerings } from './fingering';
 import { isActive, noteName, type FretPosition, type Note } from './music';
 import type { ScoreDocument } from './ScoreStudio';
 import { scoreBars } from './ScoreSongSync';
-import { barIndexAt, soloAt, takenSections, useSoloPrefs } from './soloSections';
+import { barIndexAt, soloAt, takenSections, useSoloPrefs, type BarRun } from './soloSections';
+import { keysOfBars, manualKey } from './songTheory';
 import {
   cagedShape,
   cagedShapes,
@@ -57,7 +58,7 @@ function loadPrefs(): FretboardPrefs {
 }
 const listeners = new Set<(prefs: FretboardPrefs) => void>();
 /** Shared by the practice view and the full-screen notes, which are open at the same time. */
-function useFretboardPrefs(): [FretboardPrefs, (change: Partial<FretboardPrefs>) => void] {
+export function useFretboardPrefs(): [FretboardPrefs, (change: Partial<FretboardPrefs>) => void] {
   const [prefs, setPrefs] = useState(loadPrefs);
   useEffect(() => {
     listeners.add(setPrefs);
@@ -88,20 +89,18 @@ export function backingChords(doc: ScoreDocument, track: number): ChordEvent[] {
   return chordsOfScore(doc, { without: solo ? track : undefined, bassRoots: true });
 }
 
-/** The key as estimated from the score. */
-export function estimatedKey(doc: ScoreDocument, chords: ChordEvent[]): SongKey | null {
+/** The notes of a score without its drums. */
+export function pitchedNotes(doc: ScoreDocument): Note[] {
   const drums = new Set(doc.tracks.filter((item) => item.percussion).map((item) => item.id));
-  return estimateKey(
-    doc.notes.filter((note) => !drums.has(note.track)),
-    chords,
-    doc.duration,
-  );
+  return doc.notes.filter((note) => !drums.has(note.track));
 }
 
-export const keyName = (key: SongKey) =>
-  key.minor
-    ? t('{root} minor', { root: chordName({ root: key.root, suffix: '' }) })
-    : t('{root} major', { root: chordName({ root: key.root, suffix: '' }) });
+/** The key as estimated from the score, or from some of its bars. */
+export function estimatedKey(doc: ScoreDocument, chords: ChordEvent[], run?: BarRun): SongKey | null {
+  const notes = pitchedNotes(doc);
+  if (!run) return estimateKey(notes, chords, doc.duration);
+  return keysOfBars(notes, chords, scoreBars(doc), run, doc.duration)[0] ?? null;
+}
 
 const isDrums = (doc: ScoreDocument, track: number) =>
   !!doc.tracks.find((item) => item.id === track)?.percussion;
@@ -191,6 +190,7 @@ function usePlacedNotes(doc: ScoreDocument, track: number): { notes: Placed[]; s
 
 const MARKS = [3, 5, 7, 9, 15, 17, 19, 21];
 const spotOf = (note: Placed): Spot => ({ string: note.position.string, fret: note.position.fret });
+const barInRun = (bar: number, run: BarRun) => bar >= run.from && bar <= run.to;
 const placeKey = (spot: Spot) => `${spot.string}-${spot.fret}`;
 /** Bars that share one part of the neck where no solo section says how long the passage is. */
 const BLOCK = 4;
@@ -206,11 +206,6 @@ function Board({ doc, track, time, semitones = 0 }: Props) {
     () => (position ? position.tuning.map((open) => open + position.capo) : []),
     [position],
   );
-  const root = useMemo(() => {
-    const key = doc.solo?.key ?? estimatedKey(doc, chords);
-    return key && { key, pentatonic: pentatonicRoot(key, notes) };
-  }, [doc, chords, notes]);
-
   const index = Math.max(0, barIndexAt(bars, time));
   const span = (bar: number) => ({
     start: bars[bar]?.time ?? 0,
@@ -227,6 +222,18 @@ function Board({ doc, track, time, semitones = 0 }: Props) {
     doc.solo?.track === track
       ? doc.solo.sections.find((item) => index + 1 >= item.from && index + 1 <= item.to)
       : undefined;
+  // A solo may stand in a key of its own. Set by hand for its bars, for all solos, or estimated.
+  const root = useMemo(() => {
+    const key =
+      (section ? manualKey(doc.keys, section) : doc.keys?.find((item) => barInRun(index + 1, item))) ??
+      doc.solo?.key ??
+      estimatedKey(doc, chords, section);
+    if (!key) return null;
+    const own = section
+      ? notes.filter((note) => barInRun(barIndexAt(bars, note.time + 1e-3) + 1, section))
+      : notes;
+    return { key, pentatonic: pentatonicRoot(key, own.length ? own : notes) };
+  }, [doc, chords, notes, bars, section, index]);
   const block = Math.floor(index / BLOCK);
   const blockFrom = section ? section.from - 1 : block * BLOCK,
     blockTo = section ? section.to - 1 : blockFrom + BLOCK - 1;
@@ -505,11 +512,13 @@ type NeckProps = {
   zone: { from: number; to: number } | null;
   /** The shapes or boxes along the whole neck, below it. */
   strip: { from: number; to: number; name: string; hit: boolean }[];
+  /** What the picture shows, for screen readers. */
+  title?: string;
   children: (draw: (spot: Spot, label: string, className: string) => ReactNode) => ReactNode;
 };
 
 /** The neck, drawn at its size on the screen so that the labels stay readable. */
-function Neck({ strings, from, to, leftHanded, zone, strip, children }: NeckProps) {
+export function Neck({ strings, from, to, leftHanded, zone, strip, title, children }: NeckProps) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 700, low: false });
   useEffect(() => {
@@ -567,7 +576,7 @@ function Neck({ strings, from, to, leftHanded, zone, strip, children }: NeckProp
         viewBox={`0 0 ${width} ${height}`}
         style={{ height }}
         role="img"
-        aria-label={t('Fretboard with the notes of the bar, frets {from} to {to}', { from, to })}
+        aria-label={title ?? t('Fretboard with the notes of the bar, frets {from} to {to}', { from, to })}
       >
         <rect
           className="wood"
