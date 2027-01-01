@@ -62,8 +62,6 @@ const PUFFS = 48;
 type Beast = ReturnType<typeof makeMonsterHd> & { pillar: Object3D };
 export type HdScene = RockerScene & {
   dispose(): void;
-  /** Pixels of the picture that lie under the controls at its top and bottom; then `resize`. */
-  cover: { top: number; bottom: number };
 };
 
 export function createRockerSceneHd(

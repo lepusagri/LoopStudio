@@ -126,20 +126,20 @@
   margin: 0;
   color: #c3cad5;
 }
-/* High graphics: in a large window the picture fills all of it, and the controls lie over it. */
+/* On a computer: in a large window the picture fills all of it, and the controls lie over it. */
 @media (min-width: 900px) and (min-height: 640px) {
-  .ear-view.rocker-high {
+  .ear-view.rocker-wide {
     background: #07040f;
   }
-  .rocker-high .rocker-main {
+  .rocker-wide .rocker-main {
     max-width: 1500px;
   }
-  .rocker-high .rocker-stage {
+  .rocker-wide .rocker-stage {
     position: absolute;
     inset: 0;
     background: none;
   }
-  .rocker-high .rocker-picture::after {
+  .rocker-wide .rocker-picture::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -148,25 +148,25 @@
       linear-gradient(#05030b00 calc(100% - 400px), #05030bd0 calc(100% - 150px));
     pointer-events: none;
   }
-  .rocker-high .ear-head,
-  .rocker-high .rocker-bar,
-  .rocker-high .ear-say,
-  .rocker-high .ear-error,
-  .rocker-high .rocker-neck,
-  .rocker-high .ear-play {
+  .rocker-wide .ear-head,
+  .rocker-wide .rocker-bar,
+  .rocker-wide .ear-say,
+  .rocker-wide .ear-error,
+  .rocker-wide .rocker-neck,
+  .rocker-wide .ear-play {
     position: relative;
     z-index: 1;
   }
-  .rocker-high .ear-title {
+  .rocker-wide .ear-title {
     text-shadow: 0 1px 6px #000;
   }
-  .rocker-high .ear-head .ear-icon,
-  .rocker-high .rocker-bar .ear-icon,
-  .rocker-high .rocker-main .ear-choice,
-  .rocker-high .rocker-tempo {
+  .rocker-wide .ear-head .ear-icon,
+  .rocker-wide .rocker-bar .ear-icon,
+  .rocker-wide .rocker-main .ear-choice,
+  .rocker-wide .rocker-tempo {
     background-color: #0b0814b8;
   }
-  .rocker-high .ear-say {
+  .rocker-wide .ear-say {
     margin-top: auto;
     background: none;
     font-size: 20px;
@@ -175,18 +175,45 @@
       0 0 2px #000;
     pointer-events: none;
   }
-  .rocker-high .rocker-neck {
+  .rocker-wide .rocker-neck {
     max-width: 1000px;
     background: none;
   }
-  .rocker-high .rocker-neck svg > rect:first-child {
+  .rocker-wide .rocker-neck svg > rect:first-child {
     fill-opacity: 0.78;
   }
-  .rocker-high .rocker-neck svg text {
+  .rocker-wide .rocker-neck svg text {
     fill: #dcd8e8;
   }
-  .rocker-high .ear-play {
+  .rocker-wide .ear-play {
     border: 0;
     background: none;
   }
+}
+/* The graphics have become simpler by themselves. */
+.graphics-note {
+  position: fixed;
+  top: 128px;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 8px 8px 16px;
+  border: 1px solid #3a4250;
+  border-radius: 12px;
+  background: #151a22f2;
+  color: #e6eaf1;
+  transform: translateX(-50%);
+}
+.ear-view .graphics-note button:not(.ear-icon) {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #3a4250;
+  border-radius: 9px;
+  background: #232a35;
+  color: inherit;
+  white-space: nowrap;
 }

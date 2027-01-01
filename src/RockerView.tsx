@@ -21,8 +21,8 @@ import { t } from './i18n';
 import { loadInstrumentSettings } from './InstrumentView';
 import { useKeepAwake } from './keepAwake';
 import { noteName } from './music';
-import { GraphicsChoice } from './GraphicsChoice';
-import { painted, useHighGraphics, type HighGraphics } from './rockerGraphics';
+import { GraphicsChoice, GraphicsNote } from './GraphicsChoice';
+import { highPossible, painted, useHighGraphics, type HighGraphics } from './rockerGraphics';
 import {
   loadReached,
   loadRockerPrefs,
@@ -32,7 +32,6 @@ import {
   type RockerPrefs,
 } from './rockerPrefs';
 import { createRockerScene, type RockerScene } from './rockerScene';
-import type { HdScene } from './rockerHd/scene';
 import type { Quality } from './rockerScene3d';
 import { RockerGame, type Move, type RockerOptions } from './rockerState';
 import { loadFretboardPrefs } from './SoloFretboard';
@@ -93,7 +92,7 @@ export function RockerView({
   const away = songShift(retuned, ear.tuning, pitch);
   const shift = useShift(voice === 'song' ? away : 0);
   const game = made?.solo === solo ? made : null;
-  const graphics = useHighGraphics(),
+  const graphics = useHighGraphics('jump'),
     { high } = graphics;
   const scene = useRef<RockerScene | null>(null);
   const current = useRef({ ear, own, game, settings, onClose });
@@ -225,7 +224,7 @@ export function RockerView({
   const neckNeeded = needsNeck(ear, calm);
   return (
     <div
-      className={`ear-view rocker${high ? ' rocker-high' : ''}${game?.running ? ' ear-run' : ''}`}
+      className={`ear-view rocker${highPossible ? ' rocker-wide' : ''}${game?.running ? ' ear-run' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={t('Jump game')}
@@ -300,7 +299,7 @@ export function RockerView({
         >
           {game && (
             <Picture
-              key={`${docId}|${sectionId}|${game.cuts.join()}|${high}`}
+              key={`${docId}|${sectionId}|${game.cuts.join()}|${high}|${graphics.attempt}`}
               game={game}
               sceneRef={scene}
               high={high}
@@ -369,6 +368,7 @@ export function RockerView({
           )}
         </div>
       )}
+      <GraphicsNote {...graphics} />
       {settings && (
         <Settings
           ear={ear}
@@ -410,8 +410,8 @@ function Picture({
   game: RockerGame;
   sceneRef: { current: RockerScene | null };
   high: boolean;
-  /** The high graphics do not work on this computer, or not fast enough. */
-  onFail: () => void;
+  /** The high graphics do not work, or not fast enough: then with the pictures a second. */
+  onFail: (pictures: number | null) => void;
 }) {
   const holder = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -420,19 +420,15 @@ function Picture({
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let live = true,
       end = () => {};
-    const show = (
-      canvas: HTMLCanvasElement,
-      made: RockerScene,
-      dispose = () => {},
-      cover?: HdScene['cover'],
-    ) => {
+    const show = (canvas: HTMLCanvasElement, made: RockerScene, dispose = () => {}) => {
+      const { cover } = made;
       box.replaceChildren(canvas);
       sceneRef.current = made;
       const view = box.closest('.rocker'),
         above = view?.querySelector('.rocker-bar'),
         below = view?.querySelector('.ear-say');
       const sized = new ResizeObserver(() => {
-        if (cover && above && below) {
+        if (above && below) {
           // The controls may lie over the picture: what matters is shown between them.
           const { top, bottom } = canvas.getBoundingClientRect();
           cover.top = Math.max(0, above.getBoundingClientRect().bottom - top);
@@ -442,7 +438,7 @@ function Picture({
         made.render(performance.now());
       });
       sized.observe(canvas);
-      if (cover) for (const part of [above, below]) if (part) sized.observe(part);
+      for (const part of [above, below]) if (part) sized.observe(part);
       let frame = 0,
         busy = true,
         skipped = 0;
@@ -471,10 +467,10 @@ function Picture({
       note.className = 'rocker-wait';
       note.textContent = t('Preparing the graphics …');
       box.replaceChildren(note);
-      const give = (error: unknown) => {
+      const give = (error: unknown, pictures: number | null = null) => {
         if (!live) return;
-        console.warn('The jump game keeps its simple graphics', error);
-        onFail();
+        console.warn('The high graphics of the jump game:', error);
+        onFail(pictures);
       };
       void Promise.all([import('./rockerHd/scene'), import('./rockerHd/rocker')])
         .then(async ([{ createRockerSceneHd }, { loadParts }]) => {
@@ -487,12 +483,12 @@ function Picture({
             parts,
             step: highStep,
             onStep: (to) => (highStep = to),
-            onSlow: () => give('too slow'),
+            onSlow: (pictures) => give('too slow', pictures),
           });
           canvas.addEventListener('webglcontextlost', () => give('context lost'));
-          show(canvas, made, made.dispose, made.cover);
+          show(canvas, made, made.dispose);
         })
-        .catch(give);
+        .catch((error: unknown) => give(error));
       return () => {
         live = false;
         end();

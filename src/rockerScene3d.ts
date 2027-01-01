@@ -407,6 +407,10 @@ export function createRockerScene3d(
     H = 0,
     far = 13,
     zoom = 1;
+  const cover = { top: 0, bottom: 0 };
+  /** How high the whole picture is, so that enough shows where the controls leave it free. */
+  const highest = () =>
+    Math.max((5.9 * H) / Math.max(200, H - cover.top - cover.bottom), 7.8 / camera.aspect);
   function resize() {
     const { clientWidth, clientHeight } = canvas;
     if (!clientWidth || !clientHeight) return;
@@ -433,8 +437,10 @@ export function createRockerScene3d(
     }
     camera.aspect = W / H;
     // As much as the flat picture shows: so high, or at least so wide.
-    const high = Math.max(5.9, 7.8 / camera.aspect);
+    const high = highest();
     far = high / 2 / Math.tan(((camera.fov / 2) * Math.PI) / 180);
+    // The middle of what stays free is the middle of the picture.
+    camera.setViewOffset(W, H, 0, (cover.bottom - cover.top) / 2, W, H);
     camera.updateProjectionMatrix();
     cloud.material.uniforms.scale.value = (H * sharp) / 2 / Math.tan(((camera.fov / 2) * Math.PI) / 180);
   }
@@ -536,6 +542,7 @@ export function createRockerScene3d(
       actor.move(move);
     },
     resize,
+    cover,
     render(at) {
       const time = at / 1000,
         passed = actor.update(time),
@@ -557,10 +564,14 @@ export function createRockerScene3d(
       renderer.toneMappingExposure = world.made.exposure * (1 - dark);
 
       const { seen } = actor;
-      const high = Math.max(5.9, 7.8 / camera.aspect);
+      const high = highest();
       const party = actor.party > 0;
       const front = W < 600 ? 0.28 : 0.34;
-      const aim = actor.look(passed, high * STEPS, ((high * camera.aspect * (1 + front)) / 2) * STEPS);
+      const aim = actor.look(
+        passed,
+        ((high * Math.max(200, H - cover.top - cover.bottom)) / H) * STEPS,
+        ((high * camera.aspect * (1 + front)) / 2) * STEPS,
+      );
       zoom = aim.zoom;
       const away = far * zoom,
         wide = (high * zoom * camera.aspect) / 2;

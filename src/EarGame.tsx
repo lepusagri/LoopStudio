@@ -43,7 +43,7 @@ import { noteName, type Note } from './music';
 import { trackNotes } from './NoteLane';
 import type { NativeEngine } from './nativeEngine';
 import { EarSignal } from './EarSignal';
-import { GraphicsChoice } from './GraphicsChoice';
+import { GraphicsChoice, GraphicsNote } from './GraphicsChoice';
 import { useHighGraphics, type HighGraphics } from './rockerGraphics';
 import type { ScoreDocument } from './ScoreStudio';
 import { scoreBars } from './ScoreSongSync';
@@ -280,7 +280,7 @@ export function EarGame({
   const [made, setGame] = useState<EarGameState | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const [settings, setSettings] = useState(false);
-  const graphics = useHighGraphics();
+  const graphics = useHighGraphics('flight');
   const { source, section, solo, retuned, hint } = useEarSolo(doc, track, chosen, prefs.tuning);
   const away = songShift(retuned, prefs.tuning, pitch);
   const shift = useShift(voice === 'song' ? away : 0);
@@ -514,6 +514,7 @@ export function EarGame({
         )}
       </div>
       {game && <Buttons game={game} />}
+      <GraphicsNote {...graphics} />
       {settings && game && (
         <Settings
           game={game}

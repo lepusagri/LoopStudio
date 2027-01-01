@@ -111,6 +111,9 @@ const weave = () => {
   return made;
 };
 
+/** At least one, also on the narrowest. */
+export const knobsOn = (w: number) => Math.max(1, Math.min(7, Math.floor((w - 0.75) / 0.155)));
+
 export function ampMakerHd() {
   const tolex = grained(
     new MeshPhysicalMaterial({ color: '#17151a', roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.3 }),
@@ -169,7 +172,7 @@ export function ampMakerHd() {
       0.014,
       Z + 0.006,
     );
-    const knobs = Math.min(7, Math.floor((w - 0.75) / 0.155));
+    const knobs = knobsOn(w);
     for (let i = 0; i < knobs; i++) {
       const x = -w / 2 + 0.3 + i * 0.155,
         turn = -2.2 + chance(i * 3.3 + w) * 4.4;
@@ -202,14 +205,15 @@ export function ampMakerHd() {
         Z + 0.035,
       ),
     );
-    shiny.push(
-      moved(
-        new CylinderGeometry(0.052, 0.052, 0.02, 20).rotateX(Math.PI / 2),
-        w / 2 - 0.31,
-        -0.245,
-        Z + 0.018,
-      ),
-    );
+    if (w > 0.9)
+      shiny.push(
+        moved(
+          new CylinderGeometry(0.052, 0.052, 0.02, 20).rotateX(Math.PI / 2),
+          w / 2 - 0.31,
+          -0.245,
+          Z + 0.018,
+        ),
+      );
     // The handle lies on the back edge of the top, feet below.
     const half = Math.min(0.36, w * 0.28),
       grip = new CatmullRomCurve3(

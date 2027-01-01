@@ -26,6 +26,8 @@ const HIGH = 58;
 export type RockerScene = {
   move(move: Move): void;
   resize(): void;
+  /** What the controls hide of the picture above and below (pixels); for the next `resize`. */
+  cover: { top: number; bottom: number };
   /** Draws; `busy`: something quick is going on. */
   render(now: number): { busy: boolean };
 };
@@ -37,6 +39,9 @@ export function createRockerScene(
 ): RockerScene {
   const g = canvas.getContext('2d')!;
   const colors = stringColors(game.solo.strings.length);
+  const cover = { top: 0, bottom: 0 };
+  /** The height that stays free. */
+  const free = () => Math.max(200, H - cover.top - cover.bottom);
   let W = 800,
     H = 400,
     S = 1,
@@ -522,6 +527,7 @@ export function createRockerScene(
       last = performance.now() / 1000;
       actor.move(move);
     },
+    cover,
     resize() {
       const { clientWidth, clientHeight } = canvas;
       if (!clientWidth || !clientHeight) return;
@@ -530,7 +536,7 @@ export function createRockerScene(
       sharp = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.round(W * sharp);
       canvas.height = Math.round(H * sharp);
-      S = Math.min(H / 370, W / 440);
+      S = Math.min(free() / 370, W / 440);
     },
     render(now) {
       const time = now / 1000,
@@ -547,7 +553,7 @@ export function createRockerScene(
 
       g.setTransform(sharp, 0, 0, sharp, 0, 0);
       sky(time);
-      g.translate(W / 2 + (still ? 0 : Math.sin(time * 70) * actor.shake * 5), H * 0.62);
+      g.translate(W / 2 + (still ? 0 : Math.sin(time * 70) * actor.shake * 5), cover.top + free() * 0.62);
       g.scale(S / zoom, S / zoom);
       g.translate(-camera.x, -camera.y);
       const from = camera.x - ((W / S) * zoom) / 2 - 320,

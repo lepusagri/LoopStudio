@@ -57,12 +57,12 @@ export function EarSignal({
   deep: boolean;
   /** The level it flies through. */
   world: WorldName;
-  graphics: Pick<HighGraphics, 'high' | 'fail'>;
+  graphics: Pick<HighGraphics, 'high' | 'attempt' | 'fail'>;
   onDeep: (deep: boolean) => void;
 }) {
   const [failed, setFailed] = useState(false),
     [ready, setReady] = useState(false);
-  const { high, fail } = graphics;
+  const { high, attempt, fail } = graphics;
   const box = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
   /** The pass looked at; null follows the newest. */
@@ -104,10 +104,10 @@ export function EarSignal({
     if (!deep) return;
     let live = true,
       end = () => {};
-    const slow = (reason: unknown) => {
+    const give = (reason: unknown, pictures: number | null = null) => {
       if (!live) return;
-      console.warn('The flight keeps its simple graphics:', reason);
-      fail();
+      console.warn('The high graphics of the flight:', reason);
+      fail(pictures);
     };
     void (async () => {
       const [{ createSignalScene }, , parts] = await Promise.all([
@@ -125,10 +125,15 @@ export function EarSignal({
         still,
         world,
         parts
-          ? { parts, step: highStep, onStep: (to) => (highStep = to), onSlow: () => slow('too slow') }
+          ? {
+              parts,
+              step: highStep,
+              onStep: (to) => (highStep = to),
+              onSlow: (pictures) => give('too slow', pictures),
+            }
           : undefined,
       );
-      const lost = () => slow('context lost');
+      const lost = () => give('context lost');
       if (parts) sheet.addEventListener('webglcontextlost', lost);
       let frame = 0;
       const draw = (now: number) => {
@@ -163,7 +168,7 @@ export function EarSignal({
         scene.dispose();
       };
     })().catch((reason) => {
-      if (high) return slow(reason);
+      if (high) return give(reason);
       console.error('Signal in 3D:', reason);
       if (live) setFailed(true);
     });
@@ -171,7 +176,7 @@ export function EarSignal({
       live = false;
       end();
     };
-  }, [game, deep, world, high, fail]);
+  }, [game, deep, world, high, attempt, fail]);
   return (
     <div className="ear-signal">
       <div
@@ -188,7 +193,7 @@ export function EarSignal({
       >
         {/* A canvas keeps its first kind of picture, so each view has its own. */}
         <canvas
-          key={deep ? (high ? 'high' : '3d') : '2d'}
+          key={deep ? (high ? `high${attempt}` : '3d') : '2d'}
           ref={canvas}
           role="img"
           aria-label={t('Your signal over the wanted notes')}
