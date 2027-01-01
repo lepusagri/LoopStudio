@@ -585,7 +585,9 @@ einzelne Töne spielt.
 **Griffbrett** und **3D** zeigen dasselbe. In 3D kommen gesuchte Töne als Tore, die nur zeigen, wann
 der Ton kommt, gefundene als farbige Blöcke.
 
-**Signal** zeigt, was LoopStudio von deiner Gitarre hört. In **3D** fliegt dein Ton als Licht durch
+**Signal** zeigt, was LoopStudio von deiner Gitarre hört. Beim Suchen zeigen Ringe, wie hoch die
+nächsten Noten ungefähr liegen, ohne ihren Namen zu verraten; ein Bending biegt sich nach oben. Liegt
+dein Ton in den Ringen, werden sie grün. Im Takt gilt: In **3D** fliegt dein Ton als Licht durch
 Ringe: Jeder Ring ist der Anfang einer Note, die Schiene dahinter ihre Tonhöhe, und deine Lautstärke
 wächst als Landschaft mit. In **2D** liegen Tonhöhe und Lautstärke genau über dem Soll. Jeder erkannte
 Anschlag bekommt seinen Abstand in Millisekunden (+ heißt zu spät) oder den falschen Ton. Es zählt nur

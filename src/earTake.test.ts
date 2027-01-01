@@ -1,10 +1,15 @@
 import { expect, it } from 'vitest';
 import {
+  addReading,
+  courseLengths,
   labelOfStroke,
   nearOctave,
   newTake,
+  offBy,
   pitchAt,
   pitchRange,
+  searchRange,
+  soundingPitch,
   wantedLevels,
   wantedPitch,
 } from './earTake';
@@ -63,4 +68,23 @@ it('has a range and a place for every pitch, also with nothing to go by', () => 
   expect([pitchAt(take, 0, 48), pitchAt(take, 0.5, null), pitchAt(newTake([]), 0, null)]).toEqual([
     60, 62, 60,
   ]);
+});
+
+it('shows the way to the notes wanted while searching', () => {
+  const bent = note(0, {
+    glide: [
+      [0, 0],
+      [1, 2],
+    ],
+  });
+  expect([57, 60, 61, 62, 64].map((midi) => offBy(bent, midi))).toEqual([-3, 0, 0, 0, 2]);
+  const { low, high } = searchRange([note(0), note(1, { midi: 67 })]);
+  expect(low).toBeLessThan(58);
+  expect(high).toBeGreaterThan(69);
+  expect(courseLengths([note(0), note(1, { duration: 2 })])).toEqual([0.625, 1]);
+  const take = newTake([]);
+  expect(soundingPitch(take, 5)).toBeNull();
+  addReading(take, 5, 60, []);
+  expect(soundingPitch(take, 5)).toBe(60);
+  expect(soundingPitch(take, 6)).toBeNull();
 });

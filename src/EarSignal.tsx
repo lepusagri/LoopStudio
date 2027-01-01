@@ -3,12 +3,17 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { EarGameState } from './earGameState';
 import {
+  courseLengths,
+  IN_RING,
   isHeard,
   labelOfStroke,
   levelScale,
   loudestOf,
+  offBy,
   pitchAt,
   pitchRange,
+  searchRange,
+  soundingPitch,
   wantedLevels,
   wantedPitch,
   type SignalFrame,
@@ -27,6 +32,8 @@ const WANTED = '#f5a524',
 const QUIET = -50;
 /** Seconds of the last sound shown while searching. */
 const RECENT = 5;
+/** Up to there, as a share of the width; the rings of the next notes lie beyond. */
+const HEARD_TO = 0.55;
 /** How long a fresh stroke sends out a ring (s). */
 const WAVE = 0.6;
 
@@ -181,9 +188,13 @@ export function EarSignal({
             t('For your signal, set Answer with to Guitar.')
           ) : finding ? (
             deep ? (
-              t('What the guitar input hears: your pitch as a light, your level as a landscape.')
+              t(
+                'The rings show about how high the next note lies. Your pitch is the light: once it is in, they turn green.',
+              )
             ) : (
-              t('What the guitar input hears. The line on top is the pitch, every stroke gets a mark.')
+              t(
+                'The rings show about how high the next note lies. Your pitch is the line: once it is in, they turn green.',
+              )
             )
           ) : (
             <>
@@ -242,7 +253,8 @@ function paint(
   if (!g) return;
   g.setTransform(sharp, 0, 0, sharp, 0, 0);
   const { notes, speed } = take;
-  const x = (time: number) => ((time - from) / (to - from)) * width;
+  const finding = game.phase === 'find' && !notes.length;
+  const x = (time: number) => ((time - from) / (to - from)) * width * (finding ? HEARD_TO : 1);
   const middle = Math.round(height * 0.54),
     bottom = height - 6;
   const font = (size: number) => `700 ${size}px 'Space Grotesk', 'Inter Variable', system-ui, sans-serif`;
@@ -298,7 +310,7 @@ function paint(
   });
 
   // Pitch: rails in the colours of the strings, over them the light of what was heard.
-  const range = pitchRange(take);
+  const range = finding ? searchRange(game.notes) : pitchRange(take);
   const y = (midi: number) =>
     Math.max(
       6,
@@ -346,6 +358,37 @@ function paint(
     const top = Math.min(y(note.midi), y(wantedPitch(note, 0.3)));
     g.fillText(noteName(note.midi), x(note.time), Math.max(14, top - thick * 1.4 - 4));
   });
+  if (finding) {
+    // The way ahead: tunnels of rings, as high as the next notes, without their names.
+    const heard = soundingPitch(take, to),
+      wanted = game.notes[game.found];
+    const inside = heard !== null && !!wanted && Math.abs(offBy(wanted, heard)) < IN_RING;
+    const room = width * (1 - HEARD_TO) - 26,
+      gap = 18;
+    // No more notes than there is room for.
+    const ahead = courseLengths(game.notes).slice(
+      game.found,
+      game.found + Math.max(2, Math.floor(room / 36)),
+    );
+    const pixels = Math.min(150, (room - gap * ahead.length) / ahead.reduce((sum, part) => sum + part, 0));
+    const tall = Math.max(11, Math.min(24, (y(0) - y(1)) * 1.6));
+    let start = width * HEARD_TO + 20;
+    ahead.forEach((part, i) => {
+      const note = game.notes[game.found + i],
+        long = part * pixels,
+        sounds = game.playing && game.sounding === game.found + i;
+      const color = i ? '#9a7bff' : inside ? GOOD : game.shownString === null ? WANTED : colors[note.string];
+      const many = Math.max(2, Math.round(long / 15));
+      for (let k = 0; k < many; k++) {
+        const along = k / (many - 1);
+        g.beginPath();
+        g.ellipse(start + along * long, y(wantedPitch(note, along)), tall * 0.34, tall, 0, 0, 7);
+        const wave = Math.max(0, Math.sin(performance.now() / 230 - k * 1.1)) ** 3;
+        glowing(color, k ? 1.5 : 2.5, sounds ? 1 : i ? 0.35 : 0.6 + 0.4 * wave);
+      }
+      start += long + gap;
+    });
+  }
   g.beginPath();
   let before: [number, number] | null = null;
   for (const [time, midi] of take.pitch) {

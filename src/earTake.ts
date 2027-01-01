@@ -83,6 +83,31 @@ export const nearOctave = (midi: number, wanted: number) => midi - 12 * Math.rou
 /** What is drawn: a pass between two score times, and the time it is at while it runs. */
 export type SignalFrame = { take: Take; from: number; to: number; now: number | null };
 
+/** Pitches shown while searching: those of the piece, and some room for wrong tries. */
+export function searchRange(notes: EarNote[]): { low: number; high: number } {
+  const { low, high } = pitchRange(newTake(notes));
+  return { low: low - 2, high: high + 2 };
+}
+/** How long each note is drawn while searching: by its length, but never tiny or endless (0.5…1). */
+export function courseLengths(notes: EarNote[]): number[] {
+  const longest = Math.max(...notes.map((note) => note.duration));
+  return notes.map((note) => 0.5 + 0.5 * (note.duration / longest || 0));
+}
+/** How far a pitch is from a note, anywhere along its bend (semitones, + is too high). */
+export function offBy(note: EarNote, midi: number): number {
+  const ways = [0, ...(note.glide ?? []).map((point) => point[1])];
+  const low = note.midi + Math.min(...ways),
+    high = note.midi + Math.max(...ways);
+  return midi < low ? midi - low : midi > high ? midi - high : 0;
+}
+/** The pitch sounding right now while searching. */
+export function soundingPitch({ pitch, speed }: Take, clock: number): number | null {
+  const last = pitch[pitch.length - 1];
+  return last && clock - last[0] < 0.12 * speed ? last[1] : null;
+}
+/** As near as this, the ring takes the played pitch for its own (semitones). */
+export const IN_RING = 0.6;
+
 /** Lowest and highest pitch shown: that of the notes with their bends, else what was heard. */
 export function pitchRange({ notes, pitch }: Take): { low: number; high: number } {
   const all = notes.length

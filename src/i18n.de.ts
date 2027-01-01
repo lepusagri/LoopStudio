@@ -2749,16 +2749,16 @@ export const de: Record<string, string> = {
   Wanted: 'Soll',
   'Your guitar': 'Deine Gitarre',
   'For your signal, set Answer with to Guitar.': 'Für dein Signal stell „Antworten mit“ auf „Gitarre“.',
-  'What the guitar input hears. The line on top is the pitch, every stroke gets a mark.':
-    'Das hört der Gitarreneingang. Die Linie oben ist die Tonhöhe, jeder erkannte Anschlag bekommt einen Strich.',
+  'The rings show about how high the next note lies. Your pitch is the line: once it is in, they turn green.':
+    'Die Ringe zeigen, wie hoch die nächste Note ungefähr liegt. Dein Ton ist die Linie: Trifft er, werden sie grün.',
   'Only the start of a note counts: the closer to its light, the better.':
     'Es zählt nur der Anfang der Note: je näher am Licht, desto besser.',
   'Your signal is very quiet: turn up the input if you can.':
     'Dein Signal ist sehr leise: Dreh den Eingang lauter, wenn es geht.',
   'Every ring is the start of a note: your light should pass it in time.':
     'Jeder Ring ist der Anfang einer Note: Dein Licht soll ihn pünktlich treffen.',
-  'What the guitar input hears: your pitch as a light, your level as a landscape.':
-    'Das hört der Gitarreneingang: deine Tonhöhe als Licht, deine Lautstärke als Landschaft.',
+  'The rings show about how high the next note lies. Your pitch is the light: once it is in, they turn green.':
+    'Die Ringe zeigen, wie hoch die nächste Note ungefähr liegt. Dein Ton ist das Licht: Trifft er, werden sie grün.',
   'Sound of the guitar': 'Klang der Gitarre',
   Distorted: 'Verzerrt',
 };
