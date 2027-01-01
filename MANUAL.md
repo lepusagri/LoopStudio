@@ -122,14 +122,13 @@ bleibt mehr Platz für Noten und Video.
 Oben rechts im Song liegen außerdem **Master** (startet die Band-Session mit einem Tipp, siehe
 [Abschnitt 11](#11-verbinden)) und die **Stimmgabel** für das Stimmgerät.
 
-Beim Vorbereiten führt die **Werkzeugleiste** links zu den Seiten:
+Beim Vorbereiten führt die **Werkzeugleiste** links zu den vier Seiten:
 
 | Seite | Inhalt |
 | --- | --- |
 | **Loops** | der große Player, A/B-Loops, Zoom, Taktraster, Tempo |
 | **Songtext** | Text holen, synchronisieren, Anzeige und Karaoke |
 | **Noten** | Noten laden, mit der Aufnahme abgleichen, Instrumente heraushören, Soloabschnitte |
-| **Analyse** | Tonart je Abschnitt, Akkorde als Stufen, Skalen im Solo (siehe [Abschnitt 7](#song-analyse)) |
 | **Klang** | welches Preset und welche Szene jeder Loop für Gitarre und Gesang benutzt |
 
 Auf den Seiten Songtext und Noten wird der Player zu einer schmalen Leiste, auf der Seite Klang
@@ -493,23 +492,6 @@ spielt. Unter **Soloabschnitte** (nur bei Partituren mit mehreren Spuren):
 Die Soloabschnitte werden mit den Noten gespeichert; in der Band-Session bekommen sie alle Tablets.
 Wie sie beim Üben erscheinen, steht in [Abschnitt 8](#solo-übernehmen).
 
-### Song-Analyse
-
-Beim Vorbereiten zeigt die Seite **Analyse**, woraus ein Song besteht. Sie rechnet nur mit den
-Noten, ohne KI und ohne Internet; ohne Noten bleibt sie leer.
-
-- **Tonart**: für jeden Abschnitt. Die Abschnitte kommen aus der Guitar-Pro-Datei („Strophe“,
-  „Refrain“); stehen dort keine, teilt LoopStudio den Song an Tonartwechseln. Soloabschnitte
-  stehen extra da. Liegen zwei Tonarten dicht beieinander, nennt die Seite beide. Stimmt die
-  Schätzung nicht, stellst du die Tonart für den Abschnitt von Hand um; das Griffbrett in der
-  Übungsansicht richtet sich danach.
-- **Akkordfolge**: jeder Takt mit Akkord und Stufe, kleine Stufen sind Moll-Akkorde. Gestrichelt
-  umrandet sind Akkorde mit Tönen, die nicht zur Tonart gehören; darunter steht, woher sie
-  wahrscheinlich kommen. Ein Tipp auf einen Takt springt dorthin.
-- **Tonmaterial des Solos**: die Skala Takt für Takt, z. B. „A-Mixolydisch“ oder „A-Moll-Pentatonik
-  mit Blue Note“, mit den Tönen, die dafür sprechen. Passen mehrere Skalen, stehen sie dabei.
-  Bendings zählen mit dem Ton, den sie erreichen (nur aus Guitar-Pro-Dateien).
-
 ### Noten bearbeiten
 
 ![Noteneditor](docs/manual/img/06-noteneditor.jpg)
@@ -577,6 +559,26 @@ Die Boxen richten sich nach der **Tonart**. LoopStudio schätzt sie aus den Note
 stellst du sie beim Vorbereiten unter **Soloabschnitte → Tonart** um. Formen und Boxen gibt es für
 die übliche Gitarrenstimmung, auch tiefer gestimmt oder mit Drop D, nicht für offene Stimmungen.
 Am quer gehaltenen Handy steht das Griffbrett anstelle der Noten.
+
+### Song-Analyse
+
+Oben im Griffbrett schaltest du zwischen **Takt** und **Song-Analyse** um. Die Analyse zeigt,
+woraus der Song besteht, und läuft beim Spielen mit. Sie rechnet nur mit den Noten, ohne KI und
+ohne Internet.
+
+- **Tonart** des Abschnitts. Die Abschnitte kommen aus der Guitar-Pro-Datei („Strophe“,
+  „Refrain“); stehen dort keine, teilt LoopStudio den Song an Tonartwechseln. Liegen zwei Tonarten
+  dicht beieinander, stehen beide da.
+- **Akkorde** mit ihrer Stufe, kleine Stufen sind Moll-Akkorde. Unterstrichelte Stufen gehören zu
+  Akkorden mit Tönen außerhalb der Tonart.
+- **Skala des Solos**, z. B. „A-Mixolydisch“, mit den Tönen auf dem Griffbrett: gefüllt sind die
+  gespielten, umrandet die übrigen Töne der Skala. Vor einem Solo steht schon die Skala des nächsten
+  da. Passen mehrere Skalen, werden sie genannt. Bendings zählen mit dem Ton, den sie erreichen (nur
+  aus Guitar-Pro-Dateien).
+
+Ein Tipp auf einen Abschnitt, Takt oder Teil des Solos springt dorthin. Das Info-Symbol zeigt die
+Begründungen, wie lange jeder Ton klingt, und die Wahl der **Tonart** für den Abschnitt, falls die
+Schätzung nicht stimmt (nicht im Vollbild und nicht bei verriegelten Projekten).
 
 ### Solo übernehmen
 

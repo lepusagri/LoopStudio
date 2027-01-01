@@ -484,7 +484,13 @@ export function InstrumentView({
               onError={setError}
             />
           )}
-          <SoloFretboard doc={doc} track={trackId} time={scoreTime} semitones={semitones} />
+          <SoloFretboard
+            doc={doc}
+            track={trackId}
+            time={scoreTime}
+            semitones={semitones}
+            onSeek={(at) => toMedia && onSeekTo?.(toMedia(at))}
+          />
           {lyricLine && !textMode && <div className="instrument-lyrics">{lyricLine}</div>}
         </div>
         {side && (

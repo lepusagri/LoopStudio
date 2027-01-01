@@ -1,79 +1,87 @@
-/* Editor › Analysis: keys, chords as degrees and the scales of the solo. */
-.song-analysis {
-  container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
+/* Second view of the fretboard under the notes: the key, chords as degrees and the solo's scale. */
+.fret-views {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid #29313d;
+  border-radius: 9px;
 }
-.song-analysis h3 {
-  margin: 0 0 12px;
-  font-size: 18px;
-}
-.theory-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-}
-.theory-sections,
-.theory-passages {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.theory-sections button,
-.theory-passages button {
-  flex: 1 1 130px;
-  min-width: 0;
-  min-height: 56px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--text-2);
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.theory-passages button {
-  flex: 1 1 170px;
-  min-height: 48px;
-}
-.theory-sections button[aria-pressed='true'],
-.theory-passages button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.theory-sections span,
-.theory-passages span {
-  display: block;
+.fret-views button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: #c3cad5;
   font-size: 13px;
 }
-.theory-sections b {
-  color: var(--text);
-  font: 600 18px/1.25 var(--font-head);
-}
-.theory-passages b {
-  color: var(--text);
+.fret-views button[aria-checked='true'] {
+  background: #29313d;
+  color: #eef1f6;
   font-weight: 600;
 }
-.theory-key {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin-top: 12px;
-  color: var(--text-2);
+.phone .fret-views button {
+  min-height: 38px;
 }
-.theory-key label {
-  display: flex;
+.song-analysis {
+  container-type: inline-size;
+}
+.theory-key {
+  display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.theory-key strong {
+  color: #f5a524;
+  font: 600 24px/1.1 var(--font-head);
+}
+.theory-key small,
+.theory-scale small {
+  color: #98a2b2;
+  font-size: 13px;
+}
+.theory-chips {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.theory-chips button {
+  flex: none;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid #29313d;
+  border-radius: 8px;
+  background: none;
+  color: #c3cad5;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.phone .theory-chips button {
+  min-height: 40px;
+}
+.theory-chips b {
+  font-weight: 600;
+}
+.theory-chips small {
+  color: #98a2b2;
+  font-size: 12px;
+}
+.theory-chips button[aria-current] {
+  border-color: #f5a524;
+  color: #f5a524;
+}
+.song-analysis button:disabled {
+  opacity: 1;
+  cursor: default;
 }
 .theory-chords {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
+  margin-bottom: 10px;
 }
 .theory-chords button {
   position: relative;
@@ -81,17 +89,17 @@
   justify-content: space-evenly;
   gap: 4px;
   min-width: 0;
-  min-height: 64px;
-  padding: 16px 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
+  min-height: 50px;
+  padding: 6px 4px 5px;
+  border: 1px solid #29313d;
+  border-radius: 9px;
+  background: none;
 }
 .theory-chords small {
   position: absolute;
-  top: 3px;
-  left: 7px;
-  color: var(--muted);
+  top: 2px;
+  left: 6px;
+  color: #98a2b2;
   font-size: 11px;
 }
 .theory-chords span {
@@ -100,60 +108,96 @@
 }
 .theory-chords b {
   display: block;
-  color: var(--accent);
-  font: 600 19px/1.15 var(--font-head);
+  color: #c3cad5;
+  font: 600 18px/1.2 var(--font-head);
 }
 .theory-chords span + span b,
 .theory-chords span:has(+ span) b {
-  font-size: 15px;
+  font-size: 14px;
 }
 .theory-chords i {
-  color: var(--text-2);
+  color: #98a2b2;
+  font-size: 13px;
   font-style: normal;
 }
-.theory-chords .foreign {
-  border: 1px dashed var(--accent-2);
-}
 .theory-chords .now {
-  background: var(--hover);
-  box-shadow: inset 0 -3px 0 var(--accent);
+  border-color: #f5a524;
+  background: #f5a5241f;
 }
-.theory-more {
-  margin-top: 8px;
+.theory-chords .on b {
+  color: #f5a524;
+}
+/* Chords with tones from outside the key. */
+.theory-chords .foreign i {
+  color: #4cc9f0;
+  font-weight: 600;
+  text-decoration: underline dashed;
+  text-underline-offset: 3px;
+}
+.theory-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 12px;
+  color: #c3cad5;
+}
+.theory-set select {
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid #465266;
+  border-radius: 8px;
+  background: #1c222b;
+  color: #eef1f6;
+}
+.phone .theory-set select {
+  min-height: 44px;
 }
 .theory-facts {
   display: grid;
   gap: 4px;
-  margin: 12px 0 0;
+  margin: 0 0 12px;
   padding: 0;
   list-style: none;
-  color: var(--text-2);
+  color: #c3cad5;
 }
 .theory-facts b {
-  color: var(--text);
+  color: #eef1f6;
 }
 .theory-scale {
-  margin: 18px 0 4px;
-  font: 600 24px/1.15 var(--font-head);
+  margin: 0;
+}
+.theory-scale strong {
+  margin-right: 6px;
+  font: 600 19px/1.2 var(--font-head);
 }
 .theory-why {
-  max-width: 72ch;
-  margin: 0 0 12px;
-  color: var(--text-2);
+  min-height: 1.5em;
+  margin: 0 0 8px;
+  color: #c3cad5;
+  font-size: 13px;
 }
-.theory-neck .fret-dot.played.other circle {
+.theory-neck .fret-dot.played.other circle:not(.ring) {
   fill: #eef1f6;
   stroke: #eef1f6;
 }
 .theory-neck .fret-neck .fret-dot.played.other text {
   fill: #0b0e13;
 }
+/* The note that sounds: a gap between the dot and its ring. */
+.theory-neck .fret-neck .fret-dot.now circle:not(.ring) {
+  stroke: #241d19;
+}
+.instrument-main > .solo-fretboard:has(.detailed) {
+  max-height: 65%;
+  overflow-y: auto;
+}
 .theory-key-colours {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
   margin: 8px 0 0;
-  color: var(--text-2);
+  color: #c3cad5;
   font-size: 13px;
 }
 .theory-key-colours span::before {
@@ -190,7 +234,7 @@
   align-items: flex-end;
   height: 60px;
   margin-bottom: 4px;
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid #465266;
 }
 .theory-steps i {
   width: 100%;
@@ -209,34 +253,46 @@
   font-size: 13px;
 }
 .theory-steps small {
-  color: var(--muted);
+  color: #98a2b2;
 }
 .theory-steps .silent {
   opacity: 0.45;
 }
+/* Narrow: four bars, the half of the line that plays. */
 @container (max-width: 620px) {
   .theory-chords {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .theory-sections button {
-    flex-basis: 96px;
-    padding: 8px;
-  }
-  .theory-passages button {
-    flex-basis: 100%;
+  .theory-chords[data-half='1'] button:nth-child(n + 5),
+  .theory-chords[data-half='2'] button:nth-child(-n + 4) {
+    display: none;
   }
   .theory-steps {
     gap: 2px;
   }
 }
-.theory-key select {
-  min-height: 38px;
-  padding: 0 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--raised);
-  color: var(--text);
+/* A phone shows the neck without scrolling; the rest comes with the details. */
+.phone .song-analysis:not(.detailed) .theory-chips,
+.phone .song-analysis:not(.detailed) .theory-why,
+.phone .theory-scale small span,
+.phone-landscape .song-analysis:not(.detailed) .theory-chords {
+  display: none;
 }
-.phone .theory-key select {
-  min-height: 44px;
+.phone .theory-scale {
+  margin-bottom: 6px;
+}
+.phone .theory-scale strong {
+  font-size: 17px;
+}
+/* Sideways the scale stands beside the key. */
+.phone-landscape .song-analysis:not(.detailed) .theory-scale {
+  height: 0;
+  margin: 0;
+  padding-right: 46px;
+  text-align: right;
+  transform: translateY(-36px);
+  pointer-events: none;
+}
+.phone-landscape .song-analysis:not(.detailed) .theory-scale small {
+  display: none;
 }

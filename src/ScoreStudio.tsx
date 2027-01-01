@@ -89,6 +89,8 @@ export function ScoreStudio({
   phonePrepare = false,
   audioOnly = false,
   semitones = 0,
+  onSeekScore,
+  onKeysChange,
   projectPath,
   externalContext,
   songDuration = 0,
@@ -119,6 +121,10 @@ export function ScoreStudio({
   audioOnly?: boolean;
   /** Transposition of the playback, for the names of chords on the fretboard. */
   semitones?: number;
+  /** Moves the recording to a time in the score. */
+  onSeekScore?: (scoreTime: number) => void;
+  /** Saves keys set by hand with the score (without counting as a note edit). */
+  onKeysChange?: (keys: ScoreDocument['keys']) => void;
   loadLabel?: string;
   editRequest?: number;
   active?: boolean;
@@ -751,7 +757,16 @@ export function ScoreStudio({
         />
       )}
       {compact && <ScaleHandle value={practiceScale} onChange={changePracticeScale} />}
-      {compact && <SoloFretboard doc={doc} track={track} time={time} semitones={semitones} />}
+      {compact && (
+        <SoloFretboard
+          doc={doc}
+          track={track}
+          time={time}
+          semitones={semitones}
+          onSeek={onSeekScore}
+          onKeys={locked ? undefined : onKeysChange}
+        />
+      )}
       {!compact &&
         !phonePrepare &&
         (view === 'guitar' ? (
