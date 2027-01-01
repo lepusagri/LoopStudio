@@ -3,7 +3,7 @@
  * step is learned. EarGame.tsx shows it and passes on taps and the notes of the guitar.
  */
 import { chordTones, type ChordEvent } from './chords';
-import type { EarSound } from './earAudio';
+import type { EarSound, Tone } from './earAudio';
 import { language, t } from './i18n';
 import { addReading, forget, isHeard, newTake, type StrokeKind, type Take } from './earTake';
 import { noteName, tuning } from './music';
@@ -83,6 +83,8 @@ export type EarOptions = {
   answer: 'tap' | 'guitar';
   /** The string of the wanted note is always shown, not only as a hint. */
   strings: boolean;
+  /** How the guitar of the game sounds. */
+  tone: Tone;
   /** How exactly one has to play in time. */
   accuracy: Accuracy;
   rules: TempoRules;
@@ -104,6 +106,9 @@ export type Pass = {
 };
 export type Phase = 'find' | 'time' | 'learned';
 export type Message = { text: string; tone: '' | 'good' | 'bad' };
+
+/** The pitches of a chord as the second guitar plays it. */
+const voicing = (chord: ChordEvent) => chordTones(chord).map((tone) => 45 + mod12(chord.root - 9) + tone);
 
 const mod12 = (value: number) => ((value % 12) + 12) % 12;
 /** A look ahead before the first note, so that the 3D view shows it coming. */
@@ -182,6 +187,7 @@ export class EarGameState {
     learned: number[] = [],
     private readonly onLearned: (learned: number[]) => void = () => {},
   ) {
+    sound.setTone(options.tone);
     this.root = solo.key ? pentatonicRoot(solo.key, asNotes(solo.notes)) : 0;
     this.split();
     this.resumeFrom(learned);
@@ -296,6 +302,7 @@ export class EarGameState {
   setOptions(options: EarOptions) {
     const before = this.options;
     this.options = options;
+    this.sound.setTone(options.tone);
     if (options.length !== before.length && !this.solo.cuts) {
       this.halt();
       this.split();
@@ -418,24 +425,30 @@ export class EarGameState {
     const last = this.notes[this.notes.length - 1];
     return last.time + last.duration;
   }
+  /** Strings take a moment to work out: done before the clock starts. */
+  private prepare() {
+    const { chords } = this.solo;
+    const from = this.notes[0].time;
+    this.sound.prepare([
+      ...this.notes.flatMap((note) => [note.midi, ...note.along]),
+      ...chords
+        .filter((chord, i) => chord.time < this.end && (chords[i + 1]?.time ?? Infinity) > from)
+        .flatMap(voicing),
+    ]);
+  }
   private playChords(from: number, to: number, at: (time: number) => number, speed: number) {
     const { chords } = this.solo;
     chords.forEach((chord, i) => {
       const start = Math.max(from, chord.time),
         end = Math.min(to, chords[i + 1]?.time ?? Infinity);
       if (end - start < 0.05) return;
-      const root = 45 + mod12(chord.root - 9);
-      this.sound.chord(
-        chordTones(chord).map((tone) => root + tone),
-        at(start),
-        (end - start) / speed,
-      );
+      this.sound.chord(voicing(chord), at(start), (end - start) / speed);
     });
   }
-  private strum(note: EarNote, at: number, length: number, volume: number) {
+  private strum(note: EarNote, at: number, length: number, volume: number, legato = false) {
     const glide = glideOf(note, length);
     for (const midi of [note.midi, ...note.along])
-      if (midi === note.midi) this.sound.pluck(midi, at, length, volume, glide);
+      if (midi === note.midi) this.sound.pluck(midi, at, length, volume, glide, legato);
       else this.sound.pluck(midi, at, length, volume * 0.7);
   }
   /** Plays the piece; while searching, the notes stay unnamed. */
@@ -456,6 +469,7 @@ export class EarGameState {
   private replay(then?: () => void) {
     this.halt();
     this.sound.resume();
+    this.prepare();
     const speed = this.phase === 'find' ? (this.slow ? SLOW : 1) : this.tempo.tempo / 100;
     const from = this.notes[0].time,
       start = this.sound.now() + LEAD;
@@ -464,7 +478,9 @@ export class EarGameState {
     this.clock = { at: performance.now() + LEAD * 1000, from, speed };
     this.playChords(from, this.end, at, speed);
     this.notes.forEach((note, i) => {
-      this.strum(note, at(note.time), note.duration / speed, 0.5);
+      const before = this.notes[i - 1];
+      const legato = !!before?.tied && before.string === note.string;
+      this.strum(note, at(note.time), note.duration / speed, 0.5, legato);
       this.later(
         () => {
           this.sounding = i;
@@ -613,6 +629,7 @@ export class EarGameState {
   play() {
     this.halt();
     this.sound.resume();
+    this.prepare();
     this.phase = 'time';
     this.found = this.notes.length;
     const { grid } = this.solo;

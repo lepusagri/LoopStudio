@@ -2759,4 +2759,6 @@ export const de: Record<string, string> = {
     'Jeder Ring ist der Anfang einer Note: Dein Licht soll ihn pünktlich treffen.',
   'What the guitar input hears: your pitch as a light, your level as a landscape.':
     'Das hört der Gitarreneingang: deine Tonhöhe als Licht, deine Lautstärke als Landschaft.',
+  'Sound of the guitar': 'Klang der Gitarre',
+  Distorted: 'Verzerrt',
 };

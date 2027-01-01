@@ -1146,6 +1146,18 @@ function Settings({
           />,
         )}
         {row(
+          t('Sound of the guitar'),
+          <Choice
+            label={t('Sound of the guitar')}
+            value={prefs.tone}
+            options={[
+              ['lead', t('Distorted')],
+              ['clean', t('Clean')],
+            ]}
+            onChange={(tone) => change({ tone })}
+          />,
+        )}
+        {row(
           t('Show the string'),
           <Choice
             label={t('Show the string')}

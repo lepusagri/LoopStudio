@@ -56,6 +56,7 @@ const options: EarOptions = {
   answer: 'tap',
   strings: false,
   accuracy: 'normal',
+  tone: 'lead',
   rules: DEFAULT_RULES,
   delay: { tap: 0, guitar: 0 },
 };
@@ -63,6 +64,8 @@ function start(change: Partial<EarOptions> = {}, learned: number[] = []) {
   const plucked: number[] = [];
   const sound: EarSound = {
     resume() {},
+    setTone() {},
+    prepare() {},
     now: () => performance.now() / 1000,
     latency: () => 0,
     pluck: (midi) => plucked.push(midi),
@@ -221,6 +224,8 @@ describe('bent notes', () => {
     const glides: unknown[] = [];
     const sound: EarSound = {
       resume() {},
+      setTone() {},
+      prepare() {},
       now: () => performance.now() / 1000,
       latency: () => 0,
       pluck: (_midi, _at, _length, _volume, glide) => glides.push(glide),
