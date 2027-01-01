@@ -86,7 +86,7 @@ export type SignalFrame = { take: Take; from: number; to: number; now: number | 
 /** Pitches shown while searching: those of the piece, and some room for wrong tries. */
 export function searchRange(notes: EarNote[]): { low: number; high: number } {
   const { low, high } = pitchRange(newTake(notes));
-  return { low: low - 2, high: high + 2 };
+  return { low: low - 1, high: high + 1 };
 }
 /** How long each note is drawn while searching: by its length, but never tiny or endless (0.5…1). */
 export function courseLengths(notes: EarNote[]): number[] {

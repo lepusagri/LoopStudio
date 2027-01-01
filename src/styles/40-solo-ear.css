@@ -634,6 +634,16 @@
   flex-direction: column;
   gap: 6px;
 }
+/* The flight takes the whole window; what is read stays in the middle. */
+.ear-view > .ear-neck:has(.ear-signal) {
+  max-width: none;
+}
+.ear-neck:has(.ear-signal) > .ear-neck-head,
+.ear-signal-foot {
+  width: 100%;
+  max-width: 1092px;
+  margin-inline: auto;
+}
 .ear-signal-box {
   flex: 1;
   min-height: 0;

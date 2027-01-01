@@ -68,10 +68,10 @@ const ROWS = 11;
 const MOST_POINTS = 1500;
 const SPARKS = 22;
 /** While searching: how far ahead of the comet the next tunnel begins, and how long the longest is. */
-const AHEAD = 0.8,
-  TUNNEL = 2.6,
-  BETWEEN = 0.7;
-const SHIP = 0.46;
+const AHEAD = 0.65,
+  TUNNEL = 2,
+  BETWEEN = 0.55;
+const SHIP = 0.32;
 /** How long a burst is seen (ms). */
 const BURST = 800;
 
@@ -444,7 +444,7 @@ export function createSignalScene(
       const sounds = game.playing && game.sounding === i;
       lane.paint(
         sounds ? world.colors.sounds : color,
-        sounds || (next && inside) ? 1.05 : next ? 0.85 : i < game.found ? 0.35 : 0.3,
+        sounds ? 0.45 : next && inside ? 0.75 : next ? 0.7 : i < game.found ? 0.35 : world.bright ? 0.6 : 0.3,
         time,
         soften,
       );
@@ -574,7 +574,8 @@ export function createSignalScene(
     const origin = finding ? to : from;
     const x = (time: number) => (finding ? at : 0) + ((time - origin) / speed) * unit;
     const range = finding ? searchRange(game.notes) : pitchRange(take);
-    const rise = Math.min(3.2, Math.max(1.5, (range.high - range.low) * 0.28));
+    // Slim tunnels, tall steps: a whole tone bend climbs by about the width of its tunnel.
+    const rise = Math.min(4.2, Math.max(1.8, (range.high - range.low) * 0.42));
     const yOf = (midi: number) =>
       LOW + (Math.max(-0.1, Math.min(1.1, (midi - range.low) / (range.high - range.low))) * rise || 0);
     if (finding) heightOf = yOf;
@@ -687,15 +688,15 @@ export function createSignalScene(
     const aspect = camera.aspect;
     const flying = playing !== null || finding;
     let goal: typeof eye;
-    if (flying)
-      // Closer while searching: there the next tunnels matter, not the whole step.
-      goal = finding
-        ? { x: head + Math.min(2, aspect * 0.85), distance: aspect < 1 ? 7 : aspect < 2 ? 5.6 : 4.9, side: 1 }
-        : { x: head + 1, distance: aspect < 1 ? 8 : aspect < 2 ? 6.2 : 5.2, side: 1 };
-    else {
+    if (flying) {
+      // The ship flies at the left, so that most of the picture shows what comes.
+      const distance = aspect < 1 ? 9 : aspect < 2 ? 7.8 : 6.4;
+      const half = distance * Math.tan((camera.fov * Math.PI) / 360) * aspect;
+      goal = { x: head + half * (finding ? 0.5 : 0.42), distance, side: 1 };
+    } else {
       const length = x(to);
       const fit = (length / 2 + 0.8) / (Math.tan((camera.fov * Math.PI) / 360) * aspect);
-      const distance = Math.max(aspect < 2 ? 7 : 5.8, Math.min(12, fit));
+      const distance = Math.max(aspect < 2 ? 7.4 : 7, Math.min(12, fit));
       const room = Math.max(0, length / 2 - distance * Math.tan((camera.fov * Math.PI) / 360) * aspect + 1);
       pan = Math.max(-room, Math.min(room, pan));
       goal = { x: head + (room ? -room + (pan + room) : 0), distance, side: 0.25 };
@@ -868,7 +869,8 @@ export function createSignalScene(
       }
       halo.position.set(place - 0.35, heightNow, -0.1);
       halo.scale.setScalar(sounds ? 1.9 + loud * 1.3 : 1.3);
-      (halo.material as SpriteMaterial).opacity = (sounds ? 0.55 : 0.2) * (world.bright ? 0.6 : 1);
+      (halo.material as SpriteMaterial).opacity =
+        (guide ? 0.15 : sounds ? 0.55 : 0.2) * (world.bright ? 0.6 : 1);
       if (finding) {
         const inside = glowCourse(
           guide ? null : soundingPitch(take, to),

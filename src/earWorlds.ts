@@ -29,7 +29,7 @@ export type World = {
   update(frame: Frame): void;
 };
 /** Size of the gates here; they are built with a radius of about one. */
-export const GATE = 0.5;
+export const GATE = 0.38;
 /** Shaders paint in screen colours; this hands them on as the renderer wants them. */
 const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 
