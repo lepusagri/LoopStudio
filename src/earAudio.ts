@@ -22,6 +22,8 @@ export type EarSound = {
     glide?: [number, number][],
     legato?: boolean,
   ): void;
+  /** A string that sounds until it is let go and can be bent meanwhile; null without sound. */
+  hold(midi: number, volume: number): Held | null;
   setTone(tone: Tone): void;
   /** Until the recordings of the guitar are there; null once they are, or cannot be had. */
   loading(): Promise<void> | null;
@@ -33,6 +35,8 @@ export type EarSound = {
   close(): void;
 };
 
+/** A string under a finger. */
+export type Held = { bend(semitones: number): void; end(): void };
 /** How the guitar sounds: three recordings of the same one. */
 export type Tone = 'lead' | 'crunch' | 'clean';
 
@@ -203,6 +207,24 @@ export function createEarSound(): EarSound {
       gain.gain.setValueAtTime(loud, from + Math.max(0.02, length * 0.96));
       gain.gain.linearRampToValueAtTime(0, from + Math.max(0.02, length * 0.96) + 0.07);
       play(source, gain, from, from + length + 0.15, rooms[tone], stroke + (legato ? 0.06 : 0));
+    },
+    hold(midi, volume) {
+      const string = context && rooms ? stringOf(midi, tone) : null;
+      if (!context || !rooms || !string) return null;
+      const here = context,
+        { source, speed, stroke } = string,
+        gain = here.createGain(),
+        from = here.currentTime;
+      gain.gain.value = volume;
+      play(source, gain, from, from + 4, rooms[tone], stroke);
+      return {
+        bend(semitones) {
+          source.playbackRate.setTargetAtTime(speed * 2 ** (semitones / 12), here.currentTime, 0.012);
+        },
+        end() {
+          gain.gain.setTargetAtTime(0, here.currentTime + 0.25, 0.08);
+        },
+      };
     },
     chord(midis, at, length) {
       if (!context || !rooms || length <= 0) return;

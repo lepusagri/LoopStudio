@@ -66,6 +66,7 @@ function start(change: Partial<EarOptions> = {}, learned: number[] = []) {
   const sound: EarSound = {
     resume() {},
     setTone() {},
+    hold: () => null,
     loading: () => null,
     now: () => performance.now() / 1000,
     latency: () => 0,
@@ -226,6 +227,7 @@ describe('bent notes', () => {
     const sound: EarSound = {
       resume() {},
       setTone() {},
+      hold: () => null,
       loading: () => null,
       now: () => performance.now() / 1000,
       latency: () => 0,
@@ -468,6 +470,7 @@ describe('the recorded guitar', () => {
     const sound: EarSound = {
       resume() {},
       setTone() {},
+      hold: () => null,
       loading: () => loading,
       now: () => 0,
       latency: () => 0,

@@ -630,6 +630,28 @@ Geteilt wird nach dem Rhythmus: nach Pausen und langen Noten, sonst auf Taktgren
 Passt dir das nicht, öffne beim Vorbereiten unter **Soloabschnitte** beim Solo die **Aufteilung** und
 tippe zwischen zwei Noten, um eine Grenze zu setzen oder zu löschen.
 
+### Hüpfspiel
+
+Der Knopf **Hüpfspiel** (Gamepad-Symbol) neben **Nach Gehör** macht aus demselben Solo ein Spiel. Ein
+Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige Ton ist ein Sprung.
+
+- **Anhören:** Ein Glühwürmchen springt das Stück vor. Die Höhe der Verstärker zeigt, ob die Melodie
+  steigt oder fällt.
+- **Falscher Ton:** Der Rocker purzelt zurück, und du erfährst, ob der gesuchte Ton höher oder tiefer
+  liegt. Wie weit es zurückgeht, stellst du ein: ein Sprung, der Anfang des Stücks oder des Solos.
+- **Monster:** Es sitzt vor jedem Bending. Spiel den Ton und zieh ihn hoch, dann fliegst du darüber.
+  Der Balken neben dem Rocker zeigt, wie weit du bist. Beim Antippen hältst du den Ton gedrückt und
+  ziehst nach oben oder unten. Bendings kommen aus der Guitar-Pro-Datei.
+- **Ringe:** Sie hängen bei Hammer-ons, Pull-offs, Slides und großen Tonsprüngen. Du springst
+  hindurch, ohne etwas Besonderes zu tun.
+- **In Ruhe** wartet der Rocker auf dich. **Im Takt** läuft er nach einem Takt Einzähler von selbst,
+  und du musst rechtzeitig abspringen: mit der Gitarre, mit einem Tipp ins Bild oder der Leertaste.
+  Das Tempo wählst du daneben.
+
+Am Ende steht der Rocker auf der Bühne. Die Pfeile neben **Stück** springen zu einem anderen Stück;
+LoopStudio merkt sich auf diesem Gerät, wo du warst. Antippen oder Gitarre, Stimmung, Länge der Stücke,
+Töne zur Auswahl, Klang und Genauigkeit gelten für **Solo nach Gehör** und das Hüpfspiel gemeinsam.
+
 ### Solo übernehmen
 
 Sind in den Noten Soloabschnitte markiert, steht in der Übungsansicht und im Noten-Vollbild der

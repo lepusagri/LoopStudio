@@ -1,0 +1,709 @@
+/**
+ * The rocker's jump game without its picture: every right note of the solo is a jump to the next
+ * amplifier, a wrong one sends the rocker tumbling back. RockerView.tsx shows it and passes on taps
+ * and the notes of the guitar, rockerScene.ts draws it.
+ */
+import { chordTones, type ChordEvent } from './chords';
+import type { EarSound, Held } from './earAudio';
+import { bendSize, glideOf, reaches, type EarOptions, type EarSolo, type Message } from './earGameState';
+import { t } from './i18n';
+import type { HeardNote } from './noteListener';
+import {
+  cutsAt,
+  placeOf,
+  splitSolo,
+  WIDE_SHARE,
+  windowAt,
+  windowOf,
+  type EarNote,
+  type Place,
+} from './soloEar';
+import { pentatonicRoot, type Spot } from './soloPosition';
+
+/** Where a wrong note leads back to. */
+export type Back = 'one' | 'piece' | 'solo';
+export type RockerOptions = Pick<
+  EarOptions,
+  'length' | 'level' | 'answer' | 'accuracy' | 'guitar' | 'delay'
+> & {
+  /** At one's own pace, or along with the click. */
+  mode: 'calm' | 'beat';
+  back: Back;
+  /** In time: percent of the original tempo. */
+  tempo: number;
+};
+/** What lies between two platforms: a bend jumps over a monster, legato and wide leaps through a ring. */
+export type Gap = 'monster' | 'ring' | null;
+export type Phase = 'idle' | 'demo' | 'turn' | 'hover' | 'fall' | 'clear' | 'done';
+/** What the picture has to act out; platform 0 is the start, platform i + 1 belongs to note i. */
+export type Move =
+  | { kind: 'jump'; to: number; seconds: number }
+  | { kind: 'fall'; path: number[]; first: number; step: number; monster: number | null }
+  | { kind: 'home' }
+  | { kind: 'clear' }
+  | { kind: 'stage' };
+
+const mod12 = (value: number) => ((value % 12) + 12) % 12;
+/** At least this many semitones apart, a leap goes through a ring. */
+const WIDE = 5;
+const LEAD = 0.4;
+/** A guitar note is known only this long after its stroke (s). */
+const LISTEN = 0.25;
+/** So long a bend may take when there is no beat (s). */
+const BEND_TIME = 2.6;
+/** Falling into the gap, then hopping back: seconds for the first part, for one hop, and for all. */
+const DROP = 0.24;
+const HOP = 0.19;
+const HOPS = 1.6;
+/** Pixels to pull for the whole bend when tapping. */
+const PULL = 46;
+/** The space bar bends by itself in this time (s). */
+const AUTO_BEND = 0.35;
+
+export class RockerGame {
+  cuts: number[] = [];
+  phase: Phase = 'idle';
+  /** Notes reached so far in the whole solo: the platform the rocker stands on. */
+  at = 0;
+  /** Notes whose name is known by now. */
+  known = new Set<number>();
+  /** The next note is shown on the neck. */
+  hint = false;
+  message: Message = { text: '', tone: '' };
+  /** Number of the count-in. */
+  count = 0;
+  /** The note sounding while listening. */
+  sounding = -1;
+  /** When the notes of a replay sound (performance.now()), for the firefly that jumps ahead. */
+  ahead: { note: number; at: number }[] = [];
+  /** How far the bend over the monster has got (semitones). */
+  bent = 0;
+  /** Notes that may still be missed in this piece. */
+  spare = 0;
+
+  private readonly root: number;
+  private clock: { at: number; from: number; speed: number } | null = null;
+  private timers = new Set<ReturnType<typeof setTimeout>>();
+  private turn = 0;
+  private deaf = 0;
+  /** The note before was bent or slid: its pitch may still move. */
+  private moved = false;
+  private held: { string: Held | null; y: number; bends: boolean } | null = null;
+  private places = new Map<string, Place>();
+
+  constructor(
+    readonly solo: EarSolo,
+    public options: RockerOptions,
+    private readonly sound: EarSound,
+    private readonly onChange: () => void,
+    private readonly onMove: (move: Move) => void = () => {},
+    piece = 0,
+    private readonly onPiece: (piece: number) => void = () => {},
+  ) {
+    sound.setTone(options.guitar);
+    this.root = solo.key
+      ? pentatonicRoot(
+          solo.key,
+          solo.notes.map(({ midi, time, duration }) => ({ midi, time, duration, velocity: 1, track: 0 })),
+        )
+      : 0;
+    this.split();
+    this.enter(piece < this.pieces ? piece : 0);
+  }
+
+  // ---- The solo and its pieces
+
+  private split() {
+    const { notes, grid, cuts } = this.solo;
+    this.cuts = cuts ? cutsAt(notes, cuts) : splitSolo(notes, this.options.length, grid);
+  }
+  get notes() {
+    return this.solo.notes;
+  }
+  get pieces() {
+    return this.cuts.length;
+  }
+  /** Index of the first note of a piece. */
+  edge(piece: number) {
+    return this.cuts[piece] ?? this.notes.length;
+  }
+  pieceOf(note: number) {
+    let piece = 0;
+    while (piece + 1 < this.pieces && this.cuts[piece + 1] <= note) piece++;
+    return piece;
+  }
+  /** The piece being played; `at` counts on at its end, so a cleared one is still the current one. */
+  get piece() {
+    return this.pieceOf(this.phase === 'clear' || this.phase === 'done' ? this.at - 1 : this.at);
+  }
+  get place(): Place {
+    const { piece } = this,
+      key = `${piece}|${this.options.level}`;
+    let place = this.places.get(key);
+    if (!place) {
+      const { strings, key: songKey } = this.solo;
+      place = placeOf(
+        this.notes.slice(this.edge(piece), this.edge(piece + 1)),
+        strings,
+        songKey,
+        this.root,
+        this.options.level,
+      );
+      this.places.set(key, place);
+    }
+    return place;
+  }
+  isRoot(spot: Spot) {
+    return this.solo.key !== null && mod12(this.pitch(spot)) === mod12(this.root);
+  }
+  pitch(spot: Spot) {
+    return this.solo.strings[spot.string] + spot.fret;
+  }
+  /** What the rocker meets on the way to a note. */
+  gapBefore(note: number): Gap {
+    const own = this.notes[note],
+      before = this.notes[note - 1];
+    if (own?.bend) return 'monster';
+    if (!own || !before) return null;
+    return before.tied || Math.abs(own.midi - before.midi) >= WIDE ? 'ring' : null;
+  }
+  /** The next note, once all is ready for it. */
+  get wanted(): EarNote | undefined {
+    return this.phase === 'turn' || this.phase === 'hover' ? this.notes[this.at] : undefined;
+  }
+  /** Semitones a bend has to reach. Loose: one that nearly gets there will do. */
+  reachOf(note: EarNote) {
+    const bend = note.bend ?? 0;
+    return this.options.accuracy === 'loose' && this.options.answer === 'guitar' && bend >= 2
+      ? bend - 1.25
+      : bend - 0.4;
+  }
+  get speed() {
+    return this.options.mode === 'beat' ? this.options.tempo / 100 : 1;
+  }
+  /** The clock of the pass runs (the rocker walks by himself). */
+  get running() {
+    return this.clock !== null;
+  }
+  get playing() {
+    return this.phase === 'demo' || this.running;
+  }
+  private get lag() {
+    return this.options.delay[this.options.answer] + this.sound.latency() * 1000;
+  }
+  timeAt(now: number): number | null {
+    return this.clock && this.clock.from + ((now - this.clock.at) / 1000) * this.clock.speed;
+  }
+  /** Seconds as heard until the next note is due; null without a beat. */
+  due(now: number): number | null {
+    const time = this.timeAt(now),
+      next = this.notes[this.at];
+    return time === null || !next ? null : (next.time - time) / this.clock!.speed;
+  }
+
+  // ---- Changes from outside
+
+  setOptions(options: RockerOptions) {
+    const before = this.options;
+    this.options = options;
+    this.sound.setTone(options.guitar);
+    if (options.length !== before.length && !this.solo.cuts) {
+      const note = this.at;
+      this.split();
+      this.places.clear();
+      this.enter(this.pieceOf(Math.min(note, this.notes.length - 1)));
+      this.onMove({ kind: 'home' });
+    } else if (
+      options.mode !== before.mode ||
+      options.tempo !== before.tempo ||
+      options.answer !== before.answer
+    ) {
+      this.enter(this.piece);
+      this.onMove({ kind: 'home' });
+    }
+    this.onChange();
+  }
+  /** Stands at the start of a piece. */
+  private enter(piece: number) {
+    this.halt();
+    this.at = this.edge(piece);
+    for (let note = 0; note < this.at; note++) this.known.add(note);
+    this.ready();
+  }
+  /** Waits for the player where the rocker stands. */
+  private ready() {
+    const first = this.at === this.edge(this.piece);
+    this.hint = first;
+    if (this.options.mode === 'beat') {
+      this.phase = 'idle';
+      this.say(t('The rocker walks by himself. You jump in time.'));
+    } else {
+      this.phase = 'turn';
+      this.say(this.ask());
+    }
+  }
+  goTo(piece: number) {
+    if (piece < 0 || piece >= this.pieces) return;
+    this.onPiece(piece);
+    this.enter(piece);
+    this.onMove({ kind: 'home' });
+    this.onChange();
+  }
+  restart() {
+    this.known.clear();
+    this.goTo(0);
+  }
+  stop() {
+    this.enter(this.piece);
+    this.say(t('Paused'));
+    this.onMove({ kind: 'home' });
+    this.onChange();
+  }
+  showHint() {
+    if (this.phase !== 'turn') return;
+    this.hint = true;
+    this.say(
+      this.notes[this.at].bend
+        ? t('Press this note and bend it up.')
+        : t('This is where the next note lies.'),
+    );
+    this.onChange();
+  }
+  dispose() {
+    this.halt();
+    this.sound.close();
+  }
+  private say(text: string, tone: Message['tone'] = '') {
+    this.message = { text, tone };
+  }
+  private ask() {
+    const note = this.notes[this.at];
+    if (note.bend)
+      return this.options.answer === 'guitar'
+        ? t('A monster! Play the note and bend it up {how}.', { how: bendSize(note.bend) })
+        : t('A monster! Press the note and pull it up.');
+    return this.hint ? t('Jump! The first note is shown.') : t('Which note comes next?');
+  }
+  private halt() {
+    this.turn++;
+    for (const timer of this.timers) clearTimeout(timer);
+    this.timers.clear();
+    this.sound.stop();
+    this.held = null;
+    this.clock = null;
+    this.count = 0;
+    this.sounding = -1;
+    this.ahead = [];
+    this.bent = 0;
+  }
+  private later(run: () => void, seconds: number) {
+    const timer = setTimeout(
+      () => {
+        this.timers.delete(timer);
+        run();
+      },
+      Math.max(0, seconds * 1000),
+    );
+    this.timers.add(timer);
+  }
+  /** Goes on once the guitar can sound, unless something else was asked for by then. */
+  private waits(goOn: () => void): boolean {
+    const loading = this.sound.loading();
+    if (!loading) return false;
+    const { turn } = this;
+    void loading.then(() => turn === this.turn && goOn());
+    return true;
+  }
+
+  // ---- Listening
+
+  private strum(note: EarNote, at: number, length: number, legato = false) {
+    const glide = glideOf(note, length);
+    for (const midi of [note.midi, ...note.along])
+      if (midi === note.midi) this.sound.pluck(midi, at, length, 0.55, glide, legato);
+      else this.sound.pluck(midi, at, length, 0.38);
+  }
+  private playChords(from: number, to: number, at: (time: number) => number, speed: number) {
+    const { chords } = this.solo;
+    const voicing = (chord: ChordEvent) => chordTones(chord).map((tone) => 45 + mod12(chord.root - 9) + tone);
+    chords.forEach((chord, i) => {
+      const start = Math.max(from, chord.time),
+        end = Math.min(to, chords[i + 1]?.time ?? Infinity);
+      if (end - start >= 0.05) this.sound.chord(voicing(chord), at(start), (end - start) / speed);
+    });
+  }
+  /** Plays the piece from its start; in time, the pass follows. */
+  listen() {
+    const { piece, speed } = this;
+    this.halt();
+    this.sound.resume();
+    this.at = this.edge(piece);
+    this.phase = 'demo';
+    this.hint = false;
+    this.say(t('Piece {n}: listen, the firefly jumps ahead.', { n: piece + 1 }));
+    this.onMove({ kind: 'home' });
+    if (this.waits(() => this.listen())) return this.onChange();
+    const first = this.at,
+      notes = this.notes.slice(first, this.edge(piece + 1)),
+      last = notes[notes.length - 1],
+      from = notes[0].time,
+      end = last.time + last.duration,
+      start = this.sound.now() + LEAD,
+      clock = performance.now() + LEAD * 1000;
+    const wait = (time: number) => (time - from) / speed;
+    this.playChords(from, end, (time) => start + wait(time), speed);
+    this.ahead = notes.map((note, i) => ({ note: first + i, at: clock + wait(note.time) * 1000 }));
+    notes.forEach((note, i) => {
+      const before = notes[i - 1];
+      const legato = !!before?.tied && before.string === note.string;
+      this.strum(note, start + wait(note.time), note.duration / speed, legato);
+      this.later(
+        () => {
+          this.sounding = first + i;
+          this.onChange();
+        },
+        LEAD + wait(note.time),
+      );
+    });
+    this.later(
+      () => {
+        this.halt();
+        this.deaf = performance.now() + 300;
+        if (this.options.mode === 'beat') return this.play();
+        this.ready();
+        this.onChange();
+      },
+      LEAD + 0.1 + wait(end),
+    );
+    this.onChange();
+  }
+
+  // ---- Jumping
+
+  private land(text?: string) {
+    const note = this.at,
+      next = this.notes[note + 1],
+      piece = this.pieceOf(note);
+    this.known.add(note);
+    this.at++;
+    this.hint = false;
+    this.bent = 0;
+    this.moved = !!this.notes[note].glide;
+    this.phase = 'turn';
+    const last = this.at === this.edge(piece + 1);
+    const gap = next && !last ? (next.time - this.notes[note].time) / this.speed : 1;
+    const seconds = this.running ? Math.max(0.1, Math.min(0.34, gap * 0.6)) : 0.34;
+    this.onMove({ kind: 'jump', to: this.at, seconds });
+    if (last) {
+      this.phase = 'clear';
+      this.clock = null;
+      this.later(() => this.cleared(piece), seconds);
+    } else {
+      if (text) this.say(text, 'good');
+      else if (!this.running) this.say(this.ask());
+      if (this.running) this.watchClock();
+    }
+    this.onChange();
+  }
+  private cleared(piece: number) {
+    this.halt();
+    if (this.at === this.notes.length) {
+      this.phase = 'done';
+      this.onPiece(0);
+      this.say(t('You are on stage! You played the whole solo.'), 'good');
+      this.onMove({ kind: 'stage' });
+    } else {
+      this.onPiece(piece + 1);
+      this.say(t('Piece {n} done!', { n: piece + 1 }), 'good');
+      this.onMove({ kind: 'clear' });
+      this.later(() => {
+        this.phase = 'turn';
+        this.listen();
+      }, 1.5);
+    }
+    this.onChange();
+  }
+  private fail(text: string) {
+    const from = this.at,
+      begin = this.edge(this.pieceOf(from)),
+      { back, mode } = this.options;
+    const goal = back === 'one' ? Math.max(begin, from - 1) : back === 'solo' ? 0 : begin;
+    const monster = this.phase === 'hover' ? from : null;
+    this.halt();
+    this.phase = 'fall';
+    this.say(text, 'bad');
+    const path: number[] = [];
+    for (let platform = from; platform >= goal; platform--) path.push(platform);
+    const step = Math.min(HOP, HOPS / path.length);
+    this.onMove({ kind: 'fall', path, first: DROP, step, monster });
+    this.later(
+      () => {
+        this.at = goal;
+        this.deaf = performance.now() + 150;
+        // The reason stays to be read until the next note.
+        if (mode === 'beat') {
+          this.phase = 'idle';
+          this.later(() => this.play(text), 0.5);
+        } else {
+          this.ready();
+          this.say(text, 'bad');
+        }
+        this.onChange();
+      },
+      DROP + step * path.length,
+    );
+    this.onChange();
+  }
+  /** Something right was played: over the gap, or up in the air until the bend arrives. */
+  private leap(text?: string, whole = false) {
+    const note = this.notes[this.at];
+    if (!note.bend || whole) return this.land(note.bend ? t('Right over it!') : text);
+    this.phase = 'hover';
+    this.bent = 0;
+    this.say(t('Bend it up!'));
+    this.waitForBend();
+    this.onChange();
+  }
+  private waitForBend() {
+    const { at, turn } = this,
+      note = this.notes[at],
+      due = this.due(performance.now());
+    const { answer } = this.options;
+    if (due === null && answer === 'tap') return;
+    const time =
+      due === null
+        ? BEND_TIME
+        : due +
+          Math.max(note.duration / this.speed, 0.45) +
+          (answer === 'guitar' ? LISTEN : 0) +
+          this.lag / 1000;
+    this.later(() => {
+      if (turn === this.turn && this.phase === 'hover' && this.at === at) this.bendOver();
+    }, time);
+  }
+  /** The bend ended too low. */
+  private bendOver() {
+    if (this.running && this.spare > 0) {
+      this.spare--;
+      return this.land(t('That was close!'));
+    }
+    this.fail(t('Not bent up far enough, the monster got you!'));
+  }
+  private bendTo(semitones: number) {
+    if (this.phase !== 'hover') return;
+    const note = this.notes[this.at];
+    this.bent = Math.max(0, Math.min(note.bend! + 1, semitones));
+    if (this.bent >= this.reachOf(note)) this.leap(undefined, true);
+  }
+
+  // ---- In time
+
+  /** Count-in, then the rocker walks; `text` says what went wrong before. */
+  play(text?: string) {
+    const first = this.notes[this.at];
+    if (!first) return this.restart();
+    this.halt();
+    this.sound.resume();
+    if (this.waits(() => this.play(text))) return;
+    const { grid } = this.solo,
+      { speed } = this,
+      piece = this.pieceOf(this.at),
+      last = this.notes[this.edge(piece + 1) - 1],
+      end = last.time + last.duration,
+      LOOSE = 0.12,
+      lead = 0.25;
+    this.phase = 'turn';
+    this.hint = true;
+    const { accuracy, answer } = this.options;
+    this.spare = accuracy === 'loose' ? Math.floor((this.edge(piece + 1) - this.at) / 4) : 0;
+    if (text) this.say(text, 'bad');
+    else
+      this.say(
+        answer === 'guitar'
+          ? t('Play along after the count-in.')
+          : t('Tap in time after the count-in, or press the space bar.'),
+      );
+    const beatFrom = Math.ceil((first.at - grid.bar - LOOSE) / grid.beat),
+      from = grid.toTime(beatFrom * grid.beat),
+      start = this.sound.now() + lead;
+    const wait = (time: number) => (time - from) / speed;
+    this.clock = { at: performance.now() + lead * 1000, from, speed };
+    for (let beat = beatFrom, n = 1; ; beat++) {
+      const units = beat * grid.beat,
+        time = grid.toTime(units);
+      if (time >= end - 0.02) break;
+      const before = units < first.at - LOOSE;
+      const inBar = ((units % grid.bar) + grid.bar) % grid.bar;
+      this.sound.click(start + wait(time), before ? n === 1 : inBar < 0.01);
+      if (!before) continue;
+      const number = n++;
+      this.later(
+        () => {
+          this.count = number;
+          this.onChange();
+        },
+        lead + wait(time),
+      );
+    }
+    this.later(
+      () => {
+        this.count = 0;
+        this.onChange();
+      },
+      lead + wait(grid.toTime(first.at - 0.5)),
+    );
+    this.playChords(first.time, end, (time) => start + wait(time), speed);
+    this.watchClock();
+    this.onChange();
+  }
+  /** Without a stroke for the next note in time, the rocker falls. */
+  private watchClock() {
+    const { at } = this;
+    this.later(() => this.tooLate(at), Math.max(0.05, this.due(performance.now())! + this.tolerance));
+  }
+  /** How long after a note a stroke for it may still arrive (s). */
+  private get tolerance() {
+    const { answer, accuracy, delay } = this.options;
+    return (
+      windowAt(accuracy, this.speed) +
+      0.02 +
+      Math.max(0, delay[answer]) / 1000 +
+      (answer === 'guitar' ? LISTEN : 0)
+    );
+  }
+  private tooLate(note: number) {
+    if (!this.running || this.phase !== 'turn' || this.at !== note) return;
+    if (this.spare > 0) {
+      this.spare--;
+      return this.land(t('That was close!'));
+    }
+    this.fail(t('Jumped too late! Once more.'));
+  }
+  /** Something was played at `now`: a tap (only its moment counts) or a note of the guitar. */
+  private strike(now: number, note?: HeardNote): boolean {
+    const time = this.timeAt(now - this.lag),
+      { accuracy, answer } = this.options,
+      { speed } = this;
+    if (time === null) return false;
+    const begin = this.edge(this.pieceOf(this.at)),
+      end = this.edge(this.pieceOf(this.at) + 1),
+      piece = this.notes.slice(begin, end);
+    const share = answer === 'guitar' && accuracy === 'loose' ? WIDE_SHARE : undefined;
+    const fits = (i: number) =>
+      i < end &&
+      (!note || reaches(this.notes[i], note.midi)) &&
+      Math.abs(this.notes[i].time - time) / speed <=
+        windowOf(piece, i - begin, speed, windowAt(accuracy, speed), share);
+    // The note after the next one was played: the one between was missed, which may happen.
+    if (!fits(this.at) && this.spare > 0 && fits(this.at + 1)) {
+      this.spare--;
+      this.land(t('That was close!'));
+    }
+    if (this.phase !== 'turn' || !fits(this.at)) return false;
+    const { bend = 0, midi } = this.notes[this.at];
+    const up = note ? mod12(note.midi - midi + 1) - 1 : 0;
+    this.leap(undefined, !!note && bend > 0 && up >= this.reachOf(this.notes[this.at]));
+    return true;
+  }
+
+  // ---- Tapping: press a note, pull up or down to bend it
+
+  /**
+   * A spot on the neck, or anywhere (`spot` null) when only the moment counts. `auto`: pressed with
+   * a key, which cannot be pulled, so it bends by itself.
+   */
+  press(spot: Spot | null, y = 0, auto = false) {
+    if (this.options.answer !== 'tap') return;
+    this.release();
+    if (this.phase !== 'turn' && this.phase !== 'idle' && this.phase !== 'done') return;
+    this.sound.resume();
+    const note = this.phase === 'turn' ? this.notes[this.at] : undefined;
+    const midi = this.running && note ? note.midi : spot && this.pitch(spot);
+    if (midi === null) return;
+    if (note?.bend && (this.running || midi === note.midi)) {
+      const string = this.sound.hold(midi, 0.6);
+      const bends = this.running ? this.strike(performance.now()) : true;
+      if (!this.running) this.leap();
+      this.held = { string, y, bends };
+      if (auto && bends) this.bendAlone(0);
+      return;
+    }
+    if (this.running) {
+      if (this.strike(performance.now())) this.strum(note!, this.sound.now(), note!.duration / this.speed);
+      else this.sound.click(this.sound.now(), false, true);
+      return;
+    }
+    if (note && midi === note.midi) this.strum(note, this.sound.now(), Math.max(0.6, note.duration));
+    else this.sound.pluck(midi, this.sound.now(), 0.9, 0.55);
+    if (note) this.judge(midi);
+  }
+  private bendAlone(part: number) {
+    const { held } = this;
+    if (!held?.bends) return;
+    this.pulled(part * this.notes[this.at].bend!);
+    if (this.phase === 'hover') this.later(() => this.bendAlone(part + 0.1), AUTO_BEND / 10);
+  }
+  pull(y: number) {
+    if (!this.held?.bends || this.phase !== 'hover') return;
+    this.pulled((Math.abs(y - this.held.y) / PULL) * this.notes[this.at].bend!);
+    this.onChange();
+  }
+  private pulled(semitones: number) {
+    this.held?.string?.bend(semitones);
+    this.bendTo(semitones);
+  }
+  release() {
+    const { held } = this;
+    this.held = null;
+    held?.string?.end();
+    if (held?.bends && this.phase === 'hover') this.bendOver();
+  }
+  /** At one's own pace: the pitch decides. */
+  private judge(midi: number) {
+    const { midi: wanted } = this.notes[this.at];
+    const guitar = this.options.answer === 'guitar';
+    if (midi === wanted || (guitar && mod12(midi - wanted) === 0)) this.leap();
+    else
+      this.fail(
+        midi < wanted ? t('Wrong! The wanted note is higher.') : t('Wrong! The wanted note is lower.'),
+      );
+  }
+
+  // ---- The guitar
+
+  /** The guitar's pitch all the time: it lifts the rocker over the monster. */
+  watch(midi: number | null) {
+    if (this.options.answer !== 'guitar' || this.phase !== 'hover' || midi === null) return;
+    const up = midi - this.notes[this.at].midi;
+    // In any octave; a little too low is still the start of the bend.
+    const bent = ((((up + 1) % 12) + 12) % 12) - 1;
+    const most = this.notes[this.at].bend! + 1.5;
+    if (bent > most) return;
+    const before = this.bent;
+    this.bendTo(bent);
+    if (Math.abs(before - this.bent) > 0.05) this.onChange();
+  }
+  hear(note: HeardNote) {
+    if (this.options.answer !== 'guitar' || performance.now() < this.deaf) return;
+    // The next note is already there: the bend before it is over.
+    const next = this.notes[this.at + 1];
+    if (this.phase === 'hover' && this.running && !note.legato && next && reaches(next, note.midi)) {
+      const due = (next.time - this.timeAt(note.time - this.lag)!) / this.speed;
+      if (due < 0.12) this.bendOver();
+    }
+    if (this.phase !== 'turn') return;
+    if (this.running) return void this.strike(note.time, note);
+    if (!note.legato) this.moved = false;
+    // Letting a bend down again is no new note.
+    else if (this.moved) return;
+    const wanted = this.notes[this.at];
+    if (wanted.bend) {
+      const up = mod12(note.midi - wanted.midi);
+      if (up <= wanted.bend && up >= this.reachOf(wanted)) return this.leap(undefined, true);
+      if (up < wanted.bend && !note.legato) return this.leap();
+    }
+    // Sliding or bending up to a note passes others on the way.
+    if (note.legato && note.midi !== wanted.midi) return;
+    this.judge(note.midi);
+  }
+}

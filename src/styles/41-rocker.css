@@ -1,0 +1,130 @@
+/* The jump game with a solo (RockerView); its frame is that of learning by ear. */
+.ear-view.rocker {
+  grid-template-rows: minmax(0, 1fr) auto auto;
+}
+.rocker h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 600 20px/1.15 var(--font-head);
+}
+.rocker-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.rocker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 0 14px 10px;
+}
+.rocker .rocker-tempo {
+  height: 48px;
+  padding: 0 10px;
+  border: 1px solid #29313d;
+  border-radius: 11px;
+  background: #1c222b;
+  color: #eef1f6;
+  font: inherit;
+}
+.rocker-piece {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: #c3cad5;
+  white-space: nowrap;
+}
+.rocker-piece button:disabled {
+  opacity: 0.4;
+}
+.rocker-stage {
+  position: relative;
+  flex: 1;
+  min-height: 220px;
+  overflow: hidden;
+  background: #b8573c;
+}
+.ear-run .rocker-stage,
+.rocker-neck svg {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ear-run .rocker-stage {
+  cursor: pointer;
+}
+.rocker-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.rocker-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font: 700 110px/1 var(--font-head);
+  text-shadow: 0 4px 0 #0007;
+  pointer-events: none;
+}
+.rocker-neck {
+  padding: 6px 14px 4px;
+  background: #12161d;
+}
+.rocker-neck svg {
+  display: block;
+  width: 100%;
+}
+.rocker-next .ear-dot {
+  animation: ear-show 0.5s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rocker-next .ear-dot {
+    animation: none;
+    fill: #f5a524;
+  }
+}
+.rocker .ear-go:disabled {
+  opacity: 0.5;
+}
+/* A phone held sideways: the neck beside the picture. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .ear-view.rocker {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: 'main neck' 'main play';
+  }
+  .rocker-main {
+    grid-area: main;
+  }
+  .rocker-neck {
+    grid-area: neck;
+    display: grid;
+    align-items: center;
+    overflow-y: auto;
+  }
+  .rocker .ear-play {
+    grid-area: play;
+  }
+  .rocker-stage {
+    min-height: 130px;
+  }
+  .rocker-bar {
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+}
+@media (max-width: 430px) {
+  .rocker-bar {
+    padding-inline: 10px;
+  }
+  .rocker-piece {
+    gap: 4px;
+    font-size: 14px;
+  }
+}

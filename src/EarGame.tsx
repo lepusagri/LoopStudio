@@ -20,7 +20,6 @@ import { noteName, type Note } from './music';
 import { trackNotes } from './NoteLane';
 import type { NativeEngine } from './nativeEngine';
 import { EarSignal } from './EarSignal';
-import { NoteListener } from './noteListener';
 import type { ScoreDocument } from './ScoreStudio';
 import { scoreBars } from './ScoreSongSync';
 import {
@@ -33,7 +32,7 @@ import {
 import { WINDOWS, earNotes, scoreGrid, splitSolo, SLOWEST, tempoLadder, type EarNote } from './soloEar';
 import type { Spot } from './soloPosition';
 import { sectionName, sectionTimes, type SoloSection } from './soloSections';
-import { loadTunerPrefs, midiOf, onTunerReading, setNativeTuner } from './tuner';
+import { useGuitarNotes } from './useGuitarNotes';
 import { t } from './i18n';
 
 const AMBER = '#f5a524';
@@ -131,7 +130,65 @@ export function earSolo(doc: ScoreDocument, track: number, placed: Placed[], sec
   };
 }
 
-type Props = {
+/** The solos of a score, and the chosen one as a game needs it; null until its notes are there. */
+export function useEarSolo(
+  doc: ScoreDocument,
+  track: number,
+  chosen: string | null,
+  tuning: EarPrefs['tuning'],
+) {
+  const source = useMemo(() => earSource(doc, track), [doc, track]);
+  const { notes: fretted, status } = usePlacedNotes(doc, source?.track ?? -1);
+  const placed = useTechniques(doc, source?.track ?? -1, fretted);
+  const section = source?.sections.find((item) => item.id === chosen) ?? source?.sections[0];
+  const retuned = placed.length ? fromStandard(placed[0].position.tuning) : 0;
+  const solo = useMemo(
+    () =>
+      source && section && placed.length
+        ? shifted(earSolo(doc, source.track, placed, section), tuning === 'standard' ? retuned : 0)
+        : null,
+    [doc, source, placed, section, tuning, retuned],
+  );
+  const hint =
+    status ||
+    (!source || !fretted.length || (solo && !solo.notes.length)
+      ? t('There are no notes with a place on the fretboard here.')
+      : '');
+  return { source, section, solo, retuned: retuned !== 0, hint };
+}
+
+/** Which solo of the score, when there are several. */
+export function SoloPicker({
+  doc,
+  sections,
+  value,
+  onChange,
+}: {
+  doc: ScoreDocument;
+  sections: SoloSection[] | undefined;
+  value: string | undefined;
+  onChange: (id: string) => void;
+}) {
+  if (!sections || sections.length < 2) return null;
+  return (
+    <select
+      className="ear-solos"
+      aria-label={t('Solo')}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      {sections.map((item) => (
+        <option key={item.id} value={item.id}>
+          {doc.solo?.sections.includes(item)
+            ? sectionName(doc.solo, item)
+            : t('Bars {from}–{to}', { from: item.from, to: item.to })}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export type EarGameProps = {
   doc: ScoreDocument;
   track: number;
   /** The native engine, which hears the guitar; without it notes are tapped. */
@@ -143,8 +200,7 @@ type Props = {
 };
 
 /** Over the whole window: learning a solo by ear, piece by piece. */
-export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Props) {
-  const source = useMemo(() => earSource(doc, track), [doc, track]);
+export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: EarGameProps) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<EarPrefs>(() => {
     const saved = loadEarPrefs();
@@ -153,18 +209,7 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Pr
   const [made, setGame] = useState<EarGameState | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const [settings, setSettings] = useState(false);
-  const [guitarError, setGuitarError] = useState('');
-  const { notes: fretted, status } = usePlacedNotes(doc, source?.track ?? -1);
-  const placed = useTechniques(doc, source?.track ?? -1, fretted);
-  const section = source?.sections.find((item) => item.id === chosen) ?? source?.sections[0];
-  const retuned = placed.length ? fromStandard(placed[0].position.tuning) : 0;
-  const solo = useMemo(
-    () =>
-      source && section && placed.length
-        ? shifted(earSolo(doc, source.track, placed, section), prefs.tuning === 'standard' ? retuned : 0)
-        : null,
-    [doc, source, placed, section, prefs.tuning, retuned],
-  );
+  const { source, section, solo, retuned, hint } = useEarSolo(doc, track, chosen, prefs.tuning);
   // Another solo: the game before it is over.
   const game = made?.solo === solo ? made : null;
   const current = useRef({ prefs, game, onClose, settings });
@@ -249,40 +294,11 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Pr
 
   // The guitar: the engine listens to its input before the effect chain, as for the tuner.
   const listening = prefs.answer === 'guitar' && !!engine;
-  useEffect(() => {
-    if (!listening) return;
-    let live = true;
-    let end: (() => void) | null = null;
-    const { reference } = loadTunerPrefs();
-    const listener = new NoteListener(reference);
-    const input = loadTunerPrefs().input ?? guitarInput ?? 0;
-    setNativeTuner(input, false, true).then(
-      () => live && setGuitarError(''),
-      (error: unknown) => live && setGuitarError(String(error)),
-    );
-    onTunerReading((reading) => {
-      const midi = reading.hz === null ? null : midiOf(reading.hz, reference);
-      current.current.game?.watch(midi, reading.levels ?? [reading.levelDb]);
-      const note = listener.feed(reading, performance.now());
-      if (note) current.current.game?.hear(note);
-    })
-      .then((stop) => {
-        if (live) end = stop;
-        else stop();
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-      end?.();
-      setNativeTuner(null, false).catch(() => {});
-    };
-  }, [listening, guitarInput]);
+  const guitarError = useGuitarNotes(listening, guitarInput, {
+    watch: (midi, levels) => current.current.game?.watch(midi, levels),
+    hear: (note) => current.current.game?.hear(note),
+  });
 
-  const hint =
-    status ||
-    (!source || !fretted.length || (solo && !solo.notes.length)
-      ? t('There are no notes with a place on the fretboard here.')
-      : '');
   const next = game ? game.next() : -1;
   return (
     <div
@@ -307,22 +323,7 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Pr
                     : ` · ${t('then: {step}', { step: game.title(game.steps[next]) })}`)}
             </small>
           </div>
-          {source && source.sections.length > 1 && (
-            <select
-              className="ear-solos"
-              aria-label={t('Solo')}
-              value={section?.id}
-              onChange={(event) => setChosen(event.target.value)}
-            >
-              {source.sections.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {doc.solo?.sections.includes(item)
-                    ? sectionName(doc.solo, item)
-                    : t('Bars {from}–{to}', { from: item.from, to: item.to })}
-                </option>
-              ))}
-            </select>
-          )}
+          <SoloPicker doc={doc} sections={source?.sections} value={section?.id} onChange={setChosen} />
           <button
             type="button"
             className={`ear-icon${settings ? ' on' : ''}`}
@@ -407,7 +408,7 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Pr
           prefs={prefs}
           guitar={guitar}
           byHand={!!solo?.cuts}
-          retuned={retuned !== 0}
+          retuned={retuned}
           change={change}
           onClose={() => setSettings(false)}
         />
@@ -474,7 +475,7 @@ function Buttons({ game }: { game: EarGameState }) {
   );
 }
 
-function Choice<T extends string>({
+export function Choice<T extends string>({
   label,
   value,
   options,

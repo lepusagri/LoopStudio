@@ -132,6 +132,7 @@ import {
 } from './nativeAudio';
 import { NativeEngine } from './nativeEngine';
 import { EarGame } from './EarGame';
+import { RockerView } from './RockerView';
 import { useTakes } from './takes';
 import { TakeBar } from './TakeBar';
 import { TakeMixer } from './TakeMixer';
@@ -640,6 +641,9 @@ function App() {
   /** Learning a solo by ear: the track it was opened from. */
   const [earGame, setEarGame] = useState<number | null>(null);
   const closeEarGame = useCallback(() => setEarGame(null), []);
+  /** The jump game: the track it was opened from. */
+  const [rocker, setRocker] = useState<number | null>(null);
+  const closeRocker = useCallback(() => setRocker(null), []);
   const closeKaraoke = useCallback(() => setKaraoke(false), []);
   const [lyricsView, setLyricsView] = useState(false);
   const closeLyricsView = useCallback(() => setLyricsView(false), []);
@@ -2429,6 +2433,10 @@ function App() {
         player.pause();
         setEarGame(own);
       }}
+      onRocker={(own) => {
+        player.pause();
+        setRocker(own);
+      }}
     />
   ) : (
     <section className="instrument-card score-empty">
@@ -3982,6 +3990,16 @@ function App() {
           guitar={tunerAvailable}
           guitarInput={sound.inputs.guitar}
           onClose={closeEarGame}
+        />
+      )}
+      {rocker !== null && scoreDocument && area === 'studio' && (
+        <RockerView
+          doc={scoreDocument}
+          track={rocker}
+          engine={nativeEngine}
+          guitar={tunerAvailable}
+          guitarInput={sound.inputs.guitar}
+          onClose={closeRocker}
         />
       )}
       {unlockAsked && project && (

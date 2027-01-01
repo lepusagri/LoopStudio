@@ -1,0 +1,315 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EarSound } from './earAudio';
+import type { EarSolo } from './earGameState';
+import { tuning } from './music';
+import { arc, layWorld } from './rockerScene';
+import { RockerGame, type Move, type RockerOptions } from './rockerState';
+import { scoreGrid, type EarNote } from './soloEar';
+
+const grid = scoreGrid(
+  [0, 2, 4, 6].map((time, i) => ({ time, bar: i + 1 })),
+  { numerator: 4, denominator: 4 },
+  120,
+);
+/** Two pieces of four quarters; the third note of the second one is bent a whole step. */
+const spots = [
+  [2, 5],
+  [2, 7],
+  [1, 5],
+  [0, 5],
+  [1, 8],
+  [1, 5],
+  [2, 7],
+  [1, 5],
+];
+const notes: EarNote[] = spots.map(([string, fret], i) => {
+  const time = (i < 4 ? i : i + 4) * 0.5;
+  return {
+    midi: tuning[string] + fret,
+    string,
+    fret,
+    time,
+    duration: 0.45,
+    at: grid.toUnits(time),
+    length: 1.8,
+    tied: i === 4,
+    along: [],
+    ...(i === 6
+      ? {
+          bend: 2,
+          glide: [
+            [0, 0],
+            [0.5, 2],
+          ] as [number, number][],
+        }
+      : {}),
+  };
+});
+const solo: EarSolo = {
+  notes,
+  grid,
+  chords: [],
+  strings: tuning,
+  key: { root: 9, minor: true },
+  cuts: [0, 4],
+};
+const options: RockerOptions = {
+  length: 'medium',
+  level: 'medium',
+  answer: 'tap',
+  accuracy: 'normal',
+  guitar: 'crunch',
+  delay: { tap: 0, guitar: 0 },
+  mode: 'calm',
+  back: 'piece',
+  tempo: 100,
+};
+function start(change: Partial<RockerOptions> = {}, piece = 0) {
+  const sound: EarSound = {
+    resume() {},
+    setTone() {},
+    hold: () => null,
+    loading: () => null,
+    now: () => performance.now() / 1000,
+    latency: () => 0,
+    pluck() {},
+    chord() {},
+    click() {},
+    stop() {},
+    close() {},
+  };
+  const moves: Move[] = [],
+    reached: number[] = [];
+  const game = new RockerGame(
+    solo,
+    { ...options, ...change },
+    sound,
+    () => {},
+    (move) => moves.push(move),
+    piece,
+    (next) => reached.push(next),
+  );
+  return { game, moves, reached };
+}
+const press = (game: RockerGame, i: number) => {
+  game.press(notes[i], 100);
+  game.release();
+};
+const pass = (ms: number) => vi.advanceTimersByTime(ms);
+const heard = (game: RockerGame, midi: number, legato = false) =>
+  game.hear({ midi, time: performance.now(), legato });
+/** Waits until note `i` is due, from play() at `begin` on. */
+const until = (begin: number, i: number, piece = 0) =>
+  pass(begin + 250 + (notes[i].time - notes[piece * 4].time + 2) * 1000 - performance.now());
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
+afterEach(() => vi.useRealTimers());
+
+describe('at my pace', () => {
+  it('jumps with every right note and goes on to the next piece', () => {
+    const { game, moves, reached } = start();
+    expect(game.hint).toBe(true);
+    for (const i of [0, 1, 2, 3]) {
+      press(game, i);
+      expect(game.at).toBe(i + 1);
+    }
+    expect(moves.filter((move) => move.kind === 'jump')).toHaveLength(4);
+    pass(400);
+    expect(moves[moves.length - 1].kind).toBe('clear');
+    expect(reached).toEqual([1]);
+    pass(1600);
+    expect(game.phase).toBe('demo');
+    expect(game.piece).toBe(1);
+    pass(3000);
+    expect(game.phase).toBe('turn');
+  });
+  it.each([
+    ['one', 1],
+    ['piece', 0],
+  ] as const)('tumbles back after a wrong note: %s', (back, goal) => {
+    const { game, moves } = start({ back });
+    press(game, 0);
+    press(game, 1);
+    press(game, 3);
+    expect(game.phase).toBe('fall');
+    expect(game.message.text).toBe('Wrong! The wanted note is lower.');
+    expect(moves[moves.length - 1]).toMatchObject({ kind: 'fall', path: [2, 1, 0].slice(0, 3 - goal) });
+    press(game, 2);
+    pass(2000);
+    expect(game.at).toBe(goal);
+    expect(game.phase).toBe('turn');
+    expect(game.known.has(1)).toBe(true);
+  });
+  it('can send back to the start of the solo', () => {
+    const { game } = start({ back: 'solo' }, 1);
+    press(game, 0);
+    pass(2500);
+    expect(game.at).toBe(0);
+  });
+  it('needs a bend to get over the monster', () => {
+    const { game } = start({}, 1);
+    press(game, 4);
+    press(game, 5);
+    expect(game.gapBefore(6)).toBe('monster');
+    game.press(notes[6], 100);
+    expect(game.phase).toBe('hover');
+    game.pull(80);
+    expect(game.phase).toBe('hover');
+    game.release();
+    expect(game.phase).toBe('fall');
+    pass(2000);
+    press(game, 4);
+    press(game, 5);
+    game.press(notes[6], 100);
+    game.pull(54);
+    expect(game.at).toBe(7);
+    game.release();
+    press(game, 7);
+    pass(400);
+    expect(game.phase).toBe('done');
+  });
+  it('bends by itself when played with the keys', () => {
+    const { game } = start({}, 1);
+    press(game, 4);
+    press(game, 5);
+    game.press(notes[6], 0, true);
+    pass(400);
+    expect(game.at).toBe(7);
+  });
+});
+
+describe('the guitar', () => {
+  it('follows the bend up and ignores it coming down again', () => {
+    const { game } = start({ answer: 'guitar' }, 1);
+    heard(game, notes[4].midi);
+    heard(game, notes[5].midi);
+    heard(game, notes[6].midi);
+    expect(game.phase).toBe('hover');
+    game.watch(notes[6].midi + 1);
+    expect(game.phase).toBe('hover');
+    game.watch(notes[6].midi + 1.8);
+    expect(game.at).toBe(7);
+    heard(game, notes[6].midi, true);
+    expect(game.phase).toBe('turn');
+    heard(game, notes[7].midi);
+    pass(400);
+    expect(game.phase).toBe('done');
+  });
+  it('lets a smaller bend do when loose, and gives up on none', () => {
+    const { game } = start({ answer: 'guitar', accuracy: 'loose' }, 1);
+    heard(game, notes[4].midi);
+    heard(game, notes[5].midi);
+    heard(game, notes[6].midi);
+    game.watch(notes[6].midi + 0.9);
+    expect(game.at).toBe(7);
+    const other = start({ answer: 'guitar' }, 1).game;
+    for (const i of [4, 5, 6]) heard(other, notes[i].midi);
+    pass(3000);
+    expect(other.phase).toBe('fall');
+  });
+  it('ignores pitches passed on the way, but not a wrong stroke', () => {
+    const { game } = start({ answer: 'guitar' });
+    heard(game, notes[0].midi);
+    heard(game, notes[1].midi - 1, true);
+    expect(game.phase).toBe('turn');
+    heard(game, notes[1].midi + 12);
+    expect(game.at).toBe(2);
+    heard(game, notes[1].midi - 1);
+    expect(game.phase).toBe('fall');
+  });
+});
+
+describe('in time', () => {
+  it('jumps on the beat through the piece', () => {
+    const { game } = start({ mode: 'beat' });
+    expect(game.phase).toBe('idle');
+    const begin = performance.now();
+    game.play();
+    for (const i of [0, 1, 2, 3]) {
+      until(begin, i);
+      game.press(null);
+      expect(game.at).toBe(i + 1);
+    }
+    pass(400);
+    expect(game.phase).toBe('clear');
+  });
+  it('falls without a stroke and starts again by itself', () => {
+    const { game } = start({ mode: 'beat' });
+    const begin = performance.now();
+    game.play();
+    until(begin, 0);
+    expect(game.phase).toBe('turn');
+    pass(200);
+    expect(game.phase).toBe('fall');
+    pass(1200);
+    expect(game.running).toBe(true);
+    expect(game.at).toBe(0);
+  });
+  it('hears the guitar late, by its own clock', () => {
+    const { game } = start({ mode: 'beat', answer: 'guitar' });
+    const begin = performance.now();
+    game.play();
+    for (const i of [0, 1, 2, 3]) {
+      until(begin, i);
+      const time = performance.now();
+      pass(150);
+      game.hear({ midi: notes[i].midi, time, legato: false });
+      expect(game.at).toBe(i + 1);
+    }
+  });
+  it('forgives one note in four when loose', () => {
+    const { game } = start({ mode: 'beat', answer: 'guitar', accuracy: 'loose' });
+    const begin = performance.now();
+    game.play();
+    for (const i of [0, 2, 3]) {
+      until(begin, i);
+      heard(game, notes[i].midi);
+      expect(game.at).toBe(i + 1);
+    }
+  });
+  it('goes on over a monster, or falls when the bend does not come', () => {
+    const play = (bends: boolean) => {
+      const { game } = start({ mode: 'beat' }, 1);
+      const begin = performance.now();
+      game.play();
+      for (const i of [4, 5]) {
+        until(begin, i, 1);
+        game.press(null);
+        game.release();
+      }
+      until(begin, 6, 1);
+      game.press(null, 100);
+      pass(100);
+      if (bends) game.pull(50);
+      until(begin, 7, 1);
+      if (bends) {
+        game.release();
+        game.press(null);
+      }
+      pass(500);
+      return game;
+    };
+    expect(play(true).phase).toBe('done');
+    expect(play(false).at).toBeLessThan(8);
+  });
+});
+
+describe('the picture', () => {
+  it('stands in the order of the notes, higher ones further up', () => {
+    const { game } = start();
+    const { platforms, monsters, rings } = layWorld(game);
+    expect(platforms).toHaveLength(9);
+    platforms.slice(1).forEach((platform, i) => {
+      expect(platform.x).toBeGreaterThan(platforms[i].x + platforms[i].w);
+    });
+    expect(platforms[4].y).toBeLessThan(platforms[1].y);
+    expect(monsters.map((one) => one.note)).toEqual([6]);
+    // A wide leap and a pull-off.
+    expect(rings.map((one) => one.note)).toEqual([3, 5]);
+  });
+  it('jumps over the top and lands', () => {
+    expect(arc(0, -40, -90, 0)).toBeCloseTo(0);
+    expect(arc(0, -40, -90, 1)).toBeCloseTo(-40);
+    expect(Math.min(...[0.3, 0.4, 0.5, 0.6, 0.7].map((part) => arc(0, -40, -90, part)))).toBeLessThan(-80);
+  });
+});

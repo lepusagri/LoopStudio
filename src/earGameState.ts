@@ -945,7 +945,7 @@ export const bendSize = (semitones: number) =>
 const mod = (value: number, by: number) => ((value % by) + by) % by;
 
 /** Whether a note may sound as `midi` while it is played, in any octave. */
-function reaches(note: EarNote, midi: number) {
+export function reaches(note: EarNote, midi: number) {
   const steps = (note.glide ?? []).map((point) => point[1]);
   const low = note.midi + Math.floor(Math.min(0, ...steps) + 0.25),
     high = note.midi + Math.ceil(Math.max(0, ...steps) - 0.25);
@@ -956,7 +956,7 @@ function reaches(note: EarNote, midi: number) {
 const SHAKES = 5.5;
 const SHAKE = 0.3;
 /** How a note's pitch moves over `length` seconds. */
-function glideOf({ glide, vibrato }: EarNote, length: number): [number, number][] | undefined {
+export function glideOf({ glide, vibrato }: EarNote, length: number): [number, number][] | undefined {
   if (glide) return glide.map(([part, semitones]) => [part * length, semitones]);
   if (!vibrato) return undefined;
   const points: [number, number][] = [
