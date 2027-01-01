@@ -11,13 +11,21 @@ import {
 import { ChevronLeft, Ear, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
 import type { Band, SongKind } from './earBand';
-import { Accompaniment, HearMyself, NoEngine, type EngineProblem } from './EarSoundSettings';
+import {
+  Accompaniment,
+  HearMyself,
+  Listening,
+  NoEngine,
+  type EngineProblem,
+  type ListenSwitch,
+} from './EarSoundSettings';
 import { bendSize, fromStandard, shifted, EarGameState, MEASURE_CLICKS, type EarSolo } from './earGameState';
 import {
   earSource,
   loadEarPrefs,
   loadLearned,
   MOST_DELAY,
+  needsNeck,
   saveEarPrefs,
   saveLearned,
   WORLD_NAMES,
@@ -35,9 +43,11 @@ import type { ScoreDocument } from './ScoreStudio';
 import { scoreBars } from './ScoreSongSync';
 import { backingChords, estimatedKey } from './scoreKey';
 import { loadFretboardPrefs, usePlacedNotes, type Placed } from './SoloFretboard';
+import { Difficulty, NeckSwitch } from './Difficulty';
 import { PieceRange } from './PieceRange';
 import {
   WINDOWS,
+  deadName,
   voicesOf,
   earNotes,
   scoreGrid,
@@ -109,16 +119,17 @@ export function useTechniques<T extends Note>(doc: ScoreDocument, track: number,
     if (!written) return notes;
     if (read?.doc !== doc || read.track !== track) return [];
     const key = (note: Note) => `${note.midi}|${Math.round(note.time * 1000)}`;
-    const known = new Map(read.notes.map((note) => [key(note), note.technique]));
+    const known = new Map(read.notes.map((note) => [key(note), note]));
     return notes.map((note) => {
-      const technique = known.get(key(note));
-      return technique ? { ...note, technique } : note;
+      const { technique, harmonic } = known.get(key(note)) ?? {};
+      return technique || harmonic ? { ...note, technique, harmonic } : note;
     });
   }, [doc, track, written, read, notes]);
 }
 
 /** What stands on a note: its name once found, and whether it is bent or slides. */
-function labelOf(note: Voice, known: boolean, width: number): string {
+function labelOf(note: Voice, known: boolean, width: number, dead?: boolean): string {
+  if (dead) return width < 34 ? 'x' : deadName([note]);
   const name = known ? noteName(note.midi) : '?';
   if (width < 24) return name;
   if (note.bend) return known && width >= 44 ? `${name}↑${noteName(note.midi + note.bend)}` : `${name}↑`;
@@ -224,6 +235,7 @@ export type EarGameProps = {
   /** One's own guitar shall be heard through the effect chain. */
   onHearMyself: (on: boolean) => void;
   onClose: () => void;
+  midi: ListenSwitch;
   /** The solo to play; null is the first one. */
   chosen: string | null;
   onChoose: (id: string) => void;
@@ -243,6 +255,7 @@ export function EarGame({
   song,
   onHearMyself,
   onClose,
+  midi,
   chosen,
   onChoose,
   games,
@@ -338,6 +351,22 @@ export function EarGame({
     };
   }, []);
 
+  useEffect(() => {
+    game?.pause(settings);
+  }, [game, settings]);
+  const { press } = midi;
+  useEffect(() => {
+    press.current = () => {
+      const { game, settings } = current.current;
+      if (!game || settings || game.measuring) return;
+      if (game.phase === 'learned') game.goOn();
+      else game.listen(true);
+    };
+    return () => {
+      press.current = null;
+    };
+  }, [press]);
+
   // The guitar: the engine listens to its input before the effect chain, as for the tuner.
   const listening = prefs.answer === 'guitar' && !!engine;
   const hears = listening && prefs.monitor;
@@ -347,11 +376,13 @@ export function EarGame({
   }, [hears, onHearMyself]);
   const guitarError = useGuitarNotes(listening, guitarInput, {
     wanted: () => current.current.game?.chordsNow(performance.now()) ?? [],
+    dead: () => !!current.current.game?.deadNow(performance.now()),
     watch: (midi, levels) => current.current.game?.watch(midi, levels),
     hear: (note) => current.current.game?.hear(note),
   });
 
   const next = game ? game.next() : -1;
+  const neckNeeded = needsNeck(prefs, game?.phase === 'find');
   return (
     <div
       className={`ear-view${game?.pass ? ' ear-run' : ''}`}
@@ -407,6 +438,10 @@ export function EarGame({
                 options={[...(game.single ? ([['find', t('Find')]] as const) : []), ['time', t('In time')]]}
                 onChange={(value) => (value === 'find' ? game.find() : game.inTime())}
               />
+              <Difficulty value={prefs.help} onChange={(help) => change({ help })} />
+              {prefs.view === 'signal' && (
+                <NeckSwitch on={prefs.neck} needed={neckNeeded} onChange={(neck) => change({ neck })} />
+              )}
               {game.phase !== 'find' && <Tempos game={game} />}
             </div>
             <Strip game={game} />
@@ -430,7 +465,7 @@ export function EarGame({
         {game && (
           <>
             <div className="ear-neck-head">
-              <Place game={game} />
+              <Place game={game} signal={prefs.view === 'signal' && !prefs.neck && !neckNeeded} />
               <Choice
                 label={t('View')}
                 value={prefs.view}
@@ -445,13 +480,16 @@ export function EarGame({
             {prefs.view === '3d' ? (
               <Lane key={docId + sectionId} game={game} />
             ) : prefs.view === 'signal' ? (
-              <EarSignal
-                game={game}
-                guitar={prefs.answer === 'guitar'}
-                deep={prefs.deep}
-                world={prefs.world === 'auto' ? WORLD_NAMES[game.index % WORLD_NAMES.length] : prefs.world}
-                onDeep={(deep) => change({ deep })}
-              />
+              <>
+                <EarSignal
+                  game={game}
+                  guitar={prefs.answer === 'guitar'}
+                  deep={prefs.deep}
+                  world={prefs.world === 'auto' ? WORLD_NAMES[game.index % WORLD_NAMES.length] : prefs.world}
+                  onDeep={(deep) => change({ deep })}
+                />
+                {(prefs.neck || neckNeeded) && <Neck game={game} small />}
+              </>
             ) : (
               <Neck game={game} />
             )}
@@ -467,6 +505,7 @@ export function EarGame({
           byHand={!!solo?.cuts}
           retuned={retuned}
           song={song}
+          midi={midi}
           change={change}
           onClose={() => setSettings(false)}
         />
@@ -763,7 +802,7 @@ function Strip({ game }: { game: EarGameState }) {
                         <rect x={x} y={top} width={width} height={TALL} rx={Math.min(6, width / 3)} />
                         {width >= 13 && (
                           <text x={x + width / 2} y={top + 15.5} fontSize={width < 24 ? 12 : 14}>
-                            {labelOf(voice, known, width)}
+                            {labelOf(voice, known || game.namedAt(i), width, note.dead)}
                           </text>
                         )}
                       </Fragment>
@@ -783,7 +822,7 @@ function Strip({ game }: { game: EarGameState }) {
                 <rect x={x} y={y} width={width} height={28} rx={Math.min(8, width / 3)} />
                 {width >= 13 && (
                   <text x={x + width / 2} y={y + 19} fontSize={width < 24 ? 13 : 15}>
-                    {labelOf(note, known, width)}
+                    {labelOf(note, known || game.namedAt(i), width, note.dead)}
                   </text>
                 )}
                 {hit !== undefined && (
@@ -808,7 +847,9 @@ function Strip({ game }: { game: EarGameState }) {
 }
 
 /** Where the hand is, and what the guitar was heard to play. */
-function Place({ game }: { game: EarGameState }) {
+function Place({ game, signal }: { game: EarGameState; signal: boolean }) {
+  // Where there is no neck to see, the place is told in words.
+  const next = game.notes[game.nextShown()];
   const place = game.placeOf(game.piece);
   const wanted = game.phase === 'find' ? game.notes[game.found] : undefined,
     bend = wanted?.bend ?? 0;
@@ -817,20 +858,37 @@ function Place({ game }: { game: EarGameState }) {
       {place.box !== null && (
         <>
           {t('Pentatonic')} <b>{t('Box {n}', { n: place.box })}</b>
-          <br />
+          <i className="ear-break" />
         </>
       )}
       {t('Frets {from} to {to}', { from: place.from, to: place.to })}
       {bend > 0 && (
         <>
-          <br />
+          <i className="ear-break" />
           <b className="ear-bend">↑ {t('Bend: {how}', { how: bendSize(bend) })}</b>
         </>
       )}
-      {!!wanted?.along.length && (
+      {!!wanted?.dead && (
         <>
-          <br />
+          <i className="ear-break" />
+          <b className="ear-bend">{t('Dead note: damp the string')}</b>
+        </>
+      )}
+      {!!wanted?.along.length && !wanted.dead && !next && (
+        <>
+          <i className="ear-break" />
           <b className="ear-bend">{t('Double stop: two strings')}</b>
+        </>
+      )}
+      {next && (signal || next.dead) && (
+        <>
+          <i className="ear-break" />
+          <b className="ear-bend">
+            {t('Next:')}{' '}
+            {voicesOf(next)
+              .map(({ string, fret }) => `${noteName(game.solo.strings[string])} ${fret}`)
+              .join(' + ')}
+          </b>
         </>
       )}
       {game.options.answer === 'guitar' && (
@@ -847,14 +905,14 @@ const spotLabel = (game: EarGameState, spot: Spot) =>
   t('{string} string, fret {fret}', { string: noteName(game.solo.strings[spot.string]), fret: spot.fret });
 
 /** The part of the neck with the notes it could be. */
-function Neck({ game }: { game: EarGameState }) {
+function Neck({ game, small = false }: { game: EarGameState; small?: boolean }) {
   const [box, W] = useWidth<HTMLDivElement>();
   // As the fretboard under the notes: the high string on top.
   const leftHanded = useMemo(
     () => loadInstrumentSettings().leftHanded || loadFretboardPrefs().leftHanded,
     [],
   );
-  const { piece, found, phase, missed, shown, shownString, sounding, pass, notes, solo } = game;
+  const { piece, found, phase, missed, shownString, sounding, pass, notes, solo } = game;
   const place = game.placeOf(piece),
     own = game.notesOf(piece),
     offset = game.edge(piece) - game.edge(game.step.from);
@@ -863,7 +921,8 @@ function Neck({ game }: { game: EarGameState }) {
     to = place.to + 1,
     LEFT = 24,
     fretWidth = (W - LEFT - 2) / (to - from + 1),
-    gap = 44,
+    // Under the flight it leaves the room to the picture.
+    gap = !small ? 44 : window.innerHeight <= 520 ? 22 : window.innerHeight <= 940 ? 24 : 32,
     top = gap / 2 + 2,
     high = gap * count,
     H = top + gap * (count - 0.5) + 24,
@@ -876,8 +935,18 @@ function Neck({ game }: { game: EarGameState }) {
     for (const voice of voicesOf(note))
       numbers.set(keyOf(voice), [...(numbers.get(keyOf(voice)) ?? []), i + 1]);
   });
+  const dead = new Set(
+    own
+      .filter((note) => note.dead)
+      .flatMap(voicesOf)
+      .map(keyOf),
+  );
   const keysOf = (on: boolean | null, note: number) => new Set(on ? voicesOf(notes[note]).map(keyOf) : []);
-  const wanted = keysOf(shown, found),
+  const upcoming = game.nextShown();
+  // Shown as long as it is wanted, not just for a moment as a hint.
+  const told =
+    upcoming >= 0 && (!!pass || game.options.help === 'place' || game.hint === 2 || !!notes[upcoming].dead);
+  const wanted = keysOf(upcoming >= 0, upcoming),
     playing = keysOf(sounding >= 0 && sounding < found, sounding),
     struck = keysOf(pass && pass.hits.has(game.reached), game.reached);
   // The strings to look on, once they are shown.
@@ -956,7 +1025,7 @@ function Neck({ game }: { game: EarGameState }) {
           return (
             <g
               key={key}
-              className={`ear-spot${wrong ? ' wrong' : found ? ' found' : ''}${wanted.has(key) || game.isHalf(spot) ? ' show' : ''}${strings.length && !strings.includes(spot.string) ? ' off' : ''}`}
+              className={`ear-spot${wrong ? ' wrong' : found ? ' found' : ''}${wanted.has(key) ? (told ? ' up' : ' show') : game.isHalf(spot) ? ' show' : told && pass ? ' rest' : ''}${strings.length && !strings.includes(spot.string) ? ' off' : ''}`}
               data-spot={key}
               tabIndex={0}
               role="button"
@@ -975,7 +1044,16 @@ function Neck({ game }: { game: EarGameState }) {
               <circle className="ear-dot" cx={x(spot.fret)} cy={y(spot.string)} r={radius} />
               {found ? (
                 <text x={x(spot.fret)} y={y(spot.string) + 5} fontSize={found.length > 2 ? 11 : 14}>
-                  {found.length > 3 ? `${found[0]}…` : found.join('·')}
+                  {(found.length > 3 ? `${found[0]}…` : found.join('·')) + (dead.has(key) ? 'x' : '')}
+                </text>
+              ) : dead.has(key) ? (
+                <text
+                  className="ear-dead"
+                  x={x(spot.fret)}
+                  y={y(spot.string) + 6}
+                  fill={wanted.has(key) ? '#1b1203' : stringColors(count)[spot.string]}
+                >
+                  x
                 </text>
               ) : (
                 game.isRoot(spot) &&
@@ -1142,6 +1220,7 @@ function Settings({
   byHand,
   retuned,
   song,
+  midi,
   change,
   onClose,
 }: {
@@ -1152,6 +1231,7 @@ function Settings({
   /** The notes are written for a guitar tuned down or up. */
   retuned: boolean;
   song: SongKind;
+  midi: ListenSwitch;
   change: (part: Partial<EarPrefs>) => void;
   onClose: () => void;
 }) {
@@ -1206,6 +1286,7 @@ function Settings({
               : t('In time only the moment counts: tap anywhere on the neck or press the space bar.')}
         </p>
         {guitar && answer === 'guitar' && <HearMyself prefs={prefs} change={change} />}
+        <Listening prefs={prefs} change={change} midi={midi} />
         <Accompaniment prefs={prefs} song={song} change={change} />
         {retuned && (
           <>

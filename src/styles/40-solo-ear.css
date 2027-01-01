@@ -139,6 +139,8 @@
   color: #c3cad5;
   white-space: nowrap;
 }
+.ear-view .ear-difficulty,
+.ear-view .ear-neck-switch,
 .ear-view .piece-range select,
 .ear-view .piece-range .piece-all {
   min-height: 44px;
@@ -149,9 +151,13 @@
   color: #e8edf4;
   font: inherit;
 }
+.ear-view .ear-neck-switch[aria-pressed='true'],
 .ear-view .piece-range .piece-all[aria-pressed='true'] {
   border-color: #f5a524;
   color: #f5a524;
+}
+.ear-neck-switch:disabled {
+  opacity: 0.6;
 }
 .piece-range button:disabled {
   opacity: 0.4;
@@ -359,6 +365,18 @@
   color: #98a2b2;
   font-size: 14px;
 }
+.ear-break {
+  display: block;
+}
+@media (min-width: 900px) {
+  .ear-neck:has(.ear-signal) .ear-break {
+    display: inline;
+  }
+  .ear-neck:has(.ear-signal) .ear-break::before {
+    content: ' · ';
+    font-style: normal;
+  }
+}
 .ear-place b {
   color: #eef1f6;
 }
@@ -395,11 +413,35 @@
   fill: #ff6b6b;
   stroke: #ff6b6b;
 }
-.ear-spot text {
+.ear-spot text:not(.ear-dead) {
   fill: #1b1203;
+}
+.ear-spot text {
   font-weight: 700;
   text-anchor: middle;
   pointer-events: none;
+}
+.ear-spot .ear-dead {
+  font-size: 19px;
+}
+.ear-spot.up .ear-dot {
+  fill: #ffc55c;
+  stroke: #fff;
+  stroke-width: 4;
+  animation: ear-up 0.5s ease-in-out infinite alternate;
+}
+.ear-spot.rest {
+  opacity: 0.4;
+}
+@keyframes ear-up {
+  to {
+    stroke-width: 8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ear-spot.up .ear-dot {
+    animation: none;
+  }
 }
 .ear-lit {
   stroke-width: 9;
@@ -555,6 +597,22 @@
   gap: 6px 12px;
   margin-top: 12px;
 }
+.ear-learn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ear-view .ear-learn button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #465266;
+  border-radius: 10px;
+  background: #1c222b;
+}
+.ear-view .ear-learn [aria-pressed='true'] {
+  border-color: #f5a524;
+  color: #f5a524;
+}
 .ear-stepper {
   display: flex;
   align-items: center;
@@ -595,6 +653,12 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas: 'side neck' 'play neck';
+  }
+  .ear-view:has(.ear-signal + .ear-board) {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .ear-signal:has(+ .ear-board) {
+    min-height: 120px;
   }
   .ear-side {
     grid-area: side;
@@ -709,6 +773,48 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+/* The fretboard under the flight. */
+.ear-signal + .ear-board {
+  width: 100%;
+  max-width: 1092px;
+  margin: 0 auto;
+}
+@media (min-height: 521px), (max-width: 599px) {
+  .ear-view:has(.ear-signal + .ear-board) {
+    grid-template-rows: auto minmax(min-content, 1fr) auto;
+  }
+}
+/* Then the picture gets all of the room that is left. */
+.ear-signal:has(+ .ear-board) {
+  position: relative;
+  min-height: 150px;
+}
+@media (max-width: 599px) {
+  .ear-view:has(.ear-signal + .ear-board) .ear-say {
+    min-height: 40px;
+    padding-block: 2px 6px;
+    font-size: 15px;
+  }
+  /* The line above says it, too. */
+  .ear-neck:has(.ear-signal + .ear-board) .ear-break:has(+ .ear-bend),
+  .ear-neck:has(.ear-signal + .ear-board) .ear-bend {
+    display: none;
+  }
+}
+.ear-signal:has(+ .ear-board) .ear-signal-foot {
+  position: absolute;
+  inset: auto 8px 8px;
+  width: auto;
+  pointer-events: none;
+}
+.ear-signal:has(+ .ear-board) .ear-signal-foot > span {
+  background: #0d121bcc;
+  border-radius: 9px;
+  pointer-events: auto;
+}
+.ear-signal:has(+ .ear-board) .ear-signal-foot > small {
+  display: none;
 }
 /* The flight takes the whole window; what is read stays in the middle. */
 .ear-view > .ear-neck:has(.ear-signal) {

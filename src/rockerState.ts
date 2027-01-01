@@ -7,7 +7,16 @@ import { chordTones, type ChordEvent } from './chords';
 import type { Band } from './earBand';
 import type { Chord } from './doubleStop';
 import type { EarSound, Held } from './earAudio';
-import { bendSize, fitsNote, glideOf, type EarOptions, type EarSolo, type Message } from './earGameState';
+import {
+  asFretted,
+  bendSize,
+  fitsNote,
+  glideOf,
+  STILL,
+  type EarOptions,
+  type EarSolo,
+  type Message,
+} from './earGameState';
 import { t } from './i18n';
 import type { HeardNote } from './noteListener';
 import {
@@ -20,6 +29,8 @@ import {
   type EarNote,
   type Place,
   type Step,
+  namesOf,
+  struckNames,
   voicesOf,
 } from './soloEar';
 import { pentatonicRoot, type Spot } from './soloPosition';
@@ -28,7 +39,16 @@ import { pentatonicRoot, type Spot } from './soloPosition';
 export type Back = 'one' | 'piece' | 'solo';
 export type RockerOptions = Pick<
   EarOptions,
-  'length' | 'level' | 'answer' | 'accuracy' | 'guitar' | 'delay' | 'backing'
+  | 'autoListen'
+  | 'reveal'
+  | 'help'
+  | 'length'
+  | 'level'
+  | 'answer'
+  | 'accuracy'
+  | 'guitar'
+  | 'delay'
+  | 'backing'
 > & {
   /** At one's own pace, or along with the click. */
   mode: 'calm' | 'beat';
@@ -98,6 +118,12 @@ export class RockerGame {
   private moved = false;
   private held: { string: Held | null; y: number; bends: boolean } | null = null;
   private places = new Map<string, Place>();
+  /** Falls since the piece was last played by the game. */
+  private falls = 0;
+  /** When something was last played by the learner (ms). */
+  private played = -Infinity;
+  private asked = 0;
+  private paused = false;
 
   constructor(
     readonly solo: EarSolo,
@@ -113,11 +139,14 @@ export class RockerGame {
     this.root = solo.key
       ? pentatonicRoot(
           solo.key,
-          solo.notes.map(({ midi, time, duration }) => ({ midi, time, duration, velocity: 1, track: 0 })),
+          solo.notes
+            .filter((note) => !note.dead)
+            .map(({ midi, time, duration }) => ({ midi, time, duration, velocity: 1, track: 0 })),
         )
       : 0;
     this.split();
     this.enter(piece < this.pieces ? piece : 0);
+    this.begin();
   }
 
   // ---- The solo and its pieces
@@ -172,6 +201,10 @@ export class RockerGame {
     }
     return place;
   }
+  /** The notes of the piece he is in. */
+  get own() {
+    return this.notes.slice(this.edge(this.piece), this.edge(this.piece + 1));
+  }
   isRoot(spot: Spot) {
     return this.solo.key !== null && mod12(this.pitch(spot)) === mod12(this.root);
   }
@@ -183,12 +216,24 @@ export class RockerGame {
     const own = this.notes[note],
       before = this.notes[note - 1];
     if (own?.bend) return 'monster';
-    if (!own || !before) return null;
+    if (!own || !before || own.dead || before.dead) return null;
     return before.tied || Math.abs(own.midi - before.midi) >= WIDE ? 'ring' : null;
   }
   /** The next note, once all is ready for it. */
   get wanted(): EarNote | undefined {
     return this.phase === 'turn' || this.phase === 'hover' ? this.notes[this.at] : undefined;
+  }
+  /** What stands on a note's platform: unknown ones tell where to strike, if they tell at all. */
+  labelOf(note: number): string {
+    const own = this.notes[note];
+    if (this.known.has(note) || own.dead) return namesOf(own);
+    const told = this.hint && note === this.at && this.options.mode === 'calm' && !!this.wanted;
+    return this.options.help === 'ear' && !told ? '?' : struckNames(own);
+  }
+  /** The next note is to be seen on the neck. */
+  get shown() {
+    // Where a dead note is struck cannot be found by ear.
+    return !!this.wanted && (this.hint || this.options.help === 'place' || !!this.wanted.dead);
   }
   /** Semitones a bend has to reach. Loose: one that nearly gets there will do. */
   reachOf(note: EarNote) {
@@ -239,12 +284,47 @@ export class RockerGame {
     ) {
       this.enter(this.span?.from ?? this.piece);
       this.onMove({ kind: 'home' });
+      if (options.mode !== before.mode) this.begin();
     }
     this.onChange();
+  }
+  /** Meanwhile (the settings are open) nothing begins by itself. */
+  pause(paused: boolean) {
+    this.paused = paused;
+  }
+  /** Something new: it is played once. */
+  private begin() {
+    if (this.options.autoListen) this.listenSoon(0.9);
+  }
+  /** Plays the piece after some seconds, but not into what the learner is playing. */
+  private listenSoon(seconds: number) {
+    const asked = ++this.asked,
+      { at } = this;
+    const look = () => {
+      // Already on the way: nothing has to be heard.
+      if (asked !== this.asked || this.at !== at || (this.phase !== 'turn' && this.phase !== 'idle')) return;
+      if (this.paused || performance.now() - this.played < STILL) this.later(look, 0.2);
+      else this.listen(at);
+    };
+    this.later(look, seconds);
+  }
+  /** At one's own pace: tells the next note once it was searched for long enough. */
+  private revealLater() {
+    const { at, turn } = this,
+      { reveal, mode } = this.options;
+    if (!reveal || mode !== 'calm' || this.hint) return;
+    const look = () => {
+      if (turn !== this.turn || this.at !== at || this.phase !== 'turn') return;
+      if (this.paused) return this.later(look, 0.2);
+      this.hint = true;
+      this.onChange();
+    };
+    this.later(look, reveal);
   }
   /** Stands at the start of a piece. */
   private enter(piece: number) {
     this.halt();
+    this.falls = 0;
     this.at = this.edge(piece);
     for (let note = 0; note < this.at; note++) this.known.add(note);
     this.ready();
@@ -258,6 +338,7 @@ export class RockerGame {
     } else {
       this.phase = 'turn';
       this.say(this.ask());
+      this.revealLater();
     }
   }
   goTo(piece: number) {
@@ -266,6 +347,7 @@ export class RockerGame {
     this.onPiece(piece);
     this.enter(piece);
     this.onMove({ kind: 'home' });
+    this.begin();
     this.onChange();
   }
   /** Practises pieces `from` up to before `to` in one go, as on a loop. */
@@ -274,6 +356,7 @@ export class RockerGame {
     this.span = { from, to };
     this.enter(from);
     this.onMove({ kind: 'home' });
+    this.begin();
     this.onChange();
   }
   restart() {
@@ -306,10 +389,12 @@ export class RockerGame {
   }
   private ask() {
     const note = this.notes[this.at];
+    if (note.dead) return t('A dead note: damp the string marked x and strike it.');
     if (note.bend)
       return this.options.answer === 'guitar'
         ? t('A monster! Play the note and bend it up {how}.', { how: bendSize(note.bend) })
         : t('A monster! Press the note and pull it up.');
+    if (this.options.help === 'place') return t('Jump to the note that is shown.');
     return this.hint ? t('Jump! The first note is shown.') : t('Which note comes next?');
   }
   private halt() {
@@ -348,14 +433,16 @@ export class RockerGame {
 
   private strum(note: EarNote, at: number, length: number, legato = false) {
     for (const voice of voicesOf(note))
-      this.sound.pluck(
-        voice.midi,
-        at,
-        length,
-        note.along.length ? 0.44 : 0.55,
-        glideOf(voice, length),
-        legato,
-      );
+      if (note.dead) this.sound.thud(voice.midi, at, 0.55);
+      else
+        this.sound.pluck(
+          voice.midi + (voice.harmonic ?? 0),
+          at,
+          length,
+          note.along.length ? 0.44 : 0.55,
+          glideOf(voice, length),
+          legato,
+        );
   }
   private playChords(from: number, to: number, at: (time: number) => number, speed: number) {
     if (this.options.backing !== 'chords') return;
@@ -367,8 +454,8 @@ export class RockerGame {
       if (end - start >= 0.05) this.sound.chord(voicing(chord), at(start), (end - start) / speed);
     });
   }
-  /** Plays the piece from its start; in time, the pass follows. */
-  listen() {
+  /** Plays the piece from its start; in time, the pass follows. Then it goes on at note `then`. */
+  listen(then?: number) {
     const { piece, speed, span } = this,
       { begin, end: after } = this.stretch(this.edge(piece));
     this.halt();
@@ -382,7 +469,7 @@ export class RockerGame {
         : t('Piece {n}: listen, the firefly jumps ahead.', { n: piece + 1 }),
     );
     this.onMove({ kind: 'home' });
-    if (this.waits(() => this.listen())) return this.onChange();
+    if (this.waits(() => this.listen(then))) return this.onChange();
     const first = this.at,
       notes = this.notes.slice(first, after),
       last = notes[notes.length - 1],
@@ -409,6 +496,10 @@ export class RockerGame {
       () => {
         this.halt();
         this.deaf = performance.now() + 300;
+        if (then !== undefined && then > this.at) {
+          this.at = then;
+          this.onMove({ kind: 'jump', to: then, seconds: 0.34 });
+        }
         if (this.options.mode === 'beat') return this.play();
         this.ready();
         this.onChange();
@@ -442,11 +533,13 @@ export class RockerGame {
       if (text) this.say(text, 'good');
       else if (!this.running) this.say(this.ask());
       if (this.running) this.watchClock();
+      else this.revealLater();
     }
     this.onChange();
   }
   private cleared(piece: number) {
     this.halt();
+    this.falls = 0;
     const { span } = this;
     if (span && !this.whole) {
       // Around again, until something else is chosen.
@@ -480,6 +573,9 @@ export class RockerGame {
       { back, mode } = this.options;
     const goal = back === 'one' ? Math.max(begin, from - 1) : back === 'solo' && !this.span ? 0 : begin;
     const monster = this.phase === 'hover' ? from : null;
+    const { autoListen } = this.options;
+    const again = autoListen > 0 && ++this.falls >= autoListen;
+    if (again) this.falls = 0;
     this.halt();
     this.phase = 'fall';
     this.say(text, 'bad');
@@ -494,11 +590,12 @@ export class RockerGame {
         // The reason stays to be read until the next note.
         if (mode === 'beat') {
           this.phase = 'idle';
-          this.later(() => this.play(text), 0.5);
+          if (!again) this.later(() => this.play(text), 0.5);
         } else {
           this.ready();
           this.say(text, 'bad');
         }
+        if (again) this.listenSoon(0.6);
         this.onChange();
       },
       DROP + step * path.length,
@@ -646,7 +743,10 @@ export class RockerGame {
     const share = answer === 'guitar' && accuracy === 'loose' ? WIDE_SHARE : undefined;
     const fits = (i: number) =>
       i < end &&
-      (!note || fitsNote(this.notes[i], note, accuracy)) &&
+      (!note ||
+        fitsNote(this.notes[i], note, accuracy) ||
+        // Loose: a dead note that still sounds a little will do.
+        (!!this.notes[i].dead && !note.legato && accuracy === 'loose')) &&
       Math.abs(this.notes[i].time - time) / speed <=
         windowOf(piece, i - begin, speed, windowAt(accuracy, speed), share);
     // The note after the next one was played: the one between was missed, which may happen.
@@ -656,7 +756,7 @@ export class RockerGame {
     }
     if (this.phase !== 'turn' || !fits(this.at)) return false;
     const { bend = 0, midi } = this.notes[this.at];
-    const up = note ? mod12(note.midi - midi + 1) - 1 : 0;
+    const up = note ? mod12(asFretted(this.notes[this.at], note).midi - midi + 1) - 1 : 0;
     this.leap(undefined, !!note && bend > 0 && up >= this.reachOf(this.notes[this.at]));
     return true;
   }
@@ -669,6 +769,7 @@ export class RockerGame {
    */
   press(spot: Spot | null, y = 0, auto = false) {
     if (this.options.answer !== 'tap') return;
+    this.played = performance.now();
     this.release();
     if (this.phase !== 'turn' && this.phase !== 'idle' && this.phase !== 'done') return;
     this.sound.resume();
@@ -687,6 +788,16 @@ export class RockerGame {
       if (this.strike(performance.now())) this.strum(note!, this.sound.now(), note!.duration / this.speed);
       else this.sound.click(this.sound.now(), false, true);
       return;
+    }
+    // Only the string matters: where it is damped makes no difference.
+    if (note?.dead) {
+      if (!voicesOf(note).some((voice) => voice.string === spot!.string)) {
+        this.sound.thud(midi, this.sound.now(), 0.55);
+        this.say(this.ask());
+        return this.onChange();
+      }
+      this.strum(note, this.sound.now(), 0.1);
+      return this.leap();
     }
     if (note && voicesOf(note).some((voice) => voice.midi === midi))
       this.strum(note, this.sound.now(), Math.max(0.6, note.duration));
@@ -730,7 +841,10 @@ export class RockerGame {
 
   /** The guitar's pitch all the time: it lifts the rocker over the monster. */
   watch(midi: number | null) {
-    if (this.options.answer !== 'guitar' || this.phase !== 'hover' || midi === null) return;
+    if (this.options.answer !== 'guitar' || midi === null) return;
+    this.played = performance.now();
+    if (this.phase !== 'hover') return;
+    midi = asFretted(this.notes[this.at], { midi, time: 0, legato: true }).midi;
     const up = midi - this.notes[this.at].midi;
     // In any octave; a little too low is still the start of the bend.
     const bent = ((((up + 1) % 12) + 12) % 12) - 1;
@@ -744,8 +858,12 @@ export class RockerGame {
   chordsNow(): Chord[] {
     return this.notes
       .slice(this.at, this.at + (this.running ? 2 : 1))
-      .filter((note) => note.along.length)
+      .filter((note) => note.along.length && !note.dead)
       .map(voicesOf);
+  }
+  /** A damped string may be played now. */
+  deadNow(): boolean {
+    return this.notes.slice(this.at, this.at + (this.running ? 2 : 1)).some((note) => note.dead);
   }
   hear(note: HeardNote) {
     if (this.options.answer !== 'guitar' || performance.now() < this.deaf) return;
@@ -767,6 +885,15 @@ export class RockerGame {
     // Letting a bend down again is no new note.
     else if (this.moved) return;
     const wanted = this.notes[this.at];
+    if (note.dead || wanted.dead) {
+      if (note.dead && wanted.dead) this.leap();
+      else if (!note.dead && !note.legato) {
+        this.say(this.ask());
+        this.onChange();
+      }
+      return;
+    }
+    note = asFretted(wanted, note);
     if (wanted.along.length && !note.chord) {
       if (note.legato) return;
       // Only one of two strings: right, but not all of it.

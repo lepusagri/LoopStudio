@@ -584,6 +584,34 @@ einzelne Töne spielt. Oben wählst du zwischen zwei Spielen: **Gitarrenflug** (
    Reihe oben zeigt, was sitzt; ein Tipp springt dorthin. LoopStudio merkt sich den Stand auf
    diesem Gerät.
 
+**Schwierigkeit** wählst du in beiden Spielen oben:
+
+- **Leicht:** Das Griffbrett zeigt, welcher Ton oder welche Töne als Nächstes kommen, auch im Takt. In
+  der Ansicht **Signal** stehen Saite und Bund daneben.
+- **Mittel** (Vorgabe): Auf den Noten stehen die Namen, z. B. E oder A. Wo sie liegen, suchst du selbst.
+- **Schwer:** Überall stehen Fragezeichen, du findest die Töne nur nach Gehör.
+
+**Griffbrett:** In beiden Spielen liegt unter dem Bild das Griffbrett mit der Lage, im Gitarrenflug in der
+Ansicht **Signal**. Mit dem Knopf **Griffbrett** blendest du es aus und wieder ein. Bei *Leicht* bleibt es
+stehen, weil es dort den nächsten Ton zeigt, und beim Antippen, solange du die Töne suchst.
+
+**Deadnotes:** Abgedämpfte Schläge (x) spielst du mit. Am Griffbrett steht ein x an der richtigen Stelle,
+auf Box und Röhre steht **x(A)** für die A-Saite, und zwar in jeder Schwierigkeit. Es zählt der dumpfe
+Anschlag zur richtigen Zeit, die Saite prüft LoopStudio nicht.
+
+**Flageoletts** dürfen so klingen wie notiert oder wie der gegriffene Ton, in jeder Oktave.
+
+**Von selbst vorspielen:** Jedes neue Stück wird einmal vorgespielt, sobald deine Gitarre still ist. Nach 3
+Fehlversuchen, Stürzen oder misslungenen Durchgängen hörst du es noch einmal, danach geht es ohne Klick
+weiter. In den Einstellungen des Spiels wählst du 1, 2, 3 oder 5 Versuche oder **Aus**.
+
+**Lösung zeigen:** Suchst du ohne Takt und findest die Note nicht, erscheinen nach 2 Sekunden ihr Name
+und ihre Stelle am Griffbrett. In den Einstellungen des Spiels wählst du 2, 5 oder 10 Sekunden oder **Nie**.
+
+**Anhören per Fußschalter:** In den Einstellungen des Spiels auf **Zuweisen** tippen und den MIDI-Schalter
+treten. Im Spiel spielt er nur das Stück vor, auch wenn er sonst ein Preset umschaltet. Außerhalb der
+Spiele bleibt alles, wie es war. Andere MIDI-Tasten ändern im Spiel nur den Gitarrensound.
+
 **Bereich wählen:** Mit **Stück … bis …** übst du mehrere Stücke am Stück, z. B. 2 bis 4. **Ganzes
 Solo** nimmt alle. Der Bereich läuft im Takt und wiederholt sich, bis er sitzt oder du etwas anderes
 wählst. Ein einzelnes Stück suchst du wie gewohnt erst nach Gehör.
@@ -601,7 +629,7 @@ der Ton kommt, gefundene als farbige Blöcke.
 Form einer Gitarre durch drei Welten: Weltraum, Neonstadt und Inseln. Mit jedem Stück wechselt
 das Level. Auf langsamen Geräten vereinfacht sich die Grafik von selbst.
 
-- **Beim Finden** stehen die Röhren so hoch wie die nächsten Noten, ohne ihren Namen zu verraten; ein
+- **Beim Finden** stehen die Röhren so hoch wie die nächsten Noten; ein
   Bending biegt sich nach oben. Die Punktlinie zeigt die gesuchte Höhe, der Pfeil am Schiff die
   Richtung. Passt dein Ton, leuchtet die Röhre auf und das Schiff fliegt hindurch. Ein falscher Ton lässt es
   nur kurz trudeln. Beim **Anhören** fliegt das Schiff vor.

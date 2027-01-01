@@ -47,6 +47,11 @@ float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float star(vec3 d,float n,float rare){vec3 c=floor(d*n),f=fract(d*n)-.5;return step(rare,hash(c))*smoothstep(.45,.0,length(f));}
 float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+7.1;a*=.5;}return v;}`;
+/** Out of focus: drawn on its own layer, which the lights have to reach as well. */
+function farOff(scene: T.Scene, ...items: T.Object3D[]) {
+  for (const item of items) item.traverse((part) => part.layers.set(BLURRED));
+  scene.traverse((part) => part instanceof T.Light && part.layers.enable(BLURRED));
+}
 /** Far away: `right` of where the camera looks and `up` from the horizon. */
 function placeFar(place: T.Vector3, camera: T.Camera, far: number, right: number, up: number) {
   const ahead = camera.getWorldDirection(new T.Vector3()).setY(0).normalize();
@@ -222,7 +227,7 @@ function space(scene: T.Scene): World {
     `void main(){vec3 p=d*2.6;float a=fbm(p+vec3(3.,0.,1.)),b=fbm(p*1.7+a*2.5),c=fbm(p*3.+b*2.);
     vec3 col=vec3(.008,.012,.035);col+=vec3(.06,.16,.42)*pow(b,2.2)*1.6;col+=vec3(.62,.12,.38)*pow(max(0.,a*b*2.1-.22),1.6)*1.9;col+=vec3(.12,.55,.62)*pow(max(0.,c*a*1.9-.3),2.)*2.;
     col+=vec3(.9,.95,1.)*star(d,230.,.9975)*1.2+vec3(1.,.85,.7)*star(d,95.,.9985)*1.7;
-    gl_FragColor=vec4(pow(max(col,vec3(0.)),vec3(2.2)),1.);}`,
+    gl_FragColor=vec4(pow(max(col*.72,vec3(0.)),vec3(2.2)),1.);}`,
   );
   scene.environmentIntensity = 0.7;
   const sun = new T.DirectionalLight('#ffe2bd', 4);
@@ -241,7 +246,7 @@ function space(scene: T.Scene): World {
       fragmentShader: `varying vec3 n;varying vec3 o;varying vec3 v;${NOISE}void main(){float w=fbm(o*3.+fbm(o*2.)*1.5);float band=fbm(vec3(o.y*9.+w*2.2,w,1.));
       vec3 c=mix(vec3(.85,.36,.16),vec3(1.,.78,.48),band);c=mix(c,vec3(.45,.13,.16),smoothstep(.55,.75,w));
       float light=smoothstep(-.25,.9,dot(n,normalize(vec3(-.75,.5,.45))));float edge=pow(1.-max(0.,dot(n,v)),3.);
-      gl_FragColor=vec4(pow(c,vec3(2.2))*light*1.1+vec3(.95,.4,.2)*edge*light*.9,1.);${OUT}}`,
+      gl_FragColor=vec4(pow(c,vec3(2.2))*light*.42+vec3(.95,.4,.2)*edge*light*.45,1.);${OUT}}`,
     }),
   );
   const ring = new T.Mesh(
@@ -253,17 +258,25 @@ function space(scene: T.Scene): World {
       side: T.DoubleSide,
       vertexShader:
         'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec2 p;${NOISE}void main(){float r=length(p);float b=noise(vec3(r*.55,1.,2.))*.6+noise(vec3(r*1.9,4.,2.))*.4;float a=smoothstep(92.,97.,r)*smoothstep(150.,140.,r)*smoothstep(.25,.6,b);gl_FragColor=vec4(pow(mix(vec3(.95,.66,.42),vec3(.7,.75,.95),b)*.9,vec3(2.2)),a*.8);${OUT}}`,
+      fragmentShader: `varying vec2 p;${NOISE}void main(){float r=length(p);float b=noise(vec3(r*.55,1.,2.))*.6+noise(vec3(r*1.9,4.,2.))*.4;float a=smoothstep(92.,97.,r)*smoothstep(150.,140.,r)*smoothstep(.25,.6,b);gl_FragColor=vec4(pow(mix(vec3(.95,.66,.42),vec3(.7,.75,.95),b)*.62,vec3(2.2)),a*.8);${OUT}}`,
     }),
   );
-  ring.rotation.set(1.28, 0.22, 0);
+  // Seen from a little above: its near half passes before the planet, the far one behind it.
+  ring.rotation.set(-1.28, 0.22, 0);
   planet.add(ball, ring);
   const moon = new T.Mesh(
-    new T.IcosahedronGeometry(11, 8),
-    new T.MeshStandardMaterial({ color: '#9fb2cf', roughness: 1, fog: false }),
+    new T.SphereGeometry(8, 32, 24),
+    new T.ShaderMaterial({
+      fog: false,
+      vertexShader:
+        'varying vec3 n;varying vec3 o;void main(){n=normalize(normalMatrix*normal);o=position/8.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec3 n;varying vec3 o;${NOISE}void main(){float seas=smoothstep(.4,.6,fbm(o*2.2+3.));
+      float light=smoothstep(-.1,1.,dot(n,normalize(vec3(-.75,.5,.45))));
+      gl_FragColor=vec4(pow(mix(vec3(.5,.56,.68),vec3(.26,.3,.4),seas),vec3(2.2))*light,1.);${OUT}}`,
+    }),
   );
   scene.add(planet, moon);
-  // Rocks passing by.
+  // A few rocks, far away: nothing that could be taken for an obstacle.
   const rock = new T.IcosahedronGeometry(1, 3),
     at = rock.getAttribute('position'),
     v = new T.Vector3();
@@ -277,20 +290,20 @@ function space(scene: T.Scene): World {
     at.setXYZ(i, v.x, v.y, v.z);
   }
   rock.computeVertexNormals();
-  const COUNT = 130,
+  const COUNT = 46,
     rocks = new T.InstancedMesh(
       rock,
-      new T.MeshStandardMaterial({ color: '#6d6570', roughness: 0.95, metalness: 0.1, flatShading: true }),
+      new T.MeshStandardMaterial({ color: '#37323f', roughness: 0.95, metalness: 0.1, flatShading: true }),
       COUNT,
     );
-  const SPAN = 110,
+  const SPAN = 260,
     stones = Array.from({ length: COUNT }, () => {
-      const far = 12 + r() ** 1.2 * 42;
+      const far = 55 + r() * 60;
       return {
         x: r() * SPAN,
-        y: -7 + r() * 21,
+        y: -26 + r() * 62,
         z: -far,
-        s: 0.25 + r() ** 3 * 2.4,
+        s: 0.4 + r() ** 3 * 2.2,
         a: r() * 6,
         b: (r() - 0.5) * 0.9,
       };
@@ -298,7 +311,7 @@ function space(scene: T.Scene): World {
   rocks.frustumCulled = false;
   scene.add(rocks);
   // Stardust, drawn out by the speed.
-  const DUST = 260,
+  const DUST = 110,
     lines = new Float32Array(DUST * 6),
     dust = Array.from({ length: DUST }, (): [number, number, number] => [
       r() * 60,
@@ -310,13 +323,14 @@ function space(scene: T.Scene): World {
     new T.LineBasicMaterial({
       color: '#a9d4ff',
       transparent: true,
-      opacity: 0.4,
+      opacity: 0.22,
       blending: T.AdditiveBlending,
       depthWrite: false,
     }),
   );
   streaks.frustumCulled = false;
   scene.add(streaks);
+  farOff(scene, sky, planet, moon, rocks);
   // Gates: a metal ring with lamps.
   const metal = new T.MeshStandardMaterial({ color: '#7d879a', metalness: 1, roughness: 0.34 });
   const hoop = new T.TorusGeometry(0.98, 0.075, 16, 64),
@@ -383,15 +397,16 @@ function space(scene: T.Scene): World {
     bloom: [0.4, 0.45, 0.9],
     exposure: 1.1,
     haze: 0.38,
+    blur: 0.008,
     ship: { paint: ['#ffd66b', '#e84a1c', '#4a0710'], light: '#5fe3ff', flame: '#3aa8ff' },
     update(f) {
       const { camera, x, time } = f;
       sky.position.copy(camera.position);
-      placeFar(planet.position, camera, 300, 62, 34);
+      placeFar(planet.position, camera, 420, 150, 96);
       planet.lookAt(camera.position);
       ball.rotation.y = time * 0.01;
-      placeFar(moon.position, camera, 260, -78, 66);
-      const base = x - 45;
+      placeFar(moon.position, camera, 300, -120, 74);
+      const base = x - SPAN / 2;
       stones.forEach((o, i) => {
         const px = base + ((((o.x - base) % SPAN) + SPAN) % SPAN);
         e.set(o.a + time * o.b, o.a * 2 + time * o.b * 0.7, 0);
@@ -690,7 +705,7 @@ function islands(scene: T.Scene): World {
   const SPAN = 150,
     land = Array.from({ length: 26 }, (_, i) => {
       const g = new T.Group(),
-        far = 8 + r() * 46,
+        far = 20 + r() * 50,
         s = 1.6 + r() * 2.2 + far * 0.07;
       g.add(new T.Mesh(top, grass), new T.Mesh(rock, stone));
       for (let t = 0; t < 2 + r() * 4; t++) {
@@ -733,8 +748,9 @@ function islands(scene: T.Scene): World {
     }
     g.scale.setScalar(0.8 + r() * 1.6);
     scene.add(g);
-    return { g, x: r() * SPAN, y: -4 + r() * 17, z: -10 - r() * 50, v: 0.3 + r() * 0.5 };
+    return { g, x: r() * SPAN, y: -4 + r() * 17, z: -22 - r() * 50, v: 0.3 + r() * 0.5 };
   });
+  farOff(scene, sky, sea, ...land.map((item) => item.g), ...clouds.map((item) => item.g));
   const hoop = new T.TorusGeometry(0.98, 0.12, 20, 64),
     bead = new T.OctahedronGeometry(0.17, 0);
   const colors = {
@@ -795,6 +811,7 @@ function islands(scene: T.Scene): World {
     bloom: [0.16, 0.4, 0.95],
     exposure: 0.92,
     haze: 0.22,
+    blur: 0.007,
     ship: { paint: ['#ffe27a', '#ff3b30', '#7a0c12'], light: '#ffffff', flame: '#ffb13a' },
     update(f) {
       const { camera, x, time } = f,

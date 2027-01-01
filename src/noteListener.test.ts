@@ -95,3 +95,29 @@ describe('hearing notes from the guitar', () => {
     expect(hear(run).map((note) => note.midi)).toEqual([60, 62, 64, 65, 67]);
   });
 });
+
+describe('dead notes', () => {
+  /** One stroke that fades by `decay` dB a second, heard where a dead note may come. */
+  const strike = (decay: number, hz: number | null, dead = true) => {
+    const listener = new NoteListener();
+    const heard: HeardNote[] = [];
+    for (let now = 16; now < 500; now += 16) {
+      const note = listener.feed(
+        { hz, clarity: 0.9, levelDb: -20 - (decay * now) / 1000, strokeMs: now === 16 ? 5 : null },
+        now,
+        [],
+        dead,
+      );
+      if (note) heard.push(note);
+    }
+    return heard;
+  };
+  it('tells a damped string from one that goes on sounding', () => {
+    expect(strike(200, frequencyOf(50)).map((note) => !!note.dead)).toEqual([true]);
+    expect(strike(200, null).map((note) => !!note.dead)).toEqual([true]);
+    expect(strike(25, frequencyOf(50)).map((note) => [note.midi, !!note.dead])).toEqual([[50, false]]);
+  });
+  it('only looks for one where the solo has it', () => {
+    expect(strike(200, null, false)).toEqual([]);
+  });
+});

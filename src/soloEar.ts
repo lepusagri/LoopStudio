@@ -15,16 +15,36 @@ import {
 import type { ScoreBar } from './scoreSync';
 
 /** One string of a stroke. */
-export type Voice = Pick<EarNote, 'midi' | 'string' | 'fret' | 'glide' | 'vibrato' | 'bend'>;
+export type Voice = Pick<EarNote, 'midi' | 'string' | 'fret' | 'glide' | 'vibrato' | 'bend' | 'harmonic'>;
 /** All strings of a stroke, the one that is asked first. */
 export const voicesOf = (note: EarNote): Voice[] => [note, ...note.along];
+/** A dead note has no pitch: its strings are told instead, the high E in small, as x(A). */
+export const deadName = (voices: Voice[]) =>
+  `x(${[...voices]
+    .sort((a, b) => b.string - a.string)
+    .map(({ string, midi, fret }) => {
+      const open = noteName(midi - fret);
+      return string || !open.startsWith('E') ? open : open.replace('E', 'e');
+    })
+    .join(' ')})`;
+/** The names of its strings where they are struck, with an arrow when they are bent from there. */
+export const struckNames = (note: EarNote) =>
+  note.dead
+    ? deadName(voicesOf(note))
+    : voicesOf(note)
+        .map((voice) => voice.midi)
+        .sort((a, b) => a - b)
+        .map((midi) => noteName(midi))
+        .join(' ') + (voicesOf(note).some((voice) => voice.bend) ? '↑' : '');
 /** The names of its strings where a bend has taken them, the low one first. */
 export const namesOf = (note: EarNote) =>
-  voicesOf(note)
-    .map(({ midi, bend = 0 }) => midi + bend)
-    .sort((a, b) => a - b)
-    .map((midi) => noteName(midi))
-    .join(' ');
+  note.dead
+    ? deadName(voicesOf(note))
+    : voicesOf(note)
+        .map(({ midi, bend = 0 }) => midi + bend)
+        .sort((a, b) => a - b)
+        .map((midi) => noteName(midi))
+        .join(' ');
 
 export type EarNote = {
   midi: number;
@@ -45,6 +65,10 @@ export type EarNote = {
   vibrato?: boolean;
   /** Semitones a bend reaches at most; not set for less than a half step. */
   bend?: number;
+  /** Struck with the string damped: only the stroke counts. `midi` is that of its place. */
+  dead?: boolean;
+  /** A harmonic sounds so many semitones above `midi`, the fretted note. */
+  harmonic?: number;
 };
 
 const mod12 = (value: number) => ((value % 12) + 12) % 12;
@@ -116,6 +140,8 @@ export function pitchMoves(
 
 /** Notes struck this close together are one stroke. */
 const STROKE = 0.02;
+/** So many frets the hand reaches to either side. */
+const HAND = 3;
 
 /** The solo as single notes to be found, from the notes between two times. */
 export function earNotes(
@@ -133,7 +159,24 @@ export function earNotes(
     if (last && note.time - last[0].time <= STROKE) last.push(note);
     else strokes.push([note]);
   }
-  return strokes.map((stroke, i) => {
+  const isDead = (note: Note) => note.technique?.kind === 'mute';
+  /** The fret of the sounding note nearest in time. */
+  const fretAt = (time: number) =>
+    inside
+      .filter((note) => !isDead(note) && note.position.fret > 0)
+      .reduce<(typeof inside)[number] | null>(
+        (best, note) => (best && Math.abs(best.time - time) <= Math.abs(note.time - time) ? best : note),
+        null,
+      )?.position.fret;
+  return strokes.map((struck, i) => {
+    const dead = struck.every(isDead);
+    // Files often give a dead note any fret: it is played where the hand is.
+    const near = dead ? fretAt(struck[0].time) : undefined;
+    const stroke = (dead ? struck : struck.filter((note) => !isDead(note))).map((note) => {
+      const { fret } = note.position;
+      if (near === undefined || Math.abs(near - fret) <= HAND) return note;
+      return { ...note, midi: note.midi + near - fret, position: { ...note.position, fret: near } };
+    });
     const moves = new Map(stroke.map((note) => [note, pitchMoves(note.technique, note.position.fret)]));
     // The string that is bent leads, else the highest one.
     const bendOf = (note: (typeof stroke)[number]) => moves.get(note)!.bend ?? 0;
@@ -157,6 +200,8 @@ export function earNotes(
       duration,
       at,
       length: grid.toUnits(top.time + duration) - at,
+      ...(dead ? { dead } : {}),
+      ...(top.harmonic ? { harmonic: top.harmonic } : {}),
       tied: legato || (technique?.kind === 'slide' && technique.at >= 1),
       along: stroke
         .filter((note, k) => note.midi !== top.midi && stroke.findIndex((o) => o.midi === note.midi) === k)
@@ -165,6 +210,7 @@ export function earNotes(
           midi: note.midi,
           string: note.position.string,
           fret: note.position.fret,
+          ...(note.harmonic ? { harmonic: note.harmonic } : {}),
           ...moves.get(note),
         })),
       ...moves.get(top),

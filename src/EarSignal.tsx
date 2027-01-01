@@ -24,7 +24,7 @@ import type { WorldName } from './earWorlds';
 import { t } from './i18n';
 import { stringColors } from './laneData';
 import { noteName } from './music';
-import { voicesOf, windowOf } from './soloEar';
+import { deadName, struckNames, voicesOf, windowOf } from './soloEar';
 
 const WANTED = '#f5a524',
   GUITAR = '#7df3ff',
@@ -360,7 +360,11 @@ function paint(
       g.font = font(14);
       g.textAlign = 'left';
       const top = Math.min(y(voice.midi), y(wantedPitch(voice, 0.3)));
-      g.fillText(noteName(voice.midi), x(note.time), Math.max(14, top - thick * 1.4 - 4));
+      g.fillText(
+        note.dead ? deadName([voice]) : noteName(voice.midi),
+        x(note.time),
+        Math.max(14, top - thick * 1.4 - 4),
+      );
       g.globalAlpha = 1;
     }
   });
@@ -398,8 +402,13 @@ function paint(
       }
       const many = Math.max(2, Math.round(long / 15));
       for (const voice of voicesOf(note)) {
-        const color =
-          i > game.found ? '#9a7bff' : next && game.shownString !== null ? colors[voice.string] : WANTED;
+        const color = note.dead
+          ? colors[voice.string]
+          : i > game.found
+            ? '#9a7bff'
+            : next && game.shownString !== null
+              ? colors[voice.string]
+              : WANTED;
         for (let k = 0; k < many; k++) {
           const along = k / (many - 1);
           g.beginPath();
@@ -409,6 +418,15 @@ function paint(
           const loud = sounds || (next && inside) ? 1 : !next ? 0.35 : 0.5 + 0.3 * wave;
           glowing(color, (k ? 1.5 : 2.5) + (next && inside ? 1 : 0), loud);
         }
+      }
+      if (game.namedAt(i) || note.dead) {
+        g.fillStyle = '#ffffff';
+        g.globalAlpha = next || sounds ? 1 : 0.7;
+        g.font = font(13);
+        g.textAlign = 'left';
+        const top = Math.min(...voicesOf(note).map((voice) => y(wantedPitch(voice, 0))));
+        g.fillText(struckNames(note), start - 6, Math.max(13, top - tall - 5));
+        g.globalAlpha = 1;
       }
       start += long + gap;
     });

@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
 import type { SongKind } from './earBand';
-import { Accompaniment, HearMyself, NoEngine } from './EarSoundSettings';
+import { Accompaniment, HearMyself, Listening, NoEngine, type ListenSwitch } from './EarSoundSettings';
 import { Choice, SoloPicker, useEarSolo, type EarGameProps } from './EarGame';
-import { loadEarPrefs, saveEarPrefs, type EarPrefs } from './earPrefs';
+import { loadEarPrefs, needsNeck, saveEarPrefs, type EarPrefs } from './earPrefs';
+import { Difficulty, NeckSwitch } from './Difficulty';
 import { PieceRange } from './PieceRange';
 import { voicesOf } from './soloEar';
+import { stringColors } from './laneData';
 import { t } from './i18n';
 import { loadInstrumentSettings } from './InstrumentView';
 import { useKeepAwake } from './keepAwake';
@@ -35,6 +37,9 @@ const spotAt = (key: string): Spot => {
 };
 
 const optionsOf = (ear: EarPrefs, own: RockerPrefs): RockerOptions => ({
+  help: ear.help,
+  autoListen: ear.autoListen,
+  reveal: ear.reveal,
   length: ear.length,
   level: ear.level,
   answer: ear.answer,
@@ -63,6 +68,7 @@ export function RockerView({
   song,
   onHearMyself,
   onClose,
+  midi,
   chosen,
   onChoose,
   games,
@@ -178,6 +184,22 @@ export function RockerView({
     };
   }, []);
 
+  useEffect(() => {
+    game?.pause(settings);
+  }, [game, settings]);
+  const { press } = midi;
+  useEffect(() => {
+    press.current = () => {
+      const { game, settings } = current.current;
+      if (!game || settings || game.phase === 'fall' || game.phase === 'clear') return;
+      if (game.phase === 'done') game.restart();
+      else game.listen();
+    };
+    return () => {
+      press.current = null;
+    };
+  }, [press]);
+
   const listening = ear.answer === 'guitar' && !!engine;
   const hears = listening && ear.monitor;
   useEffect(() => {
@@ -186,12 +208,14 @@ export function RockerView({
   }, [hears, onHearMyself]);
   const guitarError = useGuitarNotes(listening, guitarInput, {
     wanted: () => current.current.game?.chordsNow() ?? [],
+    dead: () => !!current.current.game?.deadNow(),
     watch: (midi) => current.current.game?.watch(midi),
     hear: (note) => current.current.game?.hear(note),
   });
 
   const piece = game?.piece ?? 0;
   const calm = own.mode === 'calm';
+  const neckNeeded = needsNeck(ear, calm);
   return (
     <div
       className={`ear-view rocker${high ? ' rocker-high' : ''}${game?.running ? ' ear-run' : ''}`}
@@ -247,6 +271,8 @@ export function RockerView({
               ))}
             </select>
           )}
+          <Difficulty value={ear.help} onChange={(help) => change({ help })} />
+          <NeckSwitch on={ear.neck} needed={neckNeeded} onChange={(neck) => change({ neck })} />
           {game && (
             <PieceRange
               steps
@@ -282,13 +308,13 @@ export function RockerView({
         {!listening && ear.answer === 'guitar' && <NoEngine problem={problem} />}
         {guitarError && <p className="ear-error">{guitarError}</p>}
       </div>
-      <div className="rocker-neck">{game && <Neck game={game} />}</div>
+      {(ear.neck || neckNeeded) && <div className="rocker-neck">{game && <Neck game={game} />}</div>}
       {game && (
         <div className="ear-play">
           {calm ? (
             <button
               type="button"
-              disabled={game.phase !== 'turn' || game.hint}
+              disabled={game.phase !== 'turn' || game.shown}
               onClick={() => game.showHint()}
             >
               {t('Show note')}
@@ -332,6 +358,7 @@ export function RockerView({
           byHand={!!solo?.cuts}
           retuned={retuned}
           song={song}
+          midi={midi}
           change={change}
           onClose={() => setSettings(false)}
         />
@@ -511,8 +538,13 @@ function Neck({ game }: { game: RockerGame }) {
   const x = (fret: number) => LEFT + ((leftHanded ? to - fret : fret - from) + 0.5) * wide;
   const y = (string: number) => (string + 0.5) * gap;
   const middle = (count - 1) / 2;
+  const dead = new Set(
+    game.own
+      .filter((note) => note.dead)
+      .flatMap((note) => voicesOf(note).map((v) => `${v.string}-${v.fret}`)),
+  );
   const hint = new Set(
-    game.hint && wanted ? voicesOf(wanted).map((voice) => `${voice.string}-${voice.fret}`) : [],
+    game.shown && wanted ? voicesOf(wanted).map((voice) => `${voice.string}-${voice.fret}`) : [],
   );
   return (
     <div ref={box}>
@@ -585,8 +617,19 @@ function Neck({ game }: { game: RockerGame }) {
                 fill="transparent"
               />
               <circle className="ear-dot" cx={x(spot.fret)} cy={y(spot.string)} r={radius} />
-              {game.isRoot(spot) && (
-                <circle className="ear-root" cx={x(spot.fret)} cy={y(spot.string)} r={4} />
+              {dead.has(key) ? (
+                <text
+                  className="ear-dead"
+                  x={x(spot.fret)}
+                  y={y(spot.string) + 6}
+                  fill={hint.has(key) ? '#1b1203' : stringColors(count)[spot.string]}
+                >
+                  x
+                </text>
+              ) : (
+                game.isRoot(spot) && (
+                  <circle className="ear-root" cx={x(spot.fret)} cy={y(spot.string)} r={4} />
+                )
               )}
             </g>
           );
@@ -605,6 +648,7 @@ function Settings({
   byHand,
   retuned,
   song,
+  midi,
   change,
   onClose,
 }: {
@@ -616,6 +660,7 @@ function Settings({
   byHand: boolean;
   retuned: boolean;
   song: SongKind;
+  midi: ListenSwitch;
   change: (part: Partial<EarPrefs & RockerPrefs>) => void;
   onClose: () => void;
 }) {
@@ -655,6 +700,7 @@ function Settings({
               : t('In time only the moment counts: tap anywhere on the neck or press the space bar.')}
         </p>
         {guitar && ear.answer === 'guitar' && <HearMyself prefs={ear} change={change} />}
+        <Listening prefs={ear} change={change} midi={midi} />
         <Accompaniment prefs={ear} song={song} change={change} />
         {row(
           t('After a wrong note'),

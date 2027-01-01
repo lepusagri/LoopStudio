@@ -9,6 +9,8 @@ export type HeardNote = {
   legato: boolean;
   /** Two strings were heard; `midi` is the one that leads (see EarNote). */
   chord?: boolean;
+  /** A damped string: no pitch, `midi` says nothing. */
+  dead?: boolean;
 };
 
 /** After a stroke the detector still hears the note before for this long (ms). */
@@ -20,6 +22,10 @@ const BEHIND = 25;
 /** Two strings fill the longer frame only now (ms); after this one alone is believed. */
 const BOTH = 88;
 const ALONE = 135;
+/** Where a damped string may come, so long after the stroke (ms) it is told from one that sounds. */
+const DAMPED = 125;
+/** By then it has faded by this much from its loudest (dB). */
+const FADED = 15;
 /** A stroke without a clear pitch by then was noise (ms). */
 const PATIENCE = 220;
 
@@ -34,10 +40,14 @@ export class NoteListener {
   private candidate = { midi: -1, count: 0, since: 0 };
   private current = -1;
   private silent = 0;
+  /** The last stroke was a damped one: what still sounds of it is no note. */
+  private dull = false;
   /** The strings struck together that are still followed. */
   private chord: Chord | null = null;
   private both = { chord: null as Chord | null, count: 0 };
   private lost = 0;
+  /** The loudest since the stroke, and how loud it is now (dB). */
+  private loud = { most: -Infinity, now: -Infinity };
   /** The pitch right now: of the string that leads, when there are two. */
   pitch: number | null = null;
 
@@ -49,21 +59,35 @@ export class NoteListener {
     this.candidate = { midi: -1, count: 0, since: 0 };
     this.current = -1;
     this.silent = 0;
+    this.dull = false;
     this.chord = null;
     this.both = { chord: null, count: 0 };
     this.pitch = null;
   }
 
-  /** `wanted`: strings struck together that may come now, the likeliest first. */
-  feed(reading: TunerReading, now: number, wanted: Chord[] = []): HeardNote | null {
+  /**
+   * `wanted`: strings struck together that may come now, the likeliest first. `dead`: a damped string
+   * may come.
+   */
+  feed(reading: TunerReading, now: number, wanted: Chord[] = [], dead = false): HeardNote | null {
     this.pitch = reading.hz === null ? null : midiOf(reading.hz, this.reference);
+    const levels = reading.levels?.length ? reading.levels : [reading.levelDb];
     if (typeof reading.strokeMs === 'number') {
+      const before = this.stroke;
       this.stroke = now - reading.strokeMs;
       this.moving = null;
+      this.dull = false;
       this.candidate = { midi: -1, count: 0, since: 0 };
       this.chord = null;
       this.both = { chord: null, count: 0 };
+      this.loud = { most: -Infinity, now: -Infinity };
+      // The stroke before never got a pitch, and now it is over.
+      if (dead && before !== null && this.stroke - before > SETTLE) {
+        this.loud.most = Math.max(...levels);
+        return { midi: -1, time: before, legato: false, dead: true };
+      }
     }
+    this.loud = { most: Math.max(this.loud.most, ...levels), now: Math.max(...levels) };
     if (this.chord) return this.follow(reading, now);
     if (this.stroke !== null && wanted.length && reading.peaks) {
       const since = now - this.stroke;
@@ -75,16 +99,29 @@ export class NoteListener {
         if (since < ALONE) return null;
       }
     }
+    if (dead && this.stroke !== null) {
+      // First it has to show whether the string goes on sounding.
+      if (now - this.stroke < DAMPED) return null;
+      if (this.loud.most - this.loud.now > FADED) {
+        const time = this.stroke;
+        this.stroke = null;
+        this.current = -1;
+        this.dull = true;
+        return { midi: -1, time, legato: false, dead: true };
+      }
+    }
     if (this.stroke !== null && now - this.stroke > PATIENCE) {
       const time = this.stroke;
       this.stroke = null;
       // A slow bend never rests on a pitch, but it was struck all the same.
       if (this.moving !== null) return { midi: (this.current = this.moving), time, legato: false };
+      if (dead) return { midi: -1, time, legato: false, dead: true };
     }
     if (reading.hz === null) {
       // The pick stops a string for a moment: what follows is a new note, even the same one.
       if (++this.silent >= 3) {
         this.current = -1;
+        this.dull = false;
         this.candidate = { midi: -1, count: 0, since: 0 };
       }
       return null;
@@ -104,7 +141,7 @@ export class NoteListener {
       this.current = midi;
       return { midi, time, legato: false };
     }
-    if (midi === this.current || this.candidate.count < 3) return null;
+    if (this.dull || midi === this.current || this.candidate.count < 3) return null;
     this.current = midi;
     return { midi, time: this.candidate.since - BEHIND, legato: true };
   }

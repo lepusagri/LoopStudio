@@ -7,6 +7,8 @@ import { loadTunerPrefs, onTunerReading, setNativeTuner } from './tuner';
 type Heard = {
   /** Strings struck together that may come now. */
   wanted: () => Chord[];
+  /** A damped string may come now. */
+  dead: () => boolean;
   /** The pitch and level all the time. */
   watch: (midi: number | null, levels: number[]) => void;
   /** Every note struck or reached. */
@@ -34,7 +36,12 @@ export function useGuitarNotes(listening: boolean, guitarInput: number | null, h
       (error: unknown) => live && setProblem(String(error)),
     );
     onTunerReading((reading) => {
-      const note = listener.feed(reading, performance.now(), current.current.wanted());
+      const note = listener.feed(
+        reading,
+        performance.now(),
+        current.current.wanted(),
+        current.current.dead(),
+      );
       current.current.watch(listener.pitch, reading.levels ?? [reading.levelDb]);
       if (note) current.current.hear(note);
     })

@@ -59,7 +59,7 @@ import {
 import { createShip } from './earShip';
 import { BLURRED, blackHole, buildLane, createWorld, GATE, type Lane, type WorldName } from './earWorlds';
 import { stringColors } from './laneData';
-import { voicesOf } from './soloEar';
+import { struckNames, voicesOf, type EarNote } from './soloEar';
 import { noteName } from './music';
 
 const FONT = "'Space Grotesk', 'Inter Variable', system-ui, sans-serif";
@@ -384,7 +384,7 @@ export function createSignalScene(
   /** The names over them. */
   let names: Sprite[] = [];
   let live: Burst[] = [];
-  let tunnels: { start: number; long: number; lanes: Lane[] }[] = [];
+  let tunnels: { start: number; long: number; lanes: Lane[]; name: Sprite | null }[] = [];
   let coursed: unknown = null,
     coursedKey = '',
     passedNotes = 0;
@@ -421,7 +421,11 @@ export function createSignalScene(
       });
       // The names of two strings stand together over the upper one.
       const voices = voicesOf(note).sort((a, b) => a.midi - b.midi);
-      const name = sign(voices.map((voice) => noteName(voice.midi)).join(' '), ink.text, 0.5);
+      const name = sign(
+        note.dead ? struckNames(note) : voices.map((voice) => noteName(voice.midi)).join(' '),
+        note.dead ? colors[note.string] : ink.text,
+        0.5,
+      );
       name.position.set(x(note.time), yOf(voices[voices.length - 1].midi) + GATE + 0.34, 0);
       track.add(name);
       names.push(name);
@@ -447,10 +451,20 @@ export function createSignalScene(
           ),
         ),
       );
-      const tunnel = { start, long, lanes };
+      let name: Sprite | null = null;
+      if (game.namedAt(i) || note.dead) name = nameOf(note, start + long * 0.3, yOf);
+      const tunnel = { start, long, lanes, name };
       start += long + BETWEEN;
       return tunnel;
     });
+  }
+  /** The name of a note over its tunnel. */
+  function nameOf(note: EarNote, x: number, yOf: (midi: number) => number) {
+    const name = sign(struckNames(note), note.dead ? colors[note.string] : ink.text, 0.42);
+    const top = Math.max(...voicesOf(note).map((voice) => voice.midi));
+    name.position.set(x, yOf(top) + GATE + 0.3, 0);
+    course.add(name);
+    return name;
   }
   /** Where the piece is at `time` while it is played: how far along the tunnels, and how high. */
   function placeAt(time: number, yOf: (midi: number) => number) {
@@ -473,7 +487,7 @@ export function createSignalScene(
   function glowCourse(heard: number | null, time: number, soften: number) {
     const wanted = game.notes[game.found];
     const inside = heard !== null && !!wanted && Math.abs(offBy(wanted, heard)) < IN_RING;
-    tunnels.forEach(({ start, long, lanes }, i) => {
+    tunnels.forEach(({ start, long, lanes, name }, i) => {
       const next = i === game.found,
         past = i < game.found;
       const sounds = game.playing && game.sounding === i;
@@ -490,12 +504,24 @@ export function createSignalScene(
               : world.blur
                 ? 0.5
                 : 0.3;
+      if (name) {
+        const goal = past && !game.playing ? 0 : 1;
+        name.material.opacity += (goal - name.material.opacity) * soften;
+      }
       lanes.forEach((lane, k) => {
         // Where the string is known, the tunnel has its colour.
         const { string } = voicesOf(game.notes[i])[k];
         const own = game.shownString === null ? world.colors.next : colors[string];
         lane.paint(
-          sounds ? world.colors.sounds : next ? own : past ? world.colors.next : world.colors.later,
+          sounds
+            ? world.colors.sounds
+            : game.notes[i].dead
+              ? colors[string]
+              : next
+                ? own
+                : past
+                  ? world.colors.next
+                  : world.colors.later,
           loud,
           time,
           soften,
@@ -655,7 +681,7 @@ export function createSignalScene(
     let guide: ReturnType<typeof placeAt> | null = null;
     floor.visible = !finding;
     if (finding) {
-      const shape = `${unit}|${rise}`;
+      const shape = `${unit}|${rise}|${game.options.help}`;
       if (coursed !== game.notes || coursedKey !== shape) {
         buildCourse(yOf);
         coursed = game.notes;
@@ -664,6 +690,10 @@ export function createSignalScene(
         at = (tunnels[game.found]?.start ?? 0) - AHEAD;
       }
       const time = game.playing ? game.timeAt(now) : null;
+      // Searched for long enough, a note gets its name.
+      const sought = tunnels[game.found];
+      if (sought && !sought.name && game.namedAt(game.found))
+        sought.name = nameOf(game.notes[game.found], sought.start + sought.long * 0.3, yOf);
       guide = time === null ? null : placeAt(time, yOf);
       if (!guide) {
         flown = [];
@@ -723,7 +753,8 @@ export function createSignalScene(
       if (!rail) return;
       const mine = take.strokes.filter((stroke) => stroke.note === i);
       const hit = mine.some((stroke) => stroke.kind === 'hit');
-      const gone = playing === null || playing > note.time + note.duration + 0.25 * speed;
+      // Before the first pass nothing was missed yet.
+      const gone = playing === null ? take.window > 0 : playing > note.time + note.duration + 0.25 * speed;
       const sounds = playing !== null && playing >= note.time && playing < note.time + note.duration;
       const missed = !hit && (gone || mine.length > 0);
       if (missed) lostNotes++;
@@ -759,8 +790,11 @@ export function createSignalScene(
     let goal: typeof eye;
     if (flying) {
       // The ship flies at the left, so that most of the picture shows what comes.
-      const distance = aspect < 1 ? 9 : aspect < 2 ? 7.8 : 6.4;
-      const half = distance * Math.tan((camera.fov * Math.PI) / 360) * aspect;
+      const view = Math.tan((camera.fov * Math.PI) / 360);
+      // Far enough off for the highest tunnel and its name.
+      const distance = Math.max(aspect < 1 ? 9 : aspect < 2 ? 7.8 : 6.4, (rise + 2.6) / 2 / view);
+      // In a very wide picture the edges are bent too much for what matters.
+      const half = distance * view * Math.min(aspect, 3.6);
       goal = { x: head + half * (finding ? 0.5 : 0.42), distance, side: 1 };
     } else {
       const length = x(to);
@@ -779,7 +813,7 @@ export function createSignalScene(
     };
     // Names and numbers stay legible from further away.
     const size = Math.max(1, eye.distance / 6.5);
-    for (const group of [track, strokes])
+    for (const group of [track, course, strokes])
       for (const item of group.children)
         if (item instanceof Sprite && item.userData.size)
           item.scale.set(item.userData.size * size * 2.67, item.userData.size * size, 1);

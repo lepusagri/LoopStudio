@@ -257,9 +257,12 @@ import { useMidiInput } from './useMidiInput';
 import {
   actionFor,
   bind,
+  comesFrom,
   loadMidiPrefs,
   saveMidiPrefs,
   type MidiAction,
+  sameTrigger,
+  SOUND_ACTIONS,
   soundMessage,
   type MidiPrefs,
   type MidiTrigger,
@@ -1255,24 +1258,38 @@ function App() {
   const expression = useExpressionPedal(midiPrefs, changeMidiPrefs);
   /** The last message moved the expression pedal: it is no press of a control. */
   const pedalMoved = useRef(false);
+  /** In the ear games: the switch that plays the piece is being assigned, and what it does. */
+  const [gameLearn, setGameLearn] = useState(false);
+  const gameListen = useRef<(() => void) | null>(null);
   const midi = useMidiInput(
     midiPrefs.enabled,
     (trigger) => {
       if (pedalMoved.current) return;
       setMidiLast(trigger);
+      if (gameLearn && earGame !== null) {
+        changeMidiPrefs({ ...midiPrefs, listen: trigger });
+        setGameLearn(false);
+        return;
+      }
+      if (earGame !== null && sameTrigger(midiPrefs.listen ?? undefined, trigger)) {
+        gameListen.current?.();
+        return;
+      }
       if (midiLearn) {
         changeMidiPrefs({ ...midiPrefs, bindings: bind(midiPrefs.bindings, midiLearn, trigger) });
         setMidiLearn(null);
         return;
       }
       const action = actionFor(midiPrefs.bindings, trigger);
+      if (earGame !== null && action && !SOUND_ACTIONS.includes(action)) return;
       if (action && area === 'studio' && !help && !projectBusy) runMidiAction(action);
     },
     (data) => {
       pedalMoved.current = expression.onMessage(data, midi.backend === 'web');
       if (pedalMoved.current) return;
       // Guitar presets by program change, scenes by a controller's value.
-      if (midiLearn || area !== 'studio' || help || projectBusy) return;
+      if (midiLearn || gameLearn || area !== 'studio' || help || projectBusy) return;
+      if (earGame !== null && comesFrom(midiPrefs.listen, data)) return;
       const called = soundMessage(midiPrefs, data);
       if (!called) return;
       if ('preset' in called) sound.pickNumber(called.preset);
@@ -4071,7 +4088,22 @@ function App() {
           recording={songForGame(earGame)}
           onRelease={player.reclaim}
           onHearMyself={setGameHears}
-          onClose={closeEarGame}
+          onClose={() => {
+            setGameLearn(false);
+            closeEarGame();
+          }}
+          midi={{
+            trigger: midiPrefs.listen,
+            available: !webClient && midi.status !== 'unsupported',
+            devices: midi.devices,
+            learning: gameLearn,
+            onLearn: (on) => {
+              if (on && !midiPrefs.enabled) changeMidiPrefs({ ...midiPrefs, enabled: true });
+              setGameLearn(on);
+            },
+            onRemove: () => changeMidiPrefs({ ...midiPrefs, listen: null }),
+            press: gameListen,
+          }}
         />
       )}
       {unlockAsked && project && (

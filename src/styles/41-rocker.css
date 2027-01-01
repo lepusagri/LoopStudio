@@ -83,6 +83,10 @@
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas: 'main neck' 'main play';
   }
+  .ear-view.rocker:not(:has(.rocker-neck)) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'main' 'play';
+  }
   .rocker-main {
     grid-area: main;
   }

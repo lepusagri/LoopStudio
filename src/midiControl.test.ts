@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import {
   actionFor,
   bind,
+  comesFrom,
   createMidiDecoder,
   defaultMidiPrefs,
   defaultSoundPrefs,
@@ -70,6 +71,7 @@ it('drops broken stored bindings', () => {
     bindings: { playPause: { kind: 'cc', channel: 1, number: 64 } },
     sound: defaultSoundPrefs(),
     expression: null,
+    listen: null,
   });
   expect(normalizeMidiPrefs(null)).toEqual(defaultMidiPrefs());
   expect(normalizeMidiPrefs({ sound: { presets: true, channel: 17, sceneCc: 20 } }).sound).toEqual({
@@ -101,4 +103,15 @@ it('calls up guitar presets by program change and scenes by a controller value',
   const bound = { ...prefs, bindings: { nextSong: { kind: 'program' as const, channel: 1, number: 3 } } };
   expect(soundMessage(bound, [0xc0, 3])).toBeNull();
   expect(programConflicts(bound)).toEqual([{ place: 4, action: 'nextSong' }]);
+});
+
+it('knows the control that plays the piece in the ear games', () => {
+  const pedal: MidiTrigger = { kind: 'program', channel: 1, number: 3 };
+  expect(normalizeMidiPrefs({ listen: pedal }).listen).toEqual(pedal);
+  expect(normalizeMidiPrefs({ listen: { kind: 'x' } }).listen).toBeNull();
+  expect(comesFrom(pedal, [0xc0, 3])).toBe(true);
+  expect(comesFrom(pedal, [0xc0, 4])).toBe(false);
+  expect(comesFrom(pedal, [0xc1, 3])).toBe(false);
+  expect(comesFrom({ kind: 'cc', channel: 1, number: 3 }, [0xb0, 3, 0])).toBe(true);
+  expect(comesFrom(null, [0xc0, 3])).toBe(false);
 });

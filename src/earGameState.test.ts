@@ -56,9 +56,12 @@ const options: EarOptions = {
   level: 'medium',
   answer: 'tap',
   strings: false,
+  help: 'ear',
   accuracy: 'normal',
   guitar: 'crunch',
   backing: 'song',
+  autoListen: 0,
+  reveal: 0,
   rules: DEFAULT_RULES,
   delay: { tap: 0, guitar: 0 },
 };
@@ -68,6 +71,7 @@ function start(change: Partial<EarOptions> = {}, learned: number[] = []) {
     resume() {},
     setTone() {},
     hold: () => null,
+    thud() {},
     loading: () => null,
     now: () => performance.now() / 1000,
     latency: () => 0,
@@ -229,6 +233,7 @@ describe('bent notes', () => {
       resume() {},
       setTone() {},
       hold: () => null,
+      thud() {},
       loading: () => null,
       now: () => performance.now() / 1000,
       latency: () => 0,
@@ -472,6 +477,7 @@ describe('the recorded guitar', () => {
       resume() {},
       setTone() {},
       hold: () => null,
+      thud() {},
       loading: () => loading,
       now: () => 0,
       latency: () => 0,
@@ -500,6 +506,7 @@ describe('the recording as the band', () => {
       resume() {},
       setTone() {},
       hold: () => null,
+      thud() {},
       loading: () => null,
       now: () => performance.now() / 1000,
       latency: () => 0,
@@ -624,4 +631,152 @@ describe('a range of pieces', () => {
     game.choose(2, 3);
     expect([game.phase, game.index]).toEqual(['find', game.steps.indexOf(game.step)]);
   });
+});
+
+describe('the difficulty', () => {
+  it('easy shows the place of every next note, also in time', () => {
+    const { game } = start({ help: 'place' });
+    expect([game.shown, game.nextShown()]).toEqual([true, 0]);
+    game.pick(notes[0]);
+    expect([game.shown, game.nextShown()]).toEqual([true, 1]);
+    game.play();
+    expect(game.nextShown()).toBe(0);
+    vi.advanceTimersByTime(250 + (2 / (game.tempo.tempo / 100)) * 1000);
+    game.strike();
+    expect(game.nextShown()).toBe(1);
+  });
+  it('medium tells the names only, hard nothing', () => {
+    const names = start({ help: 'names' }).game,
+      ear = start().game;
+    expect([names.namedAt(0), names.nextShown(), ear.namedAt(0), ear.nextShown()]).toEqual([
+      true,
+      -1,
+      false,
+      -1,
+    ]);
+  });
+});
+
+describe('playing the piece by itself', () => {
+  it('plays a new piece once, when the guitar is still', () => {
+    const { game } = start({ autoListen: 3, answer: 'guitar' });
+    for (let i = 0; i < 20; i++) {
+      game.watch(60, [-20]);
+      vi.advanceTimersByTime(100);
+    }
+    expect(game.playing).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(game.playing).toBe(true);
+    vi.advanceTimersByTime(4000);
+    expect([game.playing, game.phase]).toEqual([false, 'find']);
+  });
+  it('waits while the settings are open, and never does it when switched off', () => {
+    const { game } = start({ autoListen: 3 });
+    game.pause(true);
+    vi.advanceTimersByTime(3000);
+    expect(game.playing).toBe(false);
+    const off = start().game;
+    vi.advanceTimersByTime(3000);
+    expect(off.playing).toBe(false);
+  });
+  it('plays it again after so many wrong notes', () => {
+    const { game } = start({ autoListen: 2 });
+    vi.advanceTimersByTime(4500);
+    game.pick({ string: 2, fret: 5 });
+    vi.advanceTimersByTime(2000);
+    expect(game.playing).toBe(false);
+    game.pick({ string: 2, fret: 5 });
+    vi.advanceTimersByTime(1200);
+    expect(game.playing).toBe(true);
+  });
+  it('plays it again after failed passes, goes on with the next pass, and on to the next step', () => {
+    const { game } = start({ autoListen: 2 });
+    game.inTime();
+    game.play();
+    playPass(game, [0]);
+    vi.advanceTimersByTime(FALL * 1000 + 50);
+    expect(game.pass).not.toBeNull();
+    playPass(game, [0]);
+    vi.advanceTimersByTime(FALL * 1000 + 300);
+    expect([game.playing, game.pass]).toEqual([true, null]);
+    vi.advanceTimersByTime(8000);
+    expect(game.pass).not.toBeNull();
+    game.skip();
+    vi.advanceTimersByTime(3300);
+    expect([game.index, game.phase, game.playing]).toEqual([1, 'find', true]);
+  });
+});
+
+describe('dead notes and harmonics', () => {
+  const change = (i: number, part: Partial<EarNote>) => {
+    const made = start({ answer: 'guitar' }).game;
+    made.solo.notes = notes.map((note, k) => (k === i ? { ...note, ...part } : note));
+    made.start(0);
+    return made;
+  };
+  beforeEach(() => void vi.advanceTimersByTime(50));
+  const dull = () => ({ midi: -1, time: performance.now(), legato: false, dead: true });
+  const sound = (midi: number) => ({ midi, time: performance.now(), legato: false });
+  it('asks for the dead note, shows its place, and takes a dull stroke only', () => {
+    const game = change(0, { dead: true });
+    expect([game.shown, game.nextShown(), game.deadNow(performance.now())]).toEqual([true, 0, true]);
+    game.hear(sound(notes[0].midi));
+    expect(game.found).toBe(0);
+    game.hear(dull());
+    expect(game.found).toBe(1);
+    expect(game.shown).toBe(false);
+  });
+  it('takes a tap on the right string, wherever it is damped', () => {
+    const game = change(0, { dead: true });
+    game.pick({ string: 0, fret: 5 });
+    expect(game.found).toBe(0);
+    game.pick({ string: 2, fret: 5 });
+    expect(game.found).toBe(1);
+  });
+  it('counts in time like any note', () => {
+    const game = change(1, { dead: true });
+    game.setOptions({ ...game.options, accuracy: 'strict' });
+    game.inTime();
+    game.play();
+    const { pass } = game;
+    while (game.timeAt(performance.now())! < notes[1].time) vi.advanceTimersByTime(5);
+    game.hear(sound(notes[1].midi));
+    expect(pass!.hits.has(1)).toBe(false);
+    game.hear(dull());
+    expect(pass!.hits.has(1)).toBe(true);
+  });
+  it('accepts a harmonic as it sounds and as it is fretted, with its bend', () => {
+    for (const up of [0, 12, 1, 13]) {
+      const game = change(0, {
+        harmonic: 12,
+        bend: 1,
+        glide: [
+          [0, 0],
+          [1, 1],
+        ],
+      });
+      game.hear(sound(notes[0].midi + up));
+      expect([up, game.found]).toEqual([up, up % 12 ? 1 : 0]);
+    }
+    const plain = change(0, { harmonic: 12 });
+    plain.hear(sound(notes[0].midi + 12));
+    expect(plain.found).toBe(1);
+  });
+});
+
+it('tells the next note after some seconds of searching, not while the piece plays', () => {
+  const { game } = start({ reveal: 2 });
+  vi.advanceTimersByTime(3000);
+  expect(game.hint).toBe(0);
+  game.listen();
+  while (game.playing) vi.advanceTimersByTime(50);
+  vi.advanceTimersByTime(1500);
+  game.pick({ string: 2, fret: 5 });
+  expect([game.hint, game.namedAt(0)]).toEqual([0, false]);
+  vi.advanceTimersByTime(600);
+  expect([game.hint, game.namedAt(0), game.namedAt(1), game.shown]).toEqual([2, true, false, true]);
+  game.pick(notes[0]);
+  expect([game.hint, game.namedAt(1)]).toEqual([0, false]);
+  vi.advanceTimersByTime(2100);
+  expect(game.namedAt(1)).toBe(true);
 });

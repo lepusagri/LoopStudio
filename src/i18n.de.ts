@@ -2634,6 +2634,33 @@ export const de: Record<string, string> = {
   'Pieces {from} to {to}: listen, the firefly jumps ahead.':
     'Stücke {from} bis {to}: Hör zu, das Glühwürmchen springt vor.',
   'Pieces {from} to {to} done! Once more.': 'Stücke {from} bis {to} geschafft! Noch einmal.',
+  Difficulty: 'Schwierigkeit',
+  'Tell the note after': 'Lösung zeigen nach',
+  '{n} s': '{n} s',
+  Never: 'Nie',
+  'While you search without a beat: its name, and its place on the fretboard.':
+    'Wenn du ohne Takt suchst: der Name der Note und ihre Stelle am Griffbrett.',
+  'Play the piece by itself': 'Von selbst vorspielen',
+  'Once for every new piece, and again after so many failures, as soon as your guitar is still. Then it goes on without a click.':
+    'Jedes neue Stück einmal und nach so vielen Fehlversuchen noch einmal, sobald deine Gitarre still ist. Danach geht es ohne Klick weiter.',
+  'Listen with a foot switch': 'Anhören per Fußschalter',
+  'In the games this MIDI switch only plays the piece. Elsewhere it does what it did before.':
+    'In den Spielen spielt dieser MIDI-Schalter nur das Stück vor. Sonst macht er, was er vorher gemacht hat.',
+  'Here the fretboard is needed to find or tap the notes.':
+    'Hier wird das Griffbrett gebraucht, um die Töne zu finden oder anzutippen.',
+  'Shows the fretboard under the game.': 'Zeigt das Griffbrett unter dem Spiel.',
+  'Easy shows the next note on the fretboard, medium its name, hard nothing.':
+    'Leicht zeigt den nächsten Ton auf dem Griffbrett, Mittel nur seinen Namen, Schwer gar nichts.',
+  Easy: 'Leicht',
+  Hard: 'Schwer',
+  'Next:': 'Als Nächstes:',
+  'Jump to the note that is shown.': 'Spring zu dem Ton, der gezeigt wird.',
+  'Note {n} is a dead note: damp the string marked x and strike it.':
+    'Note {n} ist eine Deadnote: Dämpf die Saite mit dem x ab und schlag sie an.',
+  'A dead note: damp the string marked x and strike it.':
+    'Eine Deadnote: Dämpf die Saite mit dem x ab und schlag sie an.',
+  'Note {n}: the dead note (x) was not heard': 'Note {n}: die Deadnote (x) war nicht zu hören',
+  'Dead note: damp the string': 'Deadnote: Saite abdämpfen',
   'Start the audio engine again': 'Audio-Engine neu starten',
   'The audio engine is not running, so the guitar cannot be heard.':
     'Die Audio-Engine läuft nicht, deshalb ist die Gitarre nicht zu hören.',

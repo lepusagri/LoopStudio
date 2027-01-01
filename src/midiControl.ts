@@ -85,6 +85,8 @@ export type MidiPrefs = {
   sound: MidiSoundPrefs;
   /** The pedal that moves the wah. */
   expression: ExpressionPedal | null;
+  /** Plays the piece in the ear games; there it does nothing else, outside them it keeps its job. */
+  listen: MidiTrigger | null;
 };
 
 export const defaultSoundPrefs = (): MidiSoundPrefs => ({
@@ -100,6 +102,7 @@ export const defaultMidiPrefs = (): MidiPrefs => ({
   bindings: {},
   sound: defaultSoundPrefs(),
   expression: null,
+  listen: null,
 });
 
 /** Scenes a controller can call up (values 0 to 7). */
@@ -179,6 +182,26 @@ export function createMidiDecoder(now: () => number = () => Date.now()) {
 export function sameTrigger(x: MidiTrigger | undefined, y: MidiTrigger | undefined) {
   return !!x && !!y && x.kind === y.kind && x.channel === y.channel && x.number === y.number;
 }
+
+/** Whether a raw message comes from this control, pressed or released. */
+export function comesFrom(trigger: MidiTrigger | null, data: ArrayLike<number>): boolean {
+  if (!trigger || data.length < 2) return false;
+  const kinds = { note: [0x90, 0x80], cc: [0xb0], program: [0xc0] }[trigger.kind];
+  return (
+    kinds.includes(data[0] & 0xf0) &&
+    (data[0] & 0x0f) + 1 === trigger.channel &&
+    (data[1] & 0x7f) === trigger.number
+  );
+}
+/** What a control may do while a game lies over the practice room: only the guitar's sound. */
+export const SOUND_ACTIONS: MidiAction[] = [
+  'nextPreset',
+  'previousPreset',
+  'nextScene',
+  'previousScene',
+  'guitarEffects',
+  'tapDelay',
+];
 
 export function actionFor(bindings: MidiBindings, trigger: MidiTrigger): MidiAction | null {
   for (const { id } of MIDI_ACTIONS) if (sameTrigger(bindings[id], trigger)) return id;
@@ -263,6 +286,9 @@ export function normalizeMidiPrefs(value: unknown): MidiPrefs {
       keepAcrossLoops: sound.keepAcrossLoops === true,
     },
     expression: normalizeExpression(raw.expression),
+    listen: validTrigger(raw.listen)
+      ? { kind: raw.listen.kind, channel: raw.listen.channel, number: raw.listen.number }
+      : null,
   };
 }
 

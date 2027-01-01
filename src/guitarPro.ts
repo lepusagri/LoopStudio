@@ -163,6 +163,10 @@ export async function parseGuitarPro(
     .map((e) => {
       const written = source(e);
       const technique = options.techniques && written ? techniqueOf(written.note) : undefined;
+      const harmonic =
+        options.techniques && written
+          ? written.note.realValue - written.note.calculateRealValue(true, false)
+          : 0;
       // A legato slide plays on through its target: it arrives where the written note ends.
       if (written && technique?.kind === 'slide')
         technique.at = Math.min(1, (written.end - e.start) / (e.end - e.start));
@@ -174,6 +178,7 @@ export async function parseGuitarPro(
         velocity: e.velocity,
         position: written?.position,
         ...(technique ? { technique } : {}),
+        ...(harmonic ? { harmonic } : {}),
       };
     })
     .sort((a, b) => a.time - b.time);

@@ -3,7 +3,6 @@
  * electric guitar. It acts out the moves of RockerGame and reads from it what is lit and named.
  */
 import { stringColors } from './laneData';
-import { namesOf } from './soloEar';
 import {
   bendMark,
   chance,
@@ -216,7 +215,14 @@ export function createRockerScene(
     );
     box(0, 0, w, HIGH, 7, '#1d1a1c');
     box(0, 0, w, 5, 4, '#57494a');
-    box(5, 20, w - 10, HIGH - 26, 4, sounds ? '#fff0c8' : lit ? colors[own?.string ?? 0] : '#3b3234');
+    box(
+      5,
+      20,
+      w - 10,
+      HIGH - 26,
+      4,
+      sounds ? '#fff0c8' : lit || own?.dead ? colors[own?.string ?? 0] : '#3b3234',
+    );
     if (lit) box(5, 20, w - 10, HIGH - 26, 4, '#00000047');
     g.beginPath();
     for (let x = 10; x < w - 6; x += 5) {
@@ -229,7 +235,7 @@ export function createRockerScene(
     for (let x = 12; x < w - 16 && x < 52; x += 9) disc(x, 12.5, 2.6, '#d9c7a8');
     disc(w - 10, 12.5, 3, lit ? '#ff5347' : '#5c2b2b');
     if (own) {
-      label(known ? namesOf(own) : '?', w / 2, 38, 24, known || lit ? '#fff' : '#cdbfae');
+      label(game.labelOf(note), w / 2, 38, 24, known || lit || own.dead ? '#fff' : '#cdbfae');
       if (next) {
         g.globalAlpha = 0.55 + 0.4 * Math.sin(time * 6);
         g.beginPath();

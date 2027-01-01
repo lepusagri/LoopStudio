@@ -25,6 +25,8 @@ export type Note = {
   position?: FretPosition;
   /** Only set for the note lane; not part of saved scores. */
   technique?: NoteTechnique;
+  /** A harmonic: so many semitones it sounds above the fretted note. Set along with `technique`. */
+  harmonic?: number;
 };
 export type NoteTrack = {
   id: number;

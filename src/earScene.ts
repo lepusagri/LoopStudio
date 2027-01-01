@@ -18,7 +18,7 @@ import {
 } from 'three';
 import type { EarGameState } from './earGameState';
 import { bendAt, stringColors } from './laneData';
-import { voicesOf, type Voice } from './soloEar';
+import { struckNames, voicesOf, type Voice } from './soloEar';
 import type { Spot } from './soloPosition';
 
 /**
@@ -268,6 +268,8 @@ export function createEarScene(canvas: HTMLCanvasElement, game: EarGameState, lo
       found,
       phase,
       game.options.level,
+      game.namedAt(found),
+      game.options.help,
       missed && spotKey(missed),
       shown,
       shownString,
@@ -307,14 +309,20 @@ export function createEarScene(canvas: HTMLCanvasElement, game: EarGameState, lo
     notes.forEach((note, i) => {
       const z = -note.at * UNIT,
         long = note.length * UNIT;
-      if (i < found) {
+      // A dead note shows its place from the start: that cannot be found by ear.
+      if (i < found || note.dead) {
         for (const voice of voicesOf(note)) {
           const x = xOf(voice.fret),
             y = yOf(voice.string),
             color = colors[voice.string];
           add(
             plane(0.84, 0.49, x, y, z, {
-              map: plate(color, '#ffffff', `${voice.fret}${voice.bend ? ' ↑' : ''}`, '#0c1214'),
+              map: plate(
+                color,
+                '#ffffff',
+                note.dead ? 'x' : `${voice.fret}${voice.bend ? ' ↑' : ''}`,
+                '#0c1214',
+              ),
             }),
             note.at,
             note.at + note.length * 0.95,
@@ -347,7 +355,10 @@ export function createEarScene(canvas: HTMLCanvasElement, game: EarGameState, lo
       }
       add(
         plane(1.6, 0.6, x, top + 0.72, z, {
-          map: word(`?${note.along.length ? ' ?' : ''}${note.bend ? ' ↑' : ''}`, next ? AMBER : '#ffffff'),
+          map: word(
+            game.namedAt(i) ? struckNames(note) : `?${note.along.length ? ' ?' : ''}${note.bend ? ' ↑' : ''}`,
+            next ? AMBER : '#ffffff',
+          ),
           depthWrite: false,
           fog: false,
         }),

@@ -22,6 +22,8 @@ export type EarSound = {
     glide?: [number, number][],
     legato?: boolean,
   ): void;
+  /** A string struck while it is damped: a short, dull stroke. */
+  thud(midi: number, at: number, volume: number): void;
   /** A string that sounds until it is let go and can be bent meanwhile; null without sound. */
   hold(midi: number, volume: number): Held | null;
   setTone(tone: Tone): void;
@@ -207,6 +209,21 @@ export function createEarSound(): EarSound {
       gain.gain.setValueAtTime(loud, from + Math.max(0.02, length * 0.96));
       gain.gain.linearRampToValueAtTime(0, from + Math.max(0.02, length * 0.96) + 0.07);
       play(source, gain, from, from + length + 0.15, rooms[tone], stroke + (legato ? 0.06 : 0));
+    },
+    thud(midi, at, volume) {
+      const string = context && rooms ? stringOf(midi, tone) : null;
+      if (!context || !rooms || !string) return;
+      const { source, stroke } = string,
+        gain = context.createGain(),
+        dull = context.createBiquadFilter(),
+        from = Math.max(at, context.currentTime);
+      dull.type = 'lowpass';
+      dull.frequency.value = 1100;
+      dull.connect(rooms[tone]);
+      gain.gain.setValueAtTime(volume * 1.5, from);
+      // Gone before its pitch can be told.
+      gain.gain.setTargetAtTime(0, from + 0.012, 0.016);
+      play(source, gain, from, from + 0.12, dull, stroke);
     },
     hold(midi, volume) {
       const string = context && rooms ? stringOf(midi, tone) : null;

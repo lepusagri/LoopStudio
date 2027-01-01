@@ -54,12 +54,15 @@ const solo: EarSolo = {
   cuts: [0, 4],
 };
 const options: RockerOptions = {
+  help: 'ear',
   length: 'medium',
   level: 'medium',
   answer: 'tap',
   accuracy: 'normal',
   guitar: 'crunch',
   backing: 'song',
+  autoListen: 0,
+  reveal: 0,
   delay: { tap: 0, guitar: 0 },
   mode: 'calm',
   back: 'piece',
@@ -71,6 +74,7 @@ function start(change: Partial<RockerOptions> = {}, piece = 0) {
     resume() {},
     setTone() {},
     hold: () => null,
+    thud() {},
     loading: () => null,
     now: () => performance.now() / 1000,
     latency: () => 0,
@@ -386,4 +390,70 @@ describe('double stops', () => {
     game.hear({ midi: notes[1].midi, time: performance.now(), legato: false, chord: true });
     expect(game.at).toBe(2);
   });
+});
+
+describe('the difficulty', () => {
+  it('easy shows each next note, medium its name, hard nothing', () => {
+    const seen = (['place', 'names', 'ear'] as const).map((help) => {
+      const { game } = start({ help });
+      press(game, 0);
+      return [game.shown, game.labelOf(1), game.labelOf(6)];
+    });
+    expect(seen).toEqual([
+      [true, 'D', 'D↑'],
+      [false, 'D', 'D↑'],
+      [false, '?', '?'],
+    ]);
+  });
+});
+
+describe('dead notes and playing by itself', () => {
+  const guitar = { answer: 'guitar', land: 'canyon' } as const;
+  beforeEach(() => void vi.advanceTimersByTime(50));
+  const dull = () => ({ midi: -1, time: performance.now(), legato: false, dead: true });
+  it('jumps on with a dull stroke, and does not fall for a note that sounds', () => {
+    const { game } = start(guitar);
+    const before = solo.notes;
+    solo.notes = notes.map((note, i) => (i ? note : { ...note, dead: true }));
+    expect([game.shown, game.deadNow()]).toEqual([true, true]);
+    game.hear({ midi: 70, time: performance.now(), legato: false });
+    expect([game.at, game.phase]).toEqual([0, 'turn']);
+    game.hear(dull());
+    expect(game.at).toBe(1);
+    solo.notes = before;
+  });
+  it('plays a new piece once and again after so many falls', () => {
+    const { game } = start({ autoListen: 2 });
+    vi.advanceTimersByTime(1200);
+    expect(game.phase).toBe('demo');
+    vi.advanceTimersByTime(3500);
+    expect(game.phase).toBe('turn');
+    for (const phase of ['turn', 'demo']) {
+      press(game, 0);
+      vi.advanceTimersByTime(1000);
+      press(game, 3);
+      vi.advanceTimersByTime(3000);
+      expect(game.phase).toBe(phase);
+    }
+  });
+  it('goes on where it was when one only falls back one jump', () => {
+    const { game } = start({ autoListen: 1, back: 'one' });
+    vi.advanceTimersByTime(5000);
+    press(game, 0);
+    vi.advanceTimersByTime(500);
+    press(game, 1);
+    vi.advanceTimersByTime(500);
+    press(game, 0);
+    vi.advanceTimersByTime(6500);
+    expect([game.phase, game.at]).toEqual(['turn', 1]);
+  });
+});
+
+it('tells the next note after some seconds at one’s own pace', () => {
+  const { game } = start({ reveal: 2 });
+  press(game, 0);
+  vi.advanceTimersByTime(1500);
+  expect([game.labelOf(1), game.shown]).toEqual(['?', false]);
+  vi.advanceTimersByTime(600);
+  expect([game.labelOf(1), game.labelOf(2), game.shown]).toEqual(['D', '?', true]);
 });

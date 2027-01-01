@@ -9,6 +9,8 @@ import { detectSolos, type SoloSection } from './soloSections';
 
 export type EarPrefs = EarOptions & {
   view: 'neck' | '3d' | 'signal';
+  /** The fretboard under the picture of both games. */
+  neck: boolean;
   /** The signal as a flight in 3D. */
   deep: boolean;
   /** The world it flies through; `auto`: each step another. */
@@ -18,16 +20,25 @@ export type EarPrefs = EarOptions & {
   /** One's own guitar is heard through the song's effect chain while playing. */
   monitor: boolean;
 };
+/** Where the help or the answer lies on the fretboard it cannot be hidden. */
+export const needsNeck = (prefs: Pick<EarPrefs, 'help' | 'answer'>, searching: boolean) =>
+  prefs.help === 'place' || (prefs.answer === 'tap' && searching);
 /** In the order of the levels. */
 export const WORLD_NAMES = ['space', 'city', 'sky'] as const satisfies WorldName[];
+/** After how many failures a piece is played again by itself; 0: never. */
+export const AUTO_LISTEN = [0, 1, 2, 3, 5];
+/** Seconds of searching until the next note is told; 0: never. */
+export const REVEAL = [2, 5, 10, 0];
 const KEY = 'loopstudio.earGame';
 export const EAR_DEFAULTS: EarPrefs = {
   length: 'medium',
   level: 'medium',
   answer: 'tap',
   strings: false,
+  help: 'names',
   accuracy: 'loose',
   view: '3d',
+  neck: true,
   tuning: 'standard',
   guitar: 'crunch',
   backing: 'song',
@@ -36,6 +47,8 @@ export const EAR_DEFAULTS: EarPrefs = {
   deep: true,
   world: 'auto',
   rules: DEFAULT_RULES,
+  autoListen: 3,
+  reveal: 2,
   delay: { tap: 0, guitar: 20 },
 };
 export const MOST_DELAY = 350;
@@ -56,13 +69,17 @@ export function loadEarPrefs(): EarPrefs {
       view: one(raw.view, ['neck', '3d', 'signal'], EAR_DEFAULTS.view),
       tuning: one(raw.tuning, ['standard', 'written'], EAR_DEFAULTS.tuning),
       accuracy: one(raw.accuracy, ['loose', 'normal', 'strict'], EAR_DEFAULTS.accuracy),
+      neck: raw.neck !== false,
       deep: raw.deep !== false,
       world: one(raw.world, ['auto', ...WORLD_NAMES], EAR_DEFAULTS.world),
       guitar: one(raw.guitar, ['lead', 'crunch', 'clean'], EAR_DEFAULTS.guitar),
       backing: one(raw.backing, ['song', 'clicks', 'chords'], EAR_DEFAULTS.backing),
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : EAR_DEFAULTS.monitor,
       strings: raw.strings === true,
+      help: one(raw.help, ['place', 'names', 'ear'], EAR_DEFAULTS.help),
       rules: normalizeRules(raw.rules),
+      reveal: REVEAL.find((n) => n === raw.reveal) ?? EAR_DEFAULTS.reveal,
+      autoListen: AUTO_LISTEN.find((n) => n === raw.autoListen) ?? EAR_DEFAULTS.autoListen,
       delay: { tap: delay('tap'), guitar: delay('guitar') },
     };
   } catch {
