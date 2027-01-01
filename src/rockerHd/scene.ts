@@ -33,7 +33,7 @@ import {
   type Object3D,
 } from 'three';
 import { stringColors } from '../laneData';
-import { noteName } from '../music';
+import { namesOf } from '../soloEar';
 import { bendMark, chance, clamp, createActor, onBend, standing, type Point } from '../rockerActor';
 import { AMP_HIGH, makeBendArrow, makeFlag, makeRing, makeStage } from '../rockerModels';
 import type { RockerScene } from '../rockerScene';
@@ -563,7 +563,7 @@ export function createRockerSceneHd(
         next = i === game.at + 1 && !!game.wanted;
       const here = i === game.at && !hero.flies;
       amp.show(
-        own ? (known ? noteName(own.midi + (own.bend ?? 0)) : '?') : null,
+        own ? (known ? namesOf(own) : '?') : null,
         lit ? (sounds ? '#ffe9ad' : colors[own.string]) : null,
         sounds ? 1.5 : here ? 0.35 + beat * 0.8 : 0.1,
         next,

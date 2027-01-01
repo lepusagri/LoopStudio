@@ -5,8 +5,9 @@
  */
 import { chordTones, type ChordEvent } from './chords';
 import type { Band } from './earBand';
+import type { Chord } from './doubleStop';
 import type { EarSound, Held } from './earAudio';
-import { bendSize, glideOf, reaches, type EarOptions, type EarSolo, type Message } from './earGameState';
+import { bendSize, fitsNote, glideOf, type EarOptions, type EarSolo, type Message } from './earGameState';
 import { t } from './i18n';
 import type { HeardNote } from './noteListener';
 import {
@@ -18,6 +19,8 @@ import {
   windowOf,
   type EarNote,
   type Place,
+  type Step,
+  voicesOf,
 } from './soloEar';
 import { pentatonicRoot, type Spot } from './soloPosition';
 
@@ -65,6 +68,8 @@ const AUTO_BEND = 0.35;
 
 export class RockerGame {
   cuts: number[] = [];
+  /** Pieces played in one go, from `from` up to before `to`; null: one piece after the other. */
+  span: Step | null = null;
   phase: Phase = 'idle';
   /** Notes reached so far in the whole solo: the platform the rocker stands on. */
   at = 0;
@@ -119,6 +124,7 @@ export class RockerGame {
 
   private split() {
     const { notes, grid, cuts } = this.solo;
+    this.span = null;
     this.cuts = cuts ? cutsAt(notes, cuts) : splitSolo(notes, this.options.length, grid);
   }
   get notes() {
@@ -126,6 +132,15 @@ export class RockerGame {
   }
   get pieces() {
     return this.cuts.length;
+  }
+  /** What is played in one go around a note: first note, and the one after the last. */
+  private stretch(note = this.at): { begin: number; end: number } {
+    const piece = this.pieceOf(note),
+      { from, to } = this.span ?? { from: piece, to: piece + 1 };
+    return { begin: this.edge(from), end: this.edge(to) };
+  }
+  get whole() {
+    return !!this.span && this.span.to - this.span.from === this.pieces;
   }
   /** Index of the first note of a piece. */
   edge(piece: number) {
@@ -222,7 +237,7 @@ export class RockerGame {
       options.tempo !== before.tempo ||
       options.answer !== before.answer
     ) {
-      this.enter(this.piece);
+      this.enter(this.span?.from ?? this.piece);
       this.onMove({ kind: 'home' });
     }
     this.onChange();
@@ -236,8 +251,7 @@ export class RockerGame {
   }
   /** Waits for the player where the rocker stands. */
   private ready() {
-    const first = this.at === this.edge(this.piece);
-    this.hint = first;
+    this.hint = this.at === this.stretch().begin || this.at === this.edge(this.piece);
     if (this.options.mode === 'beat') {
       this.phase = 'idle';
       this.say(t('The rocker walks by himself. You jump in time.'));
@@ -248,17 +262,27 @@ export class RockerGame {
   }
   goTo(piece: number) {
     if (piece < 0 || piece >= this.pieces) return;
+    this.span = null;
     this.onPiece(piece);
     this.enter(piece);
     this.onMove({ kind: 'home' });
     this.onChange();
   }
+  /** Practises pieces `from` up to before `to` in one go, as on a loop. */
+  choose(from: number, to: number) {
+    if (to - from <= 1) return this.goTo(from);
+    this.span = { from, to };
+    this.enter(from);
+    this.onMove({ kind: 'home' });
+    this.onChange();
+  }
   restart() {
     this.known.clear();
+    if (this.span) return this.choose(this.span.from, this.span.to);
     this.goTo(0);
   }
   stop() {
-    this.enter(this.piece);
+    this.enter(this.span?.from ?? this.piece);
     this.say(t('Paused'));
     this.onMove({ kind: 'home' });
     this.onChange();
@@ -323,10 +347,15 @@ export class RockerGame {
   // ---- Listening
 
   private strum(note: EarNote, at: number, length: number, legato = false) {
-    const glide = glideOf(note, length);
-    for (const midi of [note.midi, ...note.along])
-      if (midi === note.midi) this.sound.pluck(midi, at, length, 0.55, glide, legato);
-      else this.sound.pluck(midi, at, length, 0.38);
+    for (const voice of voicesOf(note))
+      this.sound.pluck(
+        voice.midi,
+        at,
+        length,
+        note.along.length ? 0.44 : 0.55,
+        glideOf(voice, length),
+        legato,
+      );
   }
   private playChords(from: number, to: number, at: (time: number) => number, speed: number) {
     if (this.options.backing !== 'chords') return;
@@ -340,17 +369,22 @@ export class RockerGame {
   }
   /** Plays the piece from its start; in time, the pass follows. */
   listen() {
-    const { piece, speed } = this;
+    const { piece, speed, span } = this,
+      { begin, end: after } = this.stretch(this.edge(piece));
     this.halt();
     this.sound.resume();
-    this.at = this.edge(piece);
+    this.at = begin;
     this.phase = 'demo';
     this.hint = false;
-    this.say(t('Piece {n}: listen, the firefly jumps ahead.', { n: piece + 1 }));
+    this.say(
+      span
+        ? t('Pieces {from} to {to}: listen, the firefly jumps ahead.', { from: span.from + 1, to: span.to })
+        : t('Piece {n}: listen, the firefly jumps ahead.', { n: piece + 1 }),
+    );
     this.onMove({ kind: 'home' });
     if (this.waits(() => this.listen())) return this.onChange();
     const first = this.at,
-      notes = this.notes.slice(first, this.edge(piece + 1)),
+      notes = this.notes.slice(first, after),
       last = notes[notes.length - 1],
       from = notes[0].time,
       end = last.time + last.duration,
@@ -396,7 +430,7 @@ export class RockerGame {
     this.bent = 0;
     this.moved = !!this.notes[note].glide;
     this.phase = 'turn';
-    const last = this.at === this.edge(piece + 1);
+    const last = this.at === this.stretch(note).end;
     const gap = next && !last ? (next.time - this.notes[note].time) / this.speed : 1;
     const seconds = this.running ? Math.max(0.1, Math.min(0.34, gap * 0.6)) : 0.34;
     this.onMove({ kind: 'jump', to: this.at, seconds });
@@ -413,9 +447,20 @@ export class RockerGame {
   }
   private cleared(piece: number) {
     this.halt();
-    if (this.at === this.notes.length) {
+    const { span } = this;
+    if (span && !this.whole) {
+      // Around again, until something else is chosen.
+      this.say(t('Pieces {from} to {to} done! Once more.', { from: span.from + 1, to: span.to }), 'good');
+      this.onMove({ kind: 'clear' });
+      this.later(() => {
+        this.enter(span.from);
+        this.onMove({ kind: 'home' });
+        if (this.options.mode === 'beat') this.later(() => this.play(), 0.5);
+        this.onChange();
+      }, 1.5);
+    } else if (this.at === this.notes.length) {
       this.phase = 'done';
-      this.onPiece(0);
+      if (!span) this.onPiece(0);
       this.say(t('You are on stage! You played the whole solo.'), 'good');
       this.onMove({ kind: 'stage' });
     } else {
@@ -431,9 +476,9 @@ export class RockerGame {
   }
   private fail(text: string) {
     const from = this.at,
-      begin = this.edge(this.pieceOf(from)),
+      { begin } = this.stretch(from),
       { back, mode } = this.options;
-    const goal = back === 'one' ? Math.max(begin, from - 1) : back === 'solo' ? 0 : begin;
+    const goal = back === 'one' ? Math.max(begin, from - 1) : back === 'solo' && !this.span ? 0 : begin;
     const monster = this.phase === 'hover' ? from : null;
     this.halt();
     this.phase = 'fall';
@@ -513,15 +558,15 @@ export class RockerGame {
     if (this.waits(() => this.play(text))) return;
     const { grid } = this.solo,
       { speed } = this,
-      piece = this.pieceOf(this.at),
-      last = this.notes[this.edge(piece + 1) - 1],
+      { end: after } = this.stretch(),
+      last = this.notes[after - 1],
       end = last.time + last.duration,
       LOOSE = 0.12,
       lead = 0.25;
     this.phase = 'turn';
     this.hint = true;
     const { accuracy, answer } = this.options;
-    this.spare = accuracy === 'loose' ? Math.floor((this.edge(piece + 1) - this.at) / 4) : 0;
+    this.spare = accuracy === 'loose' ? Math.floor((after - this.at) / 4) : 0;
     if (text) this.say(text, 'bad');
     else
       this.say(
@@ -596,13 +641,12 @@ export class RockerGame {
       { accuracy, answer } = this.options,
       { speed } = this;
     if (time === null) return false;
-    const begin = this.edge(this.pieceOf(this.at)),
-      end = this.edge(this.pieceOf(this.at) + 1),
+    const { begin, end } = this.stretch(),
       piece = this.notes.slice(begin, end);
     const share = answer === 'guitar' && accuracy === 'loose' ? WIDE_SHARE : undefined;
     const fits = (i: number) =>
       i < end &&
-      (!note || reaches(this.notes[i], note.midi)) &&
+      (!note || fitsNote(this.notes[i], note, accuracy)) &&
       Math.abs(this.notes[i].time - time) / speed <=
         windowOf(piece, i - begin, speed, windowAt(accuracy, speed), share);
     // The note after the next one was played: the one between was missed, which may happen.
@@ -631,7 +675,7 @@ export class RockerGame {
     const note = this.phase === 'turn' ? this.notes[this.at] : undefined;
     const midi = this.running && note ? note.midi : spot && this.pitch(spot);
     if (midi === null) return;
-    if (note?.bend && (this.running || midi === note.midi)) {
+    if (note?.bend && (this.running || voicesOf(note).some((voice) => voice.midi === midi))) {
       const string = this.sound.hold(midi, 0.6);
       const bends = this.running ? this.strike(performance.now()) : true;
       if (!this.running) this.leap();
@@ -644,7 +688,8 @@ export class RockerGame {
       else this.sound.click(this.sound.now(), false, true);
       return;
     }
-    if (note && midi === note.midi) this.strum(note, this.sound.now(), Math.max(0.6, note.duration));
+    if (note && voicesOf(note).some((voice) => voice.midi === midi))
+      this.strum(note, this.sound.now(), Math.max(0.6, note.duration));
     else this.sound.pluck(midi, this.sound.now(), 0.9, 0.55);
     if (note) this.judge(midi);
   }
@@ -673,7 +718,8 @@ export class RockerGame {
   private judge(midi: number) {
     const { midi: wanted } = this.notes[this.at];
     const guitar = this.options.answer === 'guitar';
-    if (midi === wanted || (guitar && mod12(midi - wanted) === 0)) this.leap();
+    const tapped = !guitar && this.notes[this.at].along.some((voice) => voice.midi === midi);
+    if (midi === wanted || tapped || (guitar && mod12(midi - wanted) === 0)) this.leap();
     else
       this.fail(
         midi < wanted ? t('Wrong! The wanted note is higher.') : t('Wrong! The wanted note is lower.'),
@@ -694,11 +740,24 @@ export class RockerGame {
     this.bendTo(bent);
     if (Math.abs(before - this.bent) > 0.05) this.onChange();
   }
+  /** Strings struck together that the guitar may play now, the likeliest first. */
+  chordsNow(): Chord[] {
+    return this.notes
+      .slice(this.at, this.at + (this.running ? 2 : 1))
+      .filter((note) => note.along.length)
+      .map(voicesOf);
+  }
   hear(note: HeardNote) {
     if (this.options.answer !== 'guitar' || performance.now() < this.deaf) return;
     // The next note is already there: the bend before it is over.
     const next = this.notes[this.at + 1];
-    if (this.phase === 'hover' && this.running && !note.legato && next && reaches(next, note.midi)) {
+    if (
+      this.phase === 'hover' &&
+      this.running &&
+      !note.legato &&
+      next &&
+      fitsNote(next, note, this.options.accuracy)
+    ) {
       const due = (next.time - this.timeAt(note.time - this.lag)!) / this.speed;
       if (due < 0.12) this.bendOver();
     }
@@ -708,6 +767,14 @@ export class RockerGame {
     // Letting a bend down again is no new note.
     else if (this.moved) return;
     const wanted = this.notes[this.at];
+    if (wanted.along.length && !note.chord) {
+      if (note.legato) return;
+      // Only one of two strings: right, but not all of it.
+      if (voicesOf(wanted).some((voice) => mod12(voice.midi - note.midi) === 0)) {
+        this.say(t('Right, but two strings sound together here. Play both.'));
+        return this.onChange();
+      }
+    }
     if (wanted.bend) {
       const up = mod12(note.midi - wanted.midi);
       if (up <= wanted.bend && up >= this.reachOf(wanted)) return this.leap(undefined, true);

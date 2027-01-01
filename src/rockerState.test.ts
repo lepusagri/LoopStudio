@@ -325,3 +325,65 @@ describe('the picture', () => {
     expect(Math.min(...[0.3, 0.4, 0.5, 0.6, 0.7].map((part) => arc(0, -40, -90, part)))).toBeLessThan(-80);
   });
 });
+
+describe('a range of pieces', () => {
+  it('runs through without a stop and starts over', () => {
+    const { game, moves, reached } = start();
+    game.cuts = [0, 2, 4, 6];
+    game.choose(1, 3);
+    expect([game.at, game.span]).toEqual([2, { from: 1, to: 3 }]);
+    for (const i of [2, 3, 4]) press(game, i);
+    expect([game.at, game.phase]).toEqual([5, 'turn']);
+    press(game, 0);
+    pass(3000);
+    // A wrong note leads back to the start of the range, not of the piece.
+    expect(game.at).toBe(2);
+    for (const i of [2, 3, 4, 5]) press(game, i);
+    pass(400);
+    expect(game.phase).toBe('clear');
+    pass(1600);
+    expect([game.at, game.phase, reached]).toEqual([2, 'turn', []]);
+    expect(moves[moves.length - 1].kind).toBe('home');
+    game.goTo(0);
+    expect(game.span).toBeNull();
+  });
+  it('can be the whole solo, up to the stage', () => {
+    const { game } = start();
+    game.choose(0, 2);
+    for (const i of [0, 1, 2, 3, 4, 5]) press(game, i);
+    game.press(notes[6], 100);
+    game.pull(200);
+    game.release();
+    press(game, 7);
+    pass(400);
+    expect(game.phase).toBe('done');
+  });
+});
+
+describe('double stops', () => {
+  const both = notes.map((note, i) =>
+    i === 1 ? { ...note, along: [{ midi: tuning[1] + 5, string: 1, fret: 5 }] } : note,
+  );
+  const jump = (change: Partial<RockerOptions>) => {
+    const { game } = start(change);
+    (game as { solo: EarSolo }).solo = { ...solo, notes: both };
+    return game;
+  };
+  it('take either string as a tap', () => {
+    const game = jump({});
+    press(game, 0);
+    game.press({ string: 1, fret: 5 }, 100);
+    expect(game.at).toBe(2);
+  });
+  it('want both strings of the guitar; one alone is no fall', () => {
+    const game = jump({ answer: 'guitar' });
+    heard(game, notes[0].midi);
+    pass(400);
+    expect(game.chordsNow()).toHaveLength(1);
+    heard(game, notes[1].midi);
+    expect([game.at, game.phase]).toEqual([1, 'turn']);
+    pass(400);
+    game.hear({ midi: notes[1].midi, time: performance.now(), legato: false, chord: true });
+    expect(game.at).toBe(2);
+  });
+});

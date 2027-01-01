@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
 import type { SongKind } from './earBand';
 import { Accompaniment, HearMyself, NoEngine } from './EarSoundSettings';
 import { Choice, SoloPicker, useEarSolo, type EarGameProps } from './EarGame';
 import { loadEarPrefs, saveEarPrefs, type EarPrefs } from './earPrefs';
+import { PieceRange } from './PieceRange';
+import { voicesOf } from './soloEar';
 import { t } from './i18n';
 import { loadInstrumentSettings } from './InstrumentView';
 import { useKeepAwake } from './keepAwake';
@@ -183,6 +185,7 @@ export function RockerView({
     return () => onHearMyself(false);
   }, [hears, onHearMyself]);
   const guitarError = useGuitarNotes(listening, guitarInput, {
+    wanted: () => current.current.game?.chordsNow() ?? [],
     watch: (midi) => current.current.game?.watch(midi),
     hear: (note) => current.current.game?.hear(note),
   });
@@ -245,27 +248,13 @@ export function RockerView({
             </select>
           )}
           {game && (
-            <div className="rocker-piece" role="group" aria-label={t('Piece')}>
-              <button
-                type="button"
-                className="ear-icon"
-                aria-label={t('Previous piece')}
-                disabled={piece === 0}
-                onClick={() => game.goTo(piece - 1)}
-              >
-                <ChevronLeft size={20} aria-hidden="true" />
-              </button>
-              <span>{t('Piece {n} of {count}', { n: piece + 1, count: game.pieces })}</span>
-              <button
-                type="button"
-                className="ear-icon"
-                aria-label={t('Next piece')}
-                disabled={piece === game.pieces - 1}
-                onClick={() => game.goTo(piece + 1)}
-              >
-                <ChevronRight size={20} aria-hidden="true" />
-              </button>
-            </div>
+            <PieceRange
+              steps
+              pieces={game.pieces}
+              from={game.span?.from ?? piece}
+              to={game.span?.to ?? piece + 1}
+              onChoose={(from, to) => game.choose(from, to)}
+            />
           )}
         </div>
         <div
@@ -522,7 +511,9 @@ function Neck({ game }: { game: RockerGame }) {
   const x = (fret: number) => LEFT + ((leftHanded ? to - fret : fret - from) + 0.5) * wide;
   const y = (string: number) => (string + 0.5) * gap;
   const middle = (count - 1) / 2;
-  const hint = game.hint && wanted ? `${wanted.string}-${wanted.fret}` : '';
+  const hint = new Set(
+    game.hint && wanted ? voicesOf(wanted).map((voice) => `${voice.string}-${voice.fret}`) : [],
+  );
   return (
     <div ref={box}>
       <svg
@@ -577,7 +568,7 @@ function Neck({ game }: { game: RockerGame }) {
           return (
             <g
               key={key}
-              className={`ear-spot${key === hint ? ' rocker-next' : ''}`}
+              className={`ear-spot${hint.has(key) ? ' rocker-next' : ''}`}
               data-spot={key}
               tabIndex={0}
               role="button"

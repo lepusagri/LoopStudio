@@ -119,7 +119,7 @@ describe('the score in eighth notes', () => {
       0,
       2,
     );
-    expect(notes.map(({ string, fret, along }) => [string, fret, along])).toEqual([
+    expect(notes.map(({ string, fret, along }) => [string, fret, along.map((voice) => voice.midi)])).toEqual([
       [1, 8, [62]],
       [0, 5, []],
     ]);

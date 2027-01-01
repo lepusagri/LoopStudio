@@ -34,7 +34,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { stringColors } from './laneData';
-import { noteName } from './music';
+import { namesOf } from './soloEar';
 import { bendMark, chance, clamp, createActor, onBend, standing, type Point } from './rockerActor';
 import {
   AMP_HIGH,
@@ -448,7 +448,7 @@ export function createRockerScene3d(
         next = i === game.at + 1 && !!game.wanted;
       const here = i === game.at && !hero.flies;
       amp.show(
-        own ? (known ? noteName(own.midi + (own.bend ?? 0)) : '?') : null,
+        own ? (known ? namesOf(own) : '?') : null,
         lit ? (sounds ? '#ffe9ad' : colors[own.string]) : null,
         sounds ? 1.5 : here ? 0.35 + beat * 0.8 : 0.1,
         next,

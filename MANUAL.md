@@ -584,6 +584,16 @@ einzelne Töne spielt. Oben wählst du zwischen zwei Spielen: **Gitarrenflug** (
    Reihe oben zeigt, was sitzt; ein Tipp springt dorthin. LoopStudio merkt sich den Stand auf
    diesem Gerät.
 
+**Bereich wählen:** Mit **Stück … bis …** übst du mehrere Stücke am Stück, z. B. 2 bis 4. **Ganzes
+Solo** nimmt alle. Der Bereich läuft im Takt und wiederholt sich, bis er sitzt oder du etwas anderes
+wählst. Ein einzelnes Stück suchst du wie gewohnt erst nach Gehör.
+
+**Doppelgriffe:** Klingen zwei Saiten zusammen, stehen zwei Kästchen, zwei Röhren und zwei Punkte
+übereinander. Auf dem Griffbrett tippst du beide nacheinander an, die Reihenfolge ist egal. Mit der
+Gitarre spielst du beide zusammen; erkannt werden auch Doppelgriffe, die du ziehst und wieder
+ablässt. Hört LoopStudio nur eine der beiden Saiten, sagt es das. Im Takt reicht bei *Locker* eine von
+beiden. Zwei Saiten im Abstand einer Oktave lassen sich nicht sicher auseinanderhalten.
+
 **Griffbrett** und **3D** zeigen dasselbe. In 3D kommen gesuchte Töne als Tore, die nur zeigen, wann
 der Ton kommt, gefundene als farbige Blöcke.
 
@@ -593,9 +603,11 @@ das Level. Auf langsamen Geräten vereinfacht sich die Grafik von selbst.
 
 - **Beim Finden** stehen die Röhren so hoch wie die nächsten Noten, ohne ihren Namen zu verraten; ein
   Bending biegt sich nach oben. Die Punktlinie zeigt die gesuchte Höhe, der Pfeil am Schiff die
-  Richtung. Passt dein Ton, wird die Röhre grün und das Schiff fliegt hindurch. Ein falscher Ton lässt es
+  Richtung. Passt dein Ton, leuchtet die Röhre auf und das Schiff fliegt hindurch. Ein falscher Ton lässt es
   nur kurz trudeln. Beim **Anhören** fliegt das Schiff vor.
-- **Im Takt** ist jedes Tor der Anfang einer Note und die Röhre dahinter ihre Länge. Deine Lautstärke
+- **Im Takt** ist jedes Tor der Anfang einer Note und die Röhre dahinter ihre Länge. Jede Röhre behält die
+  Farbe ihrer Saite. Ein Treffer blitzt kurz auf, bei einem Fehler wackelt das Schiff, und was vorbei
+  ist, löst sich auf. Nach dem Stoppen siehst du, welche Noten gefehlt haben. Deine Lautstärke
   wächst als Landschaft mit. Ging der Durchgang daneben, verschluckt ein schwarzes Loch das Schiff und
   spuckt es am Anfang des Stücks wieder aus.
 
@@ -659,6 +671,10 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
 Es gibt drei Level: **Canyon**, **Vulkan** und **Festival**. Im Wechsel liegt jedes Stück in einer
 anderen Welt; in den Einstellungen legst du eine fest. Kommt ein Gerät mit der 3D-Grafik nicht mit,
 lässt das Spiel von selbst erst das Leuchten und dann die Schatten weg.
+
+**Doppelgriffe** zählen mit der Gitarre, wenn beide Saiten klingen, beim Antippen genügt eine davon.
+Mit **Stück … bis …** läuft der Rocker einen ganzen Bereich durch und fängt dann wieder vorn an; nach
+einem Fehler geht es an den Anfang des Bereichs zurück.
 
 Am Ende steht der Rocker auf der Bühne. Die Pfeile neben **Stück** springen zu einem anderen Stück;
 LoopStudio merkt sich auf diesem Gerät, wo du warst. Antippen oder Gitarre, eigene Gitarre hören, Begleitung, Stimmung, Länge der Stücke,

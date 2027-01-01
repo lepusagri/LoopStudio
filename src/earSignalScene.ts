@@ -59,6 +59,7 @@ import {
 import { createShip } from './earShip';
 import { BLURRED, blackHole, buildLane, createWorld, GATE, type Lane, type WorldName } from './earWorlds';
 import { stringColors } from './laneData';
+import { voicesOf } from './soloEar';
 import { noteName } from './music';
 
 const FONT = "'Space Grotesk', 'Inter Variable', system-ui, sans-serif";
@@ -376,9 +377,14 @@ export function createSignalScene(
   let drawn: unknown = null,
     drawnKey = '';
   let marked = 0;
-  let rails: Lane[] = [];
+  /** When a note was hit the last time (ms). */
+  let lit = -Infinity;
+  /** A lane for every string of a note. */
+  let rails: Lane[][] = [];
+  /** The names over them. */
+  let names: Sprite[] = [];
   let live: Burst[] = [];
-  let tunnels: { start: number; long: number; lane: Lane }[] = [];
+  let tunnels: { start: number; long: number; lanes: Lane[] }[] = [];
   let coursed: unknown = null,
     coursedKey = '',
     passedNotes = 0;
@@ -401,19 +407,25 @@ export function createSignalScene(
   function build({ take, from, to }: SignalFrame, yOf: (midi: number) => number) {
     empty(track);
     rails = [];
+    names = [];
     const x = (time: number) => ((time - from) / take.speed) * unit;
     take.notes.forEach((note) => {
-      const points: Vector3[] = [];
-      for (let i = 0; i <= 16; i++)
-        points.push(
-          new Vector3(x(note.time + (i / 16) * note.duration * 0.92), yOf(wantedPitch(note, i / 16)), 0),
-        );
-      // One gate for the moment that counts; the tunnel behind it is the length of the note.
-      const lane = buildLane(world, track, points, 1);
-      const name = sign(noteName(note.midi), ink.text, 0.5);
-      name.position.set(points[0].x, points[0].y + GATE + 0.34, 0);
+      const lanes = voicesOf(note).map((voice) => {
+        const points: Vector3[] = [];
+        for (let i = 0; i <= 16; i++)
+          points.push(
+            new Vector3(x(note.time + (i / 16) * note.duration * 0.92), yOf(wantedPitch(voice, i / 16)), 0),
+          );
+        // One gate for the moment that counts; the tunnel behind it is the length of the note.
+        return buildLane(world, track, points, 1);
+      });
+      // The names of two strings stand together over the upper one.
+      const voices = voicesOf(note).sort((a, b) => a.midi - b.midi);
+      const name = sign(voices.map((voice) => noteName(voice.midi)).join(' '), ink.text, 0.5);
+      name.position.set(x(note.time), yOf(voices[voices.length - 1].midi) + GATE + 0.34, 0);
       track.add(name);
-      rails.push(lane);
+      names.push(name);
+      rails.push(lanes);
     });
     lines(from, to, (time) => x(time));
   }
@@ -424,11 +436,18 @@ export function createSignalScene(
     const lengths = courseLengths(game.notes);
     tunnels = game.notes.map((note, i) => {
       const long = lengths[i] * TUNNEL;
-      const points = Array.from(
-        { length: 17 },
-        (_, k) => new Vector3(start + (k / 16) * long, yOf(wantedPitch(note, k / 16)), 0),
+      const from = start;
+      const lanes = voicesOf(note).map((voice) =>
+        buildLane(
+          world,
+          course,
+          Array.from(
+            { length: 17 },
+            (_, k) => new Vector3(from + (k / 16) * long, yOf(wantedPitch(voice, k / 16)), 0),
+          ),
+        ),
       );
-      const tunnel = { start, long, lane: buildLane(world, course, points) };
+      const tunnel = { start, long, lanes };
       start += long + BETWEEN;
       return tunnel;
     });
@@ -450,42 +469,41 @@ export function createSignalScene(
     const soft = part * part * (3 - 2 * part);
     return { note, along, y: end + (yOf(wantedPitch(notes[note + 1], 0)) - end) * soft };
   }
-  /** Lights the tunnels: the wanted one most, green as soon as the played pitch is right. */
+  /** Lights the tunnels: the wanted one most, and more once the played pitch is right. */
   function glowCourse(heard: number | null, time: number, soften: number) {
     const wanted = game.notes[game.found];
     const inside = heard !== null && !!wanted && Math.abs(offBy(wanted, heard)) < IN_RING;
-    tunnels.forEach(({ start, long, lane }, i) => {
-      const next = i === game.found;
-      const color =
-        i < game.found
-          ? world.colors.found
-          : next
-            ? inside
-              ? world.colors.hit
-              : game.shownString === null
-                ? world.colors.next
-                : colors[game.notes[i].string]
-            : world.colors.later;
+    tunnels.forEach(({ start, long, lanes }, i) => {
+      const next = i === game.found,
+        past = i < game.found;
       const sounds = game.playing && game.sounding === i;
-      lane.paint(
-        sounds ? world.colors.sounds : color,
-        sounds
-          ? 0.45
-          : next && inside
-            ? 0.75
-            : next
-              ? 0.7
-              : i < game.found
-                ? 0.35
-                : world.bright
-                  ? 0.6
-                  : world.blur
-                    ? 0.5
-                    : 0.3,
-        time,
-        soften,
-      );
-      lane.pipe.visible = start + long > eye.x - 12 && start < eye.x + 24;
+      const loud = sounds
+        ? 0.45
+        : next
+          ? inside
+            ? 1.1
+            : 0.6
+          : past
+            ? 0.35
+            : world.bright
+              ? 0.6
+              : world.blur
+                ? 0.5
+                : 0.3;
+      lanes.forEach((lane, k) => {
+        // Where the string is known, the tunnel has its colour.
+        const { string } = voicesOf(game.notes[i])[k];
+        const own = game.shownString === null ? world.colors.next : colors[string];
+        lane.paint(
+          sounds ? world.colors.sounds : next ? own : past ? world.colors.next : world.colors.later,
+          loud,
+          time,
+          soften,
+        );
+        // Found ones make room; while the piece plays, all of it is there.
+        lane.fade(past && !game.playing ? 0 : 1, soften * 0.6);
+        lane.pipe.visible = start + long > eye.x - 12 && start < eye.x + 24;
+      });
     });
     return inside;
   }
@@ -656,7 +674,10 @@ export function createSignalScene(
         if (guide.note !== guided && guide.along >= 0 && !still) burst(guide.along, guide.y, ink.guide, now);
         if (guide.along >= 0) guided = guide.note;
       }
-      if (game.found > passedNotes && !still) burst(at, heightNow, ink.good, now);
+      if (game.found > passedNotes && !still) {
+        burst(at, heightNow, ink.guide, now);
+        lit = now;
+      }
       passedNotes = game.found;
       empty(strokes);
       marked = 0;
@@ -688,7 +709,11 @@ export function createSignalScene(
       label.position.set(where, marked % 2 ? 0.78 : 0.36, 0.9);
       strokes.add(post, spot, label);
       if (playing !== null && !good) stumbled = now;
-      if (playing !== null && !still) burst(where, height, good ? ink.good : ink.bad, now);
+      // Only a hit flashes: in the colour of its tunnel, on the ship and its gate.
+      if (playing !== null && !still && good) {
+        burst(where, height, colors[take.notes[stroke.note].string], now);
+        lit = now;
+      }
     }
     moveBursts(now);
 
@@ -704,15 +729,22 @@ export function createSignalScene(
       if (missed) lostNotes++;
       const ahead = playing === null ? 9 : (note.time - playing) / speed;
       const near = ahead > 0 && ahead < 1.2 ? 1 - ahead / 1.2 : 0;
-      const { colors: inks } = world;
-      rail.paint(
-        hit ? inks.hit : missed ? inks.missed : near || sounds ? inks.next : colors[note.string],
-        hit ? (sounds ? 1.2 : 0.75) : missed ? 0.4 : sounds ? 1 : 0.5 + near * 0.6,
-        still ? 0 : now / 1000,
-        still ? 1 : Math.min(1, passed * 12),
-      );
-      // The gates on the way breathe, the next one most.
-      rail.gates[0].scale.setScalar(GATE * (still ? 1 : 1 + near * 0.22));
+      // Passed: it dissolves, hit or not, so that the eye goes ahead. Later all of it can be looked at.
+      const past = playing !== null && playing > note.time + note.duration;
+      const review = playing === null;
+      const label = names[i].material;
+      label.opacity += ((past ? 0 : 1) - label.opacity) * (still ? 1 : Math.min(1, passed * 5));
+      voicesOf(note).forEach((voice, k) => {
+        rail[k].paint(
+          review && missed ? world.colors.missed : colors[voice.string],
+          review ? (missed ? 0.4 : 0.75) : sounds ? (hit ? 1.2 : 0.75) : 0.5 + near * 0.6,
+          still ? 0 : now / 1000,
+          still ? 1 : Math.min(1, passed * 12),
+        );
+        rail[k].fade(past ? 0 : 1, still ? 1 : Math.min(1, passed * 5));
+        // The gates on the way breathe, the next one most.
+        rail[k].open(still ? 1 : 1 + near * 0.22);
+      });
     });
 
     // A note that passed without a stroke makes it stumble as well.
@@ -758,7 +790,7 @@ export function createSignalScene(
       2.3 + eye.distance * 0.12,
       eye.distance,
     );
-    camera.lookAt(eye.x + eye.side * 0.5, LOW * 0.8 + rise * 0.4, -0.6);
+    camera.lookAt(eye.x + eye.side * 0.5, LOW * 0.8 + rise * 0.48, -0.6);
     camera.updateMatrixWorld();
     haze.position
       .copy(camera.position)
@@ -905,11 +937,13 @@ export function createSignalScene(
         ship.group.visible = drawn < 0.98;
       }
       halo.position.set(place - 0.35, heightNow, -0.3);
-      halo.scale.setScalar(sounds ? 1.9 + loud * 1.3 : 1.3);
+      // The flash of a hit.
+      const flash = still ? 0 : Math.max(0, 1 - (now - lit) / 260) ** 2;
+      halo.scale.setScalar((sounds ? 1.9 + loud * 1.3 : 1.3) + flash * 1.6);
       (halo.material as SpriteMaterial).opacity =
-        (guide ? 0.1 : sounds ? 0.3 : 0.15) * (world.bright ? 0.6 : 1);
+        (guide ? 0.1 : sounds ? 0.3 : 0.15) * (world.bright ? 0.6 : 1) + flash * 0.6;
       if (finding) {
-        const inside = glowCourse(
+        glowCourse(
           guide ? null : soundingPitch(take, to),
           still ? 0 : now / 1000,
           still ? 1 : Math.min(1, passed * 10),
@@ -922,7 +956,7 @@ export function createSignalScene(
           for (let i = 0; i < DOTS; i++)
             spots.setXYZ(i, tunnel.start - GATE * 0.2 - (i / DOTS) * (AHEAD + 1.5), aim, 0);
           spots.needsUpdate = true;
-          const color = inside ? world.colors.hit : world.bright ? ink.guide : world.colors.next;
+          const color = world.bright ? ink.guide : world.colors.next;
           (dots.material as PointsMaterial).color.set(color);
           dots.visible = true;
           // Above or below the ship, pointing to where the note lies.

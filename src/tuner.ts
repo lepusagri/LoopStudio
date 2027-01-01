@@ -14,6 +14,8 @@ export type TunerReading = {
   strokeMs?: number | null;
   /** The level strokes are found by, every 3 ms since the last reading (dBFS, newest last). */
   levels?: number[];
+  /** The partials heard, the loudest first: frequency and share of the loudest. */
+  peaks?: [number, number][];
 };
 
 export type TuningId = 'standard' | 'dropD' | 'eFlat' | 'dStandard' | 'sevenString' | 'bass' | 'bass5';

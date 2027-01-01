@@ -4,7 +4,10 @@
 //! the `Tuner` ends the thread. For learning a solo by ear it listens for played notes instead:
 //! shorter frames, more reports, and the moment each string is struck.
 
-use super::pitch::{frame_size, Detector};
+use super::{
+    partials::Partials,
+    pitch::{frame_size, Detector},
+};
 use serde::Serialize;
 use std::{
     sync::{
@@ -41,6 +44,10 @@ pub struct Reading {
     /// for notes, to show the signal.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub levels: Vec<f32>,
+    /// The partials heard, the loudest first: frequency and share of the loudest. Only for notes,
+    /// to tell two strings struck together.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub peaks: Vec<(f32, f32)>,
 }
 
 /// The running tuner; dropping it stops its thread.
@@ -93,7 +100,7 @@ pub fn start(
     listen: Listen,
     report: impl Fn(Reading) + Send + 'static,
 ) -> (Tuner, TunerTap) {
-    let size = listen.frame(rate);
+    let size = listen.frame(rate).max(frame_size(rate));
     // Room for a quarter second more than a frame: the thread reads every few milliseconds.
     let (producer, consumer) = rtrb::RingBuffer::new(size + rate as usize / 4);
     let stop = Arc::new(AtomicBool::new(false));
@@ -124,7 +131,10 @@ fn analyse(
     let size = detector.size();
     let hop = (rate / listen.readings()) as usize;
     let mut strokes = (listen == Listen::Notes).then(|| Strokes::new(rate));
-    let mut history = vec![0.0f32; size];
+    let mut partials = (listen == Listen::Notes).then(|| Partials::new(rate, frame_size(rate)));
+    // Partials lie too close together for the short frame the pitch is found in.
+    let kept = size.max(partials.as_ref().map_or(0, Partials::size));
+    let mut history = vec![0.0f32; kept];
     let mut filled = 0usize;
     let mut fresh = 0usize;
     while !stop.load(Ordering::Relaxed) {
@@ -146,10 +156,10 @@ fn analyse(
             }
         }
         for part in [first, second] {
-            // Only the newest `size` samples matter.
-            let part = &part[part.len().saturating_sub(size)..];
+            // Only the newest samples matter.
+            let part = &part[part.len().saturating_sub(kept)..];
             history.copy_within(part.len().., 0);
-            history[size - part.len()..].copy_from_slice(part);
+            history[kept - part.len()..].copy_from_slice(part);
         }
         chunk.commit_all();
         filled = (filled + available).min(size);
@@ -158,8 +168,9 @@ fn analyse(
             continue;
         }
         fresh = 0;
-        let rms = (history.iter().map(|x| x * x).sum::<f32>() / size as f32).sqrt();
-        let found = detector.detect(&history);
+        let newest = &history[kept - size..];
+        let rms = (newest.iter().map(|x| x * x).sum::<f32>() / size as f32).sqrt();
+        let found = detector.detect(newest);
         report(Reading {
             hz: steady.next(found.map(|p| p.hz)),
             clarity: found.map_or(0.0, |p| p.clarity),
@@ -169,6 +180,9 @@ fn analyse(
                 .and_then(Strokes::take)
                 .map(|ago| ago as f32 * 1000.0 / rate as f32),
             levels: strokes.as_mut().map_or_else(Vec::new, Strokes::take_levels),
+            peaks: partials
+                .as_mut()
+                .map_or_else(Vec::new, |p| p.find(&history)),
         });
     }
 }

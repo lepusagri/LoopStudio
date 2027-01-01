@@ -23,17 +23,6 @@
   color: #eef1f6;
   font: inherit;
 }
-.rocker-piece {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  color: #c3cad5;
-  white-space: nowrap;
-}
-.rocker-piece button:disabled {
-  opacity: 0.4;
-}
 .rocker-stage {
   position: relative;
   flex: 1;
@@ -118,10 +107,6 @@
   .rocker-bar {
     padding-inline: 10px;
   }
-  .rocker-piece {
-    gap: 4px;
-    font-size: 14px;
-  }
 }
 
 @media (max-height: 720px) {
@@ -176,10 +161,6 @@
   .rocker-high .rocker-main .ear-choice,
   .rocker-high .rocker-tempo {
     background-color: #0b0814b8;
-  }
-  .rocker-high .rocker-piece {
-    color: #fff;
-    text-shadow: 0 1px 6px #000;
   }
   .rocker-high .ear-say {
     margin-top: auto;

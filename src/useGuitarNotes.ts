@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Chord } from './doubleStop';
 import { inputOrder } from './nativeEngine';
 import { NoteListener, type HeardNote } from './noteListener';
-import { loadTunerPrefs, midiOf, onTunerReading, setNativeTuner } from './tuner';
+import { loadTunerPrefs, onTunerReading, setNativeTuner } from './tuner';
 
 type Heard = {
+  /** Strings struck together that may come now. */
+  wanted: () => Chord[];
   /** The pitch and level all the time. */
   watch: (midi: number | null, levels: number[]) => void;
   /** Every note struck or reached. */
@@ -31,9 +34,8 @@ export function useGuitarNotes(listening: boolean, guitarInput: number | null, h
       (error: unknown) => live && setProblem(String(error)),
     );
     onTunerReading((reading) => {
-      const midi = reading.hz === null ? null : midiOf(reading.hz, reference);
-      current.current.watch(midi, reading.levels ?? [reading.levelDb]);
-      const note = listener.feed(reading, performance.now());
+      const note = listener.feed(reading, performance.now(), current.current.wanted());
+      current.current.watch(listener.pitch, reading.levels ?? [reading.levelDb]);
       if (note) current.current.hear(note);
     })
       .then((stop) => {

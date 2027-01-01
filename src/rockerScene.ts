@@ -3,7 +3,7 @@
  * electric guitar. It acts out the moves of RockerGame and reads from it what is lit and named.
  */
 import { stringColors } from './laneData';
-import { noteName } from './music';
+import { namesOf } from './soloEar';
 import {
   bendMark,
   chance,
@@ -229,13 +229,7 @@ export function createRockerScene(
     for (let x = 12; x < w - 16 && x < 52; x += 9) disc(x, 12.5, 2.6, '#d9c7a8');
     disc(w - 10, 12.5, 3, lit ? '#ff5347' : '#5c2b2b');
     if (own) {
-      label(
-        known ? noteName(own.midi + (own.bend ?? 0)) : '?',
-        w / 2,
-        38,
-        24,
-        known || lit ? '#fff' : '#cdbfae',
-      );
+      label(known ? namesOf(own) : '?', w / 2, 38, 24, known || lit ? '#fff' : '#cdbfae');
       if (next) {
         g.globalAlpha = 0.55 + 0.4 * Math.sin(time * 6);
         g.beginPath();

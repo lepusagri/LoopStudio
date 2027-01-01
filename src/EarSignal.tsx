@@ -24,7 +24,7 @@ import type { WorldName } from './earWorlds';
 import { t } from './i18n';
 import { stringColors } from './laneData';
 import { noteName } from './music';
-import { windowOf } from './soloEar';
+import { voicesOf, windowOf } from './soloEar';
 
 const WANTED = '#f5a524',
   GUITAR = '#7df3ff',
@@ -194,11 +194,11 @@ export function EarSignal({
           ) : finding ? (
             deep ? (
               t(
-                'The rings show about how high the next note lies. Your pitch is the ship: once it is in, they turn green.',
+                'The rings show about how high the next note lies. Your pitch is the ship: once it is in, they light up.',
               )
             ) : (
               t(
-                'The rings show about how high the next note lies. Your pitch is the line: once it is in, they turn green.',
+                'The rings show about how high the next note lies. Your pitch is the line: once it is in, they light up.',
               )
             )
           ) : (
@@ -342,26 +342,27 @@ function paint(
     const missed =
       !hit && (mine.length > 0 || now === null || now > note.time + note.duration + 0.25 * speed);
     const untouched = missed && !take.strokes.length && !take.levels.length;
-    g.beginPath();
-    for (let step = 0; step <= 24; step++)
-      g.lineTo(x(note.time + (step / 24) * note.duration * 0.95), y(wantedPitch(note, step / 24)));
-    glowing(
-      missed && !untouched ? '#8a4560' : colors[note.string],
-      thick,
-      hit ? 1 : missed && !untouched ? 0.6 : 0.5,
-    );
-    if (hit) {
-      g.strokeStyle = '#ffffff';
-      g.globalAlpha = 0.45;
-      g.lineWidth = thick * 0.35;
-      g.stroke();
+    // A rail keeps its colour; what has passed steps back. What was missed shows afterwards.
+    const lost = now === null && missed && !untouched;
+    const past = now === null ? 0 : Math.max(0, Math.min(1, (now - note.time - note.duration) / 0.4 / speed));
+    const sounds = now !== null && now >= note.time && !past;
+    for (const voice of voicesOf(note)) {
+      g.beginPath();
+      for (let step = 0; step <= 24; step++)
+        g.lineTo(x(note.time + (step / 24) * note.duration * 0.95), y(wantedPitch(voice, step / 24)));
+      glowing(
+        lost ? '#8a4560' : colors[voice.string],
+        thick,
+        (lost ? 0.6 : hit && (sounds || now === null) ? 1 : 0.55) * (1 - past * 0.75),
+      );
+      g.fillStyle = '#ffffff';
+      g.globalAlpha = 1 - past * 0.6;
+      g.font = font(14);
+      g.textAlign = 'left';
+      const top = Math.min(y(voice.midi), y(wantedPitch(voice, 0.3)));
+      g.fillText(noteName(voice.midi), x(note.time), Math.max(14, top - thick * 1.4 - 4));
       g.globalAlpha = 1;
     }
-    g.fillStyle = '#ffffff';
-    g.font = font(14);
-    g.textAlign = 'left';
-    const top = Math.min(y(note.midi), y(wantedPitch(note, 0.3)));
-    g.fillText(noteName(note.midi), x(note.time), Math.max(14, top - thick * 1.4 - 4));
   });
   if (finding) {
     // The way ahead: tunnels of rings, as high as the next notes, without their names.
@@ -395,23 +396,19 @@ function paint(
         const over = after ? Math.max(0, (go - long) / gap) : 0;
         guide = [start + go, end + over * ((after ? y(wantedPitch(after, 0)) : end) - end)];
       }
-      const color =
-        i < game.found
-          ? GOOD
-          : !next
-            ? '#9a7bff'
-            : inside
-              ? GOOD
-              : game.shownString === null
-                ? WANTED
-                : colors[note.string];
       const many = Math.max(2, Math.round(long / 15));
-      for (let k = 0; k < many; k++) {
-        const along = k / (many - 1);
-        g.beginPath();
-        g.ellipse(start + along * long, y(wantedPitch(note, along)), tall * 0.34, tall, 0, 0, 7);
-        const wave = Math.max(0, Math.sin(performance.now() / 230 - k * 1.1)) ** 3;
-        glowing(color, k ? 1.5 : 2.5, sounds ? 1 : !next ? 0.35 : 0.6 + 0.4 * wave);
+      for (const voice of voicesOf(note)) {
+        const color =
+          i > game.found ? '#9a7bff' : next && game.shownString !== null ? colors[voice.string] : WANTED;
+        for (let k = 0; k < many; k++) {
+          const along = k / (many - 1);
+          g.beginPath();
+          g.ellipse(start + along * long, y(wantedPitch(voice, along)), tall * 0.34, tall, 0, 0, 7);
+          const wave = Math.max(0, Math.sin(performance.now() / 230 - k * 1.1)) ** 3;
+          // Once the pitch is in, the rings light up as a whole.
+          const loud = sounds || (next && inside) ? 1 : !next ? 0.35 : 0.5 + 0.3 * wave;
+          glowing(color, (k ? 1.5 : 2.5) + (next && inside ? 1 : 0), loud);
+        }
       }
       start += long + gap;
     });
@@ -507,8 +504,9 @@ function paint(
     g.fillStyle = spot;
     g.fillRect(at - 16, up - 16, 32, 32);
     const age = now === null ? 1 : (now - time) / speed / WAVE;
-    if (age < 1) {
-      g.strokeStyle = color;
+    // Only a hit sends out a ring, in the colour of its rail.
+    if (age < 1 && kind === 'hit') {
+      g.strokeStyle = colors[notes[stroke.note].string];
       g.globalAlpha = Math.max(0, 1 - age);
       g.lineWidth = 3;
       g.beginPath();

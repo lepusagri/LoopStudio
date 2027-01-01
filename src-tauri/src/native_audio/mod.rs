@@ -10,6 +10,7 @@ pub mod engine;
 mod feed;
 pub mod fx;
 mod monitor;
+mod partials;
 mod pitch;
 mod player;
 mod recorder;

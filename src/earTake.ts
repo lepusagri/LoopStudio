@@ -1,6 +1,6 @@
 /** What was heard in one pass, to be shown over what was wanted. Times are score seconds. */
 import { noteName } from './music';
-import type { EarNote } from './soloEar';
+import { voicesOf, type EarNote, type Voice } from './soloEar';
 
 export type StrokeKind = 'hit' | 'off' | 'wrong' | 'extra' | 'heard';
 export type Take = {
@@ -52,7 +52,7 @@ export const isHeard = ({ notes, strokes, levels }: Take) =>
   strokes.length > 0 || (levels.length > 0 && levels[levels.length - 1][0] > notes[0].time);
 
 /** Pitch of a note at `part` (0…1) of its length, with its bend or slide. */
-export function wantedPitch({ midi, glide }: EarNote, part: number): number {
+export function wantedPitch({ midi, glide }: Pick<Voice, 'midi' | 'glide'>, part: number): number {
   if (!glide?.length) return midi;
   const next = glide.findIndex((point) => point[0] >= part);
   if (next < 0) return midi + glide[glide.length - 1][1];
@@ -119,7 +119,9 @@ export const IN_RING = 0.6;
 /** Lowest and highest pitch shown: that of the notes with their bends, else what was heard. */
 export function pitchRange({ notes, pitch }: Take): { low: number; high: number } {
   const all = notes.length
-    ? notes.flatMap((note) => [note.midi, ...(note.glide ?? []).map((point) => note.midi + point[1])])
+    ? notes
+        .flatMap(voicesOf)
+        .flatMap((note) => [note.midi, ...(note.glide ?? []).map((point) => note.midi + point[1])])
     : pitch.map((item) => item[1]);
   const low = all.reduce((least, midi) => Math.min(least, midi), all.length ? Infinity : 55),
     high = all.reduce((most, midi) => Math.max(most, midi), all.length ? -Infinity : 67);

@@ -3,8 +3,8 @@ import * as T from 'three';
 import type { ShipLook } from './earShip';
 
 export type WorldName = 'space' | 'city' | 'sky';
-/** Colours of a tunnel: wanted now, later, played right and so on. */
-type State = 'later' | 'next' | 'hit' | 'sounds' | 'found' | 'missed';
+/** Colours of a tunnel: wanted now, later and so on. Passing one never changes its colour. */
+type State = 'later' | 'next' | 'sounds' | 'missed';
 type Gate = { group: T.Group; paint(color: T.Color, loud: number, time: number, k: number): void };
 type Pipe = { mesh: T.Mesh; material: T.ShaderMaterial };
 type Frame = { time: number; dt: number; x: number; power: number; camera: T.Camera };
@@ -155,7 +155,10 @@ function wormhole(path: T.Curve<T.Vector3>, radius: number, sides: number, count
 export type Lane = {
   /** `loud`: how bright, 0…1.3. */
   paint(color: string, loud: number, time: number, soften: number): void;
-  gates: T.Group[];
+  /** 1 is there, 0 dissolved: what was passed makes room for what comes. */
+  fade(rest: number, soften: number): void;
+  /** How far the first gate opens (1 is its size). */
+  open(size: number): void;
   pipe: T.Mesh;
 };
 /** A note's tunnel in the manner of a world: a pipe along `points` with gates on the way. */
@@ -177,9 +180,15 @@ export function buildLane(world: World, into: T.Group, points: T.Vector3[], many
   });
   const shown = new T.Color(),
     aim = new T.Color();
-  let fresh = true;
+  let fresh = true,
+    there = 1,
+    wide = 1;
+  const size = () =>
+    gates.forEach((gate, k) => {
+      gate.group.scale.setScalar(Math.max(0.001, GATE * there * (k ? 0.86 : wide)));
+      gate.group.visible = there > 0.02;
+    });
   return {
-    gates: gates.map((gate) => gate.group),
     pipe: pipe.mesh,
     paint(color, loud, time, soften) {
       shown.lerp(aim.set(color), fresh ? 1 : soften);
@@ -187,12 +196,20 @@ export function buildLane(world: World, into: T.Group, points: T.Vector3[], many
       const { uniforms } = pipe.material;
       uniforms.color.value.copy(shown);
       uniforms.time.value = time;
-      uniforms.strength.value = loud;
+      uniforms.strength.value = loud * there;
       gates.forEach((gate, k) => {
         // Lights run through the tunnel the way one should fly.
         const run = Math.max(0, Math.sin(time * 5 - k * 1.1)) ** 3;
         gate.paint(shown, loud * (0.75 + run * 0.7), time, k);
       });
+    },
+    fade(rest, soften) {
+      there += (rest - there) * soften;
+      size();
+    },
+    open(to) {
+      wide = to;
+      size();
     },
   };
 }
@@ -309,9 +326,7 @@ function space(scene: T.Scene): World {
   const colors = {
     later: '#3f7dff',
     next: '#ffb02e',
-    hit: '#3dff8f',
     sounds: '#ffd35c',
-    found: '#1fbf6d',
     missed: '#ff4560',
   };
   const gate = (_first: boolean): Gate => {
@@ -534,9 +549,7 @@ function city(scene: T.Scene): World {
   const colors = {
     later: '#b57bff',
     next: '#ffcf3d',
-    hit: '#3dffa0',
     sounds: '#ff4fc3',
-    found: '#1ca57a',
     missed: '#ff4560',
   };
   const gate = (_first: boolean): Gate => {
@@ -727,9 +740,7 @@ function islands(scene: T.Scene): World {
   const colors = {
     later: '#2b6fe8',
     next: '#ffb300',
-    hit: '#25d366',
     sounds: '#ff7a1a',
-    found: '#7fe0a0',
     missed: '#ff4560',
   };
   const gate = (first: boolean): Gate => {

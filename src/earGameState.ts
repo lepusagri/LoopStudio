@@ -6,6 +6,7 @@ import { chordTones, type ChordEvent } from './chords';
 import type { Band } from './earBand';
 import type { EarSound, Tone } from './earAudio';
 import { language, t } from './i18n';
+import type { Chord } from './doubleStop';
 import { addReading, forget, isHeard, newTake, type StrokeKind, type Take } from './earTake';
 import { noteName, tuning } from './music';
 import type { HeardNote } from './noteListener';
@@ -21,6 +22,7 @@ import {
   placeOf,
   splitSolo,
   startTempo,
+  voicesOf,
   type EarNote,
   type Grid,
   type Level,
@@ -67,7 +69,11 @@ export function shifted(solo: EarSolo, by: number): EarSolo {
   const move = (note: number) => note + by;
   return {
     ...solo,
-    notes: solo.notes.map((note) => ({ ...note, midi: move(note.midi), along: note.along.map(move) })),
+    notes: solo.notes.map((note) => ({
+      ...note,
+      midi: move(note.midi),
+      along: note.along.map((other) => ({ ...other, midi: move(other.midi) })),
+    })),
     chords: solo.chords.map((chord) => ({
       ...chord,
       root: mod12(move(chord.root)),
@@ -146,6 +152,8 @@ export class EarGameState {
   cuts: number[] = [];
   steps: Step[] = [];
   index = 0;
+  /** Pieces chosen freely that are no step of the plan. */
+  private free: Step | null = null;
   phase: Phase = 'find';
   /** Notes found so far, from the first of the step. */
   found = 0;
@@ -165,6 +173,8 @@ export class EarGameState {
   hint = 0;
   /** The spot last tried, if it was wrong. */
   missed: Spot | null = null;
+  /** Of two strings wanted together, the one already found. */
+  half: number | null = null;
   /** The last note heard from the guitar. */
   heard: number | null = null;
   flash: { spot: Spot; at: number } | null = null;
@@ -220,7 +230,7 @@ export class EarGameState {
     return this.cuts.length;
   }
   get step(): Step {
-    return this.steps[this.index];
+    return this.free ?? this.steps[this.index];
   }
   get single() {
     return this.step.to - this.step.from === 1;
@@ -304,7 +314,7 @@ export class EarGameState {
   }
   /** The next step not learned yet; -1 when all are. */
   next(from = this.index): number {
-    for (let i = 1; i <= this.steps.length; i++) {
+    for (let i = this.free ? 0 : 1; i <= this.steps.length; i++) {
       const step = (from + i) % this.steps.length;
       if (!this.learned.has(step)) return step;
     }
@@ -338,13 +348,22 @@ export class EarGameState {
     } else if (options.answer !== before.answer) this.halt();
     this.onChange();
   }
+  /** Practises pieces `from` up to before `to` in one go, as on a loop. */
+  choose(from: number, to: number) {
+    const planned = this.steps.findIndex((step) => step.from === from && step.to === to);
+    if (planned >= 0) return this.start(planned);
+    this.halt();
+    this.begin(this.index, { from, to });
+    this.onChange();
+  }
   start(index: number) {
     this.halt();
     this.begin(index);
     this.onChange();
   }
-  private begin(index: number) {
+  private begin(index: number, free: Step | null = null) {
     this.index = index;
+    this.free = free;
     const { from, to } = this.step;
     this.notes = this.solo.notes.slice(this.edge(from), this.edge(to));
     this.tempo = startTempo(this.options.rules, this.single);
@@ -353,6 +372,7 @@ export class EarGameState {
     this.phase = this.single ? 'find' : 'time';
     const given = this.single && this.options.level === 'easy' && this.notes.length > 1;
     // Shown, but played by the learner all the same.
+    this.half = null;
     this.hint = given ? 2 : 0;
     this.found = this.single ? 0 : this.notes.length;
     this.again = 0;
@@ -463,10 +483,10 @@ export class EarGameState {
     });
   }
   private strum(note: EarNote, at: number, length: number, volume: number, legato = false) {
-    const glide = glideOf(note, length);
-    for (const midi of [note.midi, ...note.along])
-      if (midi === note.midi) this.sound.pluck(midi, at, length, volume, glide, legato);
-      else this.sound.pluck(midi, at, length, volume * 0.7);
+    // Two strings together are not much louder than one.
+    const each = note.along.length ? volume * 0.8 : volume;
+    for (const voice of voicesOf(note))
+      this.sound.pluck(voice.midi, at, length, each, glideOf(voice, length), legato);
   }
   /** Plays the piece; while searching, the notes stay unnamed. */
   listen() {
@@ -533,11 +553,57 @@ export class EarGameState {
     this.halt();
     this.sound.resume();
     const wanted = this.notes[this.found];
+    if (wanted.along.length && this.pickVoice(wanted, midi, spot)) return;
     // The right note sounds as the solo plays it, with its bend.
     if (midi === wanted.midi && wanted.glide)
       this.strum(wanted, this.sound.now(), Math.max(0.9, wanted.duration), 0.6);
     else this.sound.pluck(midi, this.sound.now(), 1, 0.6);
     this.judge(midi, spot);
+  }
+  /** Two strings are wanted: they are tapped one after the other. Whether the tap was one of them. */
+  private pickVoice(wanted: EarNote, midi: number, spot: Spot): boolean {
+    const voices = voicesOf(wanted);
+    if (!voices.some((voice) => voice.midi === midi)) return false;
+    if (this.half === null || this.half === midi) {
+      this.half = midi;
+      this.missed = null;
+      this.flash = { spot, at: performance.now() };
+      this.sound.pluck(midi, this.sound.now(), 1, 0.6);
+      this.say(t('Right. A second string sounds with it: find that one, too.'), 'good');
+      this.onChange();
+      return true;
+    }
+    this.strum(wanted, this.sound.now(), Math.max(0.9, wanted.duration), 0.6);
+    this.judge(wanted.midi, spot);
+    return true;
+  }
+  /** Strings struck together that the guitar may play now, the likeliest first. */
+  chordsNow(now: number): Chord[] {
+    if (this.pass) {
+      const time = this.timeAt(now - this.lag);
+      if (time === null) return [];
+      const { speed } = this.clock!;
+      return this.notes
+        .filter((note, i) => note.along.length && !this.pass!.hits.has(i))
+        .map((note) => ({ note, off: Math.abs(note.time - time) / speed }))
+        .filter(({ off }) => off < NEAR / speed + LISTEN)
+        .sort((a, b) => a.off - b.off)
+        .map(({ note }) => voicesOf(note));
+    }
+    if (this.phase !== 'find') return [];
+    return this.notes
+      .slice(0, this.found + 1)
+      .filter((note) => note.along.length)
+      .reverse()
+      .map(voicesOf);
+  }
+  /** Whether a spot is the one already found of two strings. */
+  isHalf(spot: Spot) {
+    return (
+      this.half !== null &&
+      this.pitch(spot) === this.half &&
+      voicesOf(this.notes[this.found]).some((voice) => voice.string === spot.string)
+    );
   }
   /** What to do about a bent note: neither its end nor the way there is what is asked. */
   private bendHint() {
@@ -570,6 +636,7 @@ export class EarGameState {
   }
   private judge(midi: number, spot: Spot | null) {
     const wanted = this.notes[this.found];
+    this.half = null;
     const repeated = this.repeated(midi);
     this.again = repeated + 1;
     if (midi === wanted.midi) {
@@ -740,7 +807,7 @@ export class EarGameState {
     if (!pass || !clock) return;
     const { accuracy } = this.options;
     const time = this.timeAt(now - this.lag)!;
-    const right = (i: number) => !note || reaches(notes[i], note.midi);
+    const right = (i: number) => !note || fitsNote(notes[i], note, accuracy);
     const open = (i: number) => !pass.hits.has(i);
     const find = (which: (i: number) => boolean, share?: number) =>
       noteForStroke(notes, which, time, clock.speed, windowAt(accuracy, clock.speed), share);
@@ -840,24 +907,32 @@ export class EarGameState {
       late = off.get(i),
       heard = wrong.get(i);
     const ms = Math.round(Math.abs(late ?? 0) * 100) * 10;
+    // One string of two sounds right by itself, but the other one is missing.
+    const half =
+      heard !== undefined && voicesOf(this.notes[i]).some((voice) => mod12(voice.midi - heard) === 0);
     const reason =
       late !== undefined
         ? late < 0
           ? t('Note {n}: {ms} ms too early', { n, ms })
           : t('Note {n}: {ms} ms too late', { n, ms })
-        : heard !== undefined
-          ? t('Note {n}: heard {heard}, not {wanted}', {
-              n,
-              heard: noteName(heard),
-              wanted: noteName(this.notes[i].midi),
-            })
-          : t('Note {n}: not heard', { n });
+        : half
+          ? t('Note {n}: only one of the two strings heard', { n })
+          : heard !== undefined
+            ? t('Note {n}: heard {heard}, not {wanted}', {
+                n,
+                heard: noteName(heard),
+                wanted: noteName(this.notes[i].midi),
+              })
+            : t('Note {n}: not heard', { n });
     return `. ${reason}`;
   }
   private finishStep(text: string) {
     this.phase = 'learned';
-    this.learned.add(this.index);
-    this.onLearned([...this.learned]);
+    // A free choice is no step of the plan: there is nothing to tick off.
+    if (!this.free) {
+      this.learned.add(this.index);
+      this.onLearned([...this.learned]);
+    }
     this.say(text, 'good');
     this.onChange();
   }
@@ -895,6 +970,21 @@ export class EarGameState {
     this.heard = note.midi;
     if (this.phase === 'find')
       this.recent.strokes.push({ time: note.time / 1000, midi: note.midi, kind: 'heard', note: -1 });
+    if (
+      this.phase === 'find' &&
+      !this.playing &&
+      !note.chord &&
+      !note.legato &&
+      performance.now() > this.deaf
+    ) {
+      const wanted = this.notes[this.found];
+      // Only one of two strings: right, but not all of it.
+      if (wanted.along.length && voicesOf(wanted).some((voice) => mod12(voice.midi - note.midi) === 0)) {
+        this.missed = null;
+        this.say(t('Right, but two strings sound together here. Play both.'));
+        return this.onChange();
+      }
+    }
     if (this.pass || this.measuring) {
       if (this.pass || !note.legato) this.strike(note.time, note);
     } else if (this.phase === 'find' && !this.playing && performance.now() > this.deaf) {
@@ -955,8 +1045,13 @@ export const bendSize = (semitones: number) =>
 
 const mod = (value: number, by: number) => ((value % by) + by) % by;
 
+/** Whether what was heard is the note: both strings where there are two; when loose, one will do. */
+export function fitsNote(note: EarNote, heard: HeardNote, accuracy: Accuracy) {
+  if (!note.along.length || heard.chord) return reaches(note, heard.midi);
+  return accuracy === 'loose' && voicesOf(note).some((voice) => reaches(voice, heard.midi));
+}
 /** Whether a note may sound as `midi` while it is played, in any octave. */
-export function reaches(note: EarNote, midi: number) {
+export function reaches(note: Pick<EarNote, 'midi' | 'glide'>, midi: number) {
   const steps = (note.glide ?? []).map((point) => point[1]);
   const low = note.midi + Math.floor(Math.min(0, ...steps) + 0.25),
     high = note.midi + Math.ceil(Math.max(0, ...steps) - 0.25);
@@ -967,7 +1062,10 @@ export function reaches(note: EarNote, midi: number) {
 const SHAKES = 5.5;
 const SHAKE = 0.3;
 /** How a note's pitch moves over `length` seconds. */
-export function glideOf({ glide, vibrato }: EarNote, length: number): [number, number][] | undefined {
+export function glideOf(
+  { glide, vibrato }: Pick<EarNote, 'glide' | 'vibrato'>,
+  length: number,
+): [number, number][] | undefined {
   if (glide) return glide.map(([part, semitones]) => [part * length, semitones]);
   if (!vibrato) return undefined;
   const points: [number, number][] = [

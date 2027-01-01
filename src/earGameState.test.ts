@@ -543,3 +543,85 @@ describe('the recording as the band', () => {
     expect(run('chords', true).chords).toBeGreaterThan(0);
   });
 });
+
+describe('double stops', () => {
+  /** The second note is struck on two strings. */
+  const both = notes.map((note, i) =>
+    i === 1 ? { ...note, along: [{ midi: tuning[2] + 5, string: 2, fret: 5 }] } : note,
+  );
+  function twoStrings(change: Partial<EarOptions> = {}) {
+    const made = start(change);
+    return new EarGameState(
+      { ...solo, notes: both },
+      { ...options, ...change },
+      (made.game as unknown as { sound: EarSound }).sound,
+      () => {},
+    );
+  }
+  it('are tapped one string after the other, in any order', () => {
+    const game = twoStrings();
+    game.pick(notes[0]);
+    game.pick({ string: 2, fret: 5 });
+    expect([game.found, game.isHalf({ string: 2, fret: 5 })]).toEqual([1, true]);
+    game.pick(notes[1]);
+    expect(game.found).toBe(2);
+  });
+  it('want both strings of the guitar, and say so', () => {
+    const game = twoStrings({ answer: 'guitar' });
+    const hear = (midi: number, chord?: boolean) => {
+      vi.advanceTimersByTime(600);
+      game.hear({ midi, time: performance.now(), legato: false, ...(chord ? { chord } : {}) });
+    };
+    hear(notes[0].midi);
+    expect(game.chordsNow(0)).toHaveLength(1);
+    hear(notes[1].midi);
+    expect([game.found, game.missed, game.message.tone]).toEqual([1, null, '']);
+    hear(notes[1].midi, true);
+    expect(game.found).toBe(2);
+  });
+  it.each([
+    ['loose', 4],
+    ['normal', 3],
+  ] as const)('in time, %s, count with one string alone or not', (accuracy, hits) => {
+    const game = twoStrings({ answer: 'guitar', accuracy });
+    game.inTime();
+    game.play();
+    playPass(game, all, 0, (i) => notes[i].midi);
+    expect(game.takes[0].strokes.filter((stroke) => stroke.kind === 'hit')).toHaveLength(hits);
+  });
+});
+
+describe('a range of pieces', () => {
+  const four = { ...solo, cuts: [0, 1, 4, 5] };
+  function range() {
+    const saved: number[][] = [];
+    const { game } = start();
+    const made = new EarGameState(
+      four,
+      options,
+      (game as unknown as { sound: EarSound }).sound,
+      () => {},
+      [],
+      (steps) => saved.push(steps),
+    );
+    return { game: made, saved };
+  }
+  it('is played in time in one go, and is no step of the plan', () => {
+    const { game, saved } = range();
+    game.choose(1, 4);
+    expect([game.step, game.phase, game.notes.length]).toEqual([{ from: 1, to: 4 }, 'time', 6]);
+    game.skip();
+    expect([game.phase, saved]).toEqual(['learned', []]);
+    game.goOn();
+    expect(game.step).toEqual({ from: 0, to: 1 });
+  });
+  it('takes the step of the plan where there is one', () => {
+    const { game, saved } = range();
+    game.choose(0, 4);
+    expect([game.whole, game.goal]).toEqual([true, 100]);
+    game.skip();
+    expect(saved).toHaveLength(1);
+    game.choose(2, 3);
+    expect([game.phase, game.index]).toEqual(['find', game.steps.indexOf(game.step)]);
+  });
+});

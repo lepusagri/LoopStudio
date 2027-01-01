@@ -18,7 +18,7 @@ import {
 } from 'three';
 import type { EarGameState } from './earGameState';
 import { bendAt, stringColors } from './laneData';
-import type { EarNote } from './soloEar';
+import { voicesOf, type Voice } from './soloEar';
 import type { Spot } from './soloPosition';
 
 /**
@@ -37,7 +37,9 @@ const AMBER = '#f5a524';
 const FONT = "'Space Grotesk', 'Inter Variable', system-ui, sans-serif";
 
 /** `held`: a found note, which stays at the strings while it sounds. */
-type Item = { mesh: Mesh; at: number; end: number; held?: EarNote };
+/** One string of a note on the lane. */
+type Held = Voice & { length: number };
+type Item = { mesh: Mesh; at: number; end: number; held?: Held };
 export const spotKey = (spot: Spot) => `${spot.string}-${spot.fret}`;
 
 const material = (options: MeshBasicMaterialParameters) =>
@@ -259,7 +261,9 @@ export function createEarScene(canvas: HTMLCanvasElement, game: EarGameState, lo
     const { notes, found, phase, playing, missed, shown, shownString, solo } = game;
     const now = game.placeOf(game.piece);
     const key = [
-      game.index,
+      game.step.from,
+      game.step.to,
+      game.half,
       game.cuts.join('.'),
       found,
       phase,
@@ -275,7 +279,7 @@ export function createEarScene(canvas: HTMLCanvasElement, game: EarGameState, lo
     empty(world);
     empty(pads);
     items = [];
-    const add = (mesh: Mesh, at: number, end = at, held?: EarNote) => {
+    const add = (mesh: Mesh, at: number, end = at, held?: Held) => {
       world.add(mesh);
       items.push({ mesh, at, end, held });
     };
@@ -304,24 +308,26 @@ export function createEarScene(canvas: HTMLCanvasElement, game: EarGameState, lo
       const z = -note.at * UNIT,
         long = note.length * UNIT;
       if (i < found) {
-        const x = xOf(note.fret),
-          y = yOf(note.string),
-          color = colors[note.string];
-        add(
-          plane(0.84, 0.49, x, y, z, {
-            map: plate(color, '#ffffff', `${note.fret}${note.bend ? ' ↑' : ''}`, '#0c1214'),
-          }),
-          note.at,
-          note.at + note.length * 0.95,
-          note,
-        );
-        add(plane(0.035, y - 0.25, x, (y - 0.25) / 2, z - 0.05, { color, opacity: 0.6 }), note.at);
-        if (note.length > 1)
+        for (const voice of voicesOf(note)) {
+          const x = xOf(voice.fret),
+            y = yOf(voice.string),
+            color = colors[voice.string];
           add(
-            flat(0.34, long * 0.9, x, y, z - long * 0.45, { color, opacity: 0.7, side: DoubleSide }),
+            plane(0.84, 0.49, x, y, z, {
+              map: plate(color, '#ffffff', `${voice.fret}${voice.bend ? ' ↑' : ''}`, '#0c1214'),
+            }),
             note.at,
-            note.at + note.length,
+            note.at + note.length * 0.95,
+            { ...voice, length: note.length },
           );
+          add(plane(0.035, y - 0.25, x, (y - 0.25) / 2, z - 0.05, { color, opacity: 0.6 }), note.at);
+          if (note.length > 1)
+            add(
+              flat(0.34, long * 0.9, x, y, z - long * 0.45, { color, opacity: 0.7, side: DoubleSide }),
+              note.at,
+              note.at + note.length,
+            );
+        }
         return;
       }
       const { w, x } = zoneOf(game.placeOf(game.pieceOf(i))),
@@ -341,7 +347,7 @@ export function createEarScene(canvas: HTMLCanvasElement, game: EarGameState, lo
       }
       add(
         plane(1.6, 0.6, x, top + 0.72, z, {
-          map: word(note.bend ? '? ↑' : '?', next ? AMBER : '#ffffff'),
+          map: word(`?${note.along.length ? ' ?' : ''}${note.bend ? ' ↑' : ''}`, next ? AMBER : '#ffffff'),
           depthWrite: false,
           fog: false,
         }),
@@ -358,14 +364,16 @@ export function createEarScene(canvas: HTMLCanvasElement, game: EarGameState, lo
       game
         .notesOf(game.piece)
         .slice(0, Math.max(0, found - first))
+        .flatMap(voicesOf)
         .map(spotKey),
     );
-    const wanted = shown ? spotKey(notes[found]) : '';
-    if (shownString !== null) {
+    const wanted = new Set(shown ? voicesOf(notes[found]).map(spotKey) : []);
+    const strings = shownString === null ? [] : voicesOf(notes[found]).map((voice) => voice.string);
+    for (const string of strings) {
       const { w, x } = zoneOf(now);
       pads.add(
-        plane(w, 0.5, x, yOf(shownString), 0.055, {
-          color: colors[shownString],
+        plane(w, 0.5, x, yOf(string), 0.055, {
+          color: colors[string],
           opacity: 0.45,
           fog: false,
           depthTest: false,
@@ -380,8 +388,8 @@ export function createEarScene(canvas: HTMLCanvasElement, game: EarGameState, lo
       const map =
         missed && spotKey(missed) === id
           ? plate('#ff6b6b', '#ffffff', fret, '#1b0a0a')
-          : got.has(id) || id === wanted
-            ? plate(color, id === wanted ? AMBER : '#ffffff', fret, '#0c1214')
+          : got.has(id) || wanted.has(id) || game.isHalf(spot)
+            ? plate(color, wanted.has(id) ? AMBER : '#ffffff', fret, '#0c1214')
             : plate('rgba(12,20,23,.88)', '#dbe6ea', '', '#ffffff', game.isRoot(spot));
       pads.add(
         plane(0.8, 0.47, xOf(spot.fret), yOf(spot.string), 0.06, {
@@ -390,7 +398,7 @@ export function createEarScene(canvas: HTMLCanvasElement, game: EarGameState, lo
           depthWrite: false,
           map,
           // The other strings step back.
-          opacity: shownString === null || shownString === spot.string ? 1 : 0.35,
+          opacity: !strings.length || strings.includes(spot.string) ? 1 : 0.35,
         }),
       );
     }

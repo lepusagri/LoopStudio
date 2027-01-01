@@ -2621,6 +2621,19 @@ export const de: Record<string, string> = {
   Find: 'Finden',
   'In time': 'Im Takt',
   'The audio engine is starting …': 'Die Audio-Engine startet …',
+  'Right. A second string sounds with it: find that one, too.':
+    'Richtig. Dazu klingt noch eine zweite Saite: Such auch die.',
+  'Right, but two strings sound together here. Play both.':
+    'Richtig, aber hier klingen zwei Saiten zusammen. Spiel beide.',
+  'Pieces to practise': 'Stücke zum Üben',
+  'From piece': 'Von Stück',
+  'To piece': 'Bis Stück',
+  'Whole solo': 'Ganzes Solo',
+  'Note {n}: only one of the two strings heard': 'Note {n}: nur eine der beiden Saiten gehört',
+  'Double stop: two strings': 'Doppelgriff: zwei Saiten',
+  'Pieces {from} to {to}: listen, the firefly jumps ahead.':
+    'Stücke {from} bis {to}: Hör zu, das Glühwürmchen springt vor.',
+  'Pieces {from} to {to} done! Once more.': 'Stücke {from} bis {to} geschafft! Noch einmal.',
   'Start the audio engine again': 'Audio-Engine neu starten',
   'The audio engine is not running, so the guitar cannot be heard.':
     'Die Audio-Engine läuft nicht, deshalb ist die Gitarre nicht zu hören.',
@@ -2767,16 +2780,16 @@ export const de: Record<string, string> = {
   Wanted: 'Soll',
   'Your guitar': 'Deine Gitarre',
   'For your signal, set Answer with to Guitar.': 'Für dein Signal stell „Antworten mit“ auf „Gitarre“.',
-  'The rings show about how high the next note lies. Your pitch is the line: once it is in, they turn green.':
-    'Die Ringe zeigen, wie hoch die nächste Note ungefähr liegt. Dein Ton ist die Linie: Trifft er, werden sie grün.',
+  'The rings show about how high the next note lies. Your pitch is the line: once it is in, they light up.':
+    'Die Ringe zeigen, wie hoch die nächste Note ungefähr liegt. Dein Ton ist die Linie: Trifft er, leuchten sie auf.',
   'Only the start of a note counts: the closer to its light, the better.':
     'Es zählt nur der Anfang der Note: je näher am Licht, desto besser.',
   'Your signal is very quiet: turn up the input if you can.':
     'Dein Signal ist sehr leise: Dreh den Eingang lauter, wenn es geht.',
   'Every gate is the start of a note: your ship should pass it in time.':
     'Jedes Tor ist der Anfang einer Note: Dein Schiff soll es im richtigen Moment durchfliegen.',
-  'The rings show about how high the next note lies. Your pitch is the ship: once it is in, they turn green.':
-    'Die Ringe zeigen, wie hoch die nächste Note ungefähr liegt. Dein Ton ist das Schiff: Trifft er, werden sie grün.',
+  'The rings show about how high the next note lies. Your pitch is the ship: once it is in, they light up.':
+    'Die Ringe zeigen, wie hoch die nächste Note ungefähr liegt. Dein Ton ist das Schiff: Trifft er, leuchten sie auf.',
   World: 'Welt',
   'In turn': 'Im Wechsel',
   'Outer space': 'Weltraum',
@@ -2807,7 +2820,6 @@ export const de: Record<string, string> = {
   'Previous piece': 'Voriges Stück',
   'Next piece': 'Nächstes Stück',
   Piece: 'Stück',
-  'Piece {n} of {count}': 'Stück {n} von {count}',
   'Off you go': 'Los',
   'A rocker with an electric guitar jumps between amplifiers':
     'Ein Rocker mit E-Gitarre springt von Verstärker zu Verstärker',

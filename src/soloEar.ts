@@ -3,7 +3,7 @@
  * together, which places on the neck are offered, and when the tempo changes. Pure calculation;
  * EarGame.tsx plays it.
  */
-import type { FretPosition, Note, NoteTechnique } from './music';
+import { noteName, type FretPosition, type Note, type NoteTechnique } from './music';
 import {
   pentatonicBox,
   pentatonicBoxes,
@@ -13,6 +13,18 @@ import {
   type Strings,
 } from './soloPosition';
 import type { ScoreBar } from './scoreSync';
+
+/** One string of a stroke. */
+export type Voice = Pick<EarNote, 'midi' | 'string' | 'fret' | 'glide' | 'vibrato' | 'bend'>;
+/** All strings of a stroke, the one that is asked first. */
+export const voicesOf = (note: EarNote): Voice[] => [note, ...note.along];
+/** The names of its strings where a bend has taken them, the low one first. */
+export const namesOf = (note: EarNote) =>
+  voicesOf(note)
+    .map(({ midi, bend = 0 }) => midi + bend)
+    .sort((a, b) => a - b)
+    .map((midi) => noteName(midi))
+    .join(' ');
 
 export type EarNote = {
   midi: number;
@@ -26,8 +38,8 @@ export type EarNote = {
   length: number;
   /** Leads into the next note without a new stroke. */
   tied: boolean;
-  /** Other notes of the same stroke (double stops): they sound along, only the top one is asked. */
-  along: number[];
+  /** The other strings of the same stroke (double stops), the highest first. */
+  along: Voice[];
   /** How the pitch moves (bends, slides): part of the length (0–1) and semitones from `midi`. */
   glide?: [number, number][];
   vibrato?: boolean;
@@ -122,7 +134,12 @@ export function earNotes(
     else strokes.push([note]);
   }
   return strokes.map((stroke, i) => {
-    const top = stroke.reduce((best, note) => (note.midi > best.midi ? note : best));
+    const moves = new Map(stroke.map((note) => [note, pitchMoves(note.technique, note.position.fret)]));
+    // The string that is bent leads, else the highest one.
+    const bendOf = (note: (typeof stroke)[number]) => moves.get(note)!.bend ?? 0;
+    const top = stroke.reduce((best, note) =>
+      bendOf(note) > bendOf(best) || (bendOf(note) === bendOf(best) && note.midi > best.midi) ? note : best,
+    );
     const next = strokes[i + 1]?.[0].time ?? Infinity;
     // A note that rings on over the next one ends there: one note is asked at a time.
     const duration = Math.max(0.03, Math.min(top.duration, next - top.time));
@@ -141,8 +158,16 @@ export function earNotes(
       at,
       length: grid.toUnits(top.time + duration) - at,
       tied: legato || (technique?.kind === 'slide' && technique.at >= 1),
-      along: [...new Set(stroke.filter((note) => note.midi !== top.midi).map((note) => note.midi))],
-      ...pitchMoves(technique, top.position.fret),
+      along: stroke
+        .filter((note, k) => note.midi !== top.midi && stroke.findIndex((o) => o.midi === note.midi) === k)
+        .sort((a, b) => b.midi - a.midi)
+        .map((note) => ({
+          midi: note.midi,
+          string: note.position.string,
+          fret: note.position.fret,
+          ...moves.get(note),
+        })),
+      ...moves.get(top),
     };
   });
 }
@@ -260,7 +285,7 @@ export function placeOf(
   pentatonic: number,
   level: Level,
 ): Place {
-  const spots = notes.map(({ string, fret }) => ({ string, fret }));
+  const spots = notes.flatMap(voicesOf).map(({ string, fret }) => ({ string, fret }));
   const boxes = key ? pentatonicBoxes(pentatonic, strings) : [];
   const inside = boxes.find((box) => spots.every((spot) => box.spots.some((item) => same(item, spot))));
   const near = inside ?? pentatonicBox(spots, boxes);
