@@ -442,6 +442,8 @@ function App() {
   /** Counts up to open the Sound page in the tools. */
   /** Capo fret for the chord shapes; stored with the song. */
   const [capo, setCapo] = useState(0);
+  /** Whose tuning the solo games sound in; none: the song's. */
+  const [earVoice, setEarVoice] = useState<Session['earVoice']>();
   function changeEngineEnabled(enabled: boolean) {
     setEngineEnabled(enabled);
     writeEngineSetting(enabled);
@@ -1020,6 +1022,7 @@ function App() {
     setLyrics(session?.lyrics ?? '');
     setCents(clampCents(session?.cents ?? 0));
     setCapo(Math.round(Math.min(11, Math.max(0, session?.capo ?? 0))) || 0);
+    setEarVoice(session?.earVoice === 'guitar' ? 'guitar' : undefined);
     setProjectSound(normalizeLoopSound(session?.sound));
     setMidiSong(normalizeMidiSong(session?.midi));
     setNotes([]);
@@ -1116,6 +1119,7 @@ function App() {
       lyrics: lyrics || undefined,
       cents: cents || undefined,
       capo: capo || undefined,
+      earVoice,
       sound: projectSound,
       midi: midiSong ?? undefined,
     };
@@ -1137,6 +1141,7 @@ function App() {
     lyrics,
     cents,
     capo,
+    earVoice,
     projectSound,
     midiSong,
     project?.path,
@@ -2028,6 +2033,7 @@ function App() {
           lyrics: lyrics || undefined,
           cents: cents || undefined,
           capo: capo || undefined,
+          earVoice,
           sound: projectSound,
           midi: midiSong ?? undefined,
         };
@@ -2191,6 +2197,7 @@ function App() {
       lyrics: lyrics || undefined,
       cents: cents || undefined,
       capo: capo || undefined,
+      earVoice,
       sound: projectSound,
       midi: midiSong ?? undefined,
       loops,
@@ -2217,6 +2224,7 @@ function App() {
     lyrics,
     cents,
     capo,
+    earVoice,
     projectSound,
     midiSong,
     offset,
@@ -4088,6 +4096,8 @@ function App() {
           recording={songForGame(earGame)}
           onRelease={player.reclaim}
           onHearMyself={setGameHears}
+          voice={earVoice ?? 'song'}
+          onVoice={(voice) => setEarVoice(voice === 'guitar' ? voice : undefined)}
           onClose={() => {
             setGameLearn(false);
             closeEarGame();

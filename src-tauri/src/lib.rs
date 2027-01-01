@@ -162,6 +162,9 @@ struct PracticeSession {
     /// Capo fret for the chord shapes (see src/music.ts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     capo: Option<u8>,
+    /// Whose tuning the solo games sound in; none: the song's (see src/earPrefs.ts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ear_voice: Option<String>,
     /// The project's default effect presets (loops without their own use these).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sound: Option<LoopSound>,
@@ -715,6 +718,7 @@ mod tests {
             lyrics: None,
             cents: None,
             capo: None,
+            ear_voice: None,
             midi: None,
             sound: None,
             loops: vec![PracticeLoop {

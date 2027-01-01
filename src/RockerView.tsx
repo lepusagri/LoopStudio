@@ -2,9 +2,17 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
 import type { SongKind } from './earBand';
-import { Accompaniment, HearMyself, Listening, NoEngine, type ListenSwitch } from './EarSoundSettings';
+import {
+  Accompaniment,
+  HearMyself,
+  Listening,
+  NoEngine,
+  useShift,
+  VoiceChoice,
+  type ListenSwitch,
+} from './EarSoundSettings';
 import { Choice, SoloPicker, useEarSolo, type EarGameProps } from './EarGame';
-import { loadEarPrefs, needsNeck, saveEarPrefs, type EarPrefs } from './earPrefs';
+import { loadEarPrefs, needsNeck, saveEarPrefs, songShift, type EarPrefs } from './earPrefs';
 import { Difficulty, NeckSwitch } from './Difficulty';
 import { PieceRange } from './PieceRange';
 import { voicesOf } from './soloEar';
@@ -63,6 +71,9 @@ export function RockerView({
   guitarInput,
   band,
   song,
+  pitch,
+  voice,
+  onVoice,
   onHearMyself,
   onClose,
   midi,
@@ -79,6 +90,8 @@ export function RockerView({
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const [settings, setSettings] = useState(false);
   const { source, section, solo, retuned, hint } = useEarSolo(doc, track, chosen, ear.tuning);
+  const away = songShift(retuned, ear.tuning, pitch);
+  const shift = useShift(voice === 'song' ? away : 0);
   const game = made?.solo === solo ? made : null;
   const graphics = useHighGraphics(),
     { high } = graphics;
@@ -98,7 +111,7 @@ export function RockerView({
     const next: RockerGame = new RockerGame(
       solo,
       optionsOf(ear, own),
-      createEarSound(),
+      createEarSound(() => shift.current),
       redraw,
       (move: Move) => scene.current?.move(move),
       0,
@@ -109,7 +122,7 @@ export function RockerView({
     if (reached > 0 && reached < solo.notes.length) next.goTo(next.pieceOf(reached));
     setGame(next);
     return () => next.dispose();
-  }, [solo, docId, sectionId, band]);
+  }, [solo, docId, sectionId, band, shift]);
 
   const change = useCallback((part: Partial<EarPrefs & RockerPrefs>) => {
     const { mode, back, tempo, land, ...shared } = part;
@@ -363,7 +376,8 @@ export function RockerView({
           graphics={graphics}
           guitar={guitar}
           byHand={!!solo?.cuts}
-          retuned={retuned}
+          retuned={retuned !== 0}
+          voice={<VoiceChoice away={away} voice={voice} onVoice={onVoice} />}
           song={song}
           midi={midi}
           change={change}
@@ -649,6 +663,7 @@ function Settings({
   guitar,
   byHand,
   retuned,
+  voice,
   song,
   midi,
   change,
@@ -660,6 +675,7 @@ function Settings({
   guitar: boolean;
   byHand: boolean;
   retuned: boolean;
+  voice: ReactNode;
   song: SongKind;
   midi: ListenSwitch;
   change: (part: Partial<EarPrefs & RockerPrefs>) => void;
@@ -734,6 +750,7 @@ function Settings({
         <p>{t('In turn, every piece of the solo lies in another world.')}</p>
         <GraphicsChoice {...graphics} />
         <h4>{t('The same as in Solo by ear')}</h4>
+        {voice}
         {retuned &&
           row(
             t('Tuning of the guitar'),

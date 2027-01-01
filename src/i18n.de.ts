@@ -2782,11 +2782,16 @@ export const de: Record<string, string> = {
   'Show the string': 'Saite zeigen',
   'As a hint': 'Als Tipp',
   Always: 'Immer',
+  'The game sounds like': 'Vorspielen klingt wie',
+  'The song': 'Song',
+  'My guitar': 'Meine Gitarre',
+  'The song: in the tuning of the score and at the pitch you set for practising. This changes only what you hear; the names, the frets and what the game expects from your guitar stay. Kept with this song.':
+    'Song: in der Stimmung der Noten und mit der Tonhöhe, die du zum Üben eingestellt hast. Das ändert nur, was du hörst. Notennamen, Bünde und das, was das Spiel von deiner Gitarre erwartet, bleiben gleich. Gilt für diesen Song.',
   'Tuning of the guitar': 'Stimmung der Gitarre',
   'E standard': 'E-Standard',
   'As in the notes': 'Wie in den Noten',
-  'This song is written for a guitar tuned differently. With E standard, the whole game sounds so that your guitar fits as it is; the frets stay the same.':
-    'Dieser Song ist für eine anders gestimmte Gitarre notiert. Mit E-Standard klingt das ganze Spiel so, dass deine normal gestimmte Gitarre passt. Die Bünde bleiben gleich.',
+  'This song is written for a guitar tuned differently. With E standard, the game expects your guitar as it is; the frets stay the same.':
+    'Dieser Song ist für eine anders gestimmte Gitarre notiert. Mit E-Standard erwartet das Spiel deine normal gestimmte Gitarre. Die Bünde bleiben gleich.',
   Accuracy: 'Genauigkeit',
   Loose: 'Locker',
   Normal: 'Normal',

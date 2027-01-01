@@ -74,6 +74,8 @@ export type Session = {
   cents?: number;
   /** Capo fret for the chord shapes (0 = none). */
   capo?: number;
+  /** Whose tuning the solo games sound in; missing: the song's. */
+  earVoice?: 'guitar';
   /** The project's default effect presets, for loops without their own. */
   sound?: import('./sound').LoopSound;
   /** MIDI tracks sent to external devices with the song; see midiSong.ts. */

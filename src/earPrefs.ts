@@ -20,6 +20,14 @@ export type EarPrefs = EarOptions & {
   /** One's own guitar is heard through the song's effect chain while playing. */
   monitor: boolean;
 };
+/** Whose tuning the game's own guitar and chords sound in; kept with the song. */
+export type EarVoice = 'song' | 'guitar';
+/**
+ * How far the sounds lie off the notes of the game, which are those of one's guitar (semitones).
+ * `retuned`: how far these lie off the notes as written. `player`: the pitch set for the recording.
+ */
+export const songShift = (retuned: number, tuning: EarPrefs['tuning'], player: number) =>
+  Math.round(player) - (tuning === 'standard' ? retuned : 0);
 /** Where the help or the answer lies on the fretboard it cannot be hidden. */
 export const needsNeck = (prefs: Pick<EarPrefs, 'help' | 'answer'>, searching: boolean) =>
   prefs.help === 'place' || (prefs.answer === 'tap' && searching);

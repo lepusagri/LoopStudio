@@ -657,8 +657,12 @@ Das Regler-Symbol öffnet die Einstellungen:
   sehr leise, sonst spielt sie mit. Die Aufnahme muss mit den Noten abgeglichen sein; ohne sie hörst
   du nur den Klick. *Nur Klick* und *Akkorde* gibt es auch.
 - **Stimmung der Gitarre:** erscheint, wenn der Song tiefer oder höher gestimmt notiert ist. Mit
-  *E-Standard* klingt das ganze Spiel passend zur normal gestimmten Gitarre, die Bünde bleiben
-  gleich. *Wie in den Noten* nimmt die Stimmung der Datei.
+  *E-Standard* erwartet das Spiel deine normal gestimmte Gitarre, die Bünde bleiben gleich. *Wie in
+  den Noten* nimmt die Stimmung der Datei.
+- **Vorspielen klingt wie:** erscheint, wenn der Song anders klingt als deine Gitarre. *Song*
+  (Vorgabe) spielt in der Stimmung der Noten und mit der eingestellten Tonhöhe der Aufnahme, zum
+  Beispiel wenn dein Pitch-Effekt die Gitarre tiefer stimmt. *Meine Gitarre* spielt so, wie deine
+  Gitarre ohne Effekt klingt. Notennamen und Erkennung bleiben gleich. Der Song merkt es sich.
 - **Länge der Stücke** und **Töne zur Auswahl** (wenige, die Pentatonik-Box, jeder Bund).
 - **Welt:** das Level der Signalansicht in 3D, im Wechsel oder immer dasselbe.
 - **Klang der Gitarre:** *Crunch* (Vorgabe), *Verzerrt* oder *Clean*. Zu hören sind Aufnahmen einer

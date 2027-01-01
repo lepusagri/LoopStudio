@@ -16,6 +16,8 @@ import {
   HearMyself,
   Listening,
   NoEngine,
+  useShift,
+  VoiceChoice,
   type EngineProblem,
   type ListenSwitch,
 } from './EarSoundSettings';
@@ -28,8 +30,10 @@ import {
   needsNeck,
   saveEarPrefs,
   saveLearned,
+  songShift,
   WORLD_NAMES,
   type EarPrefs,
+  type EarVoice,
 } from './earPrefs';
 import type { EarScene } from './earScene';
 import { loadInstrumentSettings } from './InstrumentView';
@@ -187,7 +191,7 @@ export function useEarSolo(
     (!source || !fretted.length || (solo && !solo.notes.length)
       ? t('There are no notes with a place on the fretboard here.')
       : '');
-  return { source, section, solo, retuned: retuned !== 0, hint };
+  return { source, section, solo, retuned, hint };
 }
 
 /** Which solo of the score, when there are several. */
@@ -234,6 +238,10 @@ export type EarGameProps = {
   /** The recording, to play along. */
   band: Band;
   song: SongKind;
+  /** The pitch set for the recording (semitones). */
+  pitch: number;
+  voice: EarVoice;
+  onVoice: (voice: EarVoice) => void;
   /** One's own guitar shall be heard through the effect chain. */
   onHearMyself: (on: boolean) => void;
   onClose: () => void;
@@ -255,6 +263,9 @@ export function EarGame({
   guitarInput,
   band,
   song,
+  pitch,
+  voice,
+  onVoice,
   onHearMyself,
   onClose,
   midi,
@@ -271,6 +282,8 @@ export function EarGame({
   const [settings, setSettings] = useState(false);
   const graphics = useHighGraphics();
   const { source, section, solo, retuned, hint } = useEarSolo(doc, track, chosen, prefs.tuning);
+  const away = songShift(retuned, prefs.tuning, pitch);
+  const shift = useShift(voice === 'song' ? away : 0);
   // Another solo: the game before it is over.
   const game = made?.solo === solo ? made : null;
   const current = useRef({ prefs, game, onClose, settings });
@@ -295,7 +308,7 @@ export function EarGame({
     next = new EarGameState(
       solo,
       current.current.prefs,
-      createEarSound(),
+      createEarSound(() => shift.current),
       redraw,
       first ? loadLearned(soloId, first) : [],
       (learned) => saveLearned(soloId, pieces(), learned),
@@ -304,7 +317,7 @@ export function EarGame({
     if (!first) next.resumeFrom(loadLearned(soloId, pieces()));
     setGame(next);
     return () => next?.dispose();
-  }, [solo, docId, sectionId, band]);
+  }, [solo, docId, sectionId, band, shift]);
 
   const change = useCallback((part: Partial<EarPrefs>) => {
     const next = { ...current.current.prefs, ...part };
@@ -507,7 +520,8 @@ export function EarGame({
           prefs={prefs}
           guitar={guitar}
           byHand={!!solo?.cuts}
-          retuned={retuned}
+          retuned={retuned !== 0}
+          voice={<VoiceChoice away={away} voice={voice} onVoice={onVoice} />}
           song={song}
           midi={midi}
           graphics={graphics}
@@ -1232,6 +1246,7 @@ function Settings({
   guitar,
   byHand,
   retuned,
+  voice,
   song,
   midi,
   graphics,
@@ -1244,6 +1259,7 @@ function Settings({
   byHand: boolean;
   /** The notes are written for a guitar tuned down or up. */
   retuned: boolean;
+  voice: ReactNode;
   song: SongKind;
   midi: ListenSwitch;
   graphics: HighGraphics;
@@ -1303,6 +1319,7 @@ function Settings({
         {guitar && answer === 'guitar' && <HearMyself prefs={prefs} change={change} />}
         <Listening prefs={prefs} change={change} midi={midi} />
         <Accompaniment prefs={prefs} song={song} change={change} />
+        {voice}
         {retuned && (
           <>
             {row(
@@ -1319,7 +1336,7 @@ function Settings({
             )}
             <p>
               {t(
-                'This song is written for a guitar tuned differently. With E standard, the whole game sounds so that your guitar fits as it is; the frets stay the same.',
+                'This song is written for a guitar tuned differently. With E standard, the game expects your guitar as it is; the frets stay the same.',
               )}
             </p>
           </>

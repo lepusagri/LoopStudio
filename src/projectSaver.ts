@@ -25,6 +25,7 @@ export type ProjectSaveRequest = {
   cents?: number;
   /** Capo fret for the chord shapes. */
   capo?: number;
+  earVoice?: 'guitar';
   /** Default effect presets of the project. */
   sound?: import('./sound').LoopSound;
   /** MIDI tracks for external devices; see midiSong.ts. */
@@ -131,6 +132,7 @@ export class ProjectSaver {
             lyrics: request.lyrics,
             cents: request.cents,
             capo: request.capo,
+            earVoice: request.earVoice,
             sound: request.sound,
             midi: request.midi,
           },

@@ -1,7 +1,8 @@
 /** Settings both solo games share: when the piece is played, what plays along, and hearing one's own guitar. */
+import { useEffect, useRef } from 'react';
 import { Choice } from './EarGame';
 import type { SongKind } from './earBand';
-import { AUTO_LISTEN, REVEAL, type EarPrefs } from './earPrefs';
+import { AUTO_LISTEN, REVEAL, type EarPrefs, type EarVoice } from './earPrefs';
 import { t } from './i18n';
 import { describeTrigger, type MidiTrigger } from './midiControl';
 
@@ -101,6 +102,49 @@ export function Listening({ prefs, change, midi }: Props & { midi: ListenSwitch 
           </p>
         </>
       )}
+    </>
+  );
+}
+
+/** The latest shift of the sounds, to be read whenever one begins. */
+export function useShift(semitones: number) {
+  const shift = useRef(semitones);
+  useEffect(() => {
+    shift.current = semitones;
+  }, [semitones]);
+  return shift;
+}
+
+/** `away`: how far the song lies off one's guitar; without a difference there is nothing to choose. */
+export function VoiceChoice({
+  away,
+  voice,
+  onVoice,
+}: {
+  away: number;
+  voice: EarVoice;
+  onVoice: (voice: EarVoice) => void;
+}) {
+  if (!away) return null;
+  return (
+    <>
+      <div className="ear-row">
+        <span>{t('The game sounds like')}</span>
+        <Choice
+          label={t('The game sounds like')}
+          value={voice}
+          options={[
+            ['song', t('The song')],
+            ['guitar', t('My guitar')],
+          ]}
+          onChange={onVoice}
+        />
+      </div>
+      <p>
+        {t(
+          'The song: in the tuning of the score and at the pitch you set for practising. This changes only what you hear; the names, the frets and what the game expects from your guitar stay. Kept with this song.',
+        )}
+      </p>
     </>
   );
 }

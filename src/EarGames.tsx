@@ -10,7 +10,7 @@ export function EarGames({
   recording,
   onRelease,
   ...props
-}: Omit<EarGameProps, 'chosen' | 'onChoose' | 'games' | 'band' | 'song'> & {
+}: Omit<EarGameProps, 'pitch' | 'chosen' | 'onChoose' | 'games' | 'band' | 'song'> & {
   /** The recording as it can play along now. */
   recording: Song;
   /** The games are over: the player has its engine back. */
@@ -52,6 +52,7 @@ export function EarGames({
       {...props}
       band={band}
       song={songKind(recording)}
+      pitch={recording.semitones}
       chosen={chosen}
       onChoose={setChosen}
       games={games}

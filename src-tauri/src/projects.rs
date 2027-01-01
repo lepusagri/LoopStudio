@@ -1445,6 +1445,7 @@ mod tests {
             lyrics: None,
             cents: None,
             capo: None,
+            ear_voice: None,
             midi: None,
             sound: None,
         }

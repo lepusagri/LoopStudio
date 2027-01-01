@@ -43,6 +43,7 @@ pub(super) fn take_over(
     }
     project.session.speed = session.speed;
     project.session.cents = session.cents;
+    project.session.ear_voice = session.ear_voice;
     for mine in &mut project.session.loops {
         if let Some(theirs) = session.loops.iter().find(|l| l.id == mine.id) {
             mine.practice = theirs.practice.clone();
@@ -124,7 +125,7 @@ mod tests {
 
         let (_, mut project) = project_at(&manifest).unwrap();
         let changed = session(json!({
-            "key": "x", "speed": 0.6, "offset": 9.0, "cents": 5.0, "lyrics": "changed",
+            "key": "x", "speed": 0.6, "offset": 9.0, "cents": 5.0, "lyrics": "changed", "earVoice": "guitar",
             "loops": [
                 {"id": "a", "name": "Other", "start": 1.5, "end": 2.5, "practice": practice(0.9)},
                 {"id": "new", "name": "New", "start": 5.0, "end": 6.0}
@@ -155,6 +156,7 @@ mod tests {
         // How it is practised is kept.
         assert_eq!(saved.session.speed, 0.6);
         assert_eq!(saved.session.cents, Some(5.0));
+        assert_eq!(saved.session.ear_voice.as_deref(), Some("guitar"));
         assert_eq!(saved.session.loops[0].practice.as_ref().unwrap().speed, 0.9);
         assert_eq!(saved.workspace.volume, 0.3);
     }

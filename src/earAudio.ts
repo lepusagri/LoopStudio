@@ -116,7 +116,8 @@ function room(context: BaseAudioContext, level: number, wetness: number, fizz?: 
   return into;
 }
 
-export function createEarSound(): EarSound {
+/** `shift`: how much higher than asked everything with a pitch sounds right now (semitones). */
+export function createEarSound(shift: () => number = () => 0): EarSound {
   let context: AudioContext | null = null;
   let tone: Tone = 'lead';
   let rooms: Record<Tone | 'chords', GainNode> | null = null;
@@ -157,7 +158,8 @@ export function createEarSound(): EarSound {
       gain.disconnect();
     };
   };
-  const stringOf = (midi: number, wanted: Tone) => {
+  const stringOf = (asked: number, wanted: Tone) => {
+    const midi = asked + shift();
     const recording = recordingFor(guitars.get(wanted) ?? [], midi, turn++);
     if (!recording) return null;
     const source = context!.createBufferSource(),
