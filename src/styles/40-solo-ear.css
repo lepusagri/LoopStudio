@@ -654,7 +654,7 @@
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas: 'side neck' 'play neck';
   }
-  .ear-view:has(.ear-signal + .ear-board) {
+  .ear-view:has(.ear-signal) {
     grid-template-rows: minmax(0, 1fr) auto;
   }
   .ear-signal:has(+ .ear-board) {
@@ -769,7 +769,7 @@
 }
 .ear-signal {
   flex: 1;
-  min-height: 320px;
+  min-height: 180px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -781,7 +781,7 @@
   margin: 0 auto;
 }
 @media (min-height: 521px), (max-width: 599px) {
-  .ear-view:has(.ear-signal + .ear-board) {
+  .ear-view:has(.ear-signal) {
     grid-template-rows: auto minmax(min-content, 1fr) auto;
   }
 }
@@ -827,14 +827,18 @@
   margin-inline: auto;
 }
 .ear-signal-box {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto hidden;
   border-radius: 10px;
   background: #0a0722;
 }
+/* Out of the flow: else its own height would keep the page from getting smaller. */
 .ear-signal-box canvas {
-  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 .ear-signal-box.deep {
   position: relative;
@@ -886,5 +890,110 @@
   }
   .piece-range .ear-icon + span {
     display: none;
+  }
+}
+/* The flight in a large window: the picture fills all of it, and the controls and the neck lie in it. */
+@media (min-width: 900px) and (min-height: 760px) {
+  .ear-view:has(.ear-signal-box.deep) {
+    background: #07040f;
+  }
+  .ear-view .ear-signal:has(.deep) {
+    position: static;
+  }
+  .ear-signal-box.deep {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: 0;
+  }
+  .ear-signal-box.deep::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(#05030bc0, #05030b70 240px, #05030b00 380px),
+      linear-gradient(#05030b00 calc(100% - 380px), #05030bd0 calc(100% - 120px));
+    pointer-events: none;
+  }
+  .ear-view:has(.deep) .ear-side,
+  .ear-view:has(.deep) .ear-neck-head,
+  .ear-view:has(.deep) .ear-board,
+  .ear-view:has(.deep) .ear-signal-foot,
+  .ear-view:has(.deep) .ear-play {
+    position: relative;
+    inset: auto;
+    z-index: 1;
+  }
+  .ear-view:has(.deep) .ear-signal {
+    justify-content: flex-end;
+    min-height: 90px;
+  }
+  /* What is read stands between the flight and the neck. */
+  .ear-view:has(.deep) .ear-neck {
+    padding-top: 0;
+  }
+  .ear-view:has(.deep) .ear-neck-head {
+    order: 1;
+  }
+  .ear-view:has(.deep) .ear-board {
+    order: 2;
+  }
+  .ear-view:has(.deep) .ear-signal:has(+ .ear-board) .ear-signal-foot {
+    z-index: 2;
+    justify-content: flex-end;
+    width: 100%;
+    margin: 0 auto -54px;
+    padding-right: 224px;
+  }
+  .ear-view:has(.deep) .ear-say {
+    width: fit-content;
+    min-height: 40px;
+    margin: 0 auto 6px;
+    padding-block: 4px;
+  }
+  .ear-view:has(.deep) .ear-place {
+    padding: 4px 10px;
+  }
+  .ear-view:has(.deep) :is(.ear-say, .ear-place) {
+    border-radius: 9px;
+    background: #0b0814b8;
+  }
+  .ear-view:has(.deep) .ear-strip,
+  .ear-view:has(.deep) .ear-neck,
+  .ear-view:has(.deep) .ear-play {
+    border: 0;
+    background: none;
+  }
+  .ear-view:has(.deep) .ear-way button,
+  .ear-view:has(.deep) .ear-choice,
+  .ear-view:has(.deep) .ear-icon {
+    background-color: #0b0814b8;
+  }
+  .ear-view:has(.deep) .ear-way .done {
+    background-color: #4a3512;
+  }
+  .ear-view:has(.deep) .ear-title,
+  .ear-view:has(.deep) .ear-say,
+  .ear-view:has(.deep) .ear-place,
+  .ear-view:has(.deep) .ear-signal-foot {
+    color: #dcd8e8;
+    text-shadow:
+      0 1px 6px #000,
+      0 0 2px #000;
+  }
+  .ear-view:has(.deep) .ear-say.good {
+    color: #f5a524;
+  }
+  .ear-view:has(.deep) .ear-say.bad {
+    color: #ff8080;
+  }
+  .ear-view:has(.deep) .ear-note rect {
+    fill-opacity: 0.85;
+  }
+  .ear-view:has(.deep) .ear-wood {
+    fill-opacity: 0.78;
+  }
+  .ear-view:has(.deep) :is(.ear-fret, .ear-string) {
+    fill: #dcd8e8;
   }
 }

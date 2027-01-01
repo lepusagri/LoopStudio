@@ -966,7 +966,15 @@ function Neck({ game, small = false }: { game: EarGameState; small?: boolean }) 
           game.pick(spotAt(spot.dataset.spot!));
         }}
       >
-        <rect x={LEFT} y={top - gap / 2} width={W - LEFT - 2} height={high} rx={6} fill="#241d19" />
+        <rect
+          x={LEFT}
+          y={top - gap / 2}
+          width={W - LEFT - 2}
+          height={high}
+          rx={6}
+          className="ear-wood"
+          fill="#241d19"
+        />
         <rect
           x={Math.min(x(place.from), x(place.to)) - fretWidth / 2}
           y={top - gap / 2}

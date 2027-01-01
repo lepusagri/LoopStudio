@@ -65,6 +65,10 @@ import { noteName } from './music';
 const FONT = "'Space Grotesk', 'Inter Variable', system-ui, sans-serif";
 /** The rails lie between these heights. */
 const LOW = 1.5;
+/** The layer of names: drawn last, over the tunnels and without the glow, which would blur them. */
+const NAMES = 2;
+/** They are never smaller than this (pixels). */
+const LETTERS = 17;
 /** The landscape: columns of this many seconds, and rows going back. */
 const STEP = 0.05;
 const COLUMNS = 300;
@@ -85,6 +89,10 @@ const noise = (a: number, b: number) => {
   const value = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return value - Math.floor(value);
 };
+
+/** The highest pitch of a note up to `part` of its length: a bend climbs into what stands above it. */
+const peakOf = (note: EarNote, part: number) =>
+  Math.max(...voicesOf(note).flatMap((voice) => [0, 0.5, 1].map((k) => wantedPitch(voice, k * part))));
 
 export function createSignalScene(
   canvas: HTMLCanvasElement,
@@ -156,8 +164,16 @@ export function createSignalScene(
     });
   const sign = (text: string, color: string, size: number) => {
     const sprite = new Sprite(
-      new SpriteMaterial({ map: word(text, color), transparent: true, depthWrite: false, fog: false }),
+      new SpriteMaterial({
+        map: word(text, color),
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        fog: false,
+        toneMapped: false,
+      }),
     );
+    sprite.layers.set(NAMES);
     sprite.scale.set(size * 2.67, size, 1);
     sprite.userData.size = size;
     return sprite;
@@ -372,6 +388,8 @@ export function createSignalScene(
   composer.addPass(new OutputPass());
   let width = 0,
     tall = 0;
+  /** What the controls hide of the picture above and below (pixels). */
+  const cover = { top: 0, bottom: 0 };
   /** Way per second as heard: more in a wide window. */
   let unit = 2.7;
   let drawn: unknown = null,
@@ -420,13 +438,13 @@ export function createSignalScene(
         return buildLane(world, track, points, 1);
       });
       // The names of two strings stand together over the upper one.
-      const voices = voicesOf(note).sort((a, b) => a.midi - b.midi);
+      const voices = [...voicesOf(note)].sort((a, b) => a.midi - b.midi);
       const name = sign(
         note.dead ? struckNames(note) : voices.map((voice) => noteName(voice.midi)).join(' '),
         note.dead ? colors[note.string] : ink.text,
         0.5,
       );
-      name.position.set(x(note.time), yOf(voices[voices.length - 1].midi) + GATE + 0.34, 0);
+      name.position.set(x(note.time), yOf(peakOf(note, 0.3)) + GATE + 0.34, 0);
       track.add(name);
       names.push(name);
       rails.push(lanes);
@@ -461,8 +479,7 @@ export function createSignalScene(
   /** The name of a note over its tunnel. */
   function nameOf(note: EarNote, x: number, yOf: (midi: number) => number) {
     const name = sign(struckNames(note), note.dead ? colors[note.string] : ink.text, 0.42);
-    const top = Math.max(...voicesOf(note).map((voice) => voice.midi));
-    name.position.set(x, yOf(top) + GATE + 0.3, 0);
+    name.position.set(x, yOf(peakOf(note, 0.7)) + GATE + 0.3, 0);
     course.add(name);
     return name;
   }
@@ -487,6 +504,8 @@ export function createSignalScene(
   function glowCourse(heard: number | null, time: number, soften: number) {
     const wanted = game.notes[game.found];
     const inside = heard !== null && !!wanted && Math.abs(offBy(wanted, heard)) < IN_RING;
+    // Beyond the edges nothing needs to be drawn.
+    const reach = Math.max(12, eye.distance * camera.aspect * 0.75);
     tunnels.forEach(({ start, long, lanes, name }, i) => {
       const next = i === game.found,
         past = i < game.found;
@@ -528,7 +547,7 @@ export function createSignalScene(
         );
         // Found ones make room; while the piece plays, all of it is there.
         lane.fade(past && !game.playing ? 0 : 1, soften * 0.6);
-        lane.pipe.visible = start + long > eye.x - 12 && start < eye.x + 24;
+        lane.pipe.visible = start + long > eye.x - reach && start < eye.x + 2 * reach;
       });
     });
     return inside;
@@ -655,8 +674,10 @@ export function createSignalScene(
     const origin = finding ? to : from;
     const x = (time: number) => (finding ? at : 0) + ((time - origin) / speed) * unit;
     const range = finding ? searchRange(game.notes) : pitchRange(take);
-    // Slim tunnels, tall steps: a whole tone bend climbs by about the width of its tunnel.
-    const rise = Math.min(4.2, Math.max(1.8, (range.high - range.low) * 0.42));
+    // Slim tunnels, tall steps: a whole tone bend climbs by about the width of its tunnel. Where little
+    // of the picture can be seen, lower steps let the camera stay closer.
+    const shown = Math.max(120, tall - cover.top - cover.bottom);
+    const rise = Math.min(shown < 260 ? 2.4 : 4.2, Math.max(1.8, (range.high - range.low) * 0.42));
     const yOf = (midi: number) =>
       LOW + (Math.max(-0.1, Math.min(1.1, (midi - range.low) / (range.high - range.low))) * rise || 0);
     if (finding) heightOf = yOf;
@@ -787,19 +808,20 @@ export function createSignalScene(
     const head = playing === null ? (finding ? at : x(to) / 2) : x(playing);
     const aspect = camera.aspect;
     const flying = playing !== null || finding;
+    const view = Math.tan((camera.fov * Math.PI) / 360);
+    // Far enough off for the highest tunnel and its name, in the part that can be seen.
+    const need = ((rise + (shown < 260 ? 1.9 : 2.6)) / 2 / view) * (tall / shown);
     let goal: typeof eye;
     if (flying) {
       // The ship flies at the left, so that most of the picture shows what comes.
-      const view = Math.tan((camera.fov * Math.PI) / 360);
-      // Far enough off for the highest tunnel and its name.
-      const distance = Math.max(aspect < 1 ? 9 : aspect < 2 ? 7.8 : 6.4, (rise + 2.6) / 2 / view);
+      const distance = Math.max(aspect < 1 ? 9 : aspect < 2 ? 7.8 : 6.4, need);
       // In a very wide picture the edges are bent too much for what matters.
       const half = distance * view * Math.min(aspect, 3.6);
       goal = { x: head + half * (finding ? 0.5 : 0.42), distance, side: 1 };
     } else {
       const length = x(to);
       const fit = (length / 2 + 0.8) / (Math.tan((camera.fov * Math.PI) / 360) * aspect);
-      const distance = Math.max(aspect < 2 ? 7.4 : 7, Math.min(12, fit));
+      const distance = Math.max(aspect < 2 ? 7.4 : 7, need, Math.min(12, fit));
       const room = Math.max(0, length / 2 - distance * Math.tan((camera.fov * Math.PI) / 360) * aspect + 1);
       pan = Math.max(-room, Math.min(room, pan));
       goal = { x: head + (room ? -room + (pan + room) : 0), distance, side: 0.25 };
@@ -812,7 +834,8 @@ export function createSignalScene(
       side: eye.side + (goal.side - eye.side) * (still ? 1 : ease * 0.5),
     };
     // Names and numbers stay legible from further away.
-    const size = Math.max(1, eye.distance / 6.5);
+    const letters = (0.42 * 0.5 * tall) / (2 * eye.distance * view);
+    const size = Math.max(1, Math.min((shown < 260 ? 13 : LETTERS) / letters, eye.distance / 6.5));
     for (const group of [track, course, strokes])
       for (const item of group.children)
         if (item instanceof Sprite && item.userData.size)
@@ -1019,6 +1042,11 @@ export function createSignalScene(
       camera.layers.set(0);
     }
     composer.render(passed);
+    camera.layers.set(NAMES);
+    renderer.autoClear = false;
+    renderer.render(scene, camera);
+    renderer.autoClear = true;
+    camera.layers.set(0);
   }
   /** Drops the glow, then sharpness, on devices that cannot keep up. */
   function pace(now: number) {
@@ -1056,13 +1084,15 @@ export function createSignalScene(
       backdrop.set(world.blur / camera.aspect, world.blur);
     }
     unit = Math.min(5.5, 2.7 * Math.max(1, camera.aspect) ** 0.5);
-    camera.updateProjectionMatrix();
+    // The middle of what can be seen is the middle of the flight.
+    camera.setViewOffset(w, h, 0, (cover.bottom - cover.top) / 2, w, h);
     fresh = true;
   }
   resize();
   return {
     render,
     resize,
+    cover,
     /** Moves along the way by so many pixels. */
     drag(pixels: number) {
       if (width) pan -= (pixels / width) * eye.distance * camera.aspect;

@@ -780,3 +780,15 @@ it('tells the next note after some seconds of searching, not while the piece pla
   vi.advanceTimersByTime(2100);
   expect(game.namedAt(1)).toBe(true);
 });
+
+it('goes on in time while only one of two strings was found', () => {
+  const { game } = start();
+  game.solo.notes = notes.map((note, i) =>
+    i ? note : { ...note, along: [{ midi: note.midi + 5, string: 1, fret: 8 }] },
+  );
+  game.start(0);
+  game.pick(notes[0]);
+  expect(game.isHalf(notes[0])).toBe(true);
+  game.inTime();
+  expect([game.half, game.isHalf(notes[0])]).toEqual([null, false]);
+});

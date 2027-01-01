@@ -110,8 +110,22 @@ export function EarSignal({
         frame = requestAnimationFrame(draw);
         scene.render(pictureOf(game, shown.current), now);
       };
-      const sized = new ResizeObserver(() => scene.resize());
+      const free = box.current?.parentElement;
+      const sized = new ResizeObserver(() => {
+        if (free) {
+          // In a large window the picture lies under everything: what is free of it is in the middle.
+          const whole = sheet.getBoundingClientRect(),
+            seen = free.getBoundingClientRect();
+          const notes = free.closest('.ear-view')?.querySelector('.ear-strip')?.getBoundingClientRect();
+          // In a low window the flight also takes the room beside the line that is read.
+          const top = notes && seen.height < 260 ? Math.min(seen.top, notes.bottom) : seen.top;
+          scene.cover.top = Math.max(0, top - whole.top);
+          scene.cover.bottom = Math.max(0, whole.bottom - seen.bottom);
+        }
+        scene.resize();
+      });
       sized.observe(sheet);
+      if (free) sized.observe(free);
       drag.current.move = scene.drag;
       frame = requestAnimationFrame(draw);
       end = () => {

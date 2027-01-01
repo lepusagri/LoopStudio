@@ -456,6 +456,7 @@ export class EarGameState {
   inTime() {
     this.halt();
     this.phase = 'time';
+    this.half = null;
     this.found = this.notes.length;
     this.missed = null;
     this.hint = 0;
@@ -680,6 +681,7 @@ export class EarGameState {
   /** Whether a spot is the one already found of two strings. */
   isHalf(spot: Spot) {
     return (
+      this.phase === 'find' &&
       this.half !== null &&
       this.pitch(spot) === this.half &&
       voicesOf(this.notes[this.found]).some((voice) => voice.string === spot.string)
@@ -840,6 +842,7 @@ export class EarGameState {
     this.sound.resume();
     if (this.waits(() => this.play())) return;
     this.phase = 'time';
+    this.half = null;
     this.found = this.notes.length;
     const { grid } = this.solo;
     const speed = this.tempo.tempo / 100;
