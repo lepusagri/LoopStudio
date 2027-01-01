@@ -91,7 +91,7 @@ function bone(radius: number, long: number, material: Material, into: Object3D, 
 }
 /** Elbow or knee: bends towards `pole`; `to` is moved in when it is out of reach. */
 function joint(from: Vector3, to: Vector3, first: number, second: number, pole: Vector3, out: Vector3) {
-  const way = out.subVectors(to, from),
+  const way = new Vector3().subVectors(to, from),
     far = Math.min(way.length(), (first + second) * 0.995);
   way.normalize();
   to.copy(from).addScaledVector(way, far);

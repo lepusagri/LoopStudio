@@ -1,7 +1,11 @@
 /** What this device remembers of the jump game; the rest it shares with learning by ear. */
 import type { Back, RockerOptions } from './rockerState';
 
-export type RockerPrefs = Pick<RockerOptions, 'mode' | 'back' | 'tempo' | 'land'>;
+export type Graphics = 'high' | 'simple';
+export type RockerPrefs = Pick<RockerOptions, 'mode' | 'back' | 'tempo' | 'land'> & {
+  /** Without a choice of one's own the graphics card decides (rockerGraphics.ts). */
+  graphics?: Graphics;
+};
 export const TEMPOS = [50, 60, 70, 80, 90, 100];
 export const ROCKER_DEFAULTS: RockerPrefs = { mode: 'calm', back: 'piece', tempo: 60, land: 'change' };
 const KEY = 'loopstudio.rocker';
@@ -33,10 +37,11 @@ export function loadRockerPrefs(): RockerPrefs {
     back: backs.find((back) => back === raw.back) ?? ROCKER_DEFAULTS.back,
     tempo: TEMPOS.find((tempo) => tempo === raw.tempo) ?? ROCKER_DEFAULTS.tempo,
     land: lands.find((land) => land === raw.land) ?? ROCKER_DEFAULTS.land,
+    graphics: raw.graphics === 'high' || raw.graphics === 'simple' ? raw.graphics : undefined,
   };
 }
-export const saveRockerPrefs = ({ mode, back, tempo, land }: RockerPrefs) =>
-  store(KEY, { mode, back, tempo, land });
+export const saveRockerPrefs = ({ mode, back, tempo, land, graphics }: RockerPrefs) =>
+  store(KEY, { mode, back, tempo, land, graphics });
 
 /** The note a solo goes on with: pieces may be split another way the next time. */
 type Reached = { solo: string; note: number }[];

@@ -240,7 +240,7 @@ function canyon(): World {
     s: [4 + chance(i + 9) * 6, 13 + chance(i + 40) * 7.5, 5.5],
     turn: chance(i + 6) * 6,
   }));
-  const floor = colored(new PlaneGeometry(420, 170, 84, 40).rotateX(-Math.PI / 2), () => {});
+  const floor = colored(new PlaneGeometry(420, 200, 84, 47).rotateX(-Math.PI / 2), () => {});
   const sand = new Mesh(
     floor,
     surface(
@@ -252,7 +252,7 @@ function canyon(): World {
       c=mix(c,water,bank);gl_FragColor=vec4(lin(c)*.95,1.);`,
     ),
   );
-  sand.position.set(0, -9, -90);
+  sand.position.set(0, -9, -75);
   // Cacti and boulders by the river.
   const green = [new CapsuleGeometry(0.34, 2.6, 4, 9).translate(0, 1.5, 0)];
   for (const [side, y] of [

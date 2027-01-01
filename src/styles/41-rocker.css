@@ -1,6 +1,6 @@
 /* The jump game with a solo (RockerView); its frame is that of learning by ear. */
 .ear-view.rocker {
-  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-rows: minmax(min-content, 1fr) auto auto;
 }
 .rocker-main {
   display: flex;
@@ -121,5 +121,87 @@
   .rocker-piece {
     gap: 4px;
     font-size: 14px;
+  }
+}
+
+@media (max-height: 720px) {
+  .rocker-stage {
+    min-height: 110px;
+  }
+}
+.rocker-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #c3cad5;
+}
+/* High graphics: in a large window the picture fills all of it, and the controls lie over it. */
+@media (min-width: 900px) and (min-height: 640px) {
+  .ear-view.rocker-high {
+    background: #07040f;
+  }
+  .rocker-high .rocker-main {
+    max-width: 1500px;
+  }
+  .rocker-high .rocker-stage {
+    position: absolute;
+    inset: 0;
+    background: none;
+  }
+  .rocker-high .rocker-picture::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(#05030bb0, #05030b00 120px),
+      linear-gradient(#05030b00 calc(100% - 400px), #05030bd0 calc(100% - 150px));
+    pointer-events: none;
+  }
+  .rocker-high .ear-head,
+  .rocker-high .rocker-bar,
+  .rocker-high .ear-say,
+  .rocker-high .ear-error,
+  .rocker-high .rocker-neck,
+  .rocker-high .ear-play {
+    position: relative;
+    z-index: 1;
+  }
+  .rocker-high .ear-title {
+    text-shadow: 0 1px 6px #000;
+  }
+  .rocker-high .ear-head .ear-icon,
+  .rocker-high .rocker-bar .ear-icon,
+  .rocker-high .rocker-main .ear-choice,
+  .rocker-high .rocker-tempo {
+    background-color: #0b0814b8;
+  }
+  .rocker-high .rocker-piece {
+    color: #fff;
+    text-shadow: 0 1px 6px #000;
+  }
+  .rocker-high .ear-say {
+    margin-top: auto;
+    background: none;
+    font-size: 20px;
+    text-shadow:
+      0 2px 8px #000,
+      0 0 2px #000;
+    pointer-events: none;
+  }
+  .rocker-high .rocker-neck {
+    max-width: 1000px;
+    background: none;
+  }
+  .rocker-high .rocker-neck svg > rect:first-child {
+    fill-opacity: 0.78;
+  }
+  .rocker-high .rocker-neck svg text {
+    fill: #dcd8e8;
+  }
+  .rocker-high .ear-play {
+    border: 0;
+    background: none;
   }
 }

@@ -2793,6 +2793,13 @@ export const de: Record<string, string> = {
   Festival: 'Festival',
   'In turn, every piece of the solo lies in another world.':
     'Im Wechsel liegt jedes Stück des Solos in einer anderen Welt.',
+  Graphics: 'Grafik',
+  High: 'Hoch',
+  Simple: 'Einfach',
+  'Preparing the graphics …': 'Die Grafik wird vorbereitet …',
+  'The high graphics were too slow for this computer or did not start.':
+    'Die hohe Grafik war für diesen Computer zu langsam oder ist nicht gestartet.',
+  'High is made for computers with a graphics card.': 'Hoch ist für Computer mit Grafikkarte gedacht.',
   'Way to play': 'Spielart',
   'At my pace': 'In Ruhe',
   'Previous piece': 'Voriges Stück',
