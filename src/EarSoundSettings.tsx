@@ -49,10 +49,12 @@ export function Accompaniment({ prefs, song, change }: Props & { song: SongKind 
       {prefs.backing === 'song' && (
         <p>
           {song === 'apart'
-            ? t('The recording plays at the game’s tempo, with its guitar very quiet.')
+            ? t(
+                'The recording plays at the game’s tempo, with its guitar very quiet. Its pitch is the one you set for practising.',
+              )
             : song === 'mixed'
               ? t(
-                  'The recording plays at the game’s tempo. Separate its tracks in the preparation, and its guitar becomes very quiet.',
+                  'The recording plays at the game’s tempo. Separate its tracks in the preparation, and its guitar becomes very quiet. Its pitch is the one you set for practising.',
                 )
               : t('Only clicks for now: this needs a recording that is matched with the score.')}
         </p>

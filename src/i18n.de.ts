@@ -2808,10 +2808,10 @@ export const de: Record<string, string> = {
     'Mit der Effektkette, die für diesen Loop oder Song eingestellt ist. Schalte es aus, wenn du dich schon über das Interface oder einen Verstärker hörst oder ohne Kopfhörer in ein Mikrofon spielst.',
   'Plays along in time': 'Begleitung im Takt',
   'Clicks only': 'Nur Klick',
-  'The recording plays at the game’s tempo, with its guitar very quiet.':
-    'Die Aufnahme läuft im Tempo des Spiels mit, ihre Gitarre ist sehr leise.',
-  'The recording plays at the game’s tempo. Separate its tracks in the preparation, and its guitar becomes very quiet.':
-    'Die Aufnahme läuft im Tempo des Spiels mit. Trennst du beim Vorbereiten ihre Spuren, wird ihre Gitarre sehr leise.',
+  'The recording plays at the game’s tempo, with its guitar very quiet. Its pitch is the one you set for practising.':
+    'Die Aufnahme läuft im Tempo des Spiels mit, ihre Gitarre ist sehr leise. Die Tonhöhe ist die, die du beim Üben eingestellt hast.',
+  'The recording plays at the game’s tempo. Separate its tracks in the preparation, and its guitar becomes very quiet. Its pitch is the one you set for practising.':
+    'Die Aufnahme läuft im Tempo des Spiels mit. Trennst du beim Vorbereiten ihre Spuren, wird ihre Gitarre sehr leise. Die Tonhöhe ist die, die du beim Üben eingestellt hast.',
   'Only clicks for now: this needs a recording that is matched with the score.':
     'Im Moment nur Klicks: Dafür braucht der Song eine Aufnahme, die mit den Noten abgeglichen ist.',
   'LoopStudio listens to the guitar input. With a microphone, wear headphones.':

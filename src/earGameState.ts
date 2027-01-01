@@ -41,8 +41,6 @@ export type EarSolo = {
   key: SongKey | null;
   /** Score times of the pieces' first notes where they were set by hand. */
   cuts?: number[];
-  /** Semitones it sounds above the score. */
-  shift?: number;
 };
 /** Standard tunings by their number of strings, highest first: basses and guitars. */
 const STANDARD: Record<number, number[]> = {
@@ -69,7 +67,6 @@ export function shifted(solo: EarSolo, by: number): EarSolo {
   const move = (note: number) => note + by;
   return {
     ...solo,
-    shift: (solo.shift ?? 0) + by,
     notes: solo.notes.map((note) => ({ ...note, midi: move(note.midi), along: note.along.map(move) })),
     chords: solo.chords.map((chord) => ({
       ...chord,
@@ -673,13 +670,7 @@ export class EarGameState {
     // The recording plays from the count-in on; then its drums keep the time, not the clicks.
     const band =
       this.options.backing === 'song' &&
-      !!this.band?.start(
-        (now) => this.timeAt(now - this.sound.latency() * 1000),
-        from,
-        this.end,
-        speed,
-        this.solo.shift ?? 0,
-      );
+      !!this.band?.start((now) => this.timeAt(now - this.sound.latency() * 1000), from, this.end, speed);
     for (let beat = beatFrom, n = 1; ; beat++) {
       const units = beat * grid.beat,
         time = grid.toTime(units);

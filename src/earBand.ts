@@ -8,16 +8,10 @@ import type { StemSource } from './stemStream';
 export type Band = {
   /**
    * Plays along from score time `from` to `to`. `heard`: the score time to be heard at a moment of
-   * `performance.now()`, or null while the game holds on. `shift`: semitones the game sounds above the
-   * score. False: the recording cannot be had, and something else has to accompany.
+   * `performance.now()`, or null while the game holds on. False: the recording cannot be had, and
+   * something else has to accompany.
    */
-  start(
-    heard: (now: number) => number | null,
-    from: number,
-    to: number,
-    speed: number,
-    shift: number,
-  ): boolean;
+  start(heard: (now: number) => number | null, from: number, to: number, speed: number): boolean;
   stop(): void;
 };
 
@@ -28,7 +22,7 @@ export type Song = {
   synced: boolean;
   /** Where a score time lies in the recording; before its start below zero. */
   mediaTime: (score: number) => number;
-  /** What makes the recording sound like the score (semitones). */
+  /** The pitch set in the player (semitones): it already makes the recording fit one's guitar. */
   semitones: number;
   volume: number;
   /** The separated tracks with the passage they cover; `guitar` is the one that is turned down. */
@@ -79,7 +73,7 @@ export function createBand(song: () => Song | null): Band & { dispose(): void } 
     playing = null;
   };
   return {
-    start(heard, from, to, speed, shift) {
+    start(heard, from, to, speed) {
       stop();
       const now = song();
       const engine = now?.engine;
@@ -90,7 +84,7 @@ export function createBand(song: () => Song | null): Band & { dispose(): void } 
       const held = prepare(engine, now);
       const { stems } = now;
       engine.setLoop(null);
-      engine.setSemitones(now.semitones + shift);
+      engine.setSemitones(now.semitones);
       const delay = engine.outputDelay ?? 0;
       let volume = -1;
       const levels = () => {

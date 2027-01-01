@@ -203,8 +203,7 @@ describe('another tuning', () => {
   });
   it('moves all that sounds, but no fret', () => {
     const down = shifted(solo, -1);
-    expect(down.shift).toBe(-1);
-    expect(shifted(down, 1)).toEqual({ ...solo, shift: 0 });
+    expect(shifted(down, 1)).toEqual(solo);
     expect(down.key).toEqual({ root: 8, minor: true });
     expect(down.notes[0]).toEqual({ ...notes[0], midi: notes[0].midi - 1 });
   });
@@ -511,14 +510,14 @@ describe('the recording as the band', () => {
       close() {},
     };
     const band = {
-      start: (_: unknown, from: number, to: number, speed: number, shift: number) => {
-        sounds.started.push([from, to, speed, shift]);
+      start: (_: unknown, from: number, to: number, speed: number) => {
+        sounds.started.push([from, to, speed]);
         return there;
       },
       stop: () => void sounds.stopped++,
     };
     const game = new EarGameState(
-      { ...solo, shift: 1 },
+      { ...solo },
       { ...options, backing },
       sound,
       () => {},
@@ -533,7 +532,7 @@ describe('the recording as the band', () => {
   it('replaces the clicks after the count-in, and no chords sound', () => {
     const withBand = run('song', true),
       without = run('song', false);
-    expect(withBand.started[0][3]).toBe(1);
+    expect(withBand.started).toHaveLength(1);
     expect(withBand.clicks).toBe(4);
     expect(without.clicks).toBeGreaterThan(4);
     expect(withBand.chords + without.chords).toBe(0);

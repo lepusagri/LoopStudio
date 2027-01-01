@@ -613,7 +613,7 @@ Das Regler-Symbol öffnet die Einstellungen:
   den Loop oder Song eingestellt ist. Schalte es aus, wenn du dich schon über das Interface oder einen
   Verstärker hörst. Auf Handy und Tablet ist es zuerst aus, weil es ohne Kopfhörer pfeifen kann.
 - **Begleitung im Takt:** *Aufnahme* (Vorgabe) lässt ab dem Einzähler den echten Song mitlaufen, im
-  Tempo des Spiels und passend zur Stimmung deiner Gitarre. Sind die Spuren getrennt, ist seine Gitarre
+  Tempo des Spiels und mit der Tonhöhe, die du beim Üben für den Song oder Loop eingestellt hast. Sind die Spuren getrennt, ist seine Gitarre
   sehr leise, sonst spielt sie mit. Die Aufnahme muss mit den Noten abgeglichen sein; ohne sie hörst
   du nur den Klick. *Nur Klick* und *Akkorde* gibt es auch.
 - **Stimmung der Gitarre:** erscheint, wenn der Song tiefer oder höher gestimmt notiert ist. Mit

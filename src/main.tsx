@@ -742,8 +742,6 @@ function App() {
   }
   /** The recording as the band of a game that teaches a solo. */
   function songForGame(own: number): Song {
-    const auto = scoreDocument?.recordingSync?.auto;
-    const transpose = auto ? ((((auto.transpose + 6) % 12) + 12) % 12) - 6 : 0;
     const result = songStems ?? analysis;
     const text = result?.stems.length && isTauri() ? streamDescription(result) : '';
     const tracks = text ? (JSON.parse(text) as StreamDescription) : null;
@@ -755,8 +753,7 @@ function App() {
       synced:
         !!scoreDocument && ((!!scoreLink && validAlignment(scoreLink)) || !!scoreDocument.recordingSync),
       mediaTime: recordingTimeOf,
-      // The fine tuning set by hand counts more than what was measured.
-      semitones: (cents ? cents : -(auto?.tuningCents ?? 0)) / 100 - transpose,
+      semitones: semitones + cents / 100,
       volume,
       stems:
         tracks && guitar >= 0

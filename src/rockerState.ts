@@ -537,13 +537,7 @@ export class RockerGame {
     // The recording plays from the count-in on; then its drums keep the time, not the clicks.
     const band =
       this.options.backing === 'song' &&
-      !!this.band?.start(
-        (now) => this.timeAt(now - this.sound.latency() * 1000),
-        from,
-        end,
-        speed,
-        this.solo.shift ?? 0,
-      );
+      !!this.band?.start((now) => this.timeAt(now - this.sound.latency() * 1000), from, end, speed);
     for (let beat = beatFrom, n = 1; ; beat++) {
       const units = beat * grid.beat,
         time = grid.toTime(units);
