@@ -273,6 +273,10 @@ export class EarGameState {
   timeAt(now: number): number | null {
     return this.clock && this.clock.from + ((now - this.clock.at) / 1000) * this.clock.speed;
   }
+  /** Score seconds per second as heard, while something plays. */
+  get clockSpeed() {
+    return this.clock?.speed ?? 1;
+  }
   pitch(spot: Spot) {
     return this.solo.strings[spot.string] + spot.fret;
   }

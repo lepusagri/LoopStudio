@@ -93,6 +93,14 @@ export function courseLengths(notes: EarNote[]): number[] {
   const longest = Math.max(...notes.map((note) => note.duration));
   return notes.map((note) => 0.5 + 0.5 * (note.duration / longest || 0));
 }
+/** Listening to the piece: which note it is at, and how far (0…1) on the way to the next one. */
+export function courseAt(notes: EarNote[], time: number): { note: number; way: number } {
+  let note = 0;
+  while (note + 1 < notes.length && notes[note + 1].time <= time) note++;
+  const { time: start, duration } = notes[note];
+  const end = notes[note + 1]?.time ?? start + duration;
+  return { note, way: Math.max(0, Math.min(1, (time - start) / (end - start || 1))) };
+}
 /** How far a pitch is from a note, anywhere along its bend (semitones, + is too high). */
 export function offBy(note: EarNote, midi: number): number {
   const ways = [0, ...(note.glide ?? []).map((point) => point[1])];

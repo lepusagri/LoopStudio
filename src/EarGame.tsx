@@ -595,7 +595,7 @@ function useWidth<T extends Element>() {
   return [box, width] as const;
 }
 
-/** The notes of the piece in their rhythm; found ones rise to their pitch. */
+/** The notes of the piece in their rhythm, as steps up and down; only found ones tell their names. */
 function Strip({ game }: { game: EarGameState }) {
   const [box, W] = useWidth<HTMLDivElement>();
   const line = useRef<SVGLineElement>(null);
@@ -622,9 +622,11 @@ function Strip({ game }: { game: EarGameState }) {
   const last = shown[shown.length - 1],
     start = shown[0].at,
     total = last.at + last.length - start;
-  const pitches = solo.notes.map((note) => note.midi),
+  // Steps of the notes in sight, so that even a half step shows.
+  const pitches = shown.map((note) => note.midi),
     low = Math.min(...pitches),
-    high = Math.max(...pitches);
+    high = Math.max(...pitches),
+    range = Math.max(5, high - low);
   const xOf = (units: number) => ((units - start) / total) * W;
   const now = performance.now();
 
@@ -659,7 +661,7 @@ function Strip({ game }: { game: EarGameState }) {
           viewBox={`0 0 ${W} ${H}`}
           height={H}
           role="img"
-          aria-label={t('The notes of the piece, found ones at their pitch')}
+          aria-label={t('The notes of the piece as steps up and down')}
         >
           {shown.map((note, k) => {
             const i = begin + k,
@@ -681,7 +683,7 @@ function Strip({ game }: { game: EarGameState }) {
                     : i === found && phase === 'find'
                       ? 'next'
                       : '';
-            const y = known ? H - 30 - ((note.midi - low) / Math.max(1, high - low)) * (H - 34) : H / 2 - 14;
+            const y = H / 2 - 14 - ((note.midi - (low + high) / 2) / range) * (H - 34);
             return (
               <g key={i} className={`ear-note ${state}${i === sounding && !pass ? ' now' : ''}`}>
                 <rect x={x} y={y} width={width} height={28} rx={Math.min(8, width / 3)} />

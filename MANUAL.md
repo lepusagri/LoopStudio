@@ -566,7 +566,8 @@ Der Knopf **Nach Gehör** (Ohr-Symbol) über den Noten macht aus einem Solo eine
 Stück für Stück, ohne Noten zu lesen. Er erscheint, wenn Soloabschnitte markiert sind oder deine Spur
 einzelne Töne spielt.
 
-1. **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Unten steht die Lage mit
+1. **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Die Kästchen oben stehen wie
+   Stufen: je höher der Ton, desto höher das Kästchen. Unten steht die Lage mit
    den möglichen Tönen. Liegst du daneben, erfährst du nur, ob der Ton höher oder tiefer liegt.
    Bei wenigen Tönen zur Auswahl wird die erste Note gezeigt; spielen musst du sie trotzdem. Du
    darfst jederzeit wieder bei der ersten Note anfangen und dich bis zur gesuchten vorspielen.
@@ -587,7 +588,7 @@ der Ton kommt, gefundene als farbige Blöcke.
 
 **Signal** zeigt, was LoopStudio von deiner Gitarre hört. Beim Suchen zeigen Ringe, wie hoch die
 nächsten Noten ungefähr liegen, ohne ihren Namen zu verraten; ein Bending biegt sich nach oben. Liegt
-dein Ton in den Ringen, werden sie grün. Im Takt gilt: In **3D** fliegt dein Ton als Licht durch
+dein Ton in den Ringen, werden sie grün. Beim **Anhören** fliegt ein Licht im Rhythmus hindurch. Im Takt gilt: In **3D** fliegt dein Ton als Licht durch
 Ringe: Jeder Ring ist der Anfang einer Note, die Schiene dahinter ihre Tonhöhe, und deine Lautstärke
 wächst als Landschaft mit. In **2D** liegen Tonhöhe und Lautstärke genau über dem Soll. Jeder erkannte
 Anschlag bekommt seinen Abstand in Millisekunden (+ heißt zu spät) oder den falschen Ton. Es zählt nur

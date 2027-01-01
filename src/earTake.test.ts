@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   addReading,
+  courseAt,
   courseLengths,
   labelOfStroke,
   nearOctave,
@@ -82,6 +83,14 @@ it('shows the way to the notes wanted while searching', () => {
   expect(low).toBeLessThan(58);
   expect(high).toBeGreaterThan(69);
   expect(courseLengths([note(0), note(1, { duration: 2 })])).toEqual([0.625, 1]);
+  const pair = [note(0), note(1)];
+  expect([-1, 0.25, 1, 1.25, 9].map((time) => courseAt(pair, time))).toEqual([
+    { note: 0, way: 0 },
+    { note: 0, way: 0.25 },
+    { note: 1, way: 0 },
+    { note: 1, way: 0.5 },
+    { note: 1, way: 1 },
+  ]);
   const take = newTake([]);
   expect(soundingPitch(take, 5)).toBeNull();
   addReading(take, 5, 60, []);

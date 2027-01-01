@@ -2616,7 +2616,7 @@ export const de: Record<string, string> = {
   '{step}, learned': '{step}, gelernt',
   'Tempo {n} %': 'Tempo {n} %',
   '{n} of {count} clean passes': '{n} von {count} sauberen Durchgängen',
-  'The notes of the piece, found ones at their pitch': 'Die Noten des Stücks, gefundene in ihrer Tonhöhe',
+  'The notes of the piece as steps up and down': 'Die Noten des Stücks als Stufen auf und ab',
   Pentatonic: 'Pentatonik',
   'Box {n}': 'Box {n}',
   'Frets {from} to {to}': 'Bund {from} bis {to}',

@@ -34,6 +34,7 @@ import {
 } from 'three';
 import type { EarGameState } from './earGameState';
 import {
+  courseAt,
   courseLengths,
   IN_RING,
   labelOfStroke,
@@ -66,6 +67,8 @@ const AHEAD = 0.8,
   TUNNEL = 2.6,
   BETWEEN = 0.7;
 const NEAR = '#ffc24a';
+/** The comet while it shows how the piece goes. */
+const GUIDE = '#ffd68a';
 /** How long a burst is seen (ms). */
 const BURST = 800;
 
@@ -356,10 +359,13 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
   let marked = 0;
   let rails: { tube: MeshBasicMaterial; shine: MeshBasicMaterial; ring: Mesh; color: string }[] = [];
   let live: Burst[] = [];
-  let tunnels: { start: number; rings: Mesh[]; shell: MeshBasicMaterial }[] = [];
+  let tunnels: { start: number; long: number; rings: Mesh[]; shell: MeshBasicMaterial }[] = [];
   let coursed: unknown = null,
     coursedKey = '',
     passedNotes = 0;
+  /** Where the comet flew while the piece was played to one: [along the tunnels, height]. */
+  let flown: [number, number][] = [],
+    guided = -1;
   let scale = { top: -16, range: 45 };
   let heightNow = LOW + 1;
   let last = 0;
@@ -447,16 +453,36 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
         course.add(ring);
         return ring;
       });
-      const tunnel = { start, rings, shell };
+      const tunnel = { start, long, rings, shell };
       start += long + BETWEEN;
       return tunnel;
     });
   }
+  /** Where the piece is at `time` while it is played: how far along the tunnels, and how high. */
+  function placeAt(time: number, yOf: (midi: number) => number) {
+    const { notes } = game,
+      before = (time - notes[0].time) / game.clockSpeed;
+    if (before < 0) return { note: 0, along: before * unit, y: yOf(wantedPitch(notes[0], 0)) };
+    const { note, way } = courseAt(notes, time),
+      { start, long } = tunnels[note],
+      next = tunnels[note + 1];
+    const along = start + way * ((next?.start ?? start + long) - start),
+      inside = (along - start) / long;
+    const end = yOf(wantedPitch(notes[note], Math.min(1, inside)));
+    if (inside <= 1 || !next) return { note, along, y: end };
+    // Over to the next tunnel, softly.
+    const part = (along - start - long) / BETWEEN;
+    const soft = part * part * (3 - 2 * part);
+    return { note, along, y: end + (yOf(wantedPitch(notes[note + 1], 0)) - end) * soft };
+  }
   /** Moves the tunnels up to the comet and lights the wanted one, warmer the nearer one plays. */
-  function fly(heard: number | null, passed: number, now: number) {
-    const place = AHEAD - (tunnels[game.found]?.start ?? 0);
+  function fly(heard: number | null, passed: number, now: number, listening: number | null) {
+    const place = -(listening ?? (tunnels[game.found]?.start ?? 0) - AHEAD);
+    // While the piece plays the tunnels keep exactly to its time.
     course.position.x =
-      still || fresh ? place : course.position.x + (place - course.position.x) * (1 - Math.exp(-passed * 4));
+      still || fresh || listening !== null
+        ? place
+        : course.position.x + (place - course.position.x) * (1 - Math.exp(-passed * 4));
     const wanted = game.notes[game.found];
     const inside = heard !== null && !!wanted && Math.abs(offBy(wanted, heard)) < IN_RING;
     tunnels.forEach(({ rings, shell }, i) => {
@@ -602,6 +628,7 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
       fresh = true;
     }
     course.visible = finding;
+    let guide: ReturnType<typeof placeAt> | null = null;
     if (finding) {
       const shape = `${unit}|${rise}`;
       if (coursed !== game.notes || coursedKey !== shape) {
@@ -611,7 +638,18 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
         passedNotes = game.found;
         course.position.x = AHEAD - (tunnels[game.found]?.start ?? 0);
       }
-      fly(soundingPitch(take, to), passed, now);
+      const time = game.playing ? game.timeAt(now) : null;
+      guide = time === null ? null : placeAt(time, yOf);
+      fly(soundingPitch(take, to), passed, now, guide && guide.along);
+      if (!guide) {
+        flown = [];
+        guided = -1;
+      } else {
+        flown.push([guide.along, guide.y]);
+        if (flown.length > 600) flown.shift();
+        if (guide.note !== guided && guide.along >= 0 && !still) burst(0, guide.y, GUIDE, now);
+        if (guide.along >= 0) guided = guide.note;
+      }
       if (game.found > passedNotes && !still) burst(0, heightNow, GOOD, now);
       passedNotes = game.found;
       // Half seconds instead of beats.
@@ -782,12 +820,18 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
 
     // The trail, broken where no pitch was heard.
     const { pitch } = take;
-    let first = Math.max(0, pitch.length - MOST_POINTS);
-    while (first < pitch.length && x(pitch[first][0]) < eye.x - 24) first++;
+    // While listening: the way the comet showed.
+    const way: [number, number][] = guide ? flown : pitch;
+    for (const { mesh } of trail) mesh.material.color.set(guide ? GUIDE : COMET);
+    halo.material.color.set(guide ? GUIDE : COMET);
+    let first = Math.max(0, way.length - MOST_POINTS);
+    const place = (at: number) => (guide ? at - guide.along : x(at));
+    while (first < way.length && place(way[first][0]) < eye.x - 24) first++;
     let points = 0,
       before: { x: number; y: number } | null = null;
-    for (let i = first; i < pitch.length && points < MOST_POINTS - 4; i++) {
-      const here = { x: x(pitch[i][0]), y: yOf(pitchAt(take, pitch[i][0], pitch[i][1])) };
+    for (let i = first; i < way.length && points < MOST_POINTS - 4; i++) {
+      const [time, value] = way[i];
+      const here = { x: place(time), y: guide ? value : yOf(pitchAt(take, time, value)) };
       const put = (px: number, py: number, open: number) => {
         for (const { at, half } of trail) {
           at.setXYZ(points * 2, px, py + half * open, 0.03);
@@ -795,7 +839,7 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
         }
         points++;
       };
-      if (before && here.x - before.x > 0.07 * unit) {
+      if (before && !guide && here.x - before.x > 0.07 * unit) {
         // Closed and opened again: no area in between.
         put(before.x, before.y, 0);
         put(here.x, here.y, 0);
@@ -812,15 +856,19 @@ export function createSignalScene(canvas: HTMLCanvasElement, game: EarGameState,
     if (flying) {
       const clock = playing ?? to;
       const heard = pitch.length ? pitch[pitch.length - 1] : null;
-      const sounds = heard !== null && clock - heard[0] < 0.12 * speed;
-      const height = sounds
-        ? yOf(pitchAt(take, heard[0], heard[1]))
-        : finding
-          ? heightNow
-          : yOf(pitchAt(take, clock, null));
-      heightNow += (height - heightNow) * (still ? 1 : 1 - Math.exp(-passed * (sounds ? 26 : 6)));
+      const sounds = !!guide || (heard !== null && clock - heard[0] < 0.12 * speed);
+      const height = guide
+        ? guide.y
+        : sounds && heard
+          ? yOf(pitchAt(take, heard[0], heard[1]))
+          : finding
+            ? heightNow
+            : yOf(pitchAt(take, clock, null));
+      heightNow += (height - heightNow) * (still || guide ? 1 : 1 - Math.exp(-passed * (sounds ? 26 : 6)));
       comet.position.set(x(clock), heightNow, 0.05);
-      const loud = Math.max(0, Math.min(1, row[Math.floor(clock / (STEP * speed)) - begin] || 0));
+      const loud = guide
+        ? 0.2
+        : Math.max(0, Math.min(1, row[Math.floor(clock / (STEP * speed)) - begin] || 0));
       const flicker = still ? 1 : 0.94 + Math.random() * 0.12;
       halo.scale.setScalar((sounds ? 1.9 + loud * 1.9 : 1.1) * flicker);
       (halo.material as SpriteMaterial).opacity = sounds ? 0.95 : 0.4;

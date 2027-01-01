@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { EarGameState } from './earGameState';
 import {
+  courseAt,
   courseLengths,
   IN_RING,
   isHeard,
@@ -366,28 +367,59 @@ function paint(
     const room = width * (1 - HEARD_TO) - 26,
       gap = 18;
     // No more notes than there is room for.
-    const ahead = courseLengths(game.notes).slice(
-      game.found,
-      game.found + Math.max(2, Math.floor(room / 36)),
-    );
+    const most = Math.max(2, Math.floor(room / 36));
+    // While the piece plays it starts from its first note, a page at a time.
+    const time = game.playing ? game.timeAt(performance.now()) : null;
+    const at = time === null ? null : courseAt(game.notes, time);
+    const first = at ? Math.floor(at.note / most) * most : game.found;
+    const ahead = courseLengths(game.notes).slice(first, first + most);
     const pixels = Math.min(150, (room - gap * ahead.length) / ahead.reduce((sum, part) => sum + part, 0));
     const tall = Math.max(11, Math.min(24, (y(0) - y(1)) * 1.6));
     let start = width * HEARD_TO + 20;
-    ahead.forEach((part, i) => {
-      const note = game.notes[game.found + i],
+    let guide: [number, number] | null = null;
+    ahead.forEach((part, k) => {
+      const i = first + k,
+        note = game.notes[i],
         long = part * pixels,
-        sounds = game.playing && game.sounding === game.found + i;
-      const color = i ? '#9a7bff' : inside ? GOOD : game.shownString === null ? WANTED : colors[note.string];
+        sounds = game.playing && game.sounding === i,
+        next = i === game.found;
+      if (at?.note === i) {
+        // The light that shows how the piece goes, over to the next tunnel at the end.
+        const after = game.notes[i + 1],
+          go = at.way * (long + (after ? gap : 0)),
+          end = y(wantedPitch(note, Math.min(1, go / long)));
+        const over = after ? Math.max(0, (go - long) / gap) : 0;
+        guide = [start + go, end + over * ((after ? y(wantedPitch(after, 0)) : end) - end)];
+      }
+      const color =
+        i < game.found
+          ? GOOD
+          : !next
+            ? '#9a7bff'
+            : inside
+              ? GOOD
+              : game.shownString === null
+                ? WANTED
+                : colors[note.string];
       const many = Math.max(2, Math.round(long / 15));
       for (let k = 0; k < many; k++) {
         const along = k / (many - 1);
         g.beginPath();
         g.ellipse(start + along * long, y(wantedPitch(note, along)), tall * 0.34, tall, 0, 0, 7);
         const wave = Math.max(0, Math.sin(performance.now() / 230 - k * 1.1)) ** 3;
-        glowing(color, k ? 1.5 : 2.5, sounds ? 1 : i ? 0.35 : 0.6 + 0.4 * wave);
+        glowing(color, k ? 1.5 : 2.5, sounds ? 1 : !next ? 0.35 : 0.6 + 0.4 * wave);
       }
       start += long + gap;
     });
+    if (guide) {
+      const [cx, cy] = guide as [number, number];
+      const spot = g.createRadialGradient(cx, cy, 2, cx, cy, 26);
+      spot.addColorStop(0, '#ffffff');
+      spot.addColorStop(0.25, '#ffd68abb');
+      spot.addColorStop(1, '#ffd68a00');
+      g.fillStyle = spot;
+      g.fillRect(cx - 26, cy - 26, 52, 52);
+    }
   }
   g.beginPath();
   let before: [number, number] | null = null;
