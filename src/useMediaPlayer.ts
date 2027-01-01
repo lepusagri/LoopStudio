@@ -125,6 +125,8 @@ export function useMediaPlayer({
   const engine = useRef<PlaybackEngine | null>(null);
   /** What the engine plays: the native engine's file, or the browser engine's data. */
   const engineSource = nativePath ? `native:${nativeSettings}:${nativePath}` : audio;
+  /** Counts the attempts to open the engine; see `restartEngine`. */
+  const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{
     audio: Blob | string;
     status: EngineStatus;
@@ -203,7 +205,7 @@ export function useMediaPlayer({
     };
     // `audio` belongs to the same recording as `engineSource`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engineEnabled, engineSource]);
+  }, [engineEnabled, engineSource, attempt]);
 
   // iOS: an element routed into silence stays silent. Without an engine a fresh element plays
   // its own sound again, from the same place.
@@ -471,6 +473,11 @@ export function useMediaPlayer({
     if (driven) return drivenPlaying.current;
     return !!ref.current && !ref.current.paused;
   }
+  /** Opens the engine once more, e.g. after the device was busy. */
+  function restartEngine() {
+    setLoaded(null);
+    setAttempt((count) => count + 1);
+  }
   /** Takes the engine back from a game that played it: everything as it was, and at its place. */
   function reclaim() {
     const active = engineActive ? engine.current : null;
@@ -553,6 +560,7 @@ export function useMediaPlayer({
     isPlaying,
     setOriginalMuted,
     reclaim,
+    restartEngine,
     /** Part of the element's key: changes when the element has to be replaced (iOS). */
     elementKey,
     /** The audio engine while it plays the sound, for the separated tracks. */

@@ -25,6 +25,11 @@ export type Recording = { inputs: { input: number; name: string }[]; sampleRate:
  * engine on the system's audio API or ASIO. The interface sends commands; the engine reports the
  * song position about 30 times a second, and `time` carries it on between reports.
  */
+/** A page loaded anew: the engine of the page before would go on and hold the device. */
+export function closeLeftEngine(): void {
+  void invoke('native_engine_close', { id: null }).catch(() => {});
+}
+
 let orders: Promise<unknown> = Promise.resolve();
 /**
  * What opens or closes the guitar's input, one after the other: two orders at once would open the

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { ChevronLeft, Ear, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
 import type { Band, SongKind } from './earBand';
-import { Accompaniment, HearMyself } from './EarSoundSettings';
+import { Accompaniment, HearMyself, NoEngine, type EngineProblem } from './EarSoundSettings';
 import { bendSize, fromStandard, shifted, EarGameState, MEASURE_CLICKS, type EarSolo } from './earGameState';
 import {
   earSource,
@@ -190,6 +190,8 @@ export type EarGameProps = {
   track: number;
   /** The native engine, which hears the guitar; without it notes are tapped. */
   engine: NativeEngine | null;
+  /** Why it is missing. */
+  problem: EngineProblem | null;
   /** The guitar can be heard on this device at all. */
   guitar: boolean;
   guitarInput: number | null;
@@ -211,6 +213,7 @@ export function EarGame({
   doc,
   track,
   engine,
+  problem,
   guitar,
   guitarInput,
   band,
@@ -380,11 +383,9 @@ export function EarGame({
           </>
         )}
         <p className={`ear-say ${game?.message.tone ?? ''}`} role="status">
-          {hint ||
-            (listening || prefs.answer === 'tap'
-              ? game?.message.text
-              : t('The audio engine is not running, so the guitar cannot be heard.'))}
+          {hint || (listening || prefs.answer === 'tap' ? game?.message.text : problem?.text)}
         </p>
+        {!listening && prefs.answer === 'guitar' && <NoEngine problem={problem} />}
         {guitarError && <p className="ear-error">{guitarError}</p>}
       </div>
       <div

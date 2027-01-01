@@ -2620,6 +2620,8 @@ export const de: Record<string, string> = {
   Step: 'Schritt',
   Find: 'Finden',
   'In time': 'Im Takt',
+  'The audio engine is starting …': 'Die Audio-Engine startet …',
+  'Start the audio engine again': 'Audio-Engine neu starten',
   'The audio engine is not running, so the guitar cannot be heard.':
     'Die Audio-Engine läuft nicht, deshalb ist die Gitarre nicht zu hören.',
   View: 'Ansicht',

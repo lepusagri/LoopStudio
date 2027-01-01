@@ -62,3 +62,17 @@ export function Accompaniment({ prefs, song, change }: Props & { song: SongKind 
     </>
   );
 }
+
+/** Why the guitar cannot be heard, and how to open the audio engine again. */
+export type EngineProblem = { text: string; reason?: string; restart?: () => void };
+export function NoEngine({ problem }: { problem: EngineProblem | null }) {
+  if (!problem?.restart) return null;
+  return (
+    <div className="ear-error">
+      {problem.reason && <p>{problem.reason}</p>}
+      <button type="button" className="ear-restart" onClick={problem.restart}>
+        {t('Start the audio engine again')}
+      </button>
+    </div>
+  );
+}

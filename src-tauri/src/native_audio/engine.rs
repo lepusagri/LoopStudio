@@ -968,16 +968,15 @@ pub async fn native_engine_open(
     let settings = devices::load(&app);
     REAL_CAB.store(settings.skips_cabinets(), Ordering::SeqCst);
     let stream_settings = settings.clone();
-    if settings.mode == devices::Mode::Usb {
-        // One driver for one device: the previous engine lets go of it first.
-        let old = app
-            .state::<NativeEngineState>()
-            .0
-            .lock()
-            .ok()
-            .and_then(|mut engine| engine.take());
-        drop(old);
-    }
+    // One driver for one device (USB, ASIO, exclusive mode): the previous engine lets go of it
+    // first. A page that was loaded anew never closed its engine.
+    let old = app
+        .state::<NativeEngineState>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|mut engine| engine.take());
+    drop(old);
     let original = match path {
         Some(path) => {
             let decoded = tauri::async_runtime::spawn_blocking(move || {

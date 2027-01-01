@@ -130,9 +130,10 @@ import {
   saveAudioSettings,
   type AudioSettings,
 } from './nativeAudio';
-import { NativeEngine } from './nativeEngine';
+import { closeLeftEngine, NativeEngine } from './nativeEngine';
 import { EarGames } from './EarGames';
 import type { Song } from './earBand';
+import type { EngineProblem } from './EarSoundSettings';
 import { earSource } from './earPrefs';
 import { useTakes } from './takes';
 import { TakeBar } from './TakeBar';
@@ -739,6 +740,18 @@ function App() {
       : scoreDocument.recordingSync
         ? mediaTimeAt(scoreDocument.recordingSync, scoreTime)
         : scoreTime;
+  }
+  /** Why a game cannot hear the guitar, and what may help. */
+  function engineProblem(): EngineProblem | null {
+    if (nativeEngine) return null;
+    if (!nativeAudio) return { text: t('The audio engine is not running, so the guitar cannot be heard.') };
+    const status = player.engineStatus;
+    if (status.state === 'loading') return { text: t('The audio engine is starting …') };
+    return {
+      text: t('The audio engine is not running, so the guitar cannot be heard.'),
+      reason: status.state === 'error' ? status.message : '',
+      restart: player.restartEngine,
+    };
   }
   /** The recording as the band of a game that teaches a solo. */
   function songForGame(own: number): Song {
@@ -4052,6 +4065,7 @@ function App() {
           doc={scoreDocument}
           track={earGame}
           engine={nativeEngine}
+          problem={engineProblem()}
           guitar={tunerAvailable}
           guitarInput={sound.inputs.guitar}
           recording={songForGame(earGame)}
@@ -4087,6 +4101,7 @@ function WebRoot() {
 }
 if (webClient) installWebPolyfills();
 else {
+  if (isTauri()) closeLeftEngine();
   restoreWebAccess();
   restoreHomeService();
 }

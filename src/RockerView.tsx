@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { ChevronLeft, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
 import type { SongKind } from './earBand';
-import { Accompaniment, HearMyself } from './EarSoundSettings';
+import { Accompaniment, HearMyself, NoEngine } from './EarSoundSettings';
 import { Choice, SoloPicker, useEarSolo, type EarGameProps } from './EarGame';
 import { loadEarPrefs, saveEarPrefs, type EarPrefs } from './earPrefs';
 import { t } from './i18n';
@@ -54,6 +54,7 @@ export function RockerView({
   doc,
   track,
   engine,
+  problem,
   guitar,
   guitarInput,
   band,
@@ -287,11 +288,9 @@ export function RockerView({
           {!!game?.count && <strong className="rocker-count">{game.count}</strong>}
         </div>
         <p className={`ear-say ${game?.message.tone ?? ''}`} role="status">
-          {hint ||
-            (listening || ear.answer === 'tap'
-              ? game?.message.text
-              : t('The audio engine is not running, so the guitar cannot be heard.'))}
+          {hint || (listening || ear.answer === 'tap' ? game?.message.text : problem?.text)}
         </p>
+        {!listening && ear.answer === 'guitar' && <NoEngine problem={problem} />}
         {guitarError && <p className="ear-error">{guitarError}</p>}
       </div>
       <div className="rocker-neck">{game && <Neck game={game} />}</div>
