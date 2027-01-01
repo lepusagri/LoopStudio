@@ -12,6 +12,7 @@ mod reverb;
 pub mod wah;
 
 use super::plugin::{FileSlot, ParamInfo, Plugin};
+pub use cabinet::KIND as CABINET;
 use serde::Serialize;
 
 /// A built-in plugin as the interface lists it.

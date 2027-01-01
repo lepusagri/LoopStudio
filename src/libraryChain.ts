@@ -170,6 +170,21 @@ export function doubleCabinet(links: LinkSpec[], index: number, library: Library
 }
 
 /**
+ * What a real guitar cabinet on the output means for a chain: the cabinet blocks the engine passes
+ * over (not impulse responses sorted as pedals), and the amp that has a cabinet of its own in its
+ * file, which nothing can take out (-1: none).
+ */
+export function realCabinet(links: LinkSpec[], library: LibraryItem[]) {
+  const on = (link: LinkSpec, kind: string) => link.kind === kind && !link.bypass;
+  return {
+    skipped: links.flatMap((link, i) =>
+      on(link, 'cabinet') && soundingCategory(link, library) !== 'pedal' ? [i] : [],
+    ),
+    rig: links.findIndex((link) => on(link, 'nam') && soundingCategory(link, library) === 'rig'),
+  };
+}
+
+/**
  * Puts a library file into the chain. The file's kind decides the block; its category the place:
  * a pedal gets a block of its own before the amp, an amp or cabinet takes the place of the one
  * there or gets a new block. `inserted` says whether the blocks from `at` on moved.

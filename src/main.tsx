@@ -237,7 +237,15 @@ import {
 import { StemMixer } from './StemMixer';
 import { SoundPanel } from './SoundPanel';
 import { LoopSoundTable } from './LoopSoundTable';
-import { normalizeLoopSound, useSound, withRole, withScene, type LoopSound, type Role } from './sound';
+import {
+  audioSettingsSaved,
+  normalizeLoopSound,
+  useSound,
+  withRole,
+  withScene,
+  type LoopSound,
+  type Role,
+} from './sound';
 import { useStemMix } from './useStemMix';
 import { loadMyTrack, preferredTrack } from './myTrack';
 import { useExpressionPedal } from './expressionPedal';
@@ -449,6 +457,10 @@ function App() {
       cancelled = true;
     };
   }, []);
+  const changeAudioSettings = (next: AudioSettings) => {
+    setAudioSettings(next);
+    void saveAudioSettings(next).then(audioSettingsSaved, (e: unknown) => setMessage(String(e)));
+  };
   const nativeAudio = audioSettings.mode !== 'browser' && isTauri() && !!media?.nativePath;
   /** The tuner needs a song open in the app (it listens through the native engine). */
   const tunerAvailable = isTauri() && !webClient && !!media;
@@ -2929,10 +2941,7 @@ function App() {
                 engineEnabled={engineEnabled}
                 onEngineEnabled={changeEngineEnabled}
                 settings={audioSettings}
-                onChange={(next) => {
-                  setAudioSettings(next);
-                  void saveAudioSettings(next).catch((e: unknown) => setMessage(String(e)));
-                }}
+                onChange={changeAudioSettings}
               />
             )}
             onSave={async (settings) => {
@@ -3946,6 +3955,7 @@ function App() {
             settingsOpenAt('recording');
             showSettings();
           }}
+          onCabinets={() => changeAudioSettings({ ...audioSettings, realCab: false })}
           song={
             media
               ? {

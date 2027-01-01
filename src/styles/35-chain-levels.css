@@ -405,6 +405,51 @@
   font-size: 12px;
   font-weight: 600;
 }
+.fx-signs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+/* Upright the head has no room for them beside "Clip": they stand above it. */
+.fx-end.upright {
+  position: relative;
+}
+.fx-end.upright .fx-signs {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+}
+.real-cab-song {
+  color: var(--text-2);
+  font-size: 13px;
+}
+/* A real guitar cabinet on the output: what the chain does without, and what it cannot. */
+.fx-real-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.fx-real-cab p {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.fx-real-cab.warn {
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+}
+.fx-real-cab.warn p {
+  color: var(--text);
+}
+.fx-passed-over {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
 .mono-switch {
   display: flex;
   align-items: center;

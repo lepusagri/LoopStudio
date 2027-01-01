@@ -163,6 +163,20 @@ pub fn locate(path: &Path) -> PathBuf {
     path.into()
 }
 
+/// Whether the user sorted the library file at `path` as a pedal (an acoustic simulation, say).
+/// Found by its name, like [`locate`].
+pub fn is_pedal(path: &str) -> bool {
+    LIBRARY.get().is_some_and(|dir| pedal_in(dir, path))
+}
+
+fn pedal_in(dir: &Path, path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    read_index(dir).iter().any(|stored| {
+        stored.category == Some(Category::Pedal)
+            && name == format!("{}.{}", stored.id, extension(stored.kind))
+    })
+}
+
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -960,6 +974,23 @@ mod tests {
         sort(dir.path(), &item.id, Some(Category::Cab), 30).unwrap();
         assert_eq!(now_in(), None, "a model is no cabinet");
         assert!(sort(dir.path(), "nothing", None, 40).is_err());
+    }
+
+    #[test]
+    fn an_impulse_response_sorted_as_a_pedal_is_known_by_its_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path().join("fx-library");
+        let ir = dir.path().join("acoustic.wav");
+        fs::write(&ir, wav::tests::wav(&[1.0, 0.5], 1, 48_000, true)).unwrap();
+        let ir = import(&library, &ir, FileKind::Ir, None).unwrap();
+        assert!(!pedal_in(&library, &ir.file), "unsorted, it is a cabinet");
+        sort(&library, &ir.id, Some(Category::Pedal), 1).unwrap();
+        assert!(pedal_in(&library, &ir.file));
+        let moved = format!("C:\\old\\fx-library\\{}.wav", ir.id);
+        assert!(pedal_in(&library, &moved));
+        assert!(!pedal_in(&library, "/elsewhere/4x12.wav"));
+        sort(&library, &ir.id, Some(Category::Cab), 2).unwrap();
+        assert!(!pedal_in(&library, &ir.file));
     }
 
     #[test]

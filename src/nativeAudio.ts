@@ -21,6 +21,8 @@ export type AudioSettings = {
   output: number;
   /** Both sides go out mixed into one, for a single speaker (not with the browser's playback). */
   mono: boolean;
+  /** A real guitar cabinet hangs on the output: the chains' cabinets are passed over. */
+  realCab: boolean;
   /** Recording: input device (Native; with ASIO the output's driver records); null = default. */
   inputDevice: string | null;
   /** Input channels recorded (0 = input 1). */
@@ -62,6 +64,7 @@ export const defaultAudioSettings: AudioSettings = {
   bufferSize: null,
   output: 0,
   mono: false,
+  realCab: false,
   inputDevice: null,
   inputs: [0],
   inputNames: [],
@@ -74,9 +77,14 @@ export function mixesToMono(settings: AudioSettings | null): boolean {
   return !!settings?.mono && settings.mode !== 'browser';
 }
 
+/** Whether the native engine passes over the chains' cabinets now. */
+export function skipsCabinets(settings: AudioSettings | null): boolean {
+  return !!settings?.realCab && settings.mode !== 'browser';
+}
+
 /**
  * The settings that need the device opened again when they change (not the recording ones, nor
- * mono: the engine takes that while it plays).
+ * mono and the real cabinet: the engine takes those while it plays).
  */
 export function playbackSettingsKey(settings: AudioSettings): string {
   const { mode, device, sampleRate, bufferSize, output, usbBuffer } = settings;

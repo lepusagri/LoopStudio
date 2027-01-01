@@ -1320,6 +1320,22 @@ export const de: Record<string, string> = {
   'Mono output': 'Mono-Ausgang',
   'For a single speaker: left and right are mixed. Applies to song and guitar on this device.':
     'Für eine einzelne Box: links und rechts werden gemischt. Gilt für Song und Gitarre auf diesem Gerät.',
+  'Real guitar cabinet': 'Echte Gitarrenbox',
+  'Bypasses all cabinets in the effect chains. Applies on this device, your presets stay as they are.':
+    'Umgeht alle Boxen in den Effektketten. Gilt auf diesem Gerät, deine Presets bleiben, wie sie sind.',
+  'The song uses the same output. Through a guitar cabinet it sounds dull too.':
+    'Der Song läuft über denselben Ausgang. Über eine Gitarrenbox klingt auch er dumpf.',
+  '“Real guitar cabinet” is on (settings → Playback).':
+    '„Echte Gitarrenbox“ ist an (Einstellungen → Wiedergabe).',
+  'No cab': 'Ohne Cab',
+  'Cab in the amp': 'Cab im Amp',
+  Bypassed: 'Umgangen',
+  'The cabinet is bypassed because “Real guitar cabinet” is on.':
+    'Die Box ist umgangen, weil „Echte Gitarrenbox“ an ist.',
+  'Switch the cabinets on again': 'Boxen wieder einschalten',
+  'This amp model already has a cabinet. It cannot be switched off, so through your cabinet the sound is filtered twice. Take a model from “Amp heads” instead.':
+    'Dieses Amp-Modell enthält schon eine Box. Die lässt sich nicht abschalten, über deine Gitarrenbox klingt es doppelt gefiltert. Nimm dafür ein Modell aus „Amp-Heads“.',
+  'Choose an amp head': 'Amp-Head wählen',
   Mono: 'Mono',
   'Mono output is on (settings → Playback).': 'Der Mono-Ausgang ist an (Einstellungen → Wiedergabe).',
   'Mono output is on: the repeats stay in the middle.':

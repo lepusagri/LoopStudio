@@ -528,6 +528,9 @@ export function saveRoleInputs(inputs: RoleInputs) {
   emit(INPUTS_CHANGED);
 }
 
+/** Tells the app that the audio settings were saved (they hold the inputs, mono, the cabinet). */
+export const audioSettingsSaved = () => emit(INPUTS_CHANGED);
+
 /** Presets, built-in plugins, the library and the role inputs, kept current across the app. */
 export function useFx() {
   const [presets, setPresets] = useState<Preset[]>([]);

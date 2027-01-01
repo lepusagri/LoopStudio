@@ -624,6 +624,14 @@ werden zusammengemischt und kommen auf beiden Ausgängen gleich heraus, Song und
 Schalter gilt für dieses Gerät und ändert keine Presets. Ping-Pong im Delay spielt so lange als
 normales Delay, damit kein Echo leiser wird. Im Bereich Klang steht dann **Mono** am Ende der Kette.
 
+**Echte Gitarrenbox** (bei Nativ, ASIO und USB direkt) ist für ein Audio-Interface, das über eine
+Endstufe an einer Gitarrenbox hängt: Alle Boxen in den Effektketten werden umgangen, auch nach einem
+Preset- oder Szenenwechsel und beim Abhören von Takes. Der Schalter gilt für dieses Gerät und ändert
+keine Presets. Impulsantworten, die in der Bibliothek als Pedal einsortiert sind, klingen weiter.
+Steckt die Box schon im Amp-Modell (Rubrik **Amp + Cab**), lässt sie sich nicht abschalten; die App
+weist darauf hin und öffnet auf Wunsch deine Amp-Heads. Eine Box in einem fremden Plugin schaltest du
+im Plugin selbst aus. Der Song läuft über denselben Ausgang und klingt über die Gitarrenbox dumpf.
+
 ### Takes aufnehmen
 
 Unter **Globale Einstellungen → Aufnahme** den **Eingang** wählen (z. B. Gitarre oder Gesang am
