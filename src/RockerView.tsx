@@ -725,6 +725,7 @@ function Settings({
             label={t('After a wrong note')}
             value={own.back}
             options={[
+              ['none', t('Keep going')],
               ['one', t('One jump back')],
               ['piece', t('Piece')],
               ['solo', t('Solo')],
@@ -732,7 +733,11 @@ function Settings({
             onChange={(back) => change({ back })}
           />,
         )}
-        <p>{t('The rocker tumbles back by one jump, to the start of the piece or of the whole solo.')}</p>
+        <p>
+          {t(
+            'Keep going: the rocker only stumbles. Else he tumbles back by one jump, to the start of the piece or of the whole solo.',
+          )}
+        </p>
         {row(
           t('Game level'),
           <Choice

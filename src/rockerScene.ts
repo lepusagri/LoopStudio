@@ -244,7 +244,13 @@ export function createRockerScene(
       w - 10,
       HIGH - 26,
       4,
-      sounds ? '#fff0c8' : lit || own?.dead ? colors[own?.string ?? 0] : '#3b3234',
+      sounds
+        ? '#fff0c8'
+        : game.missed.has(note)
+          ? '#c3202c'
+          : lit || own?.dead
+            ? colors[own?.string ?? 0]
+            : '#3b3234',
     );
     if (lit) box(5, 20, w - 10, HIGH - 26, 4, '#00000047');
     g.beginPath();

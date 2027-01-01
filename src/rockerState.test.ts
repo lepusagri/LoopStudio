@@ -457,3 +457,79 @@ it('tells the next note after some seconds at one’s own pace', () => {
   vi.advanceTimersByTime(600);
   expect([game.labelOf(1), game.labelOf(2), game.shown]).toEqual(['D', '?', true]);
 });
+
+describe('going on after a mistake', () => {
+  const on = { back: 'none' } as const;
+  it('stays at the same note when searching, and plays it after some tries', () => {
+    const { game, moves } = start({ ...on, autoListen: 3 });
+    press(game, 0);
+    press(game, 3);
+    expect([game.at, game.phase]).toEqual([1, 'turn']);
+    expect(moves[moves.length - 1]).toEqual({ kind: 'stumble', monster: null });
+    press(game, 3);
+    press(game, 1);
+    // Found: the tries begin anew.
+    press(game, 0);
+    press(game, 0);
+    pass(3000);
+    expect([game.at, game.phase]).toEqual([2, 'turn']);
+    press(game, 0);
+    pass(2600);
+    expect(game.phase).toBe('demo');
+    pass(6000);
+    expect([game.at, game.phase]).toEqual([2, 'turn']);
+  });
+  it('can try a bend again at once', () => {
+    const { game } = start({ ...on, answer: 'guitar' }, 1);
+    for (const i of [4, 5, 6]) heard(game, notes[i].midi);
+    pass(2800);
+    expect([game.at, game.phase]).toEqual([6, 'turn']);
+    heard(game, notes[6].midi);
+    game.watch(notes[6].midi + 2);
+    expect(game.at).toBe(7);
+  });
+  it('runs to the end in time, tells what was missing and starts over', () => {
+    const { game } = start({ ...on, mode: 'beat' });
+    const begin = performance.now();
+    game.play();
+    for (const i of [0, 2, 3]) {
+      until(begin, i);
+      game.press(null);
+      expect(game.at).toBe(i + 1);
+    }
+    expect([...game.missed]).toEqual([1]);
+    expect(game.labelOf(1)).toMatch(/!$/);
+    pass(600);
+    expect([game.phase, game.message.text]).toEqual(['clear', 'Missing: note 2. Once more.']);
+    pass(1800);
+    expect([game.at, game.running, game.missed.has(1)]).toEqual([0, true, true]);
+  });
+  it('goes on over a bend that did not come', () => {
+    const { game } = start({ ...on, mode: 'beat' }, 1);
+    const begin = performance.now();
+    game.play();
+    for (const i of [4, 5, 6]) {
+      until(begin, i, 1);
+      game.press(null, 100);
+      if (i < 6) game.release();
+    }
+    until(begin, 7, 1);
+    game.press(null);
+    expect([game.at, game.phase, [...game.missed]]).toEqual([8, 'clear', [6]]);
+  });
+  it('listens after passes that failed, and lets one in four go when loose', () => {
+    const { game } = start({ ...on, mode: 'beat', autoListen: 1 });
+    game.play();
+    pass(7500);
+    expect(game.phase).toBe('demo');
+    const other = start({ ...on, mode: 'beat', accuracy: 'loose' }).game;
+    const begin = performance.now();
+    other.play();
+    for (const i of [0, 1, 2]) {
+      until(begin, i);
+      other.press(null);
+    }
+    pass(1500);
+    expect(other.message.text).toBe('Piece 1 done!');
+  });
+});

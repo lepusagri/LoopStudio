@@ -2869,8 +2869,11 @@ export const de: Record<string, string> = {
     'LoopStudio hört am Gitarreneingang mit. Mit einem Mikrofon brauchst du Kopfhörer.',
   'After a wrong note': 'Nach einem falschen Ton',
   'One jump back': 'Ein Sprung',
-  'The rocker tumbles back by one jump, to the start of the piece or of the whole solo.':
-    'Der Rocker purzelt einen Sprung zurück, an den Anfang des Stücks oder des ganzen Solos.',
+  'Keep going: the rocker only stumbles. Else he tumbles back by one jump, to the start of the piece or of the whole solo.':
+    'Weitermachen: Der Rocker stolpert nur. Sonst purzelt er einen Sprung zurück, an den Anfang des Stücks oder des ganzen Solos.',
+  'Keep going': 'Weitermachen',
+  'Missed! Keep going.': 'Verpasst! Lauf weiter.',
+  'Missing: note {list}. Once more.': 'Gefehlt hat: Ton {list}. Gleich noch mal.',
   'The same as in Solo by ear': 'Gilt auch für „Solo nach Gehör“',
   'When loose, one note in four may be missed in time, and a bend need not get all the way up. The delay of the strokes is measured in Solo by ear.':
     'Bei „Locker“ darf im Takt eine von vier Noten fehlen, und ein Bending muss nicht ganz oben ankommen. Die Verzögerung der Anschläge misst du in „Solo nach Gehör“.',

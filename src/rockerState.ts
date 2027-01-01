@@ -35,8 +35,8 @@ import {
 } from './soloEar';
 import { pentatonicRoot, type Spot } from './soloPosition';
 
-/** Where a wrong note leads back to. */
-export type Back = 'one' | 'piece' | 'solo';
+/** Where a wrong note leads back to; `none`: he only stumbles, and goes on. */
+export type Back = 'none' | 'one' | 'piece' | 'solo';
 export type RockerOptions = Pick<
   EarOptions,
   | 'autoListen'
@@ -65,6 +65,7 @@ export type Phase = 'idle' | 'demo' | 'turn' | 'hover' | 'fall' | 'clear' | 'don
 export type Move =
   | { kind: 'jump'; to: number; seconds: number }
   | { kind: 'fall'; path: number[]; first: number; step: number; monster: number | null }
+  | { kind: 'stumble'; monster: number | null }
   | { kind: 'home' }
   | { kind: 'clear' }
   | { kind: 'stage' };
@@ -108,6 +109,12 @@ export class RockerGame {
   bent = 0;
   /** Notes that may still be missed in this piece. */
   spare = 0;
+  /** Notes missed in the last pass, until they are played right. */
+  missed = new Set<number>();
+  /** How many there were in this pass. */
+  private lost = 0;
+  /** Counts the bends begun: a later one is not ended by the time of an earlier one. */
+  private tries = 0;
 
   private readonly root: number;
   private clock: { at: number; from: number; speed: number } | null = null;
@@ -227,8 +234,12 @@ export class RockerGame {
   get wanted(): EarNote | undefined {
     return this.phase === 'turn' || this.phase === 'hover' ? this.notes[this.at] : undefined;
   }
-  /** What stands on a note's platform: unknown ones tell where to strike, if they tell at all. */
+  /** What stands on a note's platform; `!`: missed in the last pass. */
   labelOf(note: number): string {
+    return this.nameOf(note) + (this.missed.has(note) ? '!' : '');
+  }
+  /** Unknown ones tell where to strike, if they tell at all. */
+  private nameOf(note: number): string {
     const own = this.notes[note];
     if (this.known.has(note) || own.dead) return namesOf(own);
     const told = this.hint && note === this.at && this.options.mode === 'calm' && !!this.wanted;
@@ -347,6 +358,7 @@ export class RockerGame {
   private enter(piece: number) {
     this.halt();
     this.falls = 0;
+    this.missed.clear();
     this.at = this.edge(piece);
     for (let note = 0; note < this.at; note++) this.known.add(note);
     this.ready();
@@ -535,11 +547,19 @@ export class RockerGame {
 
   // ---- Jumping
 
-  private land(text?: string) {
+  /** `hit` false: the note was missed, and he runs on all the same. */
+  private land(text?: string, hit = true) {
     const note = this.at,
       next = this.notes[note + 1],
       piece = this.pieceOf(note);
-    this.known.add(note);
+    if (!this.running && this.options.back === 'none') this.falls = 0;
+    if (hit) {
+      this.known.add(note);
+      this.missed.delete(note);
+    } else {
+      this.missed.add(note);
+      this.lost++;
+    }
     this.at++;
     this.hint = false;
     this.bent = 0;
@@ -548,7 +568,8 @@ export class RockerGame {
     const last = this.at === this.stretch(note).end;
     const gap = next && !last ? (next.time - this.notes[note].time) / this.speed : 1;
     const seconds = this.running ? Math.max(0.1, Math.min(0.34, gap * 0.6)) : 0.34;
-    this.onMove({ kind: 'jump', to: this.at, seconds });
+    if (hit) this.onMove({ kind: 'jump', to: this.at, seconds });
+    else this.onMove({ kind: 'stumble', monster: this.notes[note].bend ? note : null });
     if (last) {
       this.phase = 'clear';
       // In time the last note is played to its end.
@@ -557,7 +578,7 @@ export class RockerGame {
         rest = now === null ? 0 : (time + duration - now) / this.speed;
       this.later(() => this.cleared(piece), Math.max(seconds, Math.min(rest, 2)));
     } else {
-      if (text) this.say(text, 'good');
+      if (text) this.say(text, hit ? 'good' : 'bad');
       else if (!this.running) this.say(this.ask());
       if (this.running) this.watchClock();
       else this.revealLater();
@@ -565,6 +586,7 @@ export class RockerGame {
     this.onChange();
   }
   private cleared(piece: number) {
+    if (this.running && this.lost > this.spare) return this.again();
     this.halt();
     this.falls = 0;
     const { span } = this;
@@ -594,7 +616,52 @@ export class RockerGame {
     }
     this.onChange();
   }
+  /** The pass is over, but notes were missing: which ones, and once more. */
+  private again() {
+    const { begin, end } = this.stretch(this.at - 1),
+      missed = [...this.missed].sort((a, b) => a - b),
+      text =
+        missed.length > 6
+          ? t('{n} of {count} notes missed', { n: missed.length, count: end - begin })
+          : t('Missing: note {list}. Once more.', { list: missed.map((i) => i - begin + 1).join(', ') });
+    const falls = this.falls + 1,
+      { autoListen } = this.options,
+      listens = autoListen > 0 && falls >= autoListen;
+    this.halt();
+    this.say(text, 'bad');
+    this.later(() => {
+      this.enter(this.pieceOf(begin));
+      this.missed = new Set(missed);
+      this.falls = listens ? 0 : falls;
+      this.say(text, 'bad');
+      this.onMove({ kind: 'home' });
+      if (listens) this.listenSoon(0.1);
+      else this.play(text);
+      this.onChange();
+    }, 1.8);
+    this.onChange();
+  }
+  /** Something went wrong, and he stays where he is or runs on. */
+  private stumble(text: string) {
+    if (this.running) return this.land(text, false);
+    const { at } = this,
+      monster = this.phase === 'hover' ? at : null,
+      { autoListen } = this.options;
+    this.held?.string?.end();
+    this.held = null;
+    this.bent = 0;
+    this.phase = 'turn';
+    this.deaf = performance.now() + 150;
+    this.say(text, 'bad');
+    this.onMove({ kind: 'stumble', monster });
+    if (autoListen > 0 && ++this.falls >= autoListen) {
+      this.falls = 0;
+      this.listenSoon(0.6);
+    } else if (monster !== null) this.revealLater();
+    this.onChange();
+  }
   private fail(text: string) {
+    if (this.options.back === 'none') return this.stumble(text);
     const from = this.at,
       { begin } = this.stretch(from),
       { back, mode } = this.options;
@@ -635,12 +702,13 @@ export class RockerGame {
     if (!note.bend || whole) return this.land(note.bend ? t('Right over it!') : text);
     this.phase = 'hover';
     this.bent = 0;
+    this.tries++;
     this.say(t('Bend it up!'));
     this.waitForBend();
     this.onChange();
   }
   private waitForBend() {
-    const { at, turn } = this,
+    const { at, turn, tries } = this,
       note = this.notes[at],
       due = this.due(performance.now());
     const { answer } = this.options;
@@ -653,12 +721,13 @@ export class RockerGame {
           (answer === 'guitar' ? LISTEN : 0) +
           this.lag / 1000;
     this.later(() => {
-      if (turn === this.turn && this.phase === 'hover' && this.at === at) this.bendOver();
+      if (turn === this.turn && this.phase === 'hover' && this.at === at && this.tries === tries)
+        this.bendOver();
     }, time);
   }
   /** The bend ended too low. */
   private bendOver() {
-    if (this.running && this.spare > 0) {
+    if (this.running && this.spare > 0 && this.options.back !== 'none') {
       this.spare--;
       return this.land(t('That was close!'));
     }
@@ -688,6 +757,7 @@ export class RockerGame {
       lead = 0.25,
       heard = this.sound.latency();
     this.phase = 'turn';
+    this.lost = 0;
     this.hint = true;
     const { accuracy, answer } = this.options;
     this.spare = accuracy === 'loose' ? Math.floor((after - this.at) / 4) : 0;
@@ -753,11 +823,11 @@ export class RockerGame {
   }
   private tooLate(note: number) {
     if (!this.running || this.phase !== 'turn' || this.at !== note) return;
-    if (this.spare > 0) {
+    if (this.spare > 0 && this.options.back !== 'none') {
       this.spare--;
       return this.land(t('That was close!'));
     }
-    this.fail(t('Jumped too late! Once more.'));
+    this.fail(this.options.back === 'none' ? t('Missed! Keep going.') : t('Jumped too late! Once more.'));
   }
   /** Something was played at `now`: a tap (only its moment counts) or a note of the guitar. */
   private strike(now: number, note?: HeardNote): boolean {
@@ -777,9 +847,12 @@ export class RockerGame {
       Math.abs(this.notes[i].time - time) / speed <=
         windowOf(piece, i - begin, speed, windowAt(accuracy, speed), share);
     // The note after the next one was played: the one between was missed, which may happen.
-    if (!fits(this.at) && this.spare > 0 && fits(this.at + 1)) {
-      this.spare--;
-      this.land(t('That was close!'));
+    if (!fits(this.at) && fits(this.at + 1) && this.phase === 'turn') {
+      if (this.options.back === 'none') this.stumble(t('Missed! Keep going.'));
+      else if (this.spare > 0) {
+        this.spare--;
+        this.land(t('That was close!'));
+      }
     }
     if (this.phase !== 'turn' || !fits(this.at)) return false;
     const { bend = 0, midi } = this.notes[this.at];

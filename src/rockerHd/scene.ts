@@ -459,7 +459,13 @@ export function createRockerSceneHd(
       const here = i === game.at && !hero.flies;
       amp.show(
         own ? game.labelOf(note) : null,
-        lit || own?.dead ? (sounds ? '#ffe9ad' : colors[own.string]) : null,
+        game.missed.has(note) && !sounds
+          ? '#ff1f2e'
+          : lit || own?.dead
+            ? sounds
+              ? '#ffe9ad'
+              : colors[own.string]
+            : null,
         sounds ? 1.5 : here ? 0.35 + beat * 0.8 : 0.1,
         next,
         ease,

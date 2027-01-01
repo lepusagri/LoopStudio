@@ -199,6 +199,8 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     hero.flies = spot.kind !== 'ground';
     hero.floats = spot.kind === 'bend';
   }
+  /** 1 right after a mistake, then less: he sways. */
+  let trip = 0;
   let height = 0,
     before = 0;
   /** At one's own pace he runs as long as the note lasts, and waits at the edge. */
@@ -247,6 +249,12 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
       if (move.monster !== null) actor.bites.set(move.monster, last);
       actor.shake = 1;
       tumble(move);
+    } else if (move.kind === 'stumble') {
+      if (move.monster !== null) actor.bites.set(move.monster, last);
+      actor.shake = 0.35;
+      trip = 1;
+      // From over the monster back to where he waited.
+      if (hover) jump(waiting(), 0.3, 20);
     } else if (move.kind === 'home') home();
     else {
       effects.burst(hero);
@@ -294,6 +302,8 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
       if (x !== null) light = track.at(x);
       else actor.rolled = 0;
     }
+    trip = Math.max(0, trip - passed * 1.9);
+    if (!motion) hero.turn = still ? 0 : Math.sin((1 - trip) * 15) * 0.42 * trip;
     look(x);
     actor.shake = Math.max(0, actor.shake - passed * 3);
     return passed;

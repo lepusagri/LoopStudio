@@ -4,7 +4,7 @@ import type { Back, RockerOptions } from './rockerState';
 export type Graphics = 'high' | 'simple';
 export type RockerPrefs = Pick<RockerOptions, 'mode' | 'back' | 'tempo' | 'land'>;
 export const TEMPOS = [50, 60, 70, 80, 90, 100];
-export const ROCKER_DEFAULTS: RockerPrefs = { mode: 'calm', back: 'piece', tempo: 60, land: 'change' };
+export const ROCKER_DEFAULTS: RockerPrefs = { mode: 'calm', back: 'none', tempo: 60, land: 'change' };
 const KEY = 'loopstudio.rocker';
 /** Of both games. The jump game had it first, among its own settings. */
 const GRAPHICS = 'loopstudio.gameGraphics';
@@ -28,18 +28,19 @@ function store(key: string, value: unknown) {
 }
 
 export function loadRockerPrefs(): RockerPrefs {
-  const raw = (read(KEY) ?? {}) as Partial<RockerPrefs>;
+  // Once he always tumbled back; who had that saved gets the new way all the same, so it has a new name.
+  const raw = (read(KEY) ?? {}) as Partial<RockerPrefs> & { after?: Back };
   const lands: RockerPrefs['land'][] = ['change', 'canyon', 'lava', 'night'];
-  const backs: Back[] = ['one', 'piece', 'solo'];
+  const backs: Back[] = ['none', 'one', 'piece', 'solo'];
   return {
     mode: raw.mode === 'beat' ? 'beat' : ROCKER_DEFAULTS.mode,
-    back: backs.find((back) => back === raw.back) ?? ROCKER_DEFAULTS.back,
+    back: backs.find((back) => back === raw.after) ?? ROCKER_DEFAULTS.back,
     tempo: TEMPOS.find((tempo) => tempo === raw.tempo) ?? ROCKER_DEFAULTS.tempo,
     land: lands.find((land) => land === raw.land) ?? ROCKER_DEFAULTS.land,
   };
 }
 export const saveRockerPrefs = ({ mode, back, tempo, land }: RockerPrefs) =>
-  store(KEY, { mode, back, tempo, land });
+  store(KEY, { mode, after: back, tempo, land });
 
 /** Without a choice of one's own the graphics card decides (rockerGraphics.ts). */
 export function loadGraphics(): Graphics | undefined {

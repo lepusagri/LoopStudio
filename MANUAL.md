@@ -689,8 +689,11 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
 
 - **Anhören:** Ein Glühwürmchen springt das Stück vor. Die Verstärker stehen so hoch wie ihre Töne,
   ein Halbton ist überall gleich hoch.
-- **Falscher Ton:** Der Rocker purzelt zurück, und du erfährst, ob der gesuchte Ton höher oder tiefer
-  liegt. Wie weit es zurückgeht, stellst du ein: ein Sprung, der Anfang des Stücks oder des Solos.
+- **Falscher Ton:** Bei **Finden** wackelt der Rocker und bleibt stehen. Du erfährst, ob der gesuchte Ton
+  höher oder tiefer liegt, und versuchst ihn noch einmal. **Im Takt** stolpert er und läuft weiter. Am Ende
+  steht da, welche Töne gefehlt haben, ihre Verstärker sind rot und tragen ein **!**, und es geht von vorn
+  los. Soll er lieber zurückpurzeln, stell in den Einstellungen unter **Nach einem falschen Ton** ein, wie
+  weit: ein Sprung, der Anfang des Stücks oder des Solos.
 - **Monster:** Es sitzt vor jedem Bending. Spiel den Ton und zieh ihn hoch, dann fliegst du darüber.
   Ein Pfeil wie in der Tabulatur zeigt, wie weit du ziehen musst (1 = ein Ganzton), und füllt sich
   dabei. Beim Antippen hältst du den Ton gedrückt und ziehst nach oben oder unten. Bendings kommen aus der Guitar-Pro-Datei.
@@ -703,7 +706,7 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
   Rand auf dich.
 - **Im Takt** (oder unten **Mitspielen**) läuft er nach einem Takt Einzähler von selbst und landet genau auf
   dem Schlag. Spiel jeden Ton in dem Moment, in dem er landet: mit der Gitarre, mit einem Tipp ins Bild oder
-  der Leertaste. Fehlt der Ton, purzelt er zurück.
+  der Leertaste.
   Das Tempo wählst du daneben.
 
 Es gibt drei Level: **Canyon**, **Vulkan** und **Festival**. Im Wechsel liegt jedes Stück in einer
@@ -711,8 +714,7 @@ anderen Welt; in den Einstellungen legst du eine fest. Kommt ein Gerät mit der 
 lässt das Spiel von selbst erst das Leuchten und dann die Schatten weg.
 
 **Doppelgriffe** zählen mit der Gitarre, wenn beide Saiten klingen, beim Antippen genügt eine davon.
-Mit **Stück … bis …** läuft der Rocker einen ganzen Bereich durch und fängt dann wieder vorn an; nach
-einem Fehler geht es an den Anfang des Bereichs zurück.
+Mit **Stück … bis …** läuft der Rocker einen ganzen Bereich durch und fängt dann wieder vorn an.
 
 Am Ende steht der Rocker auf der Bühne. Die Pfeile neben **Stück** springen zu einem anderen Stück;
 LoopStudio merkt sich auf diesem Gerät, wo du warst. Antippen oder Gitarre, eigene Gitarre hören, Begleitung, Stimmung, Länge der Stücke,
