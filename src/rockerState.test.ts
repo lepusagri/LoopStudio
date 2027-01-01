@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EarSound } from './earAudio';
 import type { EarSolo } from './earGameState';
 import { tuning } from './music';
-import { arc, layWorld } from './rockerScene';
+import { arc, bendMark, layWorld, onBend } from './rockerActor';
 import { RockerGame, type Move, type RockerOptions } from './rockerState';
 import { scoreGrid, type EarNote } from './soloEar';
 
@@ -63,6 +63,7 @@ const options: RockerOptions = {
   mode: 'calm',
   back: 'piece',
   tempo: 100,
+  land: 'change',
 };
 function start(change: Partial<RockerOptions> = {}, piece = 0) {
   const sound: EarSound = {
@@ -297,15 +298,25 @@ describe('in time', () => {
 describe('the picture', () => {
   it('stands in the order of the notes, higher ones further up', () => {
     const { game } = start();
-    const { platforms, monsters, rings } = layWorld(game);
+    const { platforms, monsters, rings, bends } = layWorld(game);
     expect(platforms).toHaveLength(9);
     platforms.slice(1).forEach((platform, i) => {
       expect(platform.x).toBeGreaterThan(platforms[i].x + platforms[i].w);
     });
     expect(platforms[4].y).toBeLessThan(platforms[1].y);
     expect(monsters.map((one) => one.note)).toEqual([6]);
+    // The bend leads from the height of the fretted note to that of its platform, true to the pitch.
+    const [bend] = bends,
+      step = (platforms[1].y - platforms[2].y) / 2;
+    expect(bend).toMatchObject({ note: 6, high: 2 * step });
+    expect(onBend(bend, 1).y).toBeCloseTo(platforms[7].y);
+    expect(onBend(bend, 0.5).y).toBeCloseTo(platforms[7].y + step);
+    expect(bend.y).toBeCloseTo(platforms[2].y);
     // A wide leap and a pull-off.
     expect(rings.map((one) => one.note)).toEqual([3, 5]);
+  });
+  it('writes bends as in tablature', () => {
+    expect([1, 2, 3, 4].map(bendMark)).toEqual(['½', '1', '1½', '2']);
   });
   it('jumps over the top and lands', () => {
     expect(arc(0, -40, -90, 0)).toBeCloseTo(0);

@@ -45,7 +45,7 @@
   flex: 1;
   min-height: 220px;
   overflow: hidden;
-  background: #b8573c;
+  background: #2a1620;
 }
 .ear-run .rocker-stage,
 .rocker-neck svg {
@@ -56,6 +56,7 @@
 .ear-run .rocker-stage {
   cursor: pointer;
 }
+.rocker-picture,
 .rocker-stage canvas {
   position: absolute;
   inset: 0;

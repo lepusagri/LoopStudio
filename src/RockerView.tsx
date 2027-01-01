@@ -16,6 +16,7 @@ import {
   type RockerPrefs,
 } from './rockerPrefs';
 import { createRockerScene, type RockerScene } from './rockerScene';
+import type { Quality } from './rockerScene3d';
 import { RockerGame, type Move, type RockerOptions } from './rockerState';
 import type { ScoreDocument } from './ScoreStudio';
 import { loadFretboardPrefs } from './SoloFretboard';
@@ -107,12 +108,13 @@ export function RockerView({ doc, track, engine, guitar, guitarInput, onClose }:
   }, [solo, docId, sectionId]);
 
   const change = useCallback((part: Partial<EarPrefs & RockerPrefs>) => {
-    const { mode, back, tempo, ...shared } = part;
+    const { mode, back, tempo, land, ...shared } = part;
     const before = current.current;
     const own = {
       mode: mode ?? before.own.mode,
       back: back ?? before.own.back,
       tempo: tempo ?? before.own.tempo,
+      land: land ?? before.own.land,
     };
     const ear = { ...before.ear, ...shared };
     saveRockerPrefs(own);
@@ -339,39 +341,73 @@ function goOn(game: RockerGame) {
   else game.listen();
 }
 
+/** How finely this device could draw the last time; kept while the app runs. */
+let fineness: Quality = 3;
+
 function Picture({ game, sceneRef }: { game: RockerGame; sceneRef: { current: RockerScene | null } }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const element = canvas.current;
-    if (!element?.getContext('2d')) return;
+    const box = holder.current;
+    if (!box) return;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const made = createRockerScene(element, game, { still });
-    sceneRef.current = made;
-    const sized = new ResizeObserver(() => {
-      made.resize();
-      made.render(performance.now());
-    });
-    sized.observe(element);
-    let frame = 0,
-      busy = true,
-      skipped = 0;
-    const draw = (now: number) => {
+    let live = true,
+      end = () => {};
+    const show = (canvas: HTMLCanvasElement, made: RockerScene, dispose = () => {}) => {
+      box.replaceChildren(canvas);
+      sceneRef.current = made;
+      const sized = new ResizeObserver(() => {
+        made.resize();
+        made.render(performance.now());
+      });
+      sized.observe(canvas);
+      let frame = 0,
+        busy = true,
+        skipped = 0;
+      const draw = (now: number) => {
+        frame = requestAnimationFrame(draw);
+        // Standing around needs no more than half of the pictures.
+        if (!busy && ++skipped < 2 && !game.playing && game.phase !== 'fall' && game.phase !== 'hover')
+          return;
+        skipped = 0;
+        busy = made.render(now).busy;
+      };
       frame = requestAnimationFrame(draw);
-      // Standing around needs no more than a third of the pictures.
-      if (!busy && ++skipped < 3 && !game.playing && game.phase !== 'fall' && game.phase !== 'hover') return;
-      skipped = 0;
-      busy = made.render(now).busy;
+      end = () => {
+        cancelAnimationFrame(frame);
+        sized.disconnect();
+        if (sceneRef.current === made) sceneRef.current = null;
+        dispose();
+      };
     };
-    frame = requestAnimationFrame(draw);
+    const flat = () => {
+      const canvas = document.createElement('canvas');
+      if (live && canvas.getContext('2d')) show(canvas, createRockerScene(canvas, game, { still }));
+    };
+    // three is large and only needed here; without WebGL the flat picture takes its place.
+    void import('./rockerScene3d')
+      .then(({ createRockerScene3d }) => {
+        if (!live) return;
+        const canvas = document.createElement('canvas');
+        const made = createRockerScene3d(canvas, game, {
+          still,
+          quality: fineness,
+          onQuality: (to) => (fineness = to),
+        });
+        show(canvas, made, made.dispose);
+      })
+      .catch((error: unknown) => {
+        console.warn('The jump game cannot be shown in 3D', error);
+        flat();
+      });
     return () => {
-      cancelAnimationFrame(frame);
-      sized.disconnect();
-      if (sceneRef.current === made) sceneRef.current = null;
+      live = false;
+      end();
     };
   }, [game, sceneRef]);
   return (
-    <canvas
-      ref={canvas}
+    <div
+      ref={holder}
+      className="rocker-picture"
       role="img"
       aria-label={t('A rocker with an electric guitar jumps between amplifiers')}
     />
@@ -553,6 +589,21 @@ function Settings({
           />,
         )}
         <p>{t('The rocker tumbles back by one jump, to the start of the piece or of the whole solo.')}</p>
+        {row(
+          t('Game level'),
+          <Choice
+            label={t('Game level')}
+            value={own.land}
+            options={[
+              ['change', t('In turn')],
+              ['canyon', t('Canyon')],
+              ['lava', t('Volcano')],
+              ['night', t('Festival')],
+            ]}
+            onChange={(land) => change({ land })}
+          />,
+        )}
+        <p>{t('In turn, every piece of the solo lies in another world.')}</p>
         <h4>{t('The same as in Solo by ear')}</h4>
         {retuned &&
           row(

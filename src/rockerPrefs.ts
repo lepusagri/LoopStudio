@@ -1,9 +1,9 @@
 /** What this device remembers of the jump game; the rest it shares with learning by ear. */
 import type { Back, RockerOptions } from './rockerState';
 
-export type RockerPrefs = Pick<RockerOptions, 'mode' | 'back' | 'tempo'>;
+export type RockerPrefs = Pick<RockerOptions, 'mode' | 'back' | 'tempo' | 'land'>;
 export const TEMPOS = [50, 60, 70, 80, 90, 100];
-export const ROCKER_DEFAULTS: RockerPrefs = { mode: 'calm', back: 'piece', tempo: 60 };
+export const ROCKER_DEFAULTS: RockerPrefs = { mode: 'calm', back: 'piece', tempo: 60, land: 'change' };
 const KEY = 'loopstudio.rocker';
 const REACHED = 'loopstudio.rockerReached';
 /** Solos whose place is kept. */
@@ -26,14 +26,17 @@ function store(key: string, value: unknown) {
 
 export function loadRockerPrefs(): RockerPrefs {
   const raw = (read(KEY) ?? {}) as Partial<RockerPrefs>;
+  const lands: RockerPrefs['land'][] = ['change', 'canyon', 'lava', 'night'];
   const backs: Back[] = ['one', 'piece', 'solo'];
   return {
     mode: raw.mode === 'beat' ? 'beat' : ROCKER_DEFAULTS.mode,
     back: backs.find((back) => back === raw.back) ?? ROCKER_DEFAULTS.back,
     tempo: TEMPOS.find((tempo) => tempo === raw.tempo) ?? ROCKER_DEFAULTS.tempo,
+    land: lands.find((land) => land === raw.land) ?? ROCKER_DEFAULTS.land,
   };
 }
-export const saveRockerPrefs = ({ mode, back, tempo }: RockerPrefs) => store(KEY, { mode, back, tempo });
+export const saveRockerPrefs = ({ mode, back, tempo, land }: RockerPrefs) =>
+  store(KEY, { mode, back, tempo, land });
 
 /** The note a solo goes on with: pieces may be split another way the next time. */
 type Reached = { solo: string; note: number }[];

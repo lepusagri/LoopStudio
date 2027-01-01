@@ -2771,6 +2771,12 @@ export const de: Record<string, string> = {
   'Jump through the solo: every right note is a jump':
     'Durchs Solo hüpfen: Jeder richtige Ton ist ein Sprung',
   'Jump game': 'Hüpfspiel',
+  'Game level': 'Level',
+  Canyon: 'Canyon',
+  Volcano: 'Vulkan',
+  Festival: 'Festival',
+  'In turn, every piece of the solo lies in another world.':
+    'Im Wechsel liegt jedes Stück des Solos in einer anderen Welt.',
   'Way to play': 'Spielart',
   'At my pace': 'In Ruhe',
   'Previous piece': 'Voriges Stück',

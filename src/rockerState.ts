@@ -29,6 +29,8 @@ export type RockerOptions = Pick<
   /** At one's own pace, or along with the click. */
   mode: 'calm' | 'beat';
   back: Back;
+  /** The world around him; `change`: another one for every piece. */
+  land: 'change' | 'canyon' | 'lava' | 'night';
   /** In time: percent of the original tempo. */
   tempo: number;
 };

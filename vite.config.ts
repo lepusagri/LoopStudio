@@ -22,7 +22,10 @@ const THREE_ADDONS = [
   'postprocessing/RenderPass.js',
   'postprocessing/UnrealBloomPass.js',
   'postprocessing/OutputPass.js',
+  'postprocessing/Pass.js',
   'environments/RoomEnvironment.js',
+  'geometries/RoundedBoxGeometry.js',
+  'utils/BufferGeometryUtils.js',
 ].map((path) => `three/addons/${path}`);
 
 export default defineConfig({
