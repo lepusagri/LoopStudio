@@ -386,7 +386,12 @@ export function EarGame({ doc, track, engine, guitar, guitarInput, onClose }: Pr
             {prefs.view === '3d' ? (
               <Lane key={docId + sectionId} game={game} />
             ) : prefs.view === 'signal' ? (
-              <EarSignal game={game} guitar={prefs.answer === 'guitar'} />
+              <EarSignal
+                game={game}
+                guitar={prefs.answer === 'guitar'}
+                deep={prefs.deep}
+                onDeep={(deep) => change({ deep })}
+              />
             ) : (
               <Neck game={game} />
             )}

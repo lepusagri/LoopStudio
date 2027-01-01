@@ -629,7 +629,7 @@
 }
 .ear-signal {
   flex: 1;
-  min-height: 220px;
+  min-height: 320px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -639,10 +639,40 @@
   min-height: 0;
   overflow: auto hidden;
   border-radius: 10px;
-  background: #12181f;
+  background: #0a0722;
 }
 .ear-signal-box canvas {
   display: block;
+}
+.ear-signal-box.deep {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.ear-signal-box.deep canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ear-deep {
+  display: inline-flex;
+  border: 1px solid #29313d;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.ear-view .ear-deep button {
+  min-width: 48px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: #98a2b2;
+  font-weight: 600;
+}
+.ear-view .ear-deep [aria-pressed='true'] {
+  background: #2c1560;
+  color: #fff;
 }
 .ear-signal-foot {
   display: flex;

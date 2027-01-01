@@ -7,6 +7,8 @@ import { detectSolos, type SoloSection } from './soloSections';
 
 export type EarPrefs = EarOptions & {
   view: 'neck' | '3d' | 'signal';
+  /** The signal as a flight in 3D. */
+  deep: boolean;
   /** A guitar in standard tuning, or tuned as the notes are written. */
   tuning: 'standard' | 'written';
 };
@@ -19,6 +21,7 @@ export const EAR_DEFAULTS: EarPrefs = {
   accuracy: 'loose',
   view: '3d',
   tuning: 'standard',
+  deep: true,
   rules: DEFAULT_RULES,
   delay: { tap: 0, guitar: 20 },
 };
@@ -40,6 +43,7 @@ export function loadEarPrefs(): EarPrefs {
       view: one(raw.view, ['neck', '3d', 'signal'], EAR_DEFAULTS.view),
       tuning: one(raw.tuning, ['standard', 'written'], EAR_DEFAULTS.tuning),
       accuracy: one(raw.accuracy, ['loose', 'normal', 'strict'], EAR_DEFAULTS.accuracy),
+      deep: raw.deep !== false,
       strings: raw.strings === true,
       rules: normalizeRules(raw.rules),
       delay: { tap: delay('tap'), guitar: delay('guitar') },

@@ -2,26 +2,47 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { EarGameState } from './earGameState';
-import { isHeard, nearOctave, wantedLevels, wantedPitch, type Take } from './earTake';
+import {
+  isHeard,
+  labelOfStroke,
+  levelScale,
+  loudestOf,
+  pitchAt,
+  pitchRange,
+  wantedLevels,
+  wantedPitch,
+  type SignalFrame,
+  type Take,
+} from './earTake';
 import { t } from './i18n';
+import { stringColors } from './laneData';
 import { noteName } from './music';
 import { windowOf } from './soloEar';
 
 const WANTED = '#f5a524',
-  GUITAR = '#4cc9f0',
-  GOOD = '#5fd38a',
-  BAD = '#ff6b6b';
-/** The level shown reaches from the loudest moment this far down (dB). */
-const RANGE = 45;
+  GUITAR = '#7df3ff',
+  GOOD = '#63f5a4',
+  BAD = '#ff5470';
 /** A guitar whose strokes stay below this is hard to hear (dBFS). */
 const QUIET = -50;
-const loudestOf = (take: Take) => take.levels.reduce((most, item) => Math.max(most, item[1]), -Infinity);
 /** Seconds of the last sound shown while searching. */
 const RECENT = 5;
+/** How long a fresh stroke sends out a ring (s). */
+const WAVE = 0.6;
 
-type Frame = { take: Take; from: number; to: number; now: number | null };
-
-export function EarSignal({ game, guitar }: { game: EarGameState; guitar: boolean }) {
+export function EarSignal({
+  game,
+  guitar,
+  deep: deepWanted,
+  onDeep,
+}: {
+  game: EarGameState;
+  guitar: boolean;
+  /** As a flight in 3D. */
+  deep: boolean;
+  onDeep: (deep: boolean) => void;
+}) {
+  const [failed, setFailed] = useState(false);
   const box = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
   /** The pass looked at; null follows the newest. */
@@ -37,7 +58,10 @@ export function EarSignal({ game, guitar }: { game: EarGameState; guitar: boolea
   useEffect(() => {
     shown.current = take;
   });
+  const deep = deepWanted && !failed;
+  const drag = useRef<{ x: number; move: (pixels: number) => void }>({ x: 0, move: () => {} });
   useEffect(() => {
+    if (deep) return;
     let frame = 0;
     const draw = () => {
       frame = requestAnimationFrame(draw);
@@ -50,18 +74,85 @@ export function EarSignal({ game, guitar }: { game: EarGameState; guitar: boolea
       // Long steps are wider than the window and scroll.
       const { from, to, take, now } = picture;
       const wide = Math.max(width, Math.min(7000, ((to - from) / take.speed) * 70));
-      paint(sheet, wide, height, picture);
+      paint(sheet, wide, height, picture, game);
       if (now !== null && wide > width) holder.scrollLeft = ((now - from) / (to - from)) * wide - width * 0.6;
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [game]);
+  }, [game, deep]);
+  useEffect(() => {
+    if (!deep) return;
+    let live = true,
+      end = () => {};
+    void (async () => {
+      const [{ createSignalScene }] = await Promise.all([
+        import('./earSignalScene'),
+        document.fonts?.load("700 64px 'Space Grotesk'").catch(() => []),
+      ]);
+      const sheet = canvas.current;
+      if (!live || !sheet) return;
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const scene = createSignalScene(sheet, game, still);
+      let frame = 0;
+      const draw = (now: number) => {
+        frame = requestAnimationFrame(draw);
+        scene.render(pictureOf(game, shown.current), now);
+      };
+      const sized = new ResizeObserver(() => scene.resize());
+      sized.observe(sheet);
+      drag.current.move = scene.drag;
+      frame = requestAnimationFrame(draw);
+      end = () => {
+        cancelAnimationFrame(frame);
+        sized.disconnect();
+        drag.current.move = () => {};
+        scene.dispose();
+      };
+    })().catch((reason) => {
+      console.error('Signal in 3D:', reason);
+      if (live) setFailed(true);
+    });
+    return () => {
+      live = false;
+      end();
+    };
+  }, [game, deep]);
   return (
     <div className="ear-signal">
-      <div className="ear-signal-box" ref={box}>
-        <canvas ref={canvas} role="img" aria-label={t('Your signal over the wanted notes')} />
+      <div
+        className={`ear-signal-box${deep ? ' deep' : ''}`}
+        ref={box}
+        onPointerDown={(event) => {
+          drag.current.x = event.clientX;
+        }}
+        onPointerMove={(event) => {
+          if (!event.buttons || !deep) return;
+          drag.current.move(event.clientX - drag.current.x);
+          drag.current.x = event.clientX;
+        }}
+      >
+        {/* A canvas keeps its first kind of picture, so each view has its own. */}
+        <canvas
+          key={deep ? '3d' : '2d'}
+          ref={canvas}
+          role="img"
+          aria-label={t('Your signal over the wanted notes')}
+        />
       </div>
       <div className="ear-signal-foot">
+        <span className="ear-deep" role="group" aria-label={t('Signal')}>
+          {[false, true].map((way) => (
+            <button
+              key={String(way)}
+              type="button"
+              aria-pressed={deep === way}
+              disabled={way && failed}
+              onClick={() => onDeep(way)}
+            >
+              {way ? '3D' : '2D'}
+            </button>
+          ))}
+        </span>
         {!finding && seen.length > 0 && !game.pass && (
           <span className="ear-takes">
             <button
@@ -89,13 +180,19 @@ export function EarSignal({ game, guitar }: { game: EarGameState; guitar: boolea
           {!guitar ? (
             t('For your signal, set Answer with to Guitar.')
           ) : finding ? (
-            t('What the guitar input hears. The line on top is the pitch, every stroke gets a mark.')
+            deep ? (
+              t('What the guitar input hears: your pitch as a light, your level as a landscape.')
+            ) : (
+              t('What the guitar input hears. The line on top is the pitch, every stroke gets a mark.')
+            )
           ) : (
             <>
               <b style={{ color: WANTED }}>{t('Wanted')}</b> ·{' '}
               <b style={{ color: GUITAR }}>{t('Your guitar')}</b>
               {' · '}
-              {t('Only the start of a note counts, within the bright strip.')}
+              {deep
+                ? t('Every ring is the start of a note: your light should pass it in time.')
+                : t('Only the start of a note counts: the closer to its light, the better.')}
               {take && !game.pass && take.levels.length > 0 && loudestOf(take) < QUIET && (
                 <> {t('Your signal is very quiet: turn up the input if you can.')}</>
               )}
@@ -107,7 +204,7 @@ export function EarSignal({ game, guitar }: { game: EarGameState; guitar: boolea
   );
 }
 
-function pictureOf(game: EarGameState, take: Take | null): Frame {
+function pictureOf(game: EarGameState, take: Take | null): SignalFrame {
   const clock = performance.now();
   if (game.phase === 'find')
     return { take: game.recent, from: clock / 1000 - RECENT, to: clock / 1000, now: null };
@@ -125,7 +222,13 @@ function pictureOf(game: EarGameState, take: Take | null): Frame {
   };
 }
 
-function paint(sheet: HTMLCanvasElement, width: number, height: number, { take, from, to, now }: Frame) {
+function paint(
+  sheet: HTMLCanvasElement,
+  width: number,
+  height: number,
+  { take, from, to, now }: SignalFrame,
+  game: EarGameState,
+) {
   const sharp = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.round(width * sharp),
     h = Math.round(height * sharp);
@@ -138,126 +241,221 @@ function paint(sheet: HTMLCanvasElement, width: number, height: number, { take, 
   const g = sheet.getContext('2d');
   if (!g) return;
   g.setTransform(sharp, 0, 0, sharp, 0, 0);
-  g.clearRect(0, 0, width, height);
   const { notes, speed } = take;
   const x = (time: number) => ((time - from) / (to - from)) * width;
-  const middle = Math.round(height * 0.52);
-  const font = (size: number) => `600 ${size}px Inter, system-ui, sans-serif`;
+  const middle = Math.round(height * 0.54),
+    bottom = height - 6;
+  const font = (size: number) => `700 ${size}px 'Space Grotesk', 'Inter Variable', system-ui, sans-serif`;
+  const colors = stringColors(game.solo.strings.length);
+  const fade = (top: number, end: number, stops: [number, string][]) => {
+    const light = g.createLinearGradient(0, top, 0, end);
+    for (const [at, color] of stops) light.addColorStop(at, color);
+    return light;
+  };
 
-  // The time in which a stroke counts.
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  g.fillStyle = fade(0, height, [
+    [0, '#0a0722'],
+    [0.5, '#1d1147'],
+    [0.54, '#2c1560'],
+    [0.55, '#100a2b'],
+    [1, '#08061a'],
+  ]);
+  g.fillRect(0, 0, width, height);
+  g.globalCompositeOperation = 'lighter';
+
+  // Beats, brighter on the one; while searching half seconds that flow past.
+  const line = (at: number, color: string) => {
+    g.fillStyle = color;
+    g.fillRect(Math.round(x(at)), 0, 1, height);
+  };
+  if (notes.length) {
+    const { grid } = game.solo;
+    for (let i = Math.ceil(grid.toUnits(from) / grid.beat); ; i++) {
+      const units = i * grid.beat,
+        time = grid.toTime(units);
+      if (!(time < to)) break;
+      const one = Math.abs(units / grid.bar - Math.round(units / grid.bar)) < 0.01;
+      line(time, one ? '#ff4fd855' : '#8a3ffc44');
+    }
+  } else for (let time = Math.ceil(from * 2) / 2; time < to; time += 0.5) line(time, '#8a3ffc44');
+  g.fillStyle = '#ff4fd888';
+  g.fillRect(0, middle, width, 1.5);
+
+  // The time in which a stroke counts: a light round every start, out at the last moment.
   notes.forEach((note, i) => {
     if (!take.window) return;
     const spare = windowOf(notes, i, speed, take.window, take.share) * speed;
-    g.fillStyle = '#342d20';
-    g.fillRect(x(note.time - spare), 0, x(note.time + spare) - x(note.time - spare), height);
+    const a = x(note.time - spare),
+      b = x(note.time + spare);
+    const light = g.createLinearGradient(a, 0, b, 0);
+    light.addColorStop(0, '#f5a52400');
+    light.addColorStop(0.5, '#f5a5243d');
+    light.addColorStop(1, '#f5a52400');
+    g.fillStyle = light;
+    g.fillRect(a, 0, b - a, height);
   });
-  g.fillStyle = '#29313d';
-  g.fillRect(0, middle, width, 1);
 
-  // Pitch: what was wanted, then what was heard.
-  const heard = take.pitch.map((item) => item[1]);
-  const all = notes.length
-    ? notes.flatMap((note) => [note.midi, ...(note.glide ?? []).map((point) => note.midi + point[1])])
-    : heard.length
-      ? heard
-      : [55, 67];
-  const low = Math.min(...all) - 1.5,
-    high = Math.max(...all) + 1.5;
-  const y = (midi: number) => middle - 8 - ((midi - low) / (high - low)) * (middle - 26);
-  const thick = Math.max(6, Math.min(26, y(0) - y(0.8)));
+  // Pitch: rails in the colours of the strings, over them the light of what was heard.
+  const range = pitchRange(take);
+  const y = (midi: number) =>
+    Math.max(
+      6,
+      Math.min(middle - 6, middle - 10 - ((midi - range.low) / (range.high - range.low)) * (middle - 30)),
+    );
+  const thick = Math.max(5, Math.min(13, y(0) - y(0.45) || 8));
+  g.lineCap = g.lineJoin = 'round';
+  const glowing = (color: string, size: number, strength = 1) => {
+    g.strokeStyle = color;
+    for (const [wide, alpha] of [
+      [3.4, 0.1],
+      [2, 0.2],
+      [1, 1],
+    ]) {
+      g.globalAlpha = alpha * strength;
+      g.lineWidth = size * wide;
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  };
   notes.forEach((note, i) => {
     const mine = take.strokes.filter((stroke) => stroke.note === i);
     const hit = mine.some((stroke) => stroke.kind === 'hit');
-    g.strokeStyle = hit ? GOOD : mine.length ? BAD : WANTED;
-    g.globalAlpha = 0.45;
-    g.lineWidth = thick;
-    g.lineJoin = 'round';
+    const missed =
+      !hit && (mine.length > 0 || now === null || now > note.time + note.duration + 0.25 * speed);
+    const untouched = missed && !take.strokes.length && !take.levels.length;
     g.beginPath();
-    for (let step = 0; step <= 24; step++) {
-      const part = step / 24;
-      g.lineTo(x(note.time + part * note.duration), y(wantedPitch(note, part)));
-    }
-    g.stroke();
-    g.globalAlpha = 1;
-    g.fillStyle = '#eef1f6';
-    g.font = font(13);
-    g.textAlign = 'left';
-    g.fillText(
-      noteName(note.midi),
-      x(note.time) + 4,
-      y(note.midi + Math.max(0, wantedPitch(note, 0.3) - note.midi)) - thick / 2 - 5,
+    for (let step = 0; step <= 24; step++)
+      g.lineTo(x(note.time + (step / 24) * note.duration * 0.95), y(wantedPitch(note, step / 24)));
+    glowing(
+      missed && !untouched ? '#8a4560' : colors[note.string],
+      thick,
+      hit ? 1 : missed && !untouched ? 0.6 : 0.5,
     );
+    if (hit) {
+      g.strokeStyle = '#ffffff';
+      g.globalAlpha = 0.45;
+      g.lineWidth = thick * 0.35;
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = '#ffffff';
+    g.font = font(14);
+    g.textAlign = 'left';
+    const top = Math.min(y(note.midi), y(wantedPitch(note, 0.3)));
+    g.fillText(noteName(note.midi), x(note.time), Math.max(14, top - thick * 1.4 - 4));
   });
-  const wantedAt = (time: number) => {
-    let near = notes[0];
-    for (const note of notes) if (note.time <= time + 0.05) near = note;
-    return near && wantedPitch(near, Math.min(1, Math.max(0, (time - near.time) / near.duration)));
-  };
-  g.strokeStyle = GUITAR;
-  g.lineWidth = 2.5;
   g.beginPath();
   let before: [number, number] | null = null;
   for (const [time, midi] of take.pitch) {
-    const near = wantedAt(time);
-    const shown = near === undefined ? midi : nearOctave(midi, near);
-    const point: [number, number] = [time, shown];
-    if (before && time - before[0] < 0.06 * speed && Math.abs(shown - before[1]) < 1.6)
-      g.lineTo(x(time), Math.max(4, Math.min(middle - 4, y(shown))));
-    else g.moveTo(x(time), Math.max(4, Math.min(middle - 4, y(shown))));
-    before = point;
+    const shown = pitchAt(take, time, midi);
+    if (before && time - before[0] < 0.07 * speed && Math.abs(shown - before[1]) < 1.6)
+      g.lineTo(x(time), y(shown));
+    else g.moveTo(x(time), y(shown));
+    before = [time, shown];
   }
-  g.stroke();
+  glowing(GUITAR, 3);
 
-  // Level: the guitar as a filled shape, the wanted one as a line over it.
-  const bottom = height - 4;
-  const loudest = loudestOf(take);
-  const top = Math.max(-56, Math.min(-8, (loudest > -65 ? loudest : -20) + 4)),
-    floor = top - RANGE;
+  // Level: a glowing range, the wanted one as a line over it.
+  const { top, range: span } = levelScale(take);
   const down = (level: number) =>
-    bottom - Math.max(0, Math.min(1, (level - floor) / RANGE)) * (bottom - middle - 36);
+    bottom - Math.max(0, Math.min(1, (level - top + span) / span)) * (bottom - middle - 42);
   if (take.levels.length) {
-    g.fillStyle = '#4cc9f066';
-    g.beginPath();
-    g.moveTo(x(take.levels[0][0]), bottom);
-    for (const [time, level] of take.levels) g.lineTo(x(time), down(level));
-    g.lineTo(x(take.levels[take.levels.length - 1][0]), bottom);
-    g.fill();
+    const shape = new Path2D(),
+      edge = new Path2D();
+    shape.moveTo(x(take.levels[0][0]), bottom);
+    // No finer than the picture.
+    let column = -Infinity,
+      most = -Infinity;
+    for (const [time, level] of take.levels) {
+      const at = x(time);
+      most = Math.max(most, level);
+      if (at - column < 2) continue;
+      shape.lineTo(at, down(most));
+      edge.lineTo(at, down(most));
+      column = at;
+      most = -Infinity;
+    }
+    shape.lineTo(column, bottom);
+    g.fillStyle = fade(middle + 36, bottom, [
+      [0, '#ff5ed2cc'],
+      [0.45, '#22d3ee88'],
+      [1, '#33249a55'],
+    ]);
+    g.fill(shape);
+    g.strokeStyle = '#7df3ff';
+    g.lineWidth = 5;
+    g.globalAlpha = 0.18;
+    g.stroke(edge);
+    g.globalAlpha = 0.9;
+    g.lineWidth = 1.5;
+    g.stroke(edge);
+    g.globalAlpha = 1;
   }
   if (notes.length) {
+    g.globalCompositeOperation = 'source-over';
     g.strokeStyle = WANTED;
-    g.lineWidth = 2;
+    g.lineWidth = 1.5;
+    g.setLineDash([5, 4]);
     g.beginPath();
-    wantedLevels(take, loudest > -65 ? loudest : -20).forEach(([time, level], i) =>
+    wantedLevels(take, top - 4).forEach(([time, level], i) =>
       i ? g.lineTo(x(time), down(level)) : g.moveTo(x(time), down(level)),
     );
     g.stroke();
+    g.setLineDash([]);
+    g.globalCompositeOperation = 'lighter';
   }
-  // Every stroke, with how far off it was or what it was.
-  g.font = font(12);
+
+  // Every stroke: a beam up to its pitch, with how far off it was or what it was.
+  g.font = font(13);
   g.textAlign = 'center';
   let taken = -Infinity;
-  for (const { time, midi, kind, note } of take.strokes) {
+  for (const stroke of take.strokes) {
+    const { time, midi, kind } = stroke;
+    const color = kind === 'hit' ? GOOD : kind === 'heard' ? GUITAR : BAD;
+    const at = x(time),
+      up = midi === null ? middle * 0.6 : y(pitchAt(take, time, midi));
+    g.fillStyle = fade(up, bottom, [
+      [0, `${color}22`],
+      [1, color],
+    ]);
+    g.fillRect(at - 1, up, 2, bottom - up);
+    const spot = g.createRadialGradient(at, up, 1, at, up, 16);
+    spot.addColorStop(0, '#ffffff');
+    spot.addColorStop(0.25, `${color}bb`);
+    spot.addColorStop(1, `${color}00`);
+    g.fillStyle = spot;
+    g.fillRect(at - 16, up - 16, 32, 32);
+    const age = now === null ? 1 : (now - time) / speed / WAVE;
+    if (age < 1) {
+      g.strokeStyle = color;
+      g.globalAlpha = Math.max(0, 1 - age);
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(at, up, 8 + Math.max(0, age) * 44, 0, 7);
+      g.stroke();
+      g.globalAlpha = 1;
+    }
     // Labels close together take turns in two rows.
-    const lower = x(time) - taken < 36;
-    taken = lower ? -Infinity : x(time);
-    const color = kind === 'hit' ? GOOD : kind === 'heard' ? '#eef1f6' : BAD;
-    g.strokeStyle = g.fillStyle = color;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(x(time), middle + (lower ? 33 : 20));
-    g.lineTo(x(time), bottom);
-    g.stroke();
-    const late = note >= 0 ? Math.round(((time - notes[note].time) / speed) * 100) * 10 : 0;
-    const label =
-      kind === 'hit' || kind === 'off'
-        ? `${late > 0 ? '+' : late < 0 ? '−' : ''}${Math.abs(late)}`
-        : midi === null
-          ? '×'
-          : noteName(midi);
-    g.fillText(label, Math.max(14, Math.min(width - 14, x(time))), middle + (lower ? 28 : 15));
+    const lower = at - taken < 40;
+    taken = lower ? -Infinity : at;
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = color;
+    g.fillText(
+      labelOfStroke(take, stroke),
+      Math.max(16, Math.min(width - 16, at)),
+      middle + (lower ? 33 : 18),
+    );
+    g.globalCompositeOperation = 'lighter';
   }
   if (now !== null) {
-    g.fillStyle = '#eef1f6';
+    g.fillStyle = fade(0, height, [
+      [0, '#ffffff00'],
+      [0.5, '#ffffffcc'],
+      [1, '#ffffff00'],
+    ]);
     g.fillRect(x(now) - 1, 0, 2, height);
   }
+  g.globalCompositeOperation = 'source-over';
 }

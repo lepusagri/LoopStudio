@@ -1,4 +1,5 @@
 /** What was heard in one pass, to be shown over what was wanted. Times are score seconds. */
+import { noteName } from './music';
 import type { EarNote } from './soloEar';
 
 export type StrokeKind = 'hit' | 'off' | 'wrong' | 'extra' | 'heard';
@@ -78,3 +79,39 @@ export function wantedLevels(take: Take, peak: number): [number, number][] {
 }
 /** The octave does not matter in time: `midi` as near to `wanted` as octaves allow. */
 export const nearOctave = (midi: number, wanted: number) => midi - 12 * Math.round((midi - wanted) / 12);
+
+/** What is drawn: a pass between two score times, and the time it is at while it runs. */
+export type SignalFrame = { take: Take; from: number; to: number; now: number | null };
+
+/** Lowest and highest pitch shown: that of the notes with their bends, else what was heard. */
+export function pitchRange({ notes, pitch }: Take): { low: number; high: number } {
+  const all = notes.length
+    ? notes.flatMap((note) => [note.midi, ...(note.glide ?? []).map((point) => note.midi + point[1])])
+    : pitch.map((item) => item[1]);
+  const low = all.reduce((least, midi) => Math.min(least, midi), all.length ? Infinity : 55),
+    high = all.reduce((most, midi) => Math.max(most, midi), all.length ? -Infinity : 67);
+  return { low: low - 1.5, high: high + 1.5 };
+}
+/** Where a pitch heard at `time` is drawn: in the octave of the note wanted there. Null: that note. */
+export function pitchAt({ notes }: Take, time: number, midi: number | null): number {
+  let near = notes[0];
+  for (const note of notes) if (note.time <= time + 0.05) near = note;
+  if (!near) return midi ?? 60;
+  const wanted = wantedPitch(near, Math.min(1, Math.max(0, (time - near.time) / near.duration)));
+  return midi === null ? wanted : nearOctave(midi, wanted);
+}
+export const loudestOf = (take: Take) =>
+  take.levels.reduce((most, item) => Math.max(most, item[1]), -Infinity);
+/** The level shown reaches from a little over the loudest moment 45 dB down. */
+export function levelScale(take: Take): { top: number; range: number } {
+  const loudest = loudestOf(take);
+  return { top: Math.max(-56, Math.min(-8, (loudest > -65 ? loudest : -20) + 4)), range: 45 };
+}
+/** How far off a stroke was (ms, + is late), or which other note it was. */
+export function labelOfStroke(take: Take, { time, midi, kind, note }: Take['strokes'][number]): string {
+  if (kind === 'hit' || kind === 'off') {
+    const late = Math.round(((time - take.notes[note].time) / take.speed) * 100) * 10;
+    return `${late > 0 ? '+' : late < 0 ? '−' : ''}${Math.abs(late)}`;
+  }
+  return midi === null ? '×' : noteName(midi);
+}

@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest';
-import { nearOctave, newTake, wantedLevels, wantedPitch } from './earTake';
+import {
+  labelOfStroke,
+  nearOctave,
+  newTake,
+  pitchAt,
+  pitchRange,
+  wantedLevels,
+  wantedPitch,
+} from './earTake';
 import type { EarNote } from './soloEar';
 
 const note = (time: number, more: Partial<EarNote> = {}): EarNote => ({
@@ -33,4 +41,26 @@ it('draws a fading level for every note, up to the next one', () => {
 });
 it('puts a pitch into the octave wanted', () => {
   expect([nearOctave(48, 61), nearOctave(74, 61), nearOctave(62.5, 61)]).toEqual([60, 62, 62.5]);
+});
+it('says how far off a stroke was, or which note it was', () => {
+  const take = newTake([note(1)], 1, 0.5);
+  const stroke = { time: 1.05, midi: 60, kind: 'hit' as const, note: 0 };
+  expect(labelOfStroke(take, stroke)).toBe('+100');
+  expect(labelOfStroke(take, { ...stroke, time: 0.98 })).toBe('−40');
+  expect(labelOfStroke(take, { ...stroke, kind: 'wrong', midi: 62 })).toBe('D');
+});
+it('has a range and a place for every pitch, also with nothing to go by', () => {
+  expect(pitchRange(newTake([]))).toEqual({ low: 53.5, high: 68.5 });
+  const take = newTake([
+    note(0, {
+      glide: [
+        [0, 0],
+        [1, 2],
+      ],
+    }),
+  ]);
+  expect(pitchRange(take)).toEqual({ low: 58.5, high: 63.5 });
+  expect([pitchAt(take, 0, 48), pitchAt(take, 0.5, null), pitchAt(newTake([]), 0, null)]).toEqual([
+    60, 62, 60,
+  ]);
 });
