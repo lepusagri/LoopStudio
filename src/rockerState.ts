@@ -73,6 +73,8 @@ const mod12 = (value: number) => ((value % 12) + 12) % 12;
 /** At least this many semitones apart, a leap goes through a ring. */
 const WIDE = 5;
 const LEAD = 0.4;
+/** Notes lie this close to the beat (eighth notes). */
+const LOOSE = 0.12;
 /** A guitar note is known only this long after its stroke (s). */
 const LISTEN = 0.25;
 /** So long a bend may take when there is no beat (s). */
@@ -102,8 +104,6 @@ export class RockerGame {
   count = 0;
   /** The note sounding while listening. */
   sounding = -1;
-  /** When the notes of a replay sound (performance.now()), for the firefly that jumps ahead. */
-  ahead: { note: number; at: number }[] = [];
   /** How far the bend over the monster has got (semitones). */
   bent = 0;
   /** Notes that may still be missed in this piece. */
@@ -111,6 +111,10 @@ export class RockerGame {
 
   private readonly root: number;
   private clock: { at: number; from: number; speed: number } | null = null;
+  /** What sounds right now, by the clock of `clock`: a replay or the pass. */
+  private tape: { at: number; from: number; speed: number } | null = null;
+  /** How long a sound takes to be heard (ms), without the wavering of what the device tells. */
+  private late: number | null = null;
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private turn = 0;
   private deaf = 0;
@@ -258,6 +262,24 @@ export class RockerGame {
   timeAt(now: number): number | null {
     return this.clock && this.clock.from + ((now - this.clock.at) / 1000) * this.clock.speed;
   }
+  /** The score time heard at `now`: the picture runs by it. Null while nothing sounds. */
+  playhead(now: number): number | null {
+    if (!this.tape) return null;
+    const late = this.sound.latency() * 1000;
+    this.late = this.late === null ? late : this.late + (late - this.late) * 0.05;
+    const { at, from, speed } = this.tape;
+    return from + ((now - this.late - at) / 1000) * speed;
+  }
+  /** The first beat of the count-in before the next note: its eighth notes. */
+  private get countFrom() {
+    const { grid } = this.solo;
+    return Math.ceil((this.notes[this.at].at - grid.bar - LOOSE) / grid.beat);
+  }
+  /** Score time at which the count-in begins. */
+  get runUp() {
+    const { grid } = this.solo;
+    return grid.toTime(this.countFrom * grid.beat);
+  }
   /** Seconds as heard until the next note is due; null without a beat. */
   due(now: number): number | null {
     const time = this.timeAt(now),
@@ -334,7 +356,7 @@ export class RockerGame {
     this.hint = this.at === this.stretch().begin || this.at === this.edge(this.piece);
     if (this.options.mode === 'beat') {
       this.phase = 'idle';
-      this.say(t('The rocker walks by himself. You jump in time.'));
+      this.say(t('The rocker runs by himself and lands on the beat. Play each note as he lands.'));
     } else {
       this.phase = 'turn';
       this.say(this.ask());
@@ -405,9 +427,10 @@ export class RockerGame {
     this.band?.stop();
     this.held = null;
     this.clock = null;
+    this.tape = null;
+    this.late = null;
     this.count = 0;
     this.sounding = -1;
-    this.ahead = [];
     this.bent = 0;
   }
   private later(run: () => void, seconds: number) {
@@ -476,10 +499,11 @@ export class RockerGame {
       from = notes[0].time,
       end = last.time + last.duration,
       start = this.sound.now() + LEAD,
-      clock = performance.now() + LEAD * 1000;
+      clock = performance.now() + LEAD * 1000,
+      heard = this.sound.latency();
     const wait = (time: number) => (time - from) / speed;
     this.playChords(from, end, (time) => start + wait(time), speed);
-    this.ahead = notes.map((note, i) => ({ note: first + i, at: clock + wait(note.time) * 1000 }));
+    this.tape = { at: clock, from, speed };
     notes.forEach((note, i) => {
       const before = notes[i - 1];
       const legato = !!before?.tied && before.string === note.string;
@@ -489,7 +513,7 @@ export class RockerGame {
           this.sounding = first + i;
           this.onChange();
         },
-        LEAD + wait(note.time),
+        LEAD + heard + wait(note.time),
       );
     });
     this.later(
@@ -504,7 +528,7 @@ export class RockerGame {
         this.ready();
         this.onChange();
       },
-      LEAD + 0.1 + wait(end),
+      LEAD + heard + 0.1 + wait(end),
     );
     this.onChange();
   }
@@ -527,8 +551,11 @@ export class RockerGame {
     this.onMove({ kind: 'jump', to: this.at, seconds });
     if (last) {
       this.phase = 'clear';
-      this.clock = null;
-      this.later(() => this.cleared(piece), seconds);
+      // In time the last note is played to its end.
+      const { time, duration } = this.notes[note],
+        now = this.timeAt(performance.now()),
+        rest = now === null ? 0 : (time + duration - now) / this.speed;
+      this.later(() => this.cleared(piece), Math.max(seconds, Math.min(rest, 2)));
     } else {
       if (text) this.say(text, 'good');
       else if (!this.running) this.say(this.ask());
@@ -658,8 +685,8 @@ export class RockerGame {
       { end: after } = this.stretch(),
       last = this.notes[after - 1],
       end = last.time + last.duration,
-      LOOSE = 0.12,
-      lead = 0.25;
+      lead = 0.25,
+      heard = this.sound.latency();
     this.phase = 'turn';
     this.hint = true;
     const { accuracy, answer } = this.options;
@@ -671,15 +698,14 @@ export class RockerGame {
           ? t('Play along after the count-in.')
           : t('Tap in time after the count-in, or press the space bar.'),
       );
-    const beatFrom = Math.ceil((first.at - grid.bar - LOOSE) / grid.beat),
-      from = grid.toTime(beatFrom * grid.beat),
+    const beatFrom = this.countFrom,
+      from = this.runUp,
       start = this.sound.now() + lead;
     const wait = (time: number) => (time - from) / speed;
-    this.clock = { at: performance.now() + lead * 1000, from, speed };
+    this.clock = this.tape = { at: performance.now() + lead * 1000, from, speed };
     // The recording plays from the count-in on; then its drums keep the time, not the clicks.
     const band =
-      this.options.backing === 'song' &&
-      !!this.band?.start((now) => this.timeAt(now - this.sound.latency() * 1000), from, end, speed);
+      this.options.backing === 'song' && !!this.band?.start((now) => this.playhead(now), from, end, speed);
     for (let beat = beatFrom, n = 1; ; beat++) {
       const units = beat * grid.beat,
         time = grid.toTime(units);
@@ -695,7 +721,7 @@ export class RockerGame {
           this.count = number;
           this.onChange();
         },
-        lead + wait(time),
+        lead + heard + wait(time),
       );
     }
     this.later(
@@ -703,7 +729,7 @@ export class RockerGame {
         this.count = 0;
         this.onChange();
       },
-      lead + wait(grid.toTime(first.at - 0.5)),
+      lead + heard + wait(grid.toTime(first.at - 0.5)),
     );
     this.playChords(first.time, end, (time) => start + wait(time), speed);
     this.watchClock();
@@ -720,6 +746,7 @@ export class RockerGame {
     return (
       windowAt(accuracy, this.speed) +
       0.02 +
+      this.sound.latency() +
       Math.max(0, delay[answer]) / 1000 +
       (answer === 'guitar' ? LISTEN : 0)
     );

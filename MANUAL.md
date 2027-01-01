@@ -692,8 +692,14 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
   dabei. Beim Antippen hältst du den Ton gedrückt und ziehst nach oben oder unten. Bendings kommen aus der Guitar-Pro-Datei.
 - **Ringe:** Sie hängen bei Hammer-ons, Pull-offs, Slides und großen Tonsprüngen. Du springst
   hindurch, ohne etwas Besonderes zu tun.
-- Bei **Finden** wartet der Rocker auf dich. **Im Takt** (oder unten **Mitspielen**) läuft er nach einem Takt Einzähler von selbst,
-  und du musst rechtzeitig abspringen: mit der Gitarre, mit einem Tipp ins Bild oder der Leertaste.
+- **Rhythmus:** Der Weg ist eine Zeitachse, gleich lange Zeit ist ein gleich langer Weg. Eine Viertel ist
+  also doppelt so lang wie eine Achtel. Dünne Striche zeigen die Zählzeiten, dicke den Anfang eines Takts.
+  In Pausen klafft eine Lücke mit Pausenzeichen; in langen liegt darin ein dunkler Verstärker.
+- Bei **Finden** läuft der Rocker nach jedem richtigen Ton so lange, wie der Ton dauert, und wartet dann am
+  Rand auf dich.
+- **Im Takt** (oder unten **Mitspielen**) läuft er nach einem Takt Einzähler von selbst und landet genau auf
+  dem Schlag. Spiel jeden Ton in dem Moment, in dem er landet: mit der Gitarre, mit einem Tipp ins Bild oder
+  der Leertaste. Fehlt der Ton, purzelt er zurück.
   Das Tempo wählst du daneben.
 
 Es gibt drei Level: **Canyon**, **Vulkan** und **Festival**. Im Wechsel liegt jedes Stück in einer

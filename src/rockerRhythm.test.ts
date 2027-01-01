@@ -1,0 +1,244 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Band } from './earBand';
+import type { EarSolo } from './earGameState';
+import { tuning } from './music';
+import { createActor } from './rockerActor';
+import { RockerGame, type RockerOptions } from './rockerState';
+import { layWorld } from './rockerTrack';
+import { scoreGrid, type EarNote } from './soloEar';
+
+/** Bars of a band that does not keep its tempo exactly. */
+const grid = scoreGrid(
+  [0, 2, 4.1, 6.05, 8].map((time, i) => ({ time, bar: i + 1 })),
+  { numerator: 4, denominator: 4 },
+  120,
+);
+/** Start and length in eighths, fret, bend: two quarters, two eighths, a rest of a quarter, a bend … */
+const rhythm: [number, number, number, number?][] = [
+  [8, 2, 5],
+  [10, 1, 7],
+  [11, 1, 5],
+  [12, 2, 8],
+  [16, 2, 5, 2],
+  [18, 1, 5],
+  [20, 4, 7],
+  [24, 2, 5],
+  [27, 5, 8],
+];
+const notes: EarNote[] = rhythm.map(([at, length, fret, bend]) => {
+  const time = grid.toTime(at);
+  return {
+    midi: tuning[1] + fret,
+    string: 1,
+    fret,
+    time,
+    duration: (grid.toTime(at + length) - time) * 0.95,
+    at,
+    length,
+    tied: false,
+    along: [],
+    ...(bend
+      ? {
+          bend,
+          glide: [
+            [0, 0],
+            [0.5, bend],
+          ] as [number, number][],
+        }
+      : {}),
+  };
+});
+const solo: EarSolo = {
+  notes,
+  grid,
+  chords: [],
+  strings: tuning,
+  key: null,
+  cuts: [0, notes[4].time, notes[7].time],
+};
+const LATE = 0.12;
+function start(change: Partial<RockerOptions> = {}, band: Band | null = null) {
+  /** When each click is heard (performance.now()). */
+  const clicks: number[] = [],
+    plucks: number[] = [];
+  const heard = (at: number) => (at + LATE) * 1000;
+  const game = new RockerGame(
+    solo,
+    {
+      help: 'ear',
+      length: 'medium',
+      level: 'medium',
+      answer: 'tap',
+      accuracy: 'normal',
+      guitar: 'crunch',
+      backing: 'chords',
+      autoListen: 0,
+      reveal: 0,
+      delay: { tap: 0, guitar: 0 },
+      mode: 'beat',
+      back: 'piece',
+      tempo: 100,
+      land: 'change',
+      ...change,
+    },
+    {
+      resume() {},
+      setTone() {},
+      hold: () => null,
+      thud() {},
+      loading: () => null,
+      now: () => performance.now() / 1000,
+      latency: () => LATE,
+      pluck: (_midi, at) => void plucks.push(heard(at)),
+      chord() {},
+      click: (at) => void clicks.push(heard(at)),
+      stop() {},
+      close() {},
+    },
+    () => {},
+    (move) => actor.move(move),
+    0,
+    () => {},
+    band,
+  );
+  const landed: number[] = [];
+  const actor = createActor(
+    game,
+    { land: (_, hard) => void (hard || landed.push(performance.now())), through() {}, burst() {} },
+    { still: false },
+  );
+  return { game, actor, clicks, plucks, landed };
+}
+/** Runs the picture with 60 images a second. */
+function film(seconds: number, each: () => void) {
+  for (let i = 0; i < seconds * 60; i++) {
+    vi.advanceTimersByTime(1000 / 60);
+    each();
+  }
+}
+beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
+afterEach(() => void vi.useRealTimers());
+
+describe('the way as an axis of time', () => {
+  const track = layWorld({ notes, solo, gapBefore: (i) => (notes[i].bend ? 'monster' : null) });
+  const from = (i: number) => track.bends.find((one) => one.note === i)?.x ?? track.platforms[i + 1].x;
+  it('takes the same way for the same time', () => {
+    notes.forEach((note, i) => expect(from(i) - from(0)).toBeCloseTo((note.at - 8) * track.step));
+    expect(track.beats.filter((beat) => beat.bar).some((beat) => Math.abs(beat.x - from(4)) < 0.01)).toBe(
+      true,
+    );
+  });
+  it('keeps rests open: a long one to run over, a short one to jump over', () => {
+    expect(track.rests.map(({ note, w }) => [note, w > 0])).toEqual([
+      [4, true],
+      [6, false],
+      [8, false],
+    ]);
+    const [, , , last] = track.platforms.slice(1);
+    expect(last.x + last.w).toBeCloseTo(from(3) + 2 * 0.95 * track.step, 0);
+  });
+  it('is never broken', () => {
+    const end = track.platforms[track.platforms.length - 1];
+    let { y } = track.at(track.platforms[0].x);
+    for (let x = track.platforms[0].x; x < end.x + end.w; x += 0.5) {
+      const spot = track.at(x);
+      expect(Math.abs(spot.y - y)).toBeLessThan(22);
+      ({ y } = spot);
+    }
+  });
+});
+
+describe('picture and sound', () => {
+  it.each([
+    [100, null],
+    [50, null],
+    [70, { from: 1, to: 3 }],
+  ])('run together at %i percent, pieces %o', (tempo, span) => {
+    const { game, actor, clicks, landed } = start({ tempo });
+    if (span) game.choose(span.from, span.to);
+    const first = game.at;
+    game.play();
+    const begin = performance.now();
+    const due = (i: number) => begin + 250 + LATE * 1000 + ((notes[i].time - game.runUp) / game.speed) * 1000;
+    const dues = notes.map((_, i) => due(i)),
+      passed: number[] = [];
+    let next = actor.beats.findIndex((beat) => beat.x >= actor.track.xAt(game.runUp) - 0.5),
+      before = -Infinity,
+      end = -1;
+    const stop = span ? 9 : 4;
+    film(20, () => {
+      const now = performance.now();
+      if (end >= 0) return;
+      if (game.phase === 'turn' && game.at < stop && now >= dues[game.at]) {
+        game.press(null, 0, true);
+      }
+      actor.update(now / 1000);
+      // When he crosses the line of a beat, between two pictures.
+      while (actor.beats[next] && actor.hero.x >= actor.beats[next].x - 0.01) {
+        const part = (actor.beats[next].x - before) / (actor.hero.x - before);
+        passed.push(now - (1 - Math.max(0, Math.min(1, part))) * (1000 / 60));
+        next++;
+      }
+      before = actor.hero.x;
+      if (game.phase === 'clear' && end < 0) end = passed.length;
+    });
+    expect(end).toBeGreaterThan(5);
+    // The first one is where he starts from.
+    const off = passed.slice(1, end).map((at, i) => Math.abs(at - clicks[i + 1]));
+    expect(Math.max(...off)).toBeLessThan(3);
+    // He comes down within one picture of the note, but for a bend: there he rises with the string.
+    for (let i = first; i < stop; i++) {
+      if (notes[i].bend) continue;
+      const apart = Math.min(...landed.map((at) => Math.abs(at - dues[i])));
+      expect(apart).toBeLessThan(18);
+    }
+  });
+  it('the light comes to a platform when its note is heard', () => {
+    const { game, actor, plucks } = start({ tempo: 60 });
+    game.listen();
+    const seen: number[] = [];
+    film(6, () => {
+      actor.update(performance.now() / 1000);
+      const light = actor.firefly;
+      if (light && seen.length < 4 && light.x >= actor.platforms[seen.length + 1].x)
+        seen.push(performance.now());
+    });
+    expect(seen).toHaveLength(4);
+    seen.forEach((at, i) => expect(Math.abs(at - plucks[i])).toBeLessThan(18));
+  });
+  it('gives the recording the same clock', () => {
+    let heard: ((now: number) => number | null) | null = null;
+    const { game } = start(
+      { backing: 'song', tempo: 70 },
+      { start: (clock) => ((heard = clock), true), stop() {} },
+    );
+    game.play();
+    vi.advanceTimersByTime(900);
+    const now = performance.now();
+    expect(heard!(now)).toBeCloseTo(game.playhead(now)!, 6);
+  });
+  it('a missed note makes him fall back to the start', () => {
+    const { game, actor } = start();
+    game.play();
+    let fell = false;
+    film(5, () => {
+      actor.update(performance.now() / 1000);
+      fell ||= game.phase === 'fall';
+    });
+    expect(fell).toBe(true);
+    expect(game.at).toBe(0);
+  });
+  it('at his own pace he runs as long as the note lasts', () => {
+    const { game, actor } = start({ mode: 'calm' });
+    game.press(notes[0], 0);
+    game.release();
+    let waits = 0;
+    film(3, () => {
+      actor.update(performance.now() / 1000);
+      if (!actor.hero.runs && !actor.hero.flies && !waits && actor.hero.x > 20) waits = performance.now();
+    });
+    expect(actor.hero.x).toBeLessThan(actor.platforms[2].x);
+    expect(actor.hero.x).toBeGreaterThan(actor.platforms[2].x - 70);
+    expect(waits).toBeGreaterThan(0);
+  });
+});

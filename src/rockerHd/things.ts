@@ -30,7 +30,7 @@ import {
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { chance } from '../rockerActor';
-import { AMP_DEEP, AMP_HIGH, makeMonster } from '../rockerModels';
+import { AMP_DEEP, AMP_HIGH, LEAST_AMP, makeMonster, speakersIn } from '../rockerModels';
 import { grained, NOISE } from './surfaces';
 
 const mesh = (geometry: BufferGeometry, material: Material, into: Object3D, at = [0, 0, 0]) => {
@@ -57,10 +57,11 @@ function painted(w: number, h: number, paint: (g: CanvasRenderingContext2D) => v
 // ---- Amplifiers
 
 /** What shines through the cloth: the cones of the speakers with their frames. */
+const speakerWidth = (w: number) => Math.min(4096, 512 * speakersIn(w));
 const speakers = (w: number) =>
-  painted(768, Math.round((768 * (AMP_HIGH - 0.54)) / (w - 0.24)), (g) => {
+  painted(speakerWidth(w), Math.round((speakerWidth(w) * (AMP_HIGH - 0.54)) / (w - 0.24)), (g) => {
     const { width, height } = g.canvas,
-      many = w > 2 ? 2 : 1,
+      many = speakersIn(w),
       r = Math.min(height * 0.46, (width / many) * 0.46);
     g.fillStyle = '#8c8c8c';
     g.fillRect(0, 0, width, height);
@@ -278,11 +279,13 @@ export function ampMakerHd() {
   };
   const label = new PlaneGeometry(0.93, 0.62),
     light = new SphereGeometry(0.04, 18, 12);
-  return (w: number) => {
-    const amp = new Group(),
+  return (wide: number) => {
+    const w = Math.max(LEAST_AMP, wide),
+      amp = new Group(),
       key = w.toFixed(2);
     let own = known.get(key);
     if (!own) known.set(key, (own = build(w)));
+    amp.scale.x = wide / w;
     const bump = cloth.clone();
     bump.repeat.set(w * 20, 13);
     const front = new MeshStandardMaterial({
@@ -305,6 +308,9 @@ export function ampMakerHd() {
     const rim = mesh(own.rim, halo, amp);
     const text = mesh(label, word('?'), amp, [0, -AMP_HIGH / 2 - 0.14, Z + 0.04]);
     rim.castShadow = text.castShadow = false;
+    // The name stands where the note begins.
+    text.position.x = Math.min(0, 0.62 - w / 2);
+    text.scale.setScalar(Math.min(1, w / 0.95));
     const goal = new Color();
     return {
       group: amp,

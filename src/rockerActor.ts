@@ -1,97 +1,25 @@
 /**
- * How the rocker moves, without a picture: where the platforms stand and how he jumps, floats, walks
- * and tumbles between them. rockerScene.ts draws it flat, rockerScene3d.ts in depth.
+ * How the rocker moves, without a picture: where the platforms stand and how he runs, jumps,
+ * floats and tumbles between them. In time he is the hand of the clock: where he is, the solo is. rockerScene.ts draws it flat, rockerScene3d.ts in depth.
  */
 import type { Move, RockerGame } from './rockerState';
+import {
+  arc,
+  clamp,
+  layWorld,
+  mix,
+  onBend,
+  standing,
+  type Platform,
+  type Point,
+  type Spot,
+  type Thing,
+} from './rockerTrack';
 
-/** In steps of a pixel of the flat picture, y counts downwards. */
-export type Point = { x: number; y: number };
-export type Platform = Point & { w: number; note: number };
-export type Thing = Point & { note: number };
-/**
- * A bend as an arrow, as in tablature: it leaves at the height of the fretted note, `long` steps
- * before the next platform, and ends `high` steps further up at the height of the bent one.
- */
-export type Bend = Point & { note: number; long: number; high: number };
-/** Its size in whole steps, as written in tablature. */
-export const bendMark = (semitones: number) => {
-  const whole = Math.floor(semitones / 2);
-  return `${whole || ''}${semitones % 2 ? '½' : ''}`;
-};
-/** A point of the arrow; `part` counts in pitch, so that the height is true. */
-export const onBend = ({ x, y, long, high }: Bend, part: number): Point => ({
-  x: x + long * Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, part)) ** 2)),
-  y: y - high * part,
-});
+export * from './rockerTrack';
 
-/** Steps per semitone. */
-const RISE = 24;
-export const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
-export const mix = (a: number, b: number, part: number) => a + (b - a) * part;
-/** Always the same number between 0 and 1 for the same seed. */
-export const chance = (seed: number) => {
-  const value = Math.sin(seed * 127.1) * 43758.5;
-  return value - Math.floor(value);
-};
-
-/** Height on the way from one point to another over a highest one (y counts downwards). */
-export function arc(from: number, to: number, top: number, part: number): number {
-  const up = Math.sqrt(Math.max(1, from - top)),
-    down = Math.sqrt(Math.max(1, to - top)),
-    peak = up / (up + down);
-  return part < peak
-    ? top + (from - top) * ((peak - part) / peak) ** 2
-    : top + (to - top) * ((part - peak) / (1 - peak)) ** 2;
-}
-
-/** Where everything stands: later notes further right, higher ones further up. */
-export function layWorld(game: RockerGame): {
-  platforms: Platform[];
-  monsters: Thing[];
-  rings: Thing[];
-  bends: Bend[];
-} {
-  const sorted = game.notes.map((note) => note.midi).sort((a, b) => a - b),
-    middle = sorted[sorted.length >> 1] ?? 60;
-  const platforms: Platform[] = [{ x: -190, w: 190, y: 0, note: -1 }];
-  const monsters: Thing[] = [],
-    rings: Thing[] = [],
-    bends: Bend[] = [];
-  let x = 45;
-  game.notes.forEach((note, i) => {
-    const gap = game.gapBefore(i),
-      before = platforms[i];
-    if (gap === 'monster') x += 112;
-    if (gap === 'ring') x += 40;
-    if (i && game.cuts.includes(i)) x += 26;
-    const w = 54 + clamp(note.length, 1, 3) * 27,
-      y = -(note.midi + (note.bend ?? 0) - middle) * RISE;
-    platforms.push({ x, w, y, note: i });
-    if (gap === 'monster') {
-      const high = note.bend! * RISE;
-      bends.push({ x: x - 116, y: y + high, long: 98, high, note: i });
-      // Right below the arrow.
-      monsters.push({ x: x - 56, y: y + high + 50, note: i });
-    }
-    if (gap === 'ring') {
-      // On the way of the jump, a little before its end.
-      const a = standing(before),
-        b = { x: x + w * 0.42, y };
-      const at = x - 43,
-        part = clamp((at - a.x) / (b.x - a.x), 0.1, 0.9);
-      rings.push({ x: at, y: arc(a.y, b.y, Math.min(a.y, b.y) - 62, part) - 30, note: i });
-    }
-    x += w + 46;
-  });
-  return { platforms, monsters, rings, bends };
-}
-export const standing = ({ x, y, w }: Platform): Point => ({ x: x + w * 0.42, y });
-
-/** How high the jump to a note goes. */
-const highOver = (game: RockerGame, note: number) => {
-  const gap = game.gapBefore(note);
-  return gap === 'monster' ? 84 : gap ? 62 : 46;
-};
+/** So long he takes to get to where the solo is (s). */
+const CATCH_UP = 0.24;
 
 /** What the picture may add to the moves. */
 export type Effects = {
@@ -101,11 +29,23 @@ export type Effects = {
 };
 
 export function createActor(game: RockerGame, effects: Effects, { still }: { still: boolean }) {
-  const { platforms, monsters, rings, bends } = layWorld(game);
+  const track = layWorld(game);
+  const { platforms, rests, monsters, rings, bends, beats, step } = track;
   const end = platforms[platforms.length - 1];
   const stageX = end.x + end.w + 24;
+  /** Where he waits for the next note: at the edge before it, or in time where the count-in begins. */
+  function waiting(): Point {
+    const { at } = game;
+    if (game.options.mode === 'beat' && game.notes[at]) return track.ground(track.xAt(game.runUp));
+    return track.ground(edgeOf(at));
+  }
+  /** The end of the way that belongs to a platform: what follows is the next note. */
+  function edgeOf(at: number) {
+    const next = game.notes[at];
+    return next ? track.xAt(next.time) - 1 : end.x + end.w;
+  }
   const hero = {
-    ...standing(platforms[game.at]),
+    ...waiting(),
     /** Turned while tumbling (radians). */
     turn: 0,
     squash: 0,
@@ -118,14 +58,23 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
   let motion: ((time: number) => void) | null = null;
   let hover: (Point & { at: number; height: number }) | null = null;
   let last = 0;
+  /** In time: what he is doing, and how far he still is from the place where he belongs. */
+  let course: { key: string; dx: number; dy: number; since: number; kind: Spot['kind'] } | null = null;
+  /** Moments of the clock he ran off with, and where the light is while listening. */
+  let first = 0,
+    light: Point | null = null;
   const actor = {
     hero,
     platforms,
+    rests,
+    beats,
+    step,
     monsters,
     rings,
     bends,
     stageX,
     end,
+    track,
     /** 1 right after a fall, then less. */
     shake: 0,
     /** When the party on stage began; 0 before. */
@@ -134,7 +83,21 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     bites: new Map<number, number>(),
     move,
     update,
-    firefly,
+    /** The light that runs ahead while listening. */
+    get firefly() {
+      return light;
+    },
+    /** What the camera follows. */
+    get seen(): Point {
+      return light ?? hero;
+    },
+    /** How far that went evenly with the clock since the last picture: the camera goes along. */
+    rolled: 0,
+    /** Where the solo is right now; null while nothing runs. */
+    head: null as number | null,
+    /** The next platform to be seen, and how many steps of the way have to fit in front of him. */
+    goal: undefined as Platform | undefined,
+    reach: 0,
     /** Something quick is going on. */
     get busy() {
       return !!motion || !!hover || game.playing || actor.shake > 0 || actor.party > 0;
@@ -142,9 +105,10 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
   };
 
   const home = () => {
-    Object.assign(hero, standing(platforms[game.at]), { turn: 0, runs: false, teeters: false });
+    Object.assign(hero, waiting(), { turn: 0, runs: false, teeters: false });
     motion = null;
     hover = null;
+    course = null;
     actor.party = 0;
   };
   const jump = (to: Point, seconds: number, high: number, ring?: Thing) => {
@@ -196,18 +160,60 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     };
   };
 
-  /** In time the rocker walks to the edge and is there when the note is due. */
-  function walk(time: number, passed: number) {
-    const due = game.due(time * 1000),
-      here = platforms[game.at];
-    hero.runs = hero.teeters = false;
-    if (due === null || motion || hover || game.phase !== 'turn') return;
-    const edge = here.x + here.w - 12;
-    if (due > 0 && due < 1.2) {
-      hero.runs = hero.x < edge - 1;
-      hero.x += (edge - hero.x) * Math.min(1, passed / Math.max(due, passed));
+  /** In time he is always where the solo is: over the gap with the beat, and down when the note is due. */
+  function roll(passed: number, x: number) {
+    const { at, phase } = game,
+      note = game.notes[at];
+    course ??= ((first = at), { key: '', dx: 0, dy: 0, since: 0, kind: 'ground' });
+    const bend = bends.find((one) => x >= one.x && x < one.x + one.long + 1),
+      open = bends.find((one) => one.note === at);
+    let key = 'way',
+      spot: Spot = track.at(x);
+    if (open && note?.bend && (phase === 'hover' || phase === 'turn') && x >= open.x) {
+      // Not bent up yet: he only rises with the string, and not any further.
+      key = 'low';
+      height += (clamp(game.bent / note.bend, 0, 1.1) - height) * Math.min(1, passed * 18);
+      spot = { x: Math.min(x, open.x + open.long), y: open.y - open.high * height, kind: 'bend' };
+    } else {
+      height = 0;
+      if (bend && bend.note >= first && bend.note < at) {
+        key = 'high';
+        spot = { x, y: bend.y - bend.high, kind: 'bend' };
+      }
     }
-    hero.teeters = due <= 0;
+    if (key !== course.key)
+      Object.assign(course, { key, since: 0, dx: hero.x + actor.rolled - spot.x, dy: hero.y - spot.y });
+    course.since += passed;
+    const less = clamp(1 - course.since / CATCH_UP, 0, 1) ** 2;
+    hero.x = spot.x + course.dx * less;
+    hero.y = spot.y + course.dy * less;
+    if (spot.kind === 'ground' && course.kind !== 'ground') {
+      hero.squash = 1;
+      effects.land(hero, false);
+    }
+    if (spot.kind === 'air')
+      for (const ring of rings) if (ring.x > before && ring.x <= x) effects.through(ring);
+    course.kind = spot.kind;
+    hero.runs = spot.kind === 'ground';
+    hero.teeters = false;
+    hero.flies = spot.kind !== 'ground';
+    hero.floats = spot.kind === 'bend';
+  }
+  let height = 0,
+    before = 0;
+  /** At one's own pace he runs as long as the note lasts, and waits at the edge. */
+  function stroll(passed: number) {
+    hero.runs = hero.teeters = false;
+    hero.flies = !!motion || !!hover;
+    hero.floats = !!hover;
+    const own = game.notes[game.at - 1];
+    if (motion || hover || (game.phase !== 'turn' && game.phase !== 'clear') || game.options.mode === 'beat')
+      return;
+    const goal = track.ground(edgeOf(game.at));
+    if (hero.x >= goal.x - 0.5 || !own) return;
+    const pace = (track.xAt(own.time + 0.1) - track.xAt(own.time)) * 10;
+    const spot = track.at(Math.min(goal.x, hero.x + pace * passed));
+    Object.assign(hero, { x: spot.x, y: spot.y, runs: spot.kind === 'ground', flies: spot.kind === 'air' });
   }
   function float(time: number, passed: number) {
     const note = game.notes[game.at],
@@ -228,47 +234,15 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     hero.y = mix(hover.y, goal.y, part) + Math.sin(time * 9) * 1.2;
   }
 
-  /** The light that jumps ahead while listening. */
-  function firefly(time: number): Point | null {
-    const { ahead } = game;
-    if (!ahead.length) return null;
-    const next = ahead.findIndex((stop) => stop.at / 1000 > time),
-      past = ahead[(next < 0 ? ahead.length : next) - 1],
-      to = next < 0 ? undefined : ahead[next];
-    const bend = past && bends.find((one) => one.note === past.note),
-      glide = past && game.notes[past.note].glide;
-    if (bend && glide) {
-      // Up the arrow as the bend sounds, then over to the platform.
-      const { duration, bend: most = 1 } = game.notes[past.note],
-        part = (time - past.at / 1000) / (duration / game.speed),
-        after = glide.findIndex(([at]) => at > part),
-        [a, low] = glide[after < 0 ? glide.length - 1 : Math.max(0, after - 1)],
-        [b, high] = glide[after < 0 ? glide.length - 1 : after];
-      const up = onBend(bend, clamp(mix(low, high, b > a ? (part - a) / (b - a) : 1) / most, 0, 1));
-      const over = clamp((part - glide[glide.length - 1][0]) / 0.25, 0, 1),
-        end = standing(platforms[past.note + 1]);
-      if (over < 1 && (!to || to.at / 1000 - time > 0.2))
-        return { x: mix(up.x, end.x, over), y: mix(up.y, end.y, over) };
-    }
-    if (!to) return standing(platforms[past.note + 1]);
-    const upwards = bends.find((one) => one.note === to.note);
-    const b = upwards ? onBend(upwards, 0) : standing(platforms[to.note + 1]),
-      a = standing(platforms[to.note]),
-      before = past ? past.at / 1000 : to.at / 1000 - 0.35;
-    const flight = Math.min(0.3, to.at / 1000 - before),
-      part = clamp((time - (to.at / 1000 - flight)) / flight, 0, 1);
-    return {
-      x: mix(a.x, b.x, part),
-      y: arc(a.y, b.y, Math.min(a.y, b.y) - (upwards ? 36 : highOver(game, to.note)), part),
-    };
-  }
   function move(move: Move) {
     last = performance.now() / 1000;
     if (move.kind === 'jump') {
+      // In time he lands by himself; the note he was waiting for only lights it up.
+      if (game.running) return effects.land(hero, true);
       const note = move.to - 1;
       const way = game.gapBefore(note) === 'ring' ? rings.find((one) => one.note === note) : undefined;
       // From the top of a bend it is only a small hop.
-      jump(standing(platforms[move.to]), move.seconds, hover ? 24 : highOver(game, note), way);
+      jump(standing(platforms[move.to]), move.seconds, hover ? 24 : way ? 62 : 46, way);
     } else if (move.kind === 'fall') {
       if (move.monster !== null) actor.bites.set(move.monster, last);
       actor.shake = 1;
@@ -281,16 +255,46 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
       jump({ x: stageX + 124, y: end.y + 6 }, 0.7, 95);
     }
   }
+  /** What should be in the picture. */
+  function look(x: number | null) {
+    const { x: here } = actor.seen;
+    let next = game.at + 1;
+    if (x !== null) {
+      next = 1;
+      while (next < platforms.length - 1 && platforms[next].x <= here) next++;
+    }
+    actor.goal = platforms[next];
+    const from = platforms[next - 1]?.x ?? here;
+    const way = actor.goal ? actor.goal.x - (x === null ? here : Math.max(from, here - step * 2)) : 0;
+    // In time the eye needs about a second ahead.
+    const pace = x === null || actor.head === null ? 0 : paceAt(game.playhead(last * 1000) ?? 0);
+    actor.reach = Math.max(way + 60, pace * 1.1);
+  }
+  const paceAt = (time: number) => (track.xAt(time + 0.1) - track.xAt(time)) * 10 * game.speed;
   /** Everything as it is at `time` (s); returns the seconds since the last time. */
   function update(time: number): number {
     const passed = clamp(time - last, 0, 0.05);
     last = time;
-    motion?.(time);
-    float(time, passed);
-    walk(time, passed);
+    const sung = game.playhead(time * 1000),
+      x = sung === null ? null : track.xAt(sung);
+    light = null;
+    actor.rolled = 0;
+    if (x !== null && actor.head !== null && Math.abs(x - actor.head) < 400) actor.rolled = x - actor.head;
+    before = actor.head ?? x ?? 0;
+    actor.head = x;
     hero.squash = Math.max(0, hero.squash - passed * 6);
-    hero.flies = !!motion || !!hover;
-    hero.floats = !!hover;
+    if (game.running && x !== null) {
+      motion = hover = null;
+      roll(passed, x);
+    } else {
+      course = null;
+      motion?.(time);
+      float(time, passed);
+      stroll(passed);
+      if (x !== null) light = track.at(x);
+      else actor.rolled = 0;
+    }
+    look(x);
     actor.shake = Math.max(0, actor.shake - passed * 3);
     return passed;
   }

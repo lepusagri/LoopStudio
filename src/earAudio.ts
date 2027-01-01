@@ -27,7 +27,7 @@ export type EarSound = {
   /** A string that sounds until it is let go and can be bent meanwhile; null without sound. */
   hold(midi: number, volume: number): Held | null;
   setTone(tone: Tone): void;
-  /** Until the recordings of the guitar are there; null once they are, or cannot be had. */
+  /** Until the guitar and the device are ready; null once they are, or cannot be had. */
   loading(): Promise<void> | null;
   chord(midis: number[], at: number, length: number): void;
   /** `soft`: between the beats. */
@@ -44,6 +44,9 @@ export type Tone = 'lead' | 'crunch' | 'clean';
 
 /** `<tone>/<pitch>-<take>.mp3`: each pitch was struck twice, since no two strokes are alike. */
 const FILES = import.meta.glob<string>('./guitar/*/*.mp3', { query: '?url', import: 'default', eager: true });
+
+/** So long a device may take until it sounds (ms). */
+const WAKE = 700;
 
 type Recording = { midi: number; take: number; buffer: AudioBuffer; stroke: number };
 
@@ -118,6 +121,8 @@ export function createEarSound(): EarSound {
   let tone: Tone = 'lead';
   let rooms: Record<Tone | 'chords', GainNode> | null = null;
   let turn = 0;
+  /** Waiting for the device to wake up still makes sense. */
+  let patient = true;
   const guitars = new Map<Tone, Recording[]>();
   const coming = new Map<Tone, Promise<void>>();
   const load = (wanted: Tone) => {
@@ -180,6 +185,15 @@ export function createEarSound(): EarSound {
     latency: () => context?.outputLatency || context?.baseLatency || 0,
     loading() {
       const waiting = [...coming.values()];
+      // A sound begins late where the device has to wake up first; but not every one lets itself be woken.
+      if (context?.state === 'running') patient = true;
+      else if (context && patient)
+        waiting.push(
+          Promise.race([
+            context.resume().catch(() => {}),
+            new Promise<void>((done) => setTimeout(done, WAKE)),
+          ]).then(() => void (patient = false)),
+        );
       return waiting.length ? Promise.all(waiting).then(() => {}) : null;
     },
     setTone(next) {

@@ -30,8 +30,17 @@ import {
   type Object3D,
 } from 'three';
 import { stringColors } from '../laneData';
-import { bendMark, chance, clamp, createActor, onBend, standing, type Point } from '../rockerActor';
-import { AMP_HIGH, makeBendArrow, makeFlag, makeRing, makeStage } from '../rockerModels';
+import { bendMark, chance, clamp, createActor, onBend, type Point } from '../rockerActor';
+import { makeBeats } from '../rockerBeats';
+import {
+  AMP_DEEP,
+  AMP_HIGH,
+  makeBendArrow,
+  makeFlag,
+  makeRing,
+  makeStage,
+  severalPillars,
+} from '../rockerModels';
 import type { RockerScene } from '../rockerScene';
 import type { RockerGame } from '../rockerState';
 import { WORLDS, type WorldName } from '../rockerWorlds';
@@ -228,14 +237,14 @@ export function createRockerSceneHd(
     },
     { still },
   );
-  const { hero, platforms, monsters, rings, bends, stageX, end } = actor;
+  const { hero, platforms, rests, monsters, rings, bends, stageX, end } = actor;
   const X = (x: number) => x / STEPS,
     Y = (y: number) => -y / STEPS;
 
   // ---- What stands along the way
 
   const makeAmp = ampMakerHd();
-  const amps = platforms.map((platform, i) => {
+  const amps = [...platforms, ...rests.filter((rest) => rest.w > 0)].map((platform, i) => {
     const w = platform.w / STEPS,
       made = makeAmp(w);
     made.group.position.set(X(platform.x) + w / 2, Y(platform.y), 0);
@@ -265,6 +274,8 @@ export function createRockerSceneHd(
   scene.add(stage.group);
   for (const beam of stage.group.children)
     if (beam instanceof Mesh && beam.material instanceof ShaderMaterial) beam.renderOrder = 1;
+  const beats = makeBeats(actor.track, STEPS, AMP_DEEP, 1.6);
+  scene.add(beats.group);
   const rocker = makeRockerHd(parts);
   rocker.figure.scale.setScalar(SIZE);
   const turned = new Group();
@@ -357,7 +368,7 @@ export function createRockerSceneHd(
       scene.add(made.group);
       places.set(name, (found = { made, room: pmrem.fromScene(made.around, 0.01, 0.1, 100) }));
       for (const amp of amps) {
-        const pillar = (amp.pillars[name] = made.pillar(amp.w, amps.indexOf(amp)));
+        const pillar = (amp.pillars[name] = severalPillars(amp.w, amps.indexOf(amp), made.pillar));
         pillar.position.y = -AMP_HIGH + 0.02;
         amp.group.add(pillar);
       }
@@ -440,7 +451,7 @@ export function createRockerSceneHd(
         middle = group.position.x;
       group.visible = middle + w / 2 > from && middle - w / 2 < to;
       if (!group.visible) return;
-      const { note } = platform,
+      const note = i < platforms.length ? platform.note : -1,
         own = game.notes[note];
       const sounds = note >= 0 && game.sounding === note,
         lit = (note >= 0 && i <= game.at && game.phase !== 'demo') || sounds,
@@ -516,27 +527,25 @@ export function createRockerSceneHd(
       } else dark = Math.max(0, dark - passed / FADE);
       const { made } = place;
 
-      const { ahead } = game;
-      const seen = ahead.length
-        ? standing(
-            platforms[(ahead.filter((stop) => stop.at / 1000 <= time + 0.2).pop() ?? ahead[0]).note + 1],
-          )
-        : hero;
+      const { seen } = actor;
       const high = highest();
       const party = actor.party > 0;
-      const goal = platforms[ahead.length ? 0 : game.at + 1];
-      // Further away for a leap that would not fit in.
-      const needed = goal && !party && !ahead.length ? Math.abs(goal.y - seen.y) / STEPS + 4.2 : 0;
-      zoom += (Math.max(1, needed / high) - zoom) * Math.min(1, passed * 3);
+      const { goal } = actor,
+        front = W < 600 ? 0.28 : 0.34;
+      // Further away for a leap or a long note that would not fit in, and where the solo runs fast.
+      const needed = goal && !party ? Math.abs(goal.y - seen.y) / STEPS + 4.2 : 0,
+        ahead = party ? 0 : actor.reach / STEPS / ((high * camera.aspect * (1 + front)) / 2);
+      zoom += (Math.max(1, needed / high, Math.min(1.7, ahead)) - zoom) * Math.min(1, passed * 3);
       near += ((party ? 0.62 : 0) - near) * Math.min(1, passed * 1.8);
       const away = far * zoom * (1 - near * 0.55),
         wide = (high * zoom * camera.aspect) / 2;
+      // Along with the clock, so that the picture runs evenly.
+      view.x += actor.rolled / STEPS;
       view.x +=
-        (X(seen.x) + (party ? 0.2 : wide * (1 - near) * (W < 600 ? 0.28 : 0.34)) + near * 0.15 - view.x) *
+        (X(seen.x) + (party ? 0.2 : wide * (1 - near) * front) + near * 0.15 - view.x) *
         Math.min(1, passed * 4.5);
       // Between here and the next platform, so that a wide leap is seen as a whole.
-      const middle =
-        goal && !party && !ahead.length ? seen.y + clamp(goal.y - seen.y, -130, 130) * 0.45 : seen.y;
+      const middle = goal && !party ? seen.y + clamp(goal.y - seen.y, -130, 130) * 0.45 : seen.y;
       view.y += (Y(middle) - view.y) * Math.min(1, passed * 3);
       const shake = still ? 0 : Math.sin(time * 70) * actor.shake * 0.1;
       // A little from behind and above: deep, and yet the heights of the notes stay clear to see.
@@ -571,6 +580,7 @@ export function createRockerSceneHd(
       right.intensity = made.spots[2][1] * (1 + beat * 0.9);
       showAmps(time, ease, from, to);
       showThings(time, from, to);
+      beats.update(view.y, actor.head);
 
       const vx = (hero.x - before.x) / STEPS / Math.max(passed, 0.001),
         vy = -(hero.y - before.y) / STEPS / Math.max(passed, 0.001);
@@ -612,7 +622,7 @@ export function createRockerSceneHd(
           { vy: 0, vx: (Math.random() - 0.5) * 0.8, vz: 0, fall: 1.1, life: 2.4, size: 0.2 },
         );
 
-      const light = actor.firefly(time);
+      const light = actor.firefly;
       fly.visible = !!light;
       if (light) {
         fly.position.set(X(light.x), Y(light.y) + 0.45, 0.15);

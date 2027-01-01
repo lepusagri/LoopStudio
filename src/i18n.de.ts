@@ -2869,7 +2869,8 @@ export const de: Record<string, string> = {
   'The same as in Solo by ear': 'Gilt auch für „Solo nach Gehör“',
   'When loose, one note in four may be missed in time, and a bend need not get all the way up. The delay of the strokes is measured in Solo by ear.':
     'Bei „Locker“ darf im Takt eine von vier Noten fehlen, und ein Bending muss nicht ganz oben ankommen. Die Verzögerung der Anschläge misst du in „Solo nach Gehör“.',
-  'The rocker walks by himself. You jump in time.': 'Der Rocker läuft von selbst. Du springst im Takt.',
+  'The rocker runs by himself and lands on the beat. Play each note as he lands.':
+    'Der Rocker läuft von selbst und landet im Takt. Spiel jeden Ton, wenn er landet.',
   'Press this note and bend it up.': 'Drück diesen Ton und zieh ihn hoch.',
   'A monster! Play the note and bend it up {how}.': 'Ein Monster! Spiel den Ton und zieh ihn {how} hoch.',
   'A monster! Press the note and pull it up.': 'Ein Monster! Drück den Ton und zieh ihn hoch.',

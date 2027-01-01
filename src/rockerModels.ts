@@ -508,12 +508,13 @@ export function makeRocker() {
 
 /** The front cloth: woven, with the speakers showing through. */
 const cloth = (w: number) =>
-  painted(256, 160, (g) => {
+  painted(Math.round(Math.min(2048, 128 * speakersIn(w))), 160, (g) => {
+    const { width } = g.canvas,
+      many = speakersIn(w);
     g.fillStyle = '#b8b8b8';
-    g.fillRect(0, 0, 256, 160);
-    const many = w > 2 ? 2 : 1;
+    g.fillRect(0, 0, width, 160);
     for (let i = 0; i < many; i++) {
-      const x = (256 * (i + 0.5)) / many;
+      const x = (width * (i + 0.5)) / many;
       for (const [r, tone] of [
         [74, '#8d8d8d'],
         [64, '#c9c9c9'],
@@ -613,9 +614,11 @@ export function ampMaker() {
   };
   const label = new PlaneGeometry(0.93, 0.62);
   const light = new SphereGeometry(0.045, 12, 8);
-  return (w: number) => {
-    const amp = new Group(),
+  return (wide: number) => {
+    const w = Math.max(LEAST_AMP, wide),
+      amp = new Group(),
       own = shapes(w);
+    amp.scale.x = wide / w;
     const front = new MeshStandardMaterial({
       map: own.cloth,
       emissiveMap: own.cloth,
@@ -632,6 +635,9 @@ export function ampMaker() {
     const rim = mesh(own.rim, halo, amp);
     const text = mesh(label, word('?'), amp, [0, -AMP_HIGH / 2 - 0.14, AMP_DEEP / 2 + 0.03]);
     rim.castShadow = text.castShadow = false;
+    // The name stands where the note begins.
+    text.position.x = Math.min(0, 0.62 - w / 2);
+    text.scale.setScalar(Math.min(1, w / 0.95));
     const goal = new Color();
     return {
       group: amp,
@@ -646,6 +652,29 @@ export function ampMaker() {
       },
     };
   };
+}
+
+/** Narrower ones are only squeezed. */
+export const LEAST_AMP = 0.7;
+/** How many speakers stand side by side. */
+export const speakersIn = (w: number) => Math.max(1, Math.round(w / 1.5));
+/** What carries an amplifier: under a long one several pillars. */
+export function severalPillars(
+  w: number,
+  seed: number,
+  make: (w: number, seed: number) => Object3D,
+): Object3D {
+  const wide = Math.max(LEAST_AMP, w),
+    many = Math.ceil(wide / 3.6);
+  if (many === 1) return make(wide, seed);
+  const group = new Group(),
+    each = wide / many;
+  for (let i = 0; i < many; i++) {
+    const one = make(Math.min(2.4, each * 0.8), seed + i * 7.3);
+    one.position.x = (i + 0.5) * each - wide / 2;
+    group.add(one);
+  }
+  return group;
 }
 
 // ---- Monsters

@@ -9,12 +9,12 @@ import {
   clamp,
   createActor,
   onBend,
-  standing,
   type Bend,
   type Platform,
   type Point,
   type Thing,
 } from './rockerActor';
+import { drawRest } from './rockerBeats';
 import type { Move, RockerGame } from './rockerState';
 
 type Spark = Point & { vx: number; vy: number; at: number; life: number; color: string; r: number };
@@ -42,7 +42,8 @@ export function createRockerScene(
     sharp = 1;
 
   let sparks: Spark[] = [];
-  let last = 0;
+  let last = 0,
+    zoom = 1;
 
   const dust = (x: number, y: number, count: number, color = '#ffe2b0') => {
     for (let i = 0; i < count; i++)
@@ -81,7 +82,7 @@ export function createRockerScene(
     },
     { still },
   );
-  const { hero, platforms, monsters, rings, bends, end, stageX, bites } = actor;
+  const { hero, platforms, rests, beats, monsters, rings, bends, end, stageX, bites } = actor;
   const camera = { x: hero.x + 90, y: hero.y };
 
   const box = (x: number, y: number, w: number, h: number, r: number, color: string) => {
@@ -203,16 +204,38 @@ export function createRockerScene(
     g.save();
     g.translate(platform.x, platform.y);
     // A rock carries the amplifier the rocker stands on.
-    shape('#35171d', [5, 54], [w - 5, 54], [w * 0.74, 118], [w * 0.6, 640], [w * 0.36, 640], [w * 0.24, 110]);
-    shape(
-      '#6b2d2c',
-      [5, 54],
-      [w * 0.4, 54],
-      [w * 0.36, 118],
-      [w * 0.42, 640],
-      [w * 0.36, 640],
-      [w * 0.24, 110],
-    );
+    if (w > 170) {
+      box(4, 54, w - 8, 10, 3, '#35171d');
+      for (let x = 60; x < w - 40; x += 150)
+        shape(
+          '#35171d',
+          [x - 42, 60],
+          [x + 42, 60],
+          [x + 20, 118],
+          [x + 9, 640],
+          [x - 11, 640],
+          [x - 22, 110],
+        );
+    } else
+      shape(
+        '#35171d',
+        [5, 54],
+        [w - 5, 54],
+        [w * 0.74, 118],
+        [w * 0.6, 640],
+        [w * 0.36, 640],
+        [w * 0.24, 110],
+      );
+    if (w <= 170)
+      shape(
+        '#6b2d2c',
+        [5, 54],
+        [w * 0.4, 54],
+        [w * 0.36, 118],
+        [w * 0.42, 640],
+        [w * 0.36, 640],
+        [w * 0.24, 110],
+      );
     box(0, 0, w, HIGH, 7, '#1d1a1c');
     box(0, 0, w, 5, 4, '#57494a');
     box(
@@ -235,7 +258,7 @@ export function createRockerScene(
     for (let x = 12; x < w - 16 && x < 52; x += 9) disc(x, 12.5, 2.6, '#d9c7a8');
     disc(w - 10, 12.5, 3, lit ? '#ff5347' : '#5c2b2b');
     if (own) {
-      label(game.labelOf(note), w / 2, 38, 24, known || lit || own.dead ? '#fff' : '#cdbfae');
+      label(game.labelOf(note), Math.min(w / 2, 30), 38, 24, known || lit || own.dead ? '#fff' : '#cdbfae');
       if (next) {
         g.globalAlpha = 0.55 + 0.4 * Math.sin(time * 6);
         g.beginPath();
@@ -507,32 +530,47 @@ export function createRockerScene(
       const time = now / 1000,
         passed = actor.update(time);
       last = time;
-      const { ahead } = game;
-      const seen = ahead.length
-        ? standing(
-            platforms[(ahead.filter((stop) => stop.at / 1000 <= time + 0.2).pop() ?? ahead[0]).note + 1],
-          )
-        : hero;
-      const lead = (W / S) * (W < 600 ? 0.13 : 0.18);
+      const { seen } = actor;
+      const lead = (W / S) * zoom * (W < 600 ? 0.13 : 0.18);
+      const party = actor.party > 0,
+        fits = W / S / 2 + lead;
+      zoom += (Math.max(1, party ? 1 : Math.min(1.7, actor.reach / fits)) - zoom) * Math.min(1, passed * 3);
+      camera.x += actor.rolled;
       camera.x += (seen.x + (actor.party ? 20 : lead) - camera.x) * Math.min(1, passed * 4.5);
       camera.y += (seen.y - camera.y) * Math.min(1, passed * 3);
 
       g.setTransform(sharp, 0, 0, sharp, 0, 0);
       sky(time);
       g.translate(W / 2 + (still ? 0 : Math.sin(time * 70) * actor.shake * 5), H * 0.62);
-      g.scale(S, S);
+      g.scale(S / zoom, S / zoom);
       g.translate(-camera.x, -camera.y);
-      const from = camera.x - W / S / 2 - 320,
-        to = camera.x + W / S / 2 + 60;
-      const near = (thing: Point) => thing.x > from && thing.x < to;
+      const from = camera.x - ((W / S) * zoom) / 2 - 320,
+        to = camera.x + ((W / S) * zoom) / 2 + 60;
+      const near = (thing: Point & { w?: number }) => thing.x + (thing.w ?? 0) > from && thing.x < to;
+      for (const { x, bar } of beats) {
+        if (x < from || x > to) continue;
+        const gone = actor.head === null ? -1 : actor.head - x,
+          hit = gone < 0 ? 0 : Math.exp(-gone / 23);
+        g.globalAlpha = (bar ? 0.5 : 0.28) + hit * 0.5;
+        line(hit > 0.2 ? AMBER : '#fff3da', bar ? 3 : 1.5, [x, camera.y - H * 2], [x, camera.y + H * 2]);
+      }
+      g.globalAlpha = 1;
       if (to > stageX) stage(time);
       for (const one of monsters) if (near(one)) monster(one, time);
       for (const one of bends) if (near(one)) bendArrow(one);
       platforms.forEach((platform, i) => near(platform) && amplifier(platform, i, time));
+      for (const rest of rests) {
+        if (!near(rest)) continue;
+        if (rest.w) box(rest.x, rest.y, rest.w, HIGH, 7, '#1d1a1c');
+        g.save();
+        g.translate(rest.x + rest.w / 2, rest.y + HIGH / 2);
+        drawRest(g, rest.long, 40, '#e9eef7');
+        g.restore();
+      }
       const open = rings.filter(near);
       for (const one of open) ring(one, time, false);
       rocker(time);
-      const light = actor.firefly(time);
+      const light = actor.firefly;
       if (light) firefly(light, time);
       for (const one of open) ring(one, time, true);
       sparks = sparks.filter((spark) => time - spark.at < spark.life);
