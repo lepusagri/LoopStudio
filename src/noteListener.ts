@@ -1,4 +1,4 @@
-import { hearChord, otherFrets, type Chord } from './doubleStop';
+import { hearChord, otherFrets, soundsLike, type Chord } from './doubleStop';
 import { midiOf, type TunerReading } from './tuner';
 
 /** A note heard from the guitar; `time` is when it was struck (performance.now()). */
@@ -28,6 +28,16 @@ const DAMPED = 125;
 const FADED = 15;
 /** A stroke without a clear pitch by then was noise (ms). */
 const PATIENCE = 220;
+/** With a stroke, this share of the sound before goes on: other strings ring. */
+const HELD = 0.42;
+/** So clear is the pitch of a string on its own. */
+const CLEAR = 0.97;
+/** A pitch this far below or above the note struck last belongs to the mixture of ringing strings. */
+const BELOW = 0.7,
+  ABOVE = 4.5;
+/** Strings ring no longer than this without a new stroke (ms), and not below this level (dB). */
+const RINGS = 4000,
+  FADES = -75;
 
 /**
  * Turns the tuner's readings into notes: a stroke counts once a steady pitch follows it, a pitch
@@ -45,6 +55,12 @@ export class NoteListener {
   /** The strings struck together that are still followed. */
   private chord: Chord | null = null;
   private both = { chord: null as Chord | null, count: 0 };
+  /** What a stroke added to strings that go on sounding, until it is told. */
+  private added: { midi: number; time: number } | null = null;
+  /** The note struck last while others ring: all of them together have no one pitch. */
+  private ringing: { midi: number; time: number } | null = null;
+  /** The note told last: when it was struck, and whether it was a chord. */
+  private told = { time: -Infinity, chord: false };
   private lost = 0;
   /** The loudest since the stroke, and how loud it is now (dB). */
   private loud = { most: -Infinity, now: -Infinity };
@@ -62,6 +78,9 @@ export class NoteListener {
     this.dull = false;
     this.chord = null;
     this.both = { chord: null, count: 0 };
+    this.added = null;
+    this.ringing = null;
+    this.told = { time: -Infinity, chord: false };
     this.pitch = null;
   }
 
@@ -70,6 +89,68 @@ export class NoteListener {
    * may come.
    */
   feed(reading: TunerReading, now: number, wanted: Chord[] = [], dead = false): HeardNote | null {
+    const note = this.among(reading, now, wanted) ?? this.listen(reading, now, wanted, dead);
+    if (note && !note.legato) this.told = { time: note.time, chord: !!note.chord };
+    return note;
+  }
+  /** A note struck while other strings ring: what the stroke added to the sound. */
+  private among(reading: TunerReading, now: number, wanted: Chord[]): HeardNote | null {
+    if (this.ringing && (now - this.ringing.time > RINGS || reading.levelDb < FADES)) this.ringing = null;
+    if (reading.fresh) {
+      const [ago, midi, held] = reading.fresh;
+      this.added = held >= HELD ? { midi, time: now - ago } : null;
+      if (!this.added) this.ringing = null;
+    }
+    if (reading.mixture && wanted.length) {
+      const [ago, names] = reading.mixture,
+        time = now - ago;
+      const [like, chord] = wanted
+        .map((chord): [number, Chord] => [soundsLike(names, chord), chord])
+        .reduce((best, one) => (one[0] > best[0] ? one : best));
+      if (like && !(this.told.chord && Math.abs(this.told.time - time) < SETTLE))
+        return this.struck(chord, time);
+    }
+    if (!this.added) return null;
+    const { midi, time } = this.added;
+    // Two strings are waited for: they come first.
+    if (wanted.length && now - time < ALONE) return null;
+    this.added = null;
+    if (Math.abs(this.told.time - time) < SETTLE) return null;
+    // It has a pitch of its own, and that is followed better.
+    const pitch = reading.hz === null ? null : midiOf(reading.hz, this.reference);
+    if (
+      pitch !== null &&
+      (reading.clarity > (this.ringing ? 0.99 : CLEAR) || (!this.ringing && Math.abs(pitch - midi) < 1.5))
+    ) {
+      this.ringing = null;
+      return null;
+    }
+    this.stroke = null;
+    this.moving = null;
+    this.chord = null;
+    this.dull = false;
+    this.candidate = { midi: -1, count: 0, since: 0 };
+    this.ringing = { midi, time };
+    this.current = midi;
+    return { midi, time, legato: false };
+  }
+  /** A whole chord was heard. */
+  private struck(chord: Chord, time: number): HeardNote {
+    const [{ midi }] = chord;
+    this.added = null;
+    this.stroke = null;
+    this.moving = null;
+    this.dull = false;
+    this.candidate = { midi: -1, count: 0, since: 0 };
+    this.both = { chord: null, count: 0 };
+    // Two strings may be bent from here on; more only ring.
+    this.chord = chord.length === 2 ? chord : null;
+    this.ringing = chord.length === 2 ? null : { midi, time };
+    this.lost = 0;
+    this.current = midi;
+    return { midi, time, legato: false, chord: true };
+  }
+  private listen(reading: TunerReading, now: number, wanted: Chord[], dead: boolean): HeardNote | null {
     this.pitch = reading.hz === null ? null : midiOf(reading.hz, this.reference);
     const levels = reading.levels?.length ? reading.levels : [reading.levelDb];
     if (typeof reading.strokeMs === 'number') {
@@ -88,6 +169,13 @@ export class NoteListener {
       }
     }
     this.loud = { most: Math.max(this.loud.most, ...levels), now: Math.max(...levels) };
+    if (this.ringing && !this.chord) {
+      const off = this.pitch === null ? NaN : this.pitch - this.ringing.midi;
+      if (!(off > -BELOW && off < ABOVE)) {
+        this.pitch = this.ringing.midi;
+        if (!wanted.length) return null;
+      }
+    }
     if (this.chord) return this.follow(reading, now);
     if (this.stroke !== null && wanted.length && reading.peaks) {
       const since = now - this.stroke;
@@ -149,6 +237,7 @@ export class NoteListener {
   private together(peaks: [number, number][], wanted: Chord[]): HeardNote | null {
     let best: { chord: Chord; bent: number; clear: number } | null = null;
     for (const chord of wanted) {
+      if (chord.length > 2) continue;
       const { heard, bent, clear } = hearChord(peaks, chord, this.reference);
       const both = heard.filter(Boolean).length >= 2;
       if (both && clear > (best?.clear ?? 0) * 1.3 && !otherFrets(peaks, chord, bent, this.reference))

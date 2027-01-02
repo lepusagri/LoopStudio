@@ -8,6 +8,7 @@ pub mod devices;
 mod direct;
 pub mod engine;
 mod feed;
+mod fresh;
 pub mod fx;
 mod monitor;
 mod partials;

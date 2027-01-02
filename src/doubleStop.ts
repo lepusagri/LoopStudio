@@ -67,6 +67,39 @@ export function otherFrets(peaks: [number, number][], chord: Chord, bent: number
   );
 }
 
+/** How well a mixture of notes (from C to B) fits some of them: 1 when it has just these, alike. */
+function likeness(mixture: number[], names: number[]) {
+  const all = Math.hypot(...mixture) || 1;
+  return names.reduce((sum, name) => sum + mixture[name], 0) / all / Math.sqrt(names.length);
+}
+/**
+ * How well a mixture fits a whole chord, 0 when it is another one. It is not told whether every
+ * string was struck, nor in which octave.
+ */
+export function soundsLike(mixture: number[], chord: Chord): number {
+  const names = [...new Set(chord.map(({ midi }) => ((midi % 12) + 12) % 12))];
+  // A note alone, in octaves: that is for the pitch to tell.
+  if (names.length < 2) return 0;
+  const here = likeness(mixture, names);
+  if (here < 0.66) return 0;
+  const weakest = Math.min(...names.map((name) => mixture[name]));
+  if (weakest < (chord.length > 2 ? 0.2 : 0.25)) return 0;
+  // Overtones of two strings may be loud; of more, each string weighs less.
+  const most = chord.length > 2 ? 0.5 : 0.75;
+  if (mixture.some((share, name) => share > most && !names.includes(name))) return 0;
+  for (let by = 1; by < 12; by++)
+    if (
+      here <
+      likeness(
+        mixture,
+        names.map((name) => (name + by) % 12),
+      ) +
+        0.02
+    )
+      return 0;
+  return here;
+}
+
 /** Looks for the strings of `chord`, wherever its bend has got to. */
 export function hearChord(peaks: [number, number][], chord: Chord, reference = 440): ChordHeard {
   const most = Math.max(...chord.map(({ bend = 0 }) => bend));

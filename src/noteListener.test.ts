@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NoteListener, type HeardNote } from './noteListener';
-import { frequencyOf } from './tuner';
+import { frequencyOf, type TunerReading } from './tuner';
 
 /** Readings 60 times a second: `midi` null is silence; `stroke` how long ago a string was struck. */
 function hear(parts: { midi: number | null; ms: number; stroke?: number }[]): HeardNote[] {
@@ -119,5 +119,50 @@ describe('dead notes', () => {
   });
   it('only looks for one where the solo has it', () => {
     expect(strike(200, null, false)).toEqual([]);
+  });
+});
+
+describe('strings that go on ringing', () => {
+  const reading = (part: Partial<TunerReading> = {}): TunerReading => ({
+    hz: null,
+    clarity: 0.7,
+    levelDb: -25,
+    ...part,
+  });
+  it('tells what each stroke added, though the whole has no pitch', () => {
+    const listener = new NoteListener(),
+      heard: HeardNote[] = [];
+    for (let ms = 0; ms < 900; ms += 15) {
+      const note = listener.feed(
+        // The mixture seems to have a low pitch of its own.
+        reading({
+          hz: ms % 60 ? null : 65.4,
+          ...(ms === 90 ? { fresh: [75, 52, 0.8] } : ms === 390 ? { fresh: [75, 55, 0.8] } : {}),
+        }),
+        ms,
+      );
+      if (note) heard.push(note);
+    }
+    expect(heard).toEqual([
+      { midi: 52, time: 15, legato: false },
+      { midi: 55, time: 315, legato: false },
+    ]);
+  });
+  it('leaves a string on its own to its pitch', () => {
+    const listener = new NoteListener(),
+      clear = { hz: 220, clarity: 0.99 };
+    expect(listener.feed(reading({ ...clear, fresh: [75, 76, 0.8] }), 100)).toBeNull();
+    expect(listener.pitch).toBeCloseTo(57);
+  });
+  it('hears a whole chord by its notes', () => {
+    const power = [{ midi: 52 }, { midi: 47 }, { midi: 40 }],
+      names = (...on: number[]) => Array.from({ length: 12 }, (_, i) => (on.includes(i) ? 1 : 0.1));
+    const hear = (mixture: number[]) =>
+      new NoteListener().feed(reading({ mixture: [105, mixture] }), 1000, [power]);
+    expect(hear(names(4, 11))).toEqual({ midi: 52, time: 895, legato: false, chord: true });
+    // A fret beside, the lowest string alone, another finger.
+    expect(hear(names(5, 0))).toBeNull();
+    expect(hear(names(4))).toBeNull();
+    expect(hear(names(4, 11, 5))).toBeNull();
   });
 });

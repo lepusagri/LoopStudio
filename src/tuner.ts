@@ -16,6 +16,10 @@ export type TunerReading = {
   levels?: number[];
   /** The partials heard, the loudest first: frequency and share of the loudest. */
   peaks?: [number, number][];
+  /** What a stroke added to the strings still sounding: how long ago (ms), its note, and how much of the sound before went on. */
+  fresh?: [number, number, number];
+  /** What sounds after a stroke: how long ago it was (ms), and the share of each note from C to B. */
+  mixture?: [number, number[]];
 };
 
 export type TuningId = 'standard' | 'dropD' | 'eFlat' | 'dStandard' | 'sevenString' | 'bass' | 'bass5';

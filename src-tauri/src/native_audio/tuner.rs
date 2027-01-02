@@ -5,6 +5,7 @@
 //! shorter frames, more reports, and the moment each string is struck.
 
 use super::{
+    fresh::{self, Fresh, Mixture},
     partials::Partials,
     pitch::{frame_size, Detector},
 };
@@ -48,6 +49,14 @@ pub struct Reading {
     /// to tell two strings struck together.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub peaks: Vec<(f32, f32)>,
+    /// What a stroke added to the strings still sounding, once per stroke: how long ago it was (ms),
+    /// its note, and how much of the sound before went on. Only for notes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fresh: Option<(f32, u8, f32)>,
+    /// What sounds after a stroke, once per stroke: how long ago it was (ms), and how much of each
+    /// note from C to B there is in it, whatever its octave. Only for notes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mixture: Option<(f32, [f32; 12])>,
 }
 
 /// The running tuner; dropping it stops its thread.
@@ -126,17 +135,7 @@ fn analyse(
     stop: Arc<AtomicBool>,
     report: impl Fn(Reading),
 ) {
-    let mut detector = Detector::new(rate, listen.frame(rate));
-    let mut steady = Steady::default();
-    let size = detector.size();
-    let hop = (rate / listen.readings()) as usize;
-    let mut strokes = (listen == Listen::Notes).then(|| Strokes::new(rate));
-    let mut partials = (listen == Listen::Notes).then(|| Partials::new(rate, frame_size(rate)));
-    // Partials lie too close together for the short frame the pitch is found in.
-    let kept = size.max(partials.as_ref().map_or(0, Partials::size));
-    let mut history = vec![0.0f32; kept];
-    let mut filled = 0usize;
-    let mut fresh = 0usize;
+    let mut ear = Ear::new(rate, listen);
     while !stop.load(Ordering::Relaxed) {
         let available = consumer.slots();
         if available == 0 {
@@ -150,40 +149,122 @@ fn analyse(
             continue;
         };
         let (first, second) = chunk.as_slices();
-        if let Some(strokes) = &mut strokes {
-            for &x in first.iter().chain(second) {
+        ear.push(first);
+        ear.push(second);
+        chunk.commit_all();
+        if let Some(reading) = ear.reading() {
+            report(reading);
+        }
+    }
+}
+
+/// Makes readings out of the samples as they come.
+struct Ear {
+    rate: u32,
+    detector: Detector,
+    steady: Steady,
+    strokes: Option<Strokes>,
+    partials: Option<Partials>,
+    rises: Option<fresh::Listener>,
+    risen: Option<Fresh>,
+    mixture: Option<Mixture>,
+    hop: usize,
+    /// The newest samples, as many as the longest frame needs.
+    history: Vec<f32>,
+    filled: usize,
+    fresh: usize,
+}
+
+impl Ear {
+    fn new(rate: u32, listen: Listen) -> Self {
+        let detector = Detector::new(rate, listen.frame(rate));
+        let notes = listen == Listen::Notes;
+        let partials = notes.then(|| Partials::new(rate, frame_size(rate)));
+        // Partials lie too close together for the short frame the pitch is found in.
+        let kept = detector
+            .size()
+            .max(partials.as_ref().map_or(0, Partials::size));
+        Self {
+            rate,
+            detector,
+            steady: Steady::default(),
+            strokes: notes.then(|| Strokes::new(rate)),
+            partials,
+            rises: notes.then(|| fresh::Listener::new(rate)),
+            risen: None,
+            mixture: None,
+            hop: (rate / listen.readings()) as usize,
+            history: vec![0.0; kept],
+            filled: 0,
+            fresh: 0,
+        }
+    }
+
+    fn push(&mut self, samples: &[f32]) {
+        if let Some(strokes) = &mut self.strokes {
+            for &x in samples {
                 strokes.push(x);
             }
         }
-        for part in [first, second] {
-            // Only the newest samples matter.
-            let part = &part[part.len().saturating_sub(kept)..];
-            history.copy_within(part.len().., 0);
-            history[kept - part.len()..].copy_from_slice(part);
+        if let Some(rises) = &mut self.rises {
+            if let Some(risen) = &mut self.risen {
+                risen.ago += samples.len();
+            }
+            if let Some(mixture) = &mut self.mixture {
+                mixture.ago += samples.len();
+            }
+            if let Some(ago) = self.strokes.as_ref().and_then(|strokes| strokes.found) {
+                rises.struck(ago.saturating_sub(samples.len()));
+            }
+            self.risen = rises.push(samples).or(self.risen);
+            self.mixture = rises.mixture().or(self.mixture);
         }
-        chunk.commit_all();
-        filled = (filled + available).min(size);
-        fresh += available;
-        if filled < size || fresh < hop {
-            continue;
+        let kept = self.history.len();
+        // Only the newest samples matter.
+        let part = &samples[samples.len().saturating_sub(kept)..];
+        self.history.copy_within(part.len().., 0);
+        self.history[kept - part.len()..].copy_from_slice(part);
+        self.filled = (self.filled + samples.len()).min(self.detector.size());
+        self.fresh += samples.len();
+    }
+
+    /// What is heard now, once enough has come since the last time.
+    fn reading(&mut self) -> Option<Reading> {
+        let size = self.detector.size();
+        if self.filled < size || self.fresh < self.hop {
+            return None;
         }
-        fresh = 0;
-        let newest = &history[kept - size..];
+        self.fresh = 0;
+        let newest = &self.history[self.history.len() - size..];
         let rms = (newest.iter().map(|x| x * x).sum::<f32>() / size as f32).sqrt();
-        let found = detector.detect(newest);
-        report(Reading {
-            hz: steady.next(found.map(|p| p.hz)),
+        let found = self.detector.detect(newest);
+        let rate = self.rate as f32;
+        Some(Reading {
+            hz: self.steady.next(found.map(|p| p.hz)),
             clarity: found.map_or(0.0, |p| p.clarity),
             level_db: 20.0 * rms.max(1e-6).log10(),
-            stroke_ms: strokes
+            stroke_ms: self
+                .strokes
                 .as_mut()
                 .and_then(Strokes::take)
-                .map(|ago| ago as f32 * 1000.0 / rate as f32),
-            levels: strokes.as_mut().map_or_else(Vec::new, Strokes::take_levels),
-            peaks: partials
+                .map(|ago| ago as f32 * 1000.0 / rate),
+            levels: self
+                .strokes
                 .as_mut()
-                .map_or_else(Vec::new, |p| p.find(&history)),
-        });
+                .map_or_else(Vec::new, Strokes::take_levels),
+            peaks: self
+                .partials
+                .as_mut()
+                .map_or_else(Vec::new, |p| p.find(&self.history)),
+            fresh: self
+                .risen
+                .take()
+                .map(|new| (new.ago as f32 * 1000.0 / rate, new.midi, new.held)),
+            mixture: self
+                .mixture
+                .take()
+                .map(|new| (new.ago as f32 * 1000.0 / rate, new.names)),
+        })
     }
 }
 

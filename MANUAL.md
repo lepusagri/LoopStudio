@@ -616,6 +616,10 @@ Spiele bleibt alles, wie es war. Andere MIDI-Tasten ändern im Spiel nur den Git
 Solo** nimmt alle. Der Bereich läuft im Takt und wiederholt sich, bis er sitzt oder du etwas anderes
 wählst. Ein einzelnes Stück suchst du wie gewohnt erst nach Gehör.
 
+**Klingende Saiten und Akkorde:** Zerlegte Akkorde darfst du klingen lassen (Let Ring). Das Spiel
+hört, welcher Ton mit jedem Anschlag dazukommt. Powerchords und volle Akkorde prüft es im Ganzen: Ein
+anderer Akkord zählt nicht, eine fehlende Saite oder Oktave fällt nicht immer auf.
+
 **Doppelgriffe:** Klingen zwei Saiten zusammen, stehen zwei Kästchen, zwei Röhren und zwei Punkte
 übereinander. Auf dem Griffbrett tippst du beide nacheinander an, die Reihenfolge ist egal. Mit der
 Gitarre spielst du beide zusammen; erkannt werden auch Doppelgriffe, die du ziehst und wieder
