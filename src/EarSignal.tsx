@@ -2,7 +2,8 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { EarGameState } from './earGameState';
-import { isHeard, loudestOf, type SignalFrame, type Take } from './earTake';
+import { pictureOf } from './earPicture';
+import { isHeard, loudestOf, type Take } from './earTake';
 import type { WorldName } from './earWorlds';
 import { t } from './i18n';
 import { painted, type HighGraphics } from './rockerGraphics';
@@ -11,8 +12,6 @@ const WANTED = '#f5a524',
   GUITAR = '#7df3ff';
 /** A guitar whose strokes stay below this is hard to hear (dBFS). */
 const QUIET = -50;
-/** Seconds of the last sound shown while searching. */
-const RECENT = 5;
 
 /** How finely this computer can draw the high graphics (rockerHd/ladder.ts). */
 let highStep = 0;
@@ -199,22 +198,4 @@ export function EarSignal({
       </div>
     </div>
   );
-}
-
-function pictureOf(game: EarGameState, take: Take | null): SignalFrame {
-  const clock = performance.now();
-  if (game.phase === 'find')
-    return { take: game.recent, from: clock / 1000 - RECENT, to: clock / 1000, now: null };
-  const { notes } = game,
-    last = notes[notes.length - 1];
-  const speed = take?.speed ?? game.tempo.tempo / 100;
-  const from = notes[0].time - 0.5 * speed,
-    to = last.time + last.duration + 0.3 * speed;
-  const time = take && take === game.pass?.take ? game.timeAt(clock - game.lag) : null;
-  return {
-    take: take ?? { ...game.recent, notes, speed, window: 0, levels: [], pitch: [], strokes: [] },
-    from,
-    to,
-    now: time,
-  };
 }

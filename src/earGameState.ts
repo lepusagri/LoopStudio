@@ -313,6 +313,10 @@ export class EarGameState {
   timeAt(now: number): number | null {
     return this.clock && this.clock.from + ((now - this.clock.at) / 1000) * this.clock.speed;
   }
+  /** The score time that comes out of the speakers at `now`. */
+  heardAt(now: number): number | null {
+    return this.timeAt(now - this.sound.latency() * 1000);
+  }
   /** Score seconds per second as heard, while something plays. */
   get clockSpeed() {
     return this.clock?.speed ?? 1;

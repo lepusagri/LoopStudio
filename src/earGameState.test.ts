@@ -10,6 +10,8 @@ import {
   type EarOptions,
   type EarSolo,
 } from './earGameState';
+import { pictureOf } from './earPicture';
+import { newTake } from './earTake';
 import { tuning } from './music';
 import { DEFAULT_RULES, scoreGrid, type EarNote } from './soloEar';
 
@@ -111,6 +113,35 @@ const all = [0, 1, 2, 3];
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
 afterEach(() => vi.useRealTimers());
+
+describe('the picture of the flight', () => {
+  it('flies along while several pieces are played to the learner', () => {
+    const { game } = start();
+    game.choose(0, 2);
+    expect(game.phase).toBe('time');
+    expect(pictureOf(game, null).now).toBeNull();
+    game.listen();
+    vi.advanceTimersByTime(1000);
+    const first = pictureOf(game, null);
+    expect(first.listening).toBe(true);
+    vi.advanceTimersByTime(1000);
+    const gone = pictureOf(game, null).now! - first.now!;
+    expect(gone).toBeCloseTo(game.tempo.tempo / 100, 2);
+    // An earlier pass being looked at does not stop it.
+    vi.advanceTimersByTime(20_000);
+    const take = newTake(game.notes, 1);
+    expect(pictureOf(game, take)).toMatchObject({ take, now: null });
+    game.listen();
+    expect(pictureOf(game, take).now).not.toBeNull();
+    game.stop();
+    expect(pictureOf(game, take)).toMatchObject({ take, now: null });
+    // Between two passes the last one stays to be seen.
+    game.play();
+    playPass(game, [0, 1]);
+    expect(game.playing).toBe(true);
+    expect(pictureOf(game, game.takes[0])).toMatchObject({ take: game.takes[0], now: null });
+  });
+});
 
 describe('finding the notes', () => {
   it('says higher or lower and goes on to playing in time', () => {

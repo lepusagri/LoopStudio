@@ -81,7 +81,14 @@ export function wantedLevels(take: Take, peak: number): [number, number][] {
 export const nearOctave = (midi: number, wanted: number) => midi - 12 * Math.round((midi - wanted) / 12);
 
 /** What is drawn: a pass between two score times, and the time it is at while it runs. */
-export type SignalFrame = { take: Take; from: number; to: number; now: number | null };
+export type SignalFrame = {
+  take: Take;
+  from: number;
+  to: number;
+  now: number | null;
+  /** The notes are played to the learner: nothing can be hit or missed. */
+  listening?: boolean;
+};
 
 /** Pitches shown while searching: those of the piece, and some room for wrong tries. */
 export function searchRange(notes: EarNote[]): { low: number; high: number } {

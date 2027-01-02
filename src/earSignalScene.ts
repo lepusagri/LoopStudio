@@ -760,7 +760,8 @@ export function createSignalScene(
       build(frame, yOf);
       empty(strokes);
       marked = 0;
-      pan = 0;
+      // Looked at without playing, a long way begins at its start.
+      pan = -Infinity;
       drawn = take.notes;
       drawnKey = key;
     } else if (finding && drawn !== 'finding') {
@@ -807,6 +808,27 @@ export function createSignalScene(
       marked = 0;
     }
 
+    if (!finding) {
+      // While listening it flies through every tunnel, and softly over to the next one.
+      const aim = frame.listening && playing !== null ? yOf(pitchAt(take, playing, null)) : null;
+      if (aim === null || playing === null) {
+        flown = [];
+        guided = -1;
+      } else {
+        const along = x(playing),
+          next = take.notes.findIndex((item) => item.time > playing),
+          note = (next < 0 ? take.notes.length : next) - 1;
+        const y = flown.length
+          ? heightNow + (aim - heightNow) * (still ? 1 : 1 - Math.exp(-passed * 20))
+          : aim;
+        guide = { note: Math.max(0, note), along, y };
+        flown.push([along, y]);
+        if (flown.length > 600) flown.shift();
+        if (note !== guided && note >= 0 && !still) burst(along, y, ink.guide, now);
+        guided = note;
+      }
+    }
+
     // Strokes: a beam from the floor, its label in front, a burst while it is fresh.
     for (; marked < take.strokes.length; marked++) {
       const stroke = take.strokes[marked];
@@ -850,7 +872,7 @@ export function createSignalScene(
       // Before the first pass nothing was missed yet.
       const gone = playing === null ? take.window > 0 : playing > note.time + note.duration + 0.25 * speed;
       const sounds = playing !== null && playing >= note.time && playing < note.time + note.duration;
-      const missed = !hit && (gone || mine.length > 0);
+      const missed = !frame.listening && !hit && (gone || mine.length > 0);
       if (missed) lostNotes++;
       const ahead = playing === null ? 9 : (note.time - playing) / speed;
       const near = ahead > 0 && ahead < 1.2 ? 1 - ahead / 1.2 : 0;
@@ -862,7 +884,7 @@ export function createSignalScene(
       voicesOf(note).forEach((voice, k) => {
         rail[k].paint(
           review && missed ? world.colors.missed : colors[voice.string],
-          review ? (missed ? 0.4 : 0.75) : sounds ? (hit ? 1.2 : 0.75) : 0.5 + near * 0.6,
+          review ? (missed ? 0.4 : 0.75) : sounds ? (hit || frame.listening ? 1.2 : 0.75) : 0.5 + near * 0.6,
           still ? 0 : now / 1000,
           still ? 1 : Math.min(1, passed * 12),
         );
