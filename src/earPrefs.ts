@@ -8,11 +8,8 @@ import { isMelody } from './soloPosition';
 import { detectSolos, type SoloSection } from './soloSections';
 
 export type EarPrefs = EarOptions & {
-  view: 'neck' | '3d' | 'signal';
   /** The fretboard under the picture of both games. */
   neck: boolean;
-  /** The signal as a flight in 3D. */
-  deep: boolean;
   /** The world it flies through; `auto`: each step another. */
   world: 'auto' | WorldName;
   /** A guitar in standard tuning, or tuned as the notes are written. */
@@ -45,14 +42,12 @@ export const EAR_DEFAULTS: EarPrefs = {
   strings: false,
   help: 'names',
   accuracy: 'loose',
-  view: '3d',
   neck: true,
   tuning: 'standard',
   guitar: 'crunch',
   backing: 'song',
   // A phone hears its own speaker through its microphone: there it is switched on deliberately.
   monitor: !mobileApp,
-  deep: true,
   world: 'auto',
   rules: DEFAULT_RULES,
   autoListen: 3,
@@ -75,11 +70,9 @@ export function loadEarPrefs(): EarPrefs {
       length: one(raw.length, ['short', 'medium', 'long'], EAR_DEFAULTS.length),
       level: one(raw.level, ['easy', 'medium', 'hard'], EAR_DEFAULTS.level),
       answer: one(raw.answer, ['tap', 'guitar'], EAR_DEFAULTS.answer),
-      view: one(raw.view, ['neck', '3d', 'signal'], EAR_DEFAULTS.view),
       tuning: one(raw.tuning, ['standard', 'written'], EAR_DEFAULTS.tuning),
       accuracy: one(raw.accuracy, ['loose', 'normal', 'strict'], EAR_DEFAULTS.accuracy),
       neck: raw.neck !== false,
-      deep: raw.deep !== false,
       world: one(raw.world, ['auto', ...WORLD_NAMES], EAR_DEFAULTS.world),
       guitar: one(raw.guitar, ['lead', 'crunch', 'clean'], EAR_DEFAULTS.guitar),
       backing: one(raw.backing, ['song', 'clicks', 'chords'], EAR_DEFAULTS.backing),

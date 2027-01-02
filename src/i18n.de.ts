@@ -2660,7 +2660,6 @@ export const de: Record<string, string> = {
   'Start the audio engine again': 'Audio-Engine neu starten',
   'The audio engine is not running, so the guitar cannot be heard.':
     'Die Audio-Engine läuft nicht, deshalb ist die Gitarre nicht zu hören.',
-  View: 'Ansicht',
   'From the start': 'Von vorn',
   'Go on': 'Weiter',
   'Play along': 'Mitspielen',
@@ -2670,7 +2669,6 @@ export const de: Record<string, string> = {
   '{step}, learned': '{step}, gelernt',
   'Tempo {n} %': 'Tempo {n} %',
   '{n} of {count} clean passes': '{n} von {count} sauberen Durchgängen',
-  'The notes of the piece as steps up and down': 'Die Noten des Stücks als Stufen auf und ab',
   Pentatonic: 'Pentatonik',
   'Box {n}': 'Box {n}',
   'Frets {from} to {to}': 'Bund {from} bis {to}',
@@ -2678,7 +2676,6 @@ export const de: Record<string, string> = {
   '{string} string, fret {fret}': '{string}-Saite, Bund {fret}',
   'Fretboard with the possible notes': 'Griffbrett mit den möglichen Tönen',
   found: 'gefunden',
-  'Loading 3D …': '3D wird geladen …',
   'The 3D view could not start on this device. The fretboard still works.':
     'Die 3D-Ansicht lässt sich auf diesem Gerät nicht starten. Das Griffbrett geht weiterhin.',
   Less: 'Weniger',
@@ -2799,7 +2796,6 @@ export const de: Record<string, string> = {
     'Im Takt zählen Noten bis {ms} ms zu früh oder zu spät, bei langsamerem Tempo mehr, in schnellen Läufen weniger. Nebengeräusche sind egal, und von vier Noten darf eine fehlen.',
   'In time, notes count up to {ms} ms early or late; slower tempos give more, fast runs less. One slip per ten notes is allowed; a stroke too many is one as well.':
     'Im Takt zählen Noten bis {ms} ms zu früh oder zu spät, bei langsamerem Tempo mehr, in schnellen Läufen weniger. Je zehn Noten ist ein Patzer erlaubt, auch ein Anschlag zu viel ist einer.',
-  Signal: 'Signal',
   'Your signal over the wanted notes': 'Dein Signal über den gesuchten Noten',
   'Earlier pass': 'Früherer Durchgang',
   'Later pass': 'Späterer Durchgang',
@@ -2807,10 +2803,6 @@ export const de: Record<string, string> = {
   Wanted: 'Soll',
   'Your guitar': 'Deine Gitarre',
   'For your signal, set Answer with to Guitar.': 'Für dein Signal stell „Antworten mit“ auf „Gitarre“.',
-  'The rings show about how high the next note lies. Your pitch is the line: once it is in, they light up.':
-    'Die Ringe zeigen, wie hoch die nächste Note ungefähr liegt. Dein Ton ist die Linie: Trifft er, leuchten sie auf.',
-  'Only the start of a note counts: the closer to its light, the better.':
-    'Es zählt nur der Anfang der Note: je näher am Licht, desto besser.',
   'Your signal is very quiet: turn up the input if you can.':
     'Dein Signal ist sehr leise: Dreh den Eingang lauter, wenn es geht.',
   'Every gate is the start of a note: your ship should pass it in time.':
@@ -2822,8 +2814,6 @@ export const de: Record<string, string> = {
   'Outer space': 'Weltraum',
   'Neon city': 'Neonstadt',
   Islands: 'Inseln',
-  'In the signal view in 3D. In turn: every piece is another level.':
-    'Für die Signalansicht in 3D. Im Wechsel: Jedes Stück ist ein anderes Level.',
   'Sound of the guitar': 'Klang der Gitarre',
   Distorted: 'Verzerrt',
   Game: 'Spiel',
@@ -2986,4 +2976,5 @@ export const de: Record<string, string> = {
   'When loose, one note in four may be missed in time, and a bend need not get all the way up. The delay of the strokes is measured in the guitar flight.':
     'Bei „Locker“ darf im Takt eine von vier Noten fehlen, und ein Bending muss nicht ganz oben ankommen. Die Verzögerung der Anschläge misst du im Gitarrenflug.',
   'All the way': 'Ganz zurück',
+  'In turn: every piece is another level.': 'Im Wechsel: Jedes Stück ist ein anderes Level.',
 };

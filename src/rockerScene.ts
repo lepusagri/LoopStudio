@@ -575,8 +575,8 @@ export function createRockerScene(
         if (x < from || x > to) continue;
         const gone = actor.head === null ? -1 : actor.head - x,
           hit = gone < 0 ? 0 : Math.exp(-gone / 23);
-        g.globalAlpha = (bar ? 0.5 : 0.28) + hit * 0.5;
-        line(hit > 0.2 ? AMBER : '#fff3da', bar ? 3 : 1.5, [x, camera.y - H * 2], [x, camera.y + H * 2]);
+        g.globalAlpha = (bar ? 0.24 : 0.14) + hit * 0.25;
+        line(hit > 0.2 ? AMBER : '#fff3da', bar ? 2 : 1, [x, camera.y - H * 2], [x, camera.y + H * 2]);
       }
       g.globalAlpha = 1;
       if (to > stageX) stage(time);

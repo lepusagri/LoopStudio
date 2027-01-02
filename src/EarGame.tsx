@@ -1,13 +1,4 @@
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
@@ -35,7 +26,6 @@ import {
   type EarPrefs,
   type EarVoice,
 } from './earPrefs';
-import type { EarScene } from './earScene';
 import { loadInstrumentSettings } from './InstrumentView';
 import { stringColors } from './laneData';
 import { useKeepAwake } from './keepAwake';
@@ -51,17 +41,7 @@ import { backingChords, estimatedKey } from './scoreKey';
 import { loadFretboardPrefs, usePlacedNotes, type Placed } from './SoloFretboard';
 import { Difficulty, NeckSwitch } from './Difficulty';
 import { PieceRange } from './PieceRange';
-import {
-  WINDOWS,
-  deadName,
-  voicesOf,
-  earNotes,
-  scoreGrid,
-  splitSolo,
-  SLOWEST,
-  tempoLadder,
-  type Voice,
-} from './soloEar';
+import { WINDOWS, voicesOf, earNotes, scoreGrid, splitSolo, SLOWEST, tempoLadder } from './soloEar';
 import type { Spot } from './soloPosition';
 import { LOOP_SLACK, type GamePassage } from './games';
 import { useGuitarNotes } from './useGuitarNotes';
@@ -103,15 +83,6 @@ export function useTechniques<T extends Note>(doc: ScoreDocument, track: number,
       return technique || harmonic ? { ...note, technique, harmonic } : note;
     });
   }, [doc, track, written, read, notes]);
-}
-
-/** What stands on a note: its name once found, and whether it is bent or slides. */
-function labelOf(note: Voice, known: boolean, width: number, dead?: boolean): string {
-  if (dead) return width < 34 ? 'x' : deadName([note]);
-  const name = known ? noteName(note.midi) : '?';
-  if (width < 24) return name;
-  if (note.bend) return known && width >= 44 ? `${name}↑${noteName(note.midi + note.bend)}` : `${name}↑`;
-  return note.glide && note.glide.some((point) => Math.abs(point[1]) >= 0.75) ? `${name}/` : name;
 }
 
 /** A passage as the game needs it. */
@@ -368,9 +339,10 @@ export function EarGame({
   });
 
   const neckNeeded = needsNeck(prefs, game?.phase === 'find');
+  const neckShown = prefs.neck || neckNeeded;
   return (
     <div
-      className={`ear-view${game?.pass ? ' ear-run' : ''}`}
+      className={`ear-view flight${game?.pass ? ' ear-run' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={t('Guitar flight')}
@@ -402,12 +374,9 @@ export function EarGame({
                 onChange={(value) => (value === 'find' ? game.find() : game.inTime())}
               />
               <Difficulty value={prefs.help} onChange={(help) => change({ help })} />
-              {prefs.view === 'signal' && (
-                <NeckSwitch on={prefs.neck} needed={neckNeeded} onChange={(neck) => change({ neck })} />
-              )}
+              <NeckSwitch on={prefs.neck} needed={neckNeeded} onChange={(neck) => change({ neck })} />
               {game.phase !== 'find' && <Tempos game={game} />}
             </div>
-            <Strip game={game} />
           </>
         )}
         <p className={`ear-say ${game?.message.tone ?? ''}`} role="status">
@@ -420,43 +389,20 @@ export function EarGame({
         className="ear-neck"
         onPointerDown={(event) => {
           if (!game?.pass || prefs.answer !== 'tap') return;
-          if (event.target instanceof Element && event.target.closest('.ear-choice')) return;
           event.preventDefault();
           game.strike();
         }}
       >
         {game && (
           <>
-            <div className="ear-neck-head">
-              <Place game={game} signal={prefs.view === 'signal' && !prefs.neck && !neckNeeded} />
-              <Choice
-                label={t('View')}
-                value={prefs.view}
-                options={[
-                  ['neck', t('Fretboard')],
-                  ['3d', '3D'],
-                  ['signal', t('Signal')],
-                ]}
-                onChange={(view) => change({ view })}
-              />
-            </div>
-            {prefs.view === '3d' ? (
-              <Lane key={soloId} game={game} />
-            ) : prefs.view === 'signal' ? (
-              <>
-                <EarSignal
-                  game={game}
-                  guitar={prefs.answer === 'guitar'}
-                  deep={prefs.deep}
-                  world={prefs.world === 'auto' ? WORLD_NAMES[game.index % WORLD_NAMES.length] : prefs.world}
-                  graphics={graphics}
-                  onDeep={(deep) => change({ deep })}
-                />
-                {(prefs.neck || neckNeeded) && <Neck game={game} small />}
-              </>
-            ) : (
-              <Neck game={game} />
-            )}
+            <EarSignal
+              game={game}
+              guitar={prefs.answer === 'guitar'}
+              world={prefs.world === 'auto' ? WORLD_NAMES[game.index % WORLD_NAMES.length] : prefs.world}
+              graphics={graphics}
+            />
+            <Place game={game} alone={!neckShown} />
+            {neckShown && <Neck game={game} />}
           </>
         )}
       </div>
@@ -662,209 +608,60 @@ function useWidth<T extends Element>() {
   return [box, width] as const;
 }
 
-/** The notes of the piece in their rhythm, as steps up and down; only found ones tell their names. */
-function Strip({ game }: { game: EarGameState }) {
-  const [box, W] = useWidth<HTMLDivElement>();
-  const line = useRef<SVGLineElement>(null);
-  const small = W < 500;
-  const H = small ? 88 : 104;
-  const { notes, pass, found, phase, sounding, count, step, solo } = game;
-  // As many whole pieces as are easy to read, so that the picture jumps rarely.
-  const offset = game.edge(step.from);
-  let first = step.from,
-    after = first + 1;
-  for (;;) {
-    const from = solo.notes[game.edge(first)].at;
-    while (after < step.to) {
-      const last = solo.notes[game.edge(after + 1) - 1];
-      if (last.at + last.length - from > (small ? 10 : 17)) break;
-      after++;
-    }
-    if (game.piece < after) break;
-    first = after;
-    after = first + 1;
-  }
-  const begin = game.edge(first) - offset,
-    shown = notes.slice(begin, game.edge(after) - offset);
-  const last = shown[shown.length - 1],
-    start = shown[0].at,
-    total = last.at + last.length - start;
-  // Steps of the notes in sight, so that even a half step shows.
-  const pitches = shown.flatMap(voicesOf).map((voice) => voice.midi),
-    low = Math.min(...pitches),
-    high = Math.max(...pitches),
-    range = Math.max(5, high - low);
-  const xOf = (units: number) => ((units - start) / total) * W;
-  const now = performance.now();
-
-  const running = !!pass;
-  useEffect(() => {
-    if (!running) return;
-    let frame = 0;
-    const draw = () => {
-      frame = requestAnimationFrame(draw);
-      const time = game.timeAt(performance.now());
-      if (time === null || !line.current) return;
-      const x = ((game.solo.grid.toUnits(time) - start) / total) * W;
-      line.current.setAttribute('x1', String(x));
-      line.current.setAttribute('x2', String(x));
-      line.current.style.opacity = x < 0 || x > W ? '0' : '1';
-    };
-    draw();
-    return () => cancelAnimationFrame(frame);
-  }, [running, game, start, total, W]);
-
-  return (
-    <div
-      className="ear-strip"
-      onPointerDown={(event) => {
-        if (!pass || game.options.answer !== 'tap') return;
-        event.preventDefault();
-        game.strike();
-      }}
-    >
-      <div ref={box}>
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          height={H}
-          role="img"
-          aria-label={t('The notes of the piece as steps up and down')}
-        >
-          {shown.map((note, k) => {
-            const i = begin + k,
-              slim = note.length < 1,
-              x = xOf(note.at) + (slim ? 1 : 3),
-              width = Math.max(3, (note.length / total) * W - (slim ? 2 : 6));
-            const known = i < found,
-              hit = pass?.hits.get(i),
-              gone = game.isGone(i, now),
-              open = !!pass && hit === undefined && !gone;
-            const state = gone
-              ? 'gone'
-              : open
-                ? 'open'
-                : known
-                  ? 'known'
-                  : i === sounding
-                    ? 'sounds'
-                    : i === found && phase === 'find'
-                      ? 'next'
-                      : '';
-            const yOf = (midi: number) => H / 2 - 14 - ((midi - (low + high) / 2) / range) * (H - 34);
-            const y = yOf(note.midi);
-            if (note.along.length) {
-              // Two strings: slimmer, and never over each other.
-              const TALL = 21,
-                voices = voicesOf(note).sort((a, b) => b.midi - a.midi),
-                places: number[] = [];
-              for (const { midi } of voices)
-                places.push(Math.max(yOf(midi) + 3, (places[places.length - 1] ?? -TALL) + TALL + 2));
-              const over = Math.max(0, places[places.length - 1] + TALL + 2 - H);
-              return (
-                <g key={i} className={`ear-note ${state}${i === sounding && !pass ? ' now' : ''}`}>
-                  {voices.map((voice, n) => {
-                    const top = Math.max(1, places[n] - over);
-                    return (
-                      <Fragment key={voice.string}>
-                        <rect x={x} y={top} width={width} height={TALL} rx={Math.min(6, width / 3)} />
-                        {width >= 13 && (
-                          <text x={x + width / 2} y={top + 15.5} fontSize={width < 24 ? 12 : 14}>
-                            {labelOf(voice, known || game.namedAt(i), width, note.dead)}
-                          </text>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                  {hit !== undefined && (
-                    <path
-                      className="ear-hit"
-                      d={`M${Math.max(2, xOf(solo.grid.toUnits(hit)))} ${y - 6}v40`}
-                    />
-                  )}
-                </g>
-              );
-            }
-            return (
-              <g key={i} className={`ear-note ${state}${i === sounding && !pass ? ' now' : ''}`}>
-                <rect x={x} y={y} width={width} height={28} rx={Math.min(8, width / 3)} />
-                {width >= 13 && (
-                  <text x={x + width / 2} y={y + 19} fontSize={width < 24 ? 13 : 15}>
-                    {labelOf(note, known || game.namedAt(i), width, note.dead)}
-                  </text>
-                )}
-                {hit !== undefined && (
-                  <path className="ear-hit" d={`M${Math.max(2, xOf(solo.grid.toUnits(hit)))} ${y - 6}v40`} />
-                )}
-              </g>
-            );
-          })}
-          {pass && <line ref={line} className="ear-now" y1={0} y2={H} style={{ opacity: 0 }} />}
-          {count > 0 && (
-            <>
-              <rect width={W} height={H} className="ear-dim" />
-              <text className="ear-count" x={W / 2} y={H / 2 + 20}>
-                {count}
-              </text>
-            </>
-          )}
-        </svg>
-      </div>
-    </div>
-  );
-}
-
 /** Where the hand is, and what the guitar was heard to play. */
-function Place({ game, signal }: { game: EarGameState; signal: boolean }) {
+function Place({ game, alone }: { game: EarGameState; alone: boolean }) {
   // Where there is no neck to see, the place is told in words.
   const next = game.notes[game.nextShown()];
   const place = game.placeOf(game.piece);
   const wanted = game.phase === 'find' ? game.notes[game.found] : undefined,
     bend = wanted?.bend ?? 0;
   return (
-    <span className="ear-place">
-      {place.box !== null && (
-        <>
-          {t('Pentatonic')} <b>{t('Box {n}', { n: place.box })}</b>
-          <i className="ear-break" />
-        </>
-      )}
-      {t('Frets {from} to {to}', { from: place.from, to: place.to })}
-      {bend > 0 && (
-        <>
-          <i className="ear-break" />
-          <b className="ear-bend">↑ {t('Bend: {how}', { how: bendSize(bend) })}</b>
-        </>
-      )}
-      {!!wanted?.dead && (
-        <>
-          <i className="ear-break" />
-          <b className="ear-bend">{t('Dead note: damp the string')}</b>
-        </>
-      )}
-      {!!wanted?.along.length && !wanted.dead && !next && (
-        <>
-          <i className="ear-break" />
-          <b className="ear-bend">{t('Double stop: two strings')}</b>
-        </>
-      )}
-      {next && (signal || next.dead) && (
-        <>
-          <i className="ear-break" />
-          <b className="ear-bend">
-            {t('Next:')}{' '}
-            {voicesOf(next)
-              .map(({ string, fret }) => `${noteName(game.solo.strings[string])} ${fret}`)
-              .join(' + ')}
-          </b>
-        </>
-      )}
-      {game.options.answer === 'guitar' && (
-        <>
-          {' · '}
-          {t('Heard:')} <b>{game.heardName || '–'}</b>
-        </>
-      )}
-    </span>
+    <div className="ear-place">
+      <span>
+        {place.box !== null && (
+          <>
+            {t('Pentatonic')} <b>{t('Box {n}', { n: place.box })}</b>
+            <i className="ear-break" />
+          </>
+        )}
+        {t('Frets {from} to {to}', { from: place.from, to: place.to })}
+        {bend > 0 && (
+          <>
+            <i className="ear-break" />
+            <b className="ear-bend">↑ {t('Bend: {how}', { how: bendSize(bend) })}</b>
+          </>
+        )}
+        {!!wanted?.dead && (
+          <>
+            <i className="ear-break" />
+            <b className="ear-bend">{t('Dead note: damp the string')}</b>
+          </>
+        )}
+        {!!wanted?.along.length && !wanted.dead && !next && (
+          <>
+            <i className="ear-break" />
+            <b className="ear-bend">{t('Double stop: two strings')}</b>
+          </>
+        )}
+        {next && (alone || next.dead) && (
+          <>
+            <i className="ear-break" />
+            <b className="ear-bend">
+              {t('Next:')}{' '}
+              {voicesOf(next)
+                .map(({ string, fret }) => `${noteName(game.solo.strings[string])} ${fret}`)
+                .join(' + ')}
+            </b>
+          </>
+        )}
+        {game.options.answer === 'guitar' && (
+          <>
+            {' · '}
+            {t('Heard:')} <b>{game.heardName || '–'}</b>
+          </>
+        )}
+      </span>
+    </div>
   );
 }
 
@@ -872,7 +669,7 @@ const spotLabel = (game: EarGameState, spot: Spot) =>
   t('{string} string, fret {fret}', { string: noteName(game.solo.strings[spot.string]), fret: spot.fret });
 
 /** The part of the neck with the notes it could be. */
-function Neck({ game, small = false }: { game: EarGameState; small?: boolean }) {
+function Neck({ game }: { game: EarGameState }) {
   const [box, W] = useWidth<HTMLDivElement>();
   // As the fretboard under the notes: the high string on top.
   const leftHanded = useMemo(
@@ -889,7 +686,7 @@ function Neck({ game, small = false }: { game: EarGameState; small?: boolean }) 
     LEFT = 24,
     fretWidth = (W - LEFT - 2) / (to - from + 1),
     // Under the flight it leaves the room to the picture.
-    gap = !small ? 44 : window.innerHeight <= 520 ? 22 : window.innerHeight <= 940 ? 24 : 32,
+    gap = window.innerHeight <= 740 ? 22 : window.innerHeight <= 940 ? 24 : 32,
     top = gap / 2 + 2,
     high = gap * count,
     H = top + gap * (count - 0.5) + 24,
@@ -1038,106 +835,6 @@ function Neck({ game, small = false }: { game: EarGameState; small?: boolean }) 
           );
         })}
       </svg>
-    </div>
-  );
-}
-
-/** The same in 3D: gates come towards the strings, notes are tapped there. */
-function Lane({ game }: { game: EarGameState }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const pads = useRef<HTMLDivElement>(null);
-  const scene = useRef<{ scene: EarScene; wake: () => void } | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
-
-  useEffect(() => {
-    let live = true;
-    let end = () => {};
-    void (async () => {
-      const [{ createEarScene }] = await Promise.all([
-        import('./earScene'),
-        document.fonts?.load("700 84px 'Space Grotesk'").catch(() => []),
-      ]);
-      const element = canvas.current;
-      if (!live || !element) return;
-      const { lowOnTop, leftHanded } = loadInstrumentSettings();
-      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const made = createEarScene(element, game, { lowOnTop, leftHanded, still });
-      let frame = 0,
-        rest = 0;
-      const layButtons = () => {
-        for (const button of pads.current?.querySelectorAll<HTMLElement>('[data-spot]') ?? []) {
-          const box = made.boxOf(spotAt(button.dataset.spot!));
-          for (const [name, value] of Object.entries(box)) button.style.setProperty(name, `${value}px`);
-        }
-      };
-      const draw = (now: number) => {
-        const { moving, turned } = made.render(now);
-        if (turned) layButtons();
-        rest = moving ? 0 : rest + 1;
-        // Nothing moves: no need to draw until the game changes.
-        frame = rest < 3 ? requestAnimationFrame(draw) : 0;
-      };
-      const wake = () => {
-        rest = 0;
-        layButtons();
-        if (!frame) frame = requestAnimationFrame(draw);
-      };
-      const sized = new ResizeObserver(() => {
-        made.resize();
-        wake();
-      });
-      sized.observe(element);
-      scene.current = { scene: made, wake };
-      end = () => {
-        scene.current = null;
-        cancelAnimationFrame(frame);
-        sized.disconnect();
-        made.dispose();
-      };
-      setState('ready');
-    })().catch((reason) => {
-      console.error('Solo by ear in 3D:', reason);
-      if (live) setState('failed');
-    });
-    return () => {
-      live = false;
-      end();
-    };
-  }, [game]);
-
-  // After every change of the game: it redraws this component.
-  useEffect(() => {
-    scene.current?.scene.update();
-    scene.current?.wake();
-  });
-
-  const { choices } = game.placeOf(game.piece);
-  return (
-    <div className="ear-lane">
-      <canvas ref={canvas} aria-hidden="true" />
-      <div ref={pads} role="group" aria-label={t('Fretboard with the possible notes')}>
-        {state === 'ready' &&
-          choices.map((spot) => (
-            <button
-              key={keyOf(spot)}
-              type="button"
-              className="ear-pad"
-              data-spot={keyOf(spot)}
-              aria-label={spotLabel(game, spot)}
-              onClick={(event) => {
-                if (event.detail) event.currentTarget.blur();
-                game.pick(spot);
-              }}
-            />
-          ))}
-      </div>
-      {state !== 'ready' && (
-        <p className="ear-wait" role="status">
-          {state === 'loading'
-            ? t('Loading 3D …')
-            : t('The 3D view could not start on this device. The fretboard still works.')}
-        </p>
-      )}
     </div>
   );
 }
@@ -1331,9 +1028,7 @@ function Settings({
             onChange={(world) => change({ world })}
           />,
         )}
-        <p className="ear-note-line">
-          {t('In the signal view in 3D. In turn: every piece is another level.')}
-        </p>
+        <p className="ear-note-line">{t('In turn: every piece is another level.')}</p>
         {row(
           t('Next note over the ship'),
           <Choice

@@ -24,10 +24,6 @@
   font: inherit;
 }
 .rocker-stage {
-  position: relative;
-  flex: 1;
-  min-height: 220px;
-  overflow: hidden;
   background: #2a1620;
 }
 .ear-run .rocker-stage,
@@ -57,8 +53,7 @@
   pointer-events: none;
 }
 .rocker-neck {
-  padding: 6px 14px 4px;
-  background: #12161d;
+  padding: 0 14px 4px;
 }
 .rocker-neck svg {
   display: block;
@@ -76,48 +71,12 @@
 .rocker .ear-go:disabled {
   opacity: 0.5;
 }
-/* A phone held sideways: the neck beside the picture. */
-@media (max-height: 520px) and (min-width: 600px) {
-  .ear-view.rocker {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-areas: 'main neck' 'main play';
-  }
-  .ear-view.rocker:not(:has(.rocker-neck)) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'main' 'play';
-  }
-  .rocker-main {
-    grid-area: main;
-  }
-  .rocker-neck {
-    grid-area: neck;
-    display: grid;
-    align-items: center;
-    overflow-y: auto;
-  }
-  .rocker .ear-play {
-    grid-area: play;
-  }
-  .rocker-stage {
-    min-height: 130px;
-  }
-  .rocker-bar {
-    gap: 6px;
-    padding-bottom: 6px;
-  }
-}
 @media (max-width: 430px) {
   .rocker-bar {
     padding-inline: 10px;
   }
 }
 
-@media (max-height: 720px) {
-  .rocker-stage {
-    min-height: 110px;
-  }
-}
 .rocker-wait {
   position: absolute;
   inset: 0;
@@ -126,64 +85,11 @@
   margin: 0;
   color: #c3cad5;
 }
-/* On a computer: in a large window the picture fills all of it, and the controls lie over it. */
-@media (min-width: 900px) and (min-height: 640px) {
-  .ear-view.rocker-wide {
-    background: #07040f;
-  }
-  .rocker-wide .rocker-main {
-    max-width: 1500px;
-  }
-  .rocker-wide .rocker-stage {
-    position: absolute;
-    inset: 0;
-    background: none;
-  }
-  .rocker-wide .rocker-picture::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background:
-      linear-gradient(#05030bb0 var(--games-head), #05030b00 calc(var(--games-head) + 120px)),
-      linear-gradient(#05030b00 calc(100% - 400px), #05030bd0 calc(100% - 150px));
-    pointer-events: none;
-  }
-  .rocker-wide .rocker-bar,
-  .rocker-wide .ear-say,
-  .rocker-wide .ear-error,
-  .rocker-wide .rocker-neck,
-  .rocker-wide .ear-play {
-    position: relative;
-    z-index: 1;
-  }
-  .rocker-wide .rocker-bar .ear-icon,
-  .rocker-wide .rocker-main .ear-choice,
-  .rocker-wide .rocker-tempo {
-    background-color: #0b0814b8;
-  }
-  .rocker-wide .ear-say {
-    margin-top: auto;
-    background: none;
-    font-size: 20px;
-    text-shadow:
-      0 2px 8px #000,
-      0 0 2px #000;
-    pointer-events: none;
-  }
-  .rocker-wide .rocker-neck {
-    max-width: 1000px;
-    background: none;
-  }
-  .rocker-wide .rocker-neck svg > rect:first-child {
-    fill-opacity: 0.78;
-  }
-  .rocker-wide .rocker-neck svg text {
-    fill: #dcd8e8;
-  }
-  .rocker-wide .ear-play {
-    border: 0;
-    background: none;
-  }
+.rocker .ear-say {
+  margin-top: auto;
+}
+.rocker .rocker-neck {
+  max-width: 1000px;
 }
 /* The graphics have become simpler by themselves. */
 .graphics-note {

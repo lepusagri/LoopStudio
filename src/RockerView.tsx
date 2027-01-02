@@ -31,7 +31,7 @@ import { loadInstrumentSettings } from './InstrumentView';
 import { useKeepAwake } from './keepAwake';
 import { noteName } from './music';
 import { GraphicsChoice, GraphicsNote } from './GraphicsChoice';
-import { highPossible, painted, useHighGraphics, type HighGraphics } from './rockerGraphics';
+import { painted, useHighGraphics, type HighGraphics } from './rockerGraphics';
 import {
   loadReached,
   loadRockerPrefs,
@@ -232,7 +232,7 @@ export function RockerView({
   const neckNeeded = needsNeck(ear, calm);
   return (
     <div
-      className={`ear-view rocker${highPossible ? ' rocker-wide' : ''}${game?.running ? ' ear-run' : ''}`}
+      className={`ear-view rocker${game?.running ? ' ear-run' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={t('Jump game')}
@@ -539,9 +539,9 @@ function Neck({ game }: { game: RockerGame }) {
     to = place.to + 1,
     LEFT = 24,
     wide = (W - LEFT - 2) / (to - from + 1),
-    gap = W < 500 ? 34 : 36,
+    gap = window.innerHeight <= 520 ? 22 : window.innerHeight <= 740 ? 26 : W < 500 ? 32 : 36,
     H = gap * count + 22,
-    radius = Math.min(14, wide * 0.42);
+    radius = Math.min(14, wide * 0.42, gap * 0.42);
   const x = (fret: number) => LEFT + ((leftHanded ? to - fret : fret - from) + 0.5) * wide;
   const y = (string: number) => (string + 0.5) * gap;
   const middle = (count - 1) / 2;
@@ -567,7 +567,15 @@ function Neck({ game }: { game: RockerGame }) {
           game.press(spot ? spotAt(spot) : null, event.clientY);
         }}
       >
-        <rect x={LEFT} y={0} width={W - LEFT - 2} height={gap * count} rx={6} fill="#241d19" />
+        <rect
+          x={LEFT}
+          y={0}
+          width={W - LEFT - 2}
+          height={gap * count}
+          rx={6}
+          className="ear-wood"
+          fill="#241d19"
+        />
         <rect
           x={Math.min(x(place.from), x(place.to)) - wide / 2}
           y={0}

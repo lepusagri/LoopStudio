@@ -172,17 +172,10 @@
   border-color: #f5a524;
   background: #f5a524;
 }
-.ear-strip {
-  padding: 10px 14px 4px;
-  border-top: 1px solid #29313d;
-  background: #12161d;
-}
-.ear-strip svg,
 .ear-board svg {
   display: block;
   width: 100%;
 }
-.ear-run .ear-strip,
 .ear-run .ear-error > p {
   width: fit-content;
   margin: 0 auto 8px;
@@ -203,70 +196,6 @@
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-}
-.ear-note rect {
-  fill: #1c222b;
-  stroke: #465266;
-  stroke-width: 2;
-  stroke-dasharray: 5 4;
-}
-.ear-note text {
-  fill: #98a2b2;
-  font-weight: 700;
-  text-anchor: middle;
-}
-.ear-note.next rect {
-  stroke: #f5a524;
-}
-.ear-note.next text {
-  fill: #f5a524;
-}
-.ear-note.known rect {
-  fill: #f5a524;
-  stroke: #f5a524;
-  stroke-dasharray: none;
-}
-.ear-note.known text,
-.ear-note.sounds text {
-  fill: #1b1203;
-}
-.ear-note.sounds rect,
-.ear-note.now rect {
-  stroke: #fff;
-  stroke-dasharray: none;
-}
-.ear-note.sounds rect {
-  fill: #eef1f6;
-}
-.ear-note.open rect {
-  fill: #5a4117;
-  stroke: #f5a524;
-}
-.ear-note.gone rect {
-  fill: #3a1f24;
-  stroke: #ff6b6b;
-}
-.ear-note.open text,
-.ear-note.gone text {
-  fill: #eef1f6;
-}
-.ear-hit {
-  stroke: #fff;
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-.ear-now {
-  stroke: #fff;
-  stroke-width: 2;
-}
-.ear-dim {
-  fill: #12161d;
-  opacity: 0.6;
-}
-.ear-count {
-  fill: #fff;
-  font: 700 60px var(--font-head);
-  text-anchor: middle;
 }
 .ear-say {
   min-height: 50px;
@@ -294,31 +223,16 @@
 .ear-neck {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 14px;
-  border-top: 1px solid #29313d;
-}
-.ear-neck-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 6px;
+  padding: 0 14px 4px;
 }
 .ear-place {
   color: #98a2b2;
   font-size: 14px;
 }
-.ear-break {
-  display: block;
-}
-@media (min-width: 900px) {
-  .ear-neck:has(.ear-signal) .ear-break {
-    display: inline;
-  }
-  .ear-neck:has(.ear-signal) .ear-break::before {
-    content: ' · ';
-    font-style: normal;
-  }
+.ear-break::before {
+  content: ' · ';
+  font-style: normal;
 }
 .ear-place b {
   color: #eef1f6;
@@ -420,47 +334,6 @@
     animation: none;
     fill: #f5a524;
   }
-}
-.ear-lane {
-  position: relative;
-  flex: 1;
-  min-height: 240px;
-  overflow: hidden;
-  border-radius: 10px;
-  background: #0b1417;
-}
-.ear-lane canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.ear-pad {
-  position: absolute;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  transform: translate(-50%, -50%);
-}
-.ear-view .ear-pad:active:not(:disabled) {
-  transform: translate(-50%, -50%);
-  background: #ffffff2b;
-}
-@media (hover: hover) {
-  .ear-pad:hover {
-    background: #ffffff1c;
-  }
-}
-.ear-wait {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  padding: 16px;
-  display: grid;
-  place-items: center;
-  color: #c3cad5;
-  text-align: center;
 }
 .ear-play {
   position: sticky;
@@ -590,46 +463,6 @@
   color: #f5a524;
   touch-action: manipulation;
 }
-/* A phone held sideways: the neck beside the notes. */
-@media (max-height: 520px) and (min-width: 600px) {
-  .ear-view {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-areas: 'side neck' 'play neck';
-  }
-  .ear-view:has(.ear-signal) {
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .ear-signal:has(+ .ear-board) {
-    min-height: 120px;
-  }
-  .ear-side {
-    grid-area: side;
-    overflow-y: auto;
-  }
-  .ear-neck {
-    grid-area: neck;
-    border-top: 0;
-    border-left: 1px solid #29313d;
-    overflow-y: auto;
-  }
-  .ear-play {
-    grid-area: play;
-    padding: 6px;
-  }
-  .ear-way,
-  .ear-phase {
-    padding-bottom: 6px;
-  }
-  .ear-say {
-    min-height: 34px;
-    padding-block: 2px 6px;
-    font-size: 15px;
-  }
-  .ear-view .ear-play .ear-go {
-    min-height: 48px;
-  }
-}
 @media (max-width: 430px) {
   .ear-phase {
     gap: 8px 10px;
@@ -707,122 +540,6 @@
   stroke-width: 2;
   stroke-dasharray: 4 4;
 }
-.ear-signal {
-  flex: 1;
-  min-height: 180px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-/* The fretboard under the flight. */
-.ear-signal + .ear-board {
-  width: 100%;
-  max-width: 1092px;
-  margin: 0 auto;
-}
-@media (min-height: 521px), (max-width: 599px) {
-  .ear-view:has(.ear-signal) {
-    grid-template-rows: auto minmax(min-content, 1fr) auto;
-  }
-}
-/* Then the picture gets all of the room that is left. */
-.ear-signal:has(+ .ear-board) {
-  position: relative;
-  min-height: 150px;
-}
-@media (max-width: 599px) {
-  .ear-view:has(.ear-signal + .ear-board) .ear-say {
-    min-height: 40px;
-    padding-block: 2px 6px;
-    font-size: 15px;
-  }
-  /* The line above says it, too. */
-  .ear-neck:has(.ear-signal + .ear-board) .ear-break:has(+ .ear-bend),
-  .ear-neck:has(.ear-signal + .ear-board) .ear-bend {
-    display: none;
-  }
-}
-.ear-signal:has(+ .ear-board) .ear-signal-foot {
-  position: absolute;
-  inset: auto 8px 8px;
-  width: auto;
-  pointer-events: none;
-}
-.ear-signal:has(+ .ear-board) .ear-signal-foot > span {
-  background: #0d121bcc;
-  border-radius: 9px;
-  pointer-events: auto;
-}
-.ear-signal:has(+ .ear-board) .ear-signal-foot > small {
-  display: none;
-}
-/* The flight takes the whole window; what is read stays in the middle. */
-.ear-view > .ear-neck:has(.ear-signal) {
-  max-width: none;
-}
-.ear-neck:has(.ear-signal) > .ear-neck-head,
-.ear-signal-foot {
-  width: 100%;
-  max-width: 1092px;
-  margin-inline: auto;
-}
-.ear-signal-box {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: auto hidden;
-  border-radius: 10px;
-  background: #0a0722;
-}
-/* Out of the flow: else its own height would keep the page from getting smaller. */
-.ear-signal-box canvas {
-  position: absolute;
-  top: 0;
-  left: 0;
-}
-.ear-signal-box.deep {
-  position: relative;
-  overflow: hidden;
-  touch-action: pan-y;
-  cursor: grab;
-}
-.ear-signal-box.deep canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.ear-deep {
-  display: inline-flex;
-  border: 1px solid #29313d;
-  border-radius: 9px;
-  overflow: hidden;
-}
-.ear-view .ear-deep button {
-  min-width: 48px;
-  min-height: 44px;
-  border: 0;
-  background: none;
-  color: #98a2b2;
-  font-weight: 600;
-}
-.ear-view .ear-deep [aria-pressed='true'] {
-  background: #2c1560;
-  color: #fff;
-}
-.ear-signal-foot {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  color: #98a2b2;
-}
-.ear-takes {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
 @media (max-width: 430px) {
   /* With arrows it still fits in one row. */
   .piece-range:has(.ear-icon) {
@@ -832,107 +549,248 @@
     display: none;
   }
 }
-/* The flight in a large window: the picture fills all of it, and the controls and the neck lie in it. */
-@media (min-width: 900px) and (min-height: 760px) {
-  .ear-view:has(.ear-signal-box.deep) {
-    background: #07040f;
+/* Both games: the picture fills the whole window, and the controls and the neck lie in it. */
+.ear-view:is(.flight, .rocker) {
+  background: #07040f;
+}
+.ear-view:is(.flight, .rocker) > .ear-neck,
+.ear-view:is(.flight, .rocker) > .rocker-main {
+  max-width: none;
+}
+.ear-signal-box,
+.rocker-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+.ear-signal-box {
+  touch-action: pan-y;
+  cursor: grab;
+}
+.ear-signal-box canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* Shade for what is read at the top and at the bottom. */
+.ear-signal-box::after,
+.rocker-picture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#05030bc0 var(--games-head), #05030b00 calc(var(--games-head) + 170px)),
+    linear-gradient(#05030b00 calc(100% - 400px), #05030bd0 calc(100% - 130px));
+  pointer-events: none;
+}
+.ear-side,
+.ear-board,
+.ear-place,
+.ear-signal-foot,
+.rocker-count,
+.rocker-bar,
+.rocker-neck,
+.ear-view .ear-say,
+.ear-view .ear-error,
+.ear-view .ear-play {
+  position: relative;
+  z-index: 1;
+}
+.ear-view .ear-play {
+  position: sticky;
+  border: 0;
+  background: none;
+}
+/* What is free of the controls: there the flight is. */
+.ear-signal {
+  position: relative;
+  flex: 1;
+  min-height: 90px;
+}
+.ear-view .rocker-count {
+  position: absolute;
+  font-size: clamp(60px, 22vmin, 110px);
+}
+.ear-signal-foot {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  width: 100%;
+  max-width: 1092px;
+  margin-inline: auto;
+  pointer-events: none;
+}
+.ear-signal-foot > * {
+  border-radius: 9px;
+  background: #0b0814b8;
+  pointer-events: auto;
+}
+.ear-signal-foot > small {
+  padding: 4px 10px;
+}
+/* The neck takes the room of these words. */
+.ear-signal:has(~ .ear-board) .ear-signal-foot > small {
+  display: none;
+}
+.ear-takes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.ear-board,
+.ear-neck > .ear-place {
+  width: 100%;
+  max-width: 1092px;
+  margin: 0 auto;
+}
+.ear-neck > .ear-place > span,
+.ear-view .ear-say {
+  width: fit-content;
+  border-radius: 9px;
+  background: #0b0814b8;
+}
+.ear-neck > .ear-place > span {
+  display: inline-block;
+  padding: 4px 10px;
+}
+.ear-view .ear-say {
+  max-width: calc(100% - 20px);
+  min-height: 38px;
+  margin: 0 auto 6px;
+  padding: 4px 14px;
+}
+.ear-view .ear-say:empty {
+  display: none;
+}
+.ear-view :is(.ear-say, .ear-place, .ear-signal-foot, .piece-range) {
+  color: #dcd8e8;
+  text-shadow:
+    0 1px 6px #000,
+    0 0 2px #000;
+}
+.ear-view .ear-say.good {
+  color: #f5a524;
+}
+.ear-view .ear-say.bad {
+  color: #ff8080;
+}
+.ear-view :is(.ear-way button, .ear-phase .ear-choice, .rocker-bar .ear-choice, .rocker-bar .ear-icon) {
+  background-color: #0b0814c8;
+}
+.ear-view .ear-way .done {
+  background-color: #4a3512;
+}
+.ear-view .ear-wood {
+  fill-opacity: 0.78;
+}
+.ear-view :is(.ear-fret, .ear-string) {
+  fill: #dcd8e8;
+}
+@media (max-width: 599px) {
+  .ear-way {
+    padding-block: 8px;
   }
-  .ear-view .ear-signal:has(.deep) {
-    position: static;
+  .ear-phase {
+    gap: 6px 10px;
+    padding-bottom: 8px;
   }
-  .ear-signal-box.deep {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    border-radius: 0;
+  .ear-view .ear-say {
+    font-size: 15px;
   }
-  .ear-signal-box.deep::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background:
-      linear-gradient(#05030bc0, #05030b70 240px, #05030b00 380px),
-      linear-gradient(#05030b00 calc(100% - 380px), #05030bd0 calc(100% - 120px));
-    pointer-events: none;
+  .ear-view .ear-play {
+    padding-block: 8px;
   }
-  .ear-view:has(.deep) .ear-side,
-  .ear-view:has(.deep) .ear-neck-head,
-  .ear-view:has(.deep) .ear-board,
-  .ear-view:has(.deep) .ear-signal-foot,
-  .ear-view:has(.deep) .ear-play {
-    position: relative;
-    inset: auto;
-    z-index: 1;
+}
+/* On a small phone the controls stand in one row that moves sideways. */
+@media (max-width: 380px), (max-height: 740px) and (max-width: 599px) {
+  .ear-phase,
+  .rocker .rocker-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .ear-view:has(.deep) .ear-signal {
-    justify-content: flex-end;
-    min-height: 90px;
+  .ear-phase > *,
+  .rocker-bar > * {
+    flex: none;
   }
-  /* What is read stands between the flight and the neck. */
-  .ear-view:has(.deep) .ear-neck {
-    padding-top: 0;
+  .piece-range {
+    flex-wrap: nowrap;
   }
-  .ear-view:has(.deep) .ear-neck-head {
-    order: 1;
+}
+/* A phone held sideways: the controls in one row, the neck beside the buttons. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .ear-view:is(.flight, .rocker) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
-  .ear-view:has(.deep) .ear-board {
-    order: 2;
+  .ear-signal-box::after,
+  .rocker-picture::after {
+    background: linear-gradient(#05030bc0 var(--games-head), #05030b00 calc(var(--games-head) + 90px));
   }
-  .ear-view:has(.deep) .ear-signal:has(+ .ear-board) .ear-signal-foot {
-    z-index: 2;
-    justify-content: flex-end;
-    width: 100%;
-    margin: 0 auto -54px;
-    padding-right: 224px;
+  .ear-side,
+  .flight > .ear-neck {
+    grid-column: 1 / -1;
   }
-  .ear-view:has(.deep) .ear-say {
-    width: fit-content;
-    min-height: 40px;
-    margin: 0 auto 6px;
+  .flight > .ear-neck {
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-rows: 1fr auto;
+    gap: 4px;
+  }
+  .ear-signal {
+    grid-row: 1 / -1;
+    margin-bottom: 64px;
+  }
+  .ear-neck > :is(.ear-place, .ear-board) {
+    grid-column: 2;
+    align-self: end;
+  }
+  .rocker > .rocker-main {
+    grid-area: 1 / 1 / -1 / -1;
+  }
+  .rocker .ear-say {
+    align-self: start;
+    max-width: 44%;
+    margin: auto 8px 66px;
+  }
+  .rocker > .rocker-neck {
+    grid-area: 2 / 2;
+    align-self: end;
+  }
+  .ear-view > .ear-play {
+    grid-area: 2 / 1;
+    align-self: end;
+    padding: 6px;
+  }
+  .ear-view .ear-say {
+    font-size: 15px;
+  }
+  .ear-view .ear-play .ear-go {
+    min-height: 48px;
+  }
+  .ear-way {
+    display: none;
+  }
+  .ear-phase,
+  .rocker .rocker-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
     padding-block: 4px;
   }
-  .ear-view:has(.deep) .ear-place {
-    padding: 4px 10px;
+  .ear-phase > *,
+  .rocker-bar > * {
+    flex: none;
   }
-  .ear-view:has(.deep) :is(.ear-say, .ear-place) {
-    border-radius: 9px;
-    background: #0b0814b8;
-  }
-  .ear-view:has(.deep) .ear-strip,
-  .ear-view:has(.deep) .ear-neck,
-  .ear-view:has(.deep) .ear-play {
-    border: 0;
-    background: none;
-  }
-  .ear-view:has(.deep) .ear-way button,
-  .ear-view:has(.deep) .ear-choice,
-  .ear-view:has(.deep) .ear-icon {
-    background-color: #0b0814b8;
-  }
-  .ear-view:has(.deep) .ear-way .done {
-    background-color: #4a3512;
-  }
-  .ear-view:has(.deep) .ear-say,
-  .ear-view:has(.deep) .ear-place,
-  .ear-view:has(.deep) .ear-signal-foot {
-    color: #dcd8e8;
-    text-shadow:
-      0 1px 6px #000,
-      0 0 2px #000;
-  }
-  .ear-view:has(.deep) .ear-say.good {
-    color: #f5a524;
-  }
-  .ear-view:has(.deep) .ear-say.bad {
-    color: #ff8080;
-  }
-  .ear-view:has(.deep) .ear-note rect {
-    fill-opacity: 0.85;
-  }
-  .ear-view:has(.deep) .ear-wood {
-    fill-opacity: 0.78;
-  }
-  .ear-view:has(.deep) :is(.ear-fret, .ear-string) {
-    fill: #dcd8e8;
+  .piece-range {
+    flex-wrap: nowrap;
   }
 }

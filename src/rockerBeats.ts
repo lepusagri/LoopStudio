@@ -75,13 +75,15 @@ export function makeBeats({ beats, platforms, rests }: Track, steps: number, dee
   const grounds = [...platforms, ...rests.filter((rest) => rest.w > 0)];
   for (const { x: at, bar } of beats) {
     const x = at / steps,
-      w = bar ? 0.045 : 0.026;
+      w = bar ? 0.045 : 0.026,
+      // In the air they are only a hint: the notes matter.
+      thin = bar ? 0.026 : 0.015;
     quad(
       [
-        [x - w, -1, 0],
-        [x + w, -1, 0],
-        [x - w, 1, 0],
-        [x + w, 1, 0],
+        [x - thin, -1, 0],
+        [x + thin, -1, 0],
+        [x - thin, 1, 0],
+        [x + thin, 1, 0],
       ],
       x,
       bar ? 1 : 0.55,
@@ -123,7 +125,7 @@ export function makeBeats({ beats, platforms, rests }: Track, steps: number, dee
     // A line lights up the moment the solo passes it, and fades again.
     fragmentShader: `uniform float head,bright;varying vec3 k;varying float up;void main(){
       float gone=head-k.x,hit=gone<0.?0.:exp(-gone*2.2);
-      float a=k.y*(k.z>.5?.6:.62*smoothstep(1.,.45,abs(up)))+hit*(k.z>.5?.6:.5*smoothstep(1.,.2,abs(up)));
+      float a=k.y*(k.z>.5?.5:.34*smoothstep(1.,.45,abs(up)))+hit*(k.z>.5?.6:.25*smoothstep(1.,.2,abs(up)));
       vec3 c=mix(vec3(.82,.9,1.),vec3(1.,.76,.3),min(1.,hit*1.6));
       gl_FragColor=vec4(c*bright,a);
       #include <tonemapping_fragment>

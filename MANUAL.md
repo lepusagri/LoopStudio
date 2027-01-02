@@ -591,16 +591,14 @@ weniger Vorschau. Die Balken oben zeigen, wie viel in jedem Takt zu spielen ist;
 Der Gitarrenflug macht aus einem Solo oder Loop eine Übung. Du lernst die Stelle Stück für Stück,
 ohne Noten zu lesen.
 
-1. **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Die Kästchen oben stehen wie
-   Stufen: je höher der Ton, desto höher das Kästchen. Unten steht die Lage mit
-   den möglichen Tönen. Liegst du daneben, erfährst du nur, ob der Ton höher oder tiefer liegt.
+1. **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Die Röhren stehen so hoch wie ihre
+   Töne. Das Griffbrett unten zeigt die Lage mit den möglichen Tönen. Liegst du daneben, erfährst du nur, ob der Ton höher oder tiefer liegt.
    Bei wenigen Tönen zur Auswahl wird die erste Note gezeigt; spielen musst du sie trotzdem. Du
    darfst jederzeit wieder bei der ersten Note anfangen und dich bis zur gesuchten vorspielen.
    **Langsam** spielt langsamer vor. **Saite zeigen** färbt die richtige Saite, danach verrät
    **Ton zeigen** den Bund. Ein Pfeil (↑) heißt Bending: Gesucht ist der Bund, in dem es anfängt.
    Bendings, Slides und Vibrato kommen aus der Guitar-Pro-Datei.
-2. **Im Takt:** Nach einem Takt Einzähler spielst du mit. Der weiße Strich an jeder Note zeigt, wann
-   dein Anschlag kam. Ein Durchgang folgt auf den anderen, bis du stoppst oder das Stück sitzt.
+2. **Im Takt:** Nach einem Takt Einzähler spielst du mit. Ein Durchgang folgt auf den anderen, bis du stoppst oder das Stück sitzt.
    Zwei saubere Durchgänge machen es schneller, zwei verpatzte langsamer, aber
    nie langsamer als dein Anfangstempo. Ging etwas daneben,
    steht der Grund da, z. B. „Note 3: 180 ms zu spät“.
@@ -610,17 +608,15 @@ ohne Noten zu lesen.
 
 **Schwierigkeit** wählst du in beiden Spielen oben:
 
-- **Leicht:** Das Griffbrett zeigt, welcher Ton oder welche Töne als Nächstes kommen, auch im Takt. In
-  der Ansicht **Signal** stehen Saite und Bund daneben.
+- **Leicht:** Das Griffbrett zeigt, welcher Ton oder welche Töne als Nächstes kommen, auch im Takt.
 - **Mittel** (Vorgabe): Auf den Noten stehen die Namen, z. B. E oder A. Wo sie liegen, suchst du selbst.
 - **Schwer:** Überall stehen Fragezeichen, du findest die Töne nur nach Gehör.
 
-**Griffbrett:** In beiden Spielen liegt unter dem Bild das Griffbrett mit der Lage, im Gitarrenflug in der
-Ansicht **Signal**. Mit dem Knopf **Griffbrett** blendest du es aus und wieder ein. Bei *Leicht* bleibt es
+**Griffbrett:** In beiden Spielen liegt das Griffbrett mit der Lage unten im Bild, auch am Handy. Mit dem Knopf **Griffbrett** blendest du es aus und wieder ein. Bei *Leicht* bleibt es
 stehen, weil es dort den nächsten Ton zeigt, und beim Antippen, solange du die Töne suchst.
 
 **Deadnotes:** Abgedämpfte Schläge (x) spielst du mit. Am Griffbrett steht ein x an der richtigen Stelle,
-auf Box und Röhre steht **x(A)** für die A-Saite, und zwar in jeder Schwierigkeit. Es zählt der dumpfe
+auf Verstärker und Röhre steht **x(A)** für die A-Saite, und zwar in jeder Schwierigkeit. Es zählt der dumpfe
 Anschlag zur richtigen Zeit, die Saite prüft LoopStudio nicht.
 
 **Flageoletts** dürfen so klingen wie notiert oder wie der gegriffene Ton, in jeder Oktave.
@@ -644,18 +640,14 @@ wählst. Ein einzelnes Stück suchst du wie gewohnt erst nach Gehör.
 hört, welcher Ton mit jedem Anschlag dazukommt. Powerchords und volle Akkorde prüft es im Ganzen: Ein
 anderer Akkord zählt nicht, eine fehlende Saite oder Oktave fällt nicht immer auf.
 
-**Doppelgriffe:** Klingen zwei Saiten zusammen, stehen zwei Kästchen, zwei Röhren und zwei Punkte
-übereinander. Auf dem Griffbrett tippst du beide nacheinander an, die Reihenfolge ist egal. Mit der
+**Doppelgriffe:** Klingen zwei Saiten zusammen, stehen zwei Röhren übereinander. Auf dem Griffbrett tippst du beide nacheinander an, die Reihenfolge ist egal. Mit der
 Gitarre spielst du beide zusammen; erkannt werden auch Doppelgriffe, die du ziehst und wieder
 ablässt. Hört LoopStudio nur eine der beiden Saiten, sagt es das. Im Takt reicht bei *Locker* eine von
 beiden. Zwei Saiten im Abstand einer Oktave lassen sich nicht sicher auseinanderhalten.
 
-**Griffbrett** und **3D** zeigen dasselbe. In 3D kommen gesuchte Töne als Tore, die nur zeigen, wann
-der Ton kommt, gefundene als farbige Blöcke.
-
-**Signal** zeigt, was LoopStudio von deiner Gitarre hört. In **3D** fliegst du mit einem Raumschiff in
-Form einer Gitarre durch drei Welten: Weltraum, Neonstadt und Inseln. Mit jedem Stück wechselt
-das Level. Auf langsamen Geräten vereinfacht sich die Grafik von selbst.
+Du fliegst mit einem Raumschiff in Form einer Gitarre durch drei Welten: Weltraum, Neonstadt und Inseln.
+Mit jedem Stück wechselt das Level. Das Schiff fliegt dort, wo LoopStudio deine Gitarre hört. Auf
+langsamen Geräten vereinfacht sich die Grafik von selbst.
 
 - **Beim Finden** stehen die Röhren so hoch wie die nächsten Noten; ein
   Bending biegt sich nach oben. Die Punktlinie zeigt die gesuchte Höhe, der Pfeil am Schiff die
@@ -671,8 +663,6 @@ das Level. Auf langsamen Geräten vereinfacht sich die Grafik von selbst.
 Doppelgriffen stehen die Töne übereinander. Beim Finden steht dort ein Fragezeichen, solange der Ton geheim ist.
 Abschalten kannst du sie in den Einstellungen unter **Nächste Note über dem Schiff**.
 
-In **2D** liegen Tonhöhe und Lautstärke genau über dem Soll. Jeder erkannte Anschlag bekommt seinen
-Abstand in Millisekunden (+ heißt zu spät) oder den falschen Ton. Es zählt nur der Anfang einer Note.
 Nach **Stopp** blätterst du durch die letzten Durchgänge; lange Stücke schiebst du zur Seite.
 
 Das Regler-Symbol öffnet die Einstellungen:
@@ -696,7 +686,7 @@ Das Regler-Symbol öffnet die Einstellungen:
   Beispiel wenn dein Pitch-Effekt die Gitarre tiefer stimmt. *Meine Gitarre* spielt so, wie deine
   Gitarre ohne Effekt klingt. Notennamen und Erkennung bleiben gleich. Der Song merkt es sich.
 - **Länge der Stücke** und **Töne zur Auswahl** (wenige, die Pentatonik-Box, jeder Bund).
-- **Welt:** das Level der Signalansicht in 3D, im Wechsel oder immer dasselbe.
+- **Welt:** das Level, im Wechsel oder immer dasselbe.
 - **Klang der Gitarre:** *Crunch* (Vorgabe), *Verzerrt* oder *Clean*. Zu hören sind Aufnahmen einer
   echten E-Gitarre.
 - **Saite zeigen:** nur als Tipp oder immer.
@@ -741,7 +731,7 @@ Ein Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richt
 - **Ringe:** Sie hängen bei Hammer-ons, Pull-offs und großen Tonsprüngen. Du springst
   hindurch, ohne etwas Besonderes zu tun.
 - **Rhythmus:** Der Weg ist eine Zeitachse, gleich lange Zeit ist ein gleich langer Weg. Eine Viertel ist
-  also doppelt so lang wie eine Achtel. Dünne Striche zeigen die Zählzeiten, dicke den Anfang eines Takts.
+  also doppelt so lang wie eine Achtel. Zarte Striche zeigen die Zählzeiten, etwas kräftigere den Anfang eines Takts.
   Am Anfang jeder Note steht ein Verstärker, dahinter liegt ein Steg, so lang wie der Ton klingt. Er leuchtet
   auf, während der Rocker darüber läuft. Ganz kurze Noten haben nur einen kleinen Verstärker.
   In Pausen klafft eine Lücke mit Pausenzeichen, in langen liegt darin ein Steg ohne Verstärker.
