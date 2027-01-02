@@ -1,6 +1,6 @@
 /**
- * The board over the rocker: the note to play next, and nothing else, since more cannot be taken in
- * at speed. He stays where he is on the screen while the world rushes by, so it can always be read.
+ * The board over the rocker, and over the ship of the flight: the note to play next, and nothing else, since more cannot be taken in
+ * at speed. Both stay where they are on the screen while the world rushes by, so it can always be read.
  */
 import { stringColors } from './laneData';
 import type { Actor } from './rockerActor';
@@ -14,7 +14,7 @@ const HIS = 92;
 const AHEAD = 130;
 /** A ring over its middle (steps). */
 const HOOP = 36;
-const UNKNOWN = '#98a2b3';
+export const UNKNOWN = '#98a2b3';
 
 /** How wide it is (pixels); `height`: of the picture between the controls. */
 export const boardSize = (height: number) => Math.round(Math.max(38, Math.min(92, height * 0.17)));
@@ -44,12 +44,39 @@ export function currentNote(game: RockerGame, now: number): number {
   return at;
 }
 
+/** Something the board must not cover: its middle, its upper edge and half its width (pixels). */
+export type Bar = Point & { side: number };
+/** Glides over one who stays in his place on the screen; `him`: his head. */
+export function createFloat() {
+  let place: Point | null = null;
+  return {
+    away() {
+      place = null;
+    },
+    over(him: Point, bars: Bar[], size: number, width: number, top: number, passed: number): Point {
+      const half = size / 2;
+      let low = him.y;
+      for (const { x, y, side } of bars)
+        if (x + side > him.x - half && x - side < him.x + half + AHEAD) low = Math.min(low, y);
+      const goal = {
+        x: Math.max(half + 6, Math.min(width - half - 6, him.x)),
+        y: Math.max(top + half + 4, low - 8 - half),
+      };
+      if (!place || Math.abs(place.x - goal.x) > width / 3) place = goal;
+      place.x += (goal.x - place.x) * Math.min(1, passed * 8);
+      // Up in time, down only once it stays free: it must not hop along with him.
+      place.y += (goal.y - place.y) * Math.min(1, passed * (goal.y < place.y ? 9 : 0.9));
+      return { ...place };
+    },
+  };
+}
+
 export function createBoard(game: RockerGame, actor: Actor) {
-  const colors = stringColors(game.solo.strings.length);
+  const colors = stringColors(game.solo.strings.length),
+    float = createFloat();
   let at = -1,
     pop = 0,
-    alpha = 0,
-    place: Point | null = null;
+    alpha = 0;
   return (
     spot: (place: Point) => Point,
     names: Name[],
@@ -70,7 +97,7 @@ export function createBoard(game: RockerGame, actor: Actor) {
       !actor.party;
     alpha += ((shown ? 1 : 0) - alpha) * Math.min(1, passed * 9);
     if (alpha < 0.02) {
-      place = null;
+      float.away();
       return [];
     }
     const next = currentNote(game, performance.now());
@@ -78,38 +105,25 @@ export function createBoard(game: RockerGame, actor: Actor) {
     if (next !== at) pop = 1;
     at = next;
     pop *= Math.exp(-passed * 16);
-
-    const large = boardSize(height - cover.top - cover.bottom),
-      note = game.notes[at],
-      text = note ? game.labelOf(at) : '',
-      half = large / 2;
+    const note = game.notes[at];
     if (!note) return [];
-    // Over him and over all that is about to pass below.
-    let low = him.y;
-    const over = (x: number, y: number, side = 0) => {
-      if (x + side > him.x - half && x - side < him.x + half + AHEAD) low = Math.min(low, y);
-    };
-    for (const { x, y, size, alpha, text } of names)
-      if (alpha > 0.05) over(x, y - size * 0.6, size * (0.25 + text.length * 0.21));
-    for (const ring of rings) {
-      const { x, y } = spot({ x: ring.x, y: ring.y - HOOP });
-      over(x, y, 20);
-    }
-    for (const bend of bends) {
-      const { x, y } = spot({ x: bend.x + bend.long, y: bend.y - bend.high });
-      over(x, y - 12, 20);
-    }
-    const goal = {
-      x: Math.max(half + 6, Math.min(width - half - 6, him.x)),
-      y: Math.max(cover.top + large / 2 + 4, low - 8 - large / 2),
-    };
-    if (!place || Math.abs(place.x - goal.x) > width / 3) place = goal;
-    place.x += (goal.x - place.x) * Math.min(1, passed * 8);
-    // Up in time, down only once it stays free: it must not hop along with him.
-    place.y += (goal.y - place.y) * Math.min(1, passed * (goal.y < place.y ? 9 : 0.9));
 
+    const size = boardSize(height - cover.top - cover.bottom),
+      text = game.labelOf(at);
+    // Over him and over all that is about to pass below.
+    const bars: Bar[] = [
+      ...names
+        .filter((one) => one.alpha > 0.05)
+        .map(({ x, y, size, text }) => ({ x, y: y - size * 0.6, side: size * (0.25 + text.length * 0.21) })),
+      ...rings.map(({ x, y }) => ({ ...spot({ x, y: y - HOOP }), side: 20 })),
+      ...bends.map(({ x, y, long, high }) => {
+        const top = spot({ x: x + long, y: y - high });
+        return { x: top.x, y: top.y - 12, side: 20 };
+      }),
+    ];
+    const place = float.over(him, bars, size, width, cover.top, passed);
     const color = text === '?' ? UNKNOWN : colors[note.string];
-    return [{ note: at, text, size: large * (1 + pop * 0.1), ...place, alpha, color, board: true }];
+    return [{ note: at, text, size: size * (1 + pop * 0.1), ...place, alpha, color, board: true }];
   };
 }
 

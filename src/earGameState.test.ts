@@ -62,6 +62,7 @@ const options: EarOptions = {
   backing: 'song',
   autoListen: 0,
   reveal: 0,
+  board: true,
   rules: DEFAULT_RULES,
   delay: { tap: 0, guitar: 0 },
 };

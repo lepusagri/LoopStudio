@@ -6,6 +6,7 @@ import {
   labelOfStroke,
   nearOctave,
   newTake,
+  nextNote,
   offBy,
   pitchAt,
   pitchRange,
@@ -96,4 +97,14 @@ it('shows the way to the notes wanted while searching', () => {
   addReading(take, 5, 60, []);
   expect(soundingPitch(take, 5)).toBe(60);
   expect(soundingPitch(take, 6)).toBeNull();
+});
+
+it('tells the note to play next: after a hit, and with the music after a miss', () => {
+  const notes = [0, 0.25, 0.5].map((time) => ({ time, duration: 0.24 })) as EarNote[];
+  const hit = (note: number) => ({ time: 0, midi: 60, kind: 'hit' as const, note });
+  expect(nextNote({ notes, strokes: [] }, -1)).toBe(0);
+  expect(nextNote({ notes, strokes: [hit(0)] }, 0.01)).toBe(1);
+  expect(nextNote({ notes, strokes: [] }, 0.1)).toBe(0);
+  expect(nextNote({ notes, strokes: [] }, 0.15)).toBe(1);
+  expect(nextNote({ notes, strokes: [] }, 2)).toBe(-1);
 });

@@ -105,6 +105,8 @@ export type EarOptions = {
   reveal: number;
   /** How much later than played a stroke arrives (ms), for each way to answer. */
   delay: { tap: number; guitar: number };
+  /** In the flight the next note stands on a board over the ship. */
+  board: boolean;
 };
 
 /** One pass in time. */

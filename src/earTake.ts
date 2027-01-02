@@ -150,3 +150,13 @@ export function labelOfStroke(take: Take, { time, midi, kind, note }: Take['stro
   }
   return midi === null ? '×' : noteName(midi);
 }
+/** The note to play next at `time`: the first one not played yet, and with the music even if one was missed. */
+export function nextNote({ notes, strokes }: Pick<Take, 'notes' | 'strokes'>, time: number): number {
+  return notes.findIndex((note, i) => {
+    const after = notes[i + 1]?.time ?? note.time + note.duration;
+    return (
+      time < note.time + (after - note.time) * 0.5 &&
+      !strokes.some((stroke) => stroke.note === i && stroke.kind === 'hit')
+    );
+  });
+}

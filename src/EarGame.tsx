@@ -1387,6 +1387,18 @@ function Settings({
         <p className="ear-note-line">
           {t('In the signal view in 3D. In turn: every piece is another level.')}
         </p>
+        {row(
+          t('Next note over the ship'),
+          <Choice
+            label={t('Next note over the ship')}
+            value={prefs.board ? 'on' : 'off'}
+            options={[
+              ['on', t('On')],
+              ['off', t('Off')],
+            ]}
+            onChange={(board) => change({ board: board === 'on' })}
+          />,
+        )}
         <GraphicsChoice {...graphics} />
         {row(
           t('Sound of the guitar'),

@@ -639,6 +639,10 @@ das Level. Auf langsamen Geräten vereinfacht sich die Grafik von selbst.
   wächst als Landschaft mit. Ging der Durchgang daneben, verschluckt ein schwarzes Loch das Schiff und
   spuckt es am Anfang des Stücks wieder aus.
 
+Über dem Schiff schwebt eine runde Tafel mit der nächsten Note, in der Farbe ihrer Saite. Bei
+Doppelgriffen stehen die Töne übereinander. Beim Finden steht dort ein Fragezeichen, solange der Ton geheim ist.
+Abschalten kannst du sie in den Einstellungen unter **Nächste Note über dem Schiff**.
+
 In **2D** liegen Tonhöhe und Lautstärke genau über dem Soll. Jeder erkannte Anschlag bekommt seinen
 Abstand in Millisekunden (+ heißt zu spät) oder den falschen Ton. Es zählt nur der Anfang einer Note.
 Nach **Stopp** blätterst du durch die letzten Durchgänge; lange Stücke schiebst du zur Seite.

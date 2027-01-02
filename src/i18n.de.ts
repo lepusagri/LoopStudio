@@ -2835,6 +2835,7 @@ export const de: Record<string, string> = {
   'Guitar flight': 'Gitarrenflug',
   'Jump game': 'Hüpfspiel',
   'Game level': 'Level',
+  'Next note over the ship': 'Nächste Note über dem Schiff',
   'Next note over the rocker': 'Nächste Note über dem Rocker',
   'Camera follows the tempo': 'Kamera folgt dem Tempo',
   'In time the camera is near when the tempo is slow, and shows more platforms the faster it is.':

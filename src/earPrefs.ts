@@ -58,6 +58,7 @@ export const EAR_DEFAULTS: EarPrefs = {
   autoListen: 3,
   reveal: 2,
   delay: { tap: 0, guitar: 20 },
+  board: true,
 };
 export const MOST_DELAY = 350;
 
@@ -89,6 +90,7 @@ export function loadEarPrefs(): EarPrefs {
       reveal: REVEAL.find((n) => n === raw.reveal) ?? EAR_DEFAULTS.reveal,
       autoListen: AUTO_LISTEN.find((n) => n === raw.autoListen) ?? EAR_DEFAULTS.autoListen,
       delay: { tap: delay('tap'), guitar: delay('guitar') },
+      board: raw.board !== false,
     };
   } catch {
     return EAR_DEFAULTS;

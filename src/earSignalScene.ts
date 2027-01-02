@@ -48,6 +48,7 @@ import {
   IN_RING,
   labelOfStroke,
   levelScale,
+  nextNote,
   offBy,
   pitchAt,
   pitchRange,
@@ -59,6 +60,8 @@ import {
 import { createShip } from './earShip';
 import { BLURRED, blackHole, buildLane, createWorld, GATE, type Lane, type WorldName } from './earWorlds';
 import { stringColors } from './laneData';
+import { boardSize, createFloat, UNKNOWN, type Bar } from './rockerBoard';
+import { createNameSheet } from './rockerNames';
 import type { LadderOptions } from './rockerHd/ladder';
 import { struckNames, voicesOf, type EarNote } from './soloEar';
 import { noteName } from './music';
@@ -433,6 +436,61 @@ export function createSignalScene(
     heightOf: (midi: number) => number = () => LOW;
   /** Dragged along the way when looking back at a pass. */
   let pan = 0;
+
+  /** The next note on a board over the ship, as in the jump game. */
+  const sheet = createNameSheet(),
+    float = createFloat(),
+    spotted = new Vector3();
+  let told = -1,
+    pop = 0,
+    seen = 0;
+  const spot = (x: number, y: number) => {
+    spotted.set(x, y, 0).project(camera);
+    return { x: ((spotted.x + 1) / 2) * width, y: ((1 - spotted.y) / 2) * tall };
+  };
+  const largeOf = (shown: number) => Math.max(46, boardSize(shown));
+  /** `next`: which note, -1 none; `named`: its name is no secret. */
+  function showBoard(next: number, named: boolean, notes: EarNote[], passed: number) {
+    const note = notes[next],
+      shown = game.options.board && !!note;
+    seen += ((shown ? 1 : 0) - seen) * (still ? 1 : Math.min(1, passed * 9));
+    if (!shown || seen < 0.02) {
+      if (told >= 0)
+        for (const group of [track, course]) for (const item of group.children) item.visible = true;
+      float.away();
+      told = -1;
+      return;
+    }
+    if (next !== told) pop = still ? 0 : 1;
+    told = next;
+    pop *= Math.exp(-passed * 16);
+    const { x, y } = ship.group.position,
+      size = largeOf(tall - cover.top - cover.bottom);
+    const names = [track, course]
+      .filter((group) => group.visible)
+      .flatMap((group) => group.children)
+      .filter((item) => item instanceof Sprite && item.userData.size && item.material.opacity > 0.1);
+    const bars: Bar[] = names.map((item) => {
+      const { position: at, scale } = item,
+        top = spot(at.x, at.y + scale.y * 0.4);
+      return { ...top, side: spot(at.x + scale.x * 0.2, at.y).x - top.x };
+    });
+    const place = float.over(spot(x, y + 0.75), bars, size, width, cover.top, passed);
+    // A name right behind the board could not be read, and would only disturb.
+    names.forEach((item, i) => {
+      const { x, y, side } = bars[i];
+      item.visible = Math.abs(x - place.x) > size / 2 + side || Math.abs(y + 8 - place.y) > size / 2 + 6;
+    });
+    const text = named || note.dead ? struckNames(note) : '?',
+      color = text === '?' ? UNKNOWN : colors[note.string];
+    sheet.render(
+      renderer,
+      [{ note: next, text, size: size * (1 + pop * 0.1), ...place, alpha: seen, color, board: true }],
+      width,
+      tall,
+      1,
+    );
+  }
 
   /** Rails, rings, names and beats of a step. */
   function build({ take, from, to }: SignalFrame, yOf: (midi: number) => number) {
@@ -825,7 +883,9 @@ export function createSignalScene(
     const flying = playing !== null || finding;
     const view = Math.tan((camera.fov * Math.PI) / 360);
     // Far enough off for the highest tunnel and its name, in the part that can be seen.
-    const need = ((rise + 1.9 + 0.7 * room) / 2 / view) * (tall / shown);
+    // Above all there is room for the board; in a low picture less, there it may lie over a name.
+    const above = flying && game.options.board ? largeOf(shown) * (0.5 + 0.6 * room) : 0;
+    const need = ((rise + 1.9 + 0.7 * room) / 2 / view) * (tall / (shown - above));
     let goal: typeof eye;
     if (flying) {
       // The ship flies at the left, so that most of the picture shows what comes.
@@ -862,7 +922,9 @@ export function createSignalScene(
       2.3 + eye.distance * 0.12,
       eye.distance,
     );
-    camera.lookAt(eye.x + eye.side * 0.5, LOW * 0.8 + rise * 0.48, -0.6);
+    // Room for the board at the top.
+    const lift = (above / tall) * eye.distance * view;
+    camera.lookAt(eye.x + eye.side * 0.5, LOW * 0.8 + rise * 0.48 + lift, -0.6);
     camera.updateMatrixWorld();
     haze.position
       .copy(camera.position)
@@ -1077,6 +1139,11 @@ export function createSignalScene(
     renderer.render(scene, camera);
     renderer.autoClear = true;
     camera.layers.set(0);
+    if (finding) {
+      const next = guide ? guide.note : game.found;
+      showBoard(next, game.namedAt(next), game.notes, passed);
+    } else
+      showBoard(playing === null || fall !== null ? -1 : nextNote(take, playing), true, take.notes, passed);
   }
   /** Drops the glow, then sharpness, on devices that cannot keep up. */
   function pace(now: number) {
@@ -1137,6 +1204,7 @@ export function createSignalScene(
       composer.dispose();
       far?.dispose();
       lens?.dispose();
+      sheet.dispose();
       room.dispose();
       renderer.dispose();
     },
