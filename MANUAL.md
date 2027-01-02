@@ -524,14 +524,6 @@ das Instrument und die Darstellung:
 - **Tab**, **Noten** oder **Beides**,
 - **Takte**: die Akkorde Takt für Takt, groß, mit dem gesungenen Text klein darüber
   (2, 4 oder 8 Takte pro Zeile; am Handy 2). Ein Tipp auf einen Takt spielt ab dort.
-- **3D**: die Notenbahn. Blöcke laufen auf einem Griffbrett auf dich zu und treffen vorne auf die
-  Saiten. Jede Saite hat ihre Farbe (von tief nach hoch: Rot, Gelb, Blau, Orange, Grün, Violett),
-  der Block zeigt den Bund, die helle Bahn die Lage der Greifhand. Slides (`/`), Bendings (`↑`),
-  Vibrato (`~`), Hammer-on (`H`), Pull-off (`P`), Palm Mute (`PM`) und tote Töne (`×`) kommen aus der
-  Guitar-Pro-Datei; bei MIDI und Analysen gibt es nur Bund und Länge. **Tiefe Saite oben** und
-  **Linkshändig** drehen die Ansicht, **Abstand** (− / +) zieht die Blöcke auseinander: mehr Platz,
-  dafür weniger Vorschau. Die Balken oben zeigen, wie viel in jedem Takt zu spielen ist;
-  ein Tipp springt dorthin.
 
 Dazu Größe von Noten und Text und die **Songtextzeile** ein- oder ausblenden. Ein Tipp auf die
 Noten blendet die Wiedergabe (Songanfang, ±5 s, Play, Loop) und rechts das Panel Üben & Mix (**P**) für zwei
@@ -560,12 +552,44 @@ stellst du sie beim Vorbereiten unter **Soloabschnitte → Tonart** um. Formen u
 die übliche Gitarrenstimmung, auch tiefer gestimmt oder mit Drop D, nicht für offene Stimmungen.
 Am quer gehaltenen Handy steht das Griffbrett anstelle der Noten.
 
-### Solo nach Gehör
+### Games
 
-Der Knopf **Nach Gehör** (Ohr-Symbol) über den Noten macht aus einem Solo eine Übung. Du lernst es
-Stück für Stück, ohne Noten zu lesen. Er erscheint, wenn Soloabschnitte markiert sind oder deine Spur
-einzelne Töne spielt. Oben wählst du zwischen zwei Spielen: **Gitarrenflug** (hier beschrieben) und
-**Hüpfspiel**. Beide nehmen dasselbe Solo.
+**Games** (neben **Noten im Vollbild**, am Handy im Menü **Vollbild**) sammelt drei Spiele, mit denen du
+einen Loop oder ein Solo übst:
+
+- **Notenbahn:** Die Noten laufen auf einem Griffbrett auf dich zu, du spielst zur Aufnahme mit.
+- **Gitarrenflug:** Du lernst die Stelle Stück für Stück nach Gehör und steuerst ein Raumschiff.
+- **Hüpfspiel:** Jeder richtige Ton ist ein Sprung des Rockers.
+
+Oben wechselst du das Spiel, die Stelle bleibt dieselbe. Daneben steht, was du gerade spielst; ein Tipp
+öffnet die Liste mit deinen Loops und den Soloabschnitten. Am PC liegen sie außerdem als Streifen über
+der Länge des Songs, ein Klick genügt.
+
+- Ist beim Üben ein Loop an, geht es mit ihm los, auch mit A–B ohne Speichern. Sonst beginnt das Spiel mit
+  dem ersten Solo. Was du hier wählst, gilt danach auch beim Üben.
+- Den **ganzen Song** gibt es vorerst nur in der Notenbahn.
+- Für Loops im Gitarrenflug und im Hüpfspiel müssen die Noten mit der Aufnahme abgeglichen sein.
+- Ein Loop kann auch ein Riff mit Akkorden sein. Gespielt wird deine Spur; hat sie dort Pause und
+  spielt die Solospur, dann diese. Was sitzt, merkt sich LoopStudio auf diesem Gerät für jeden Loop
+  und jedes Solo. Verschiebst du den Loop, fängt er neu an.
+- Die Notenbahn läuft im Tempo der Übungsansicht, die beiden anderen haben ihr eigenes.
+
+**Üben** (der Pfeil) oder **Esc** führt zurück.
+
+### Notenbahn
+
+Blöcke laufen auf einem Griffbrett auf dich zu und treffen vorne auf die Saiten. Jede Saite hat ihre
+Farbe (von tief nach hoch: Rot, Gelb, Blau, Orange, Grün, Violett), der Block zeigt den Bund, die helle
+Bahn die Lage der Greifhand. Slides (`/`), Bendings (`↑`), Vibrato (`~`), Hammer-on (`H`), Pull-off (`P`),
+Palm Mute (`PM`) und tote Töne (`×`) kommen aus der Guitar-Pro-Datei; bei MIDI und Analysen gibt es nur
+Bund und Länge. Ein Tipp ins Bild blendet Wiedergabe und Einstellungen ein: **Tiefe Saite oben** und
+**Linkshändig** drehen die Ansicht, **Abstand** (− / +) zieht die Blöcke auseinander: mehr Platz, dafür
+weniger Vorschau. Die Balken oben zeigen, wie viel in jedem Takt zu spielen ist; ein Tipp springt dorthin.
+
+### Gitarrenflug
+
+Der Gitarrenflug macht aus einem Solo oder Loop eine Übung. Du lernst die Stelle Stück für Stück,
+ohne Noten zu lesen.
 
 1. **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Die Kästchen oben stehen wie
    Stufen: je höher der Ton, desto höher das Kästchen. Unten steht die Lage mit
@@ -580,7 +604,7 @@ einzelne Töne spielt. Oben wählst du zwischen zwei Spielen: **Gitarrenflug** (
    Zwei saubere Durchgänge machen es schneller, zwei verpatzte langsamer, aber
    nie langsamer als dein Anfangstempo. Ging etwas daneben,
    steht der Grund da, z. B. „Note 3: 180 ms zu spät“.
-3. **Zusammen:** Sitzen zwei Stücke, spielst du sie am Stück, und so weiter bis zum ganzen Solo. Die
+3. **Zusammen:** Sitzen zwei Stücke, spielst du sie am Stück, und so weiter bis zum ganzen Solo oder Loop. Die
    Reihe oben zeigt, was sitzt; ein Tipp springt dorthin. LoopStudio merkt sich den Stand auf
    diesem Gerät.
 
@@ -613,7 +637,7 @@ treten. Im Spiel spielt er nur das Stück vor, auch wenn er sonst ein Preset ums
 Spiele bleibt alles, wie es war. Andere MIDI-Tasten ändern im Spiel nur den Gitarrensound.
 
 **Bereich wählen:** Mit **Stück … bis …** übst du mehrere Stücke am Stück, z. B. 2 bis 4. **Ganzes
-Solo** nimmt alle. Der Bereich läuft im Takt und wiederholt sich, bis er sitzt oder du etwas anderes
+Solo** (beim Loop **Ganzer Loop**) nimmt alle. Der Bereich läuft im Takt und wiederholt sich, bis er sitzt oder du etwas anderes
 wählst. Ein einzelnes Stück suchst du wie gewohnt erst nach Gehör.
 
 **Klingende Saiten und Akkorde:** Zerlegte Akkorde darfst du klingen lassen (Let Ring). Das Spiel
@@ -692,8 +716,7 @@ tippe zwischen zwei Noten, um eine Grenze zu setzen oder zu löschen.
 
 ### Hüpfspiel
 
-**Hüpfspiel** wählst du oben unter **Nach Gehör**. Es nimmt dasselbe Solo. Ein
-Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige Ton ist ein Sprung.
+Ein Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige Ton ist ein Sprung.
 
 - **Anhören:** Ein Glühwürmchen springt das Stück vor. Die Verstärker stehen so hoch wie ihre Töne,
   ein Halbton ist überall gleich hoch.
@@ -701,7 +724,7 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
   höher oder tiefer liegt, und versuchst ihn noch einmal. **Im Takt** stolpert er und läuft weiter. Am Ende
   steht da, welche Töne gefehlt haben, ihre Verstärker sind rot und tragen ein **!**, und es geht von vorn
   los. Soll er lieber zurückpurzeln, stell in den Einstellungen unter **Nach einem falschen Ton** ein, wie
-  weit: ein Sprung, der Anfang des Stücks oder des Solos.
+  weit: ein Sprung, der Anfang des Stücks oder ganz zurück.
 - **Notennamen** schweben über den Verstärkern und sind immer gleich gut lesbar, der nächste ist größer und
   heller. Wiederholt sich ein Ton schnell, steht der Name nur einmal da. Vor großen Tonsprüngen geht die
   Kamera rechtzeitig weiter weg, damit du die nächsten Verstärker siehst.
@@ -740,7 +763,7 @@ Mit **Stück … bis …** läuft der Rocker einen ganzen Bereich durch und fän
 
 Am Ende steht der Rocker auf der Bühne. Die Pfeile neben **Stück** springen zu einem anderen Stück;
 LoopStudio merkt sich auf diesem Gerät, wo du warst. Antippen oder Gitarre, eigene Gitarre hören, Begleitung, Stimmung, Länge der Stücke,
-Töne zur Auswahl, Klang und Genauigkeit gelten für **Solo nach Gehör** und das Hüpfspiel gemeinsam.
+Töne zur Auswahl, Klang und Genauigkeit gelten für Gitarrenflug und Hüpfspiel gemeinsam.
 
 ### Song-Analyse
 

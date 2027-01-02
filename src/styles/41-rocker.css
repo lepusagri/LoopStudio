@@ -144,11 +144,10 @@
     position: absolute;
     inset: 0;
     background:
-      linear-gradient(#05030bb0, #05030b00 120px),
+      linear-gradient(#05030bb0 var(--games-head), #05030b00 calc(var(--games-head) + 120px)),
       linear-gradient(#05030b00 calc(100% - 400px), #05030bd0 calc(100% - 150px));
     pointer-events: none;
   }
-  .rocker-wide .ear-head,
   .rocker-wide .rocker-bar,
   .rocker-wide .ear-say,
   .rocker-wide .ear-error,
@@ -157,10 +156,6 @@
     position: relative;
     z-index: 1;
   }
-  .rocker-wide .ear-title {
-    text-shadow: 0 1px 6px #000;
-  }
-  .rocker-wide .ear-head .ear-icon,
   .rocker-wide .rocker-bar .ear-icon,
   .rocker-wide .rocker-main .ear-choice,
   .rocker-wide .rocker-tempo {

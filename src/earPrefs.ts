@@ -105,17 +105,18 @@ function store(key: string, value: unknown) {
 }
 export const saveEarPrefs = (prefs: EarPrefs) => store(KEY, prefs);
 
-/** The two games that teach a solo by ear. */
-export type EarGameKind = 'flight' | 'jump';
+/** The games: the note lane, and the two that listen and teach by ear. */
+export type GameKind = 'lane' | 'flight' | 'jump';
 const KIND = 'loopstudio.earGameKind';
-export function loadEarGameKind(): EarGameKind {
+export function loadGameKind(): GameKind {
   try {
-    return JSON.parse(localStorage.getItem(KIND) ?? 'null') === 'jump' ? 'jump' : 'flight';
+    const kind: unknown = JSON.parse(localStorage.getItem(KIND) ?? 'null');
+    return kind === 'jump' || kind === 'lane' ? kind : 'flight';
   } catch {
     return 'flight';
   }
 }
-export const saveEarGameKind = (kind: EarGameKind) => store(KIND, kind);
+export const saveGameKind = (kind: GameKind) => store(KIND, kind);
 
 const PROGRESS = 'loopstudio.earProgress';
 /** Solos whose progress is kept. */

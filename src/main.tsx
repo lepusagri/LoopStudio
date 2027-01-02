@@ -41,6 +41,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Gamepad2,
   Guitar,
   ChevronFirst,
   Headphones,
@@ -131,10 +132,11 @@ import {
   type AudioSettings,
 } from './nativeAudio';
 import { closeLeftEngine, NativeEngine } from './nativeEngine';
-import { EarGames } from './EarGames';
+import { GamesView } from './GamesView';
+import { currentPassage, firstPassage, gamePassages, type GamePassage } from './games';
 import type { Song } from './earBand';
 import type { EngineProblem } from './EarSoundSettings';
-import { earSource } from './earPrefs';
+import { loadGameKind, saveGameKind, type GameKind } from './earPrefs';
 import { useTakes } from './takes';
 import { TakeBar } from './TakeBar';
 import { TakeMixer } from './TakeMixer';
@@ -659,9 +661,10 @@ function App() {
   const [karaoke, setKaraoke] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
   const closeTuner = useCallback(() => setTunerOpen(false), []);
-  /** Learning a solo by ear: the track it was opened from. */
-  const [earGame, setEarGame] = useState<number | null>(null);
-  const closeEarGame = useCallback(() => setEarGame(null), []);
+  /** The games view, with this game. */
+  const [games, setGames] = useState<GameKind | null>(null);
+  /** One of the games that listen and play the song themselves, while the player rests. */
+  const earGame = games !== null && games !== 'lane';
   /** It wants one's own guitar heard. */
   const [gameHears, setGameHears] = useState(false);
   const closeKaraoke = useCallback(() => setKaraoke(false), []);
@@ -758,18 +761,19 @@ function App() {
       restart: player.restartEngine,
     };
   }
-  /** The recording as the band of a game that teaches a solo. */
+  /** Notes and recording run together. */
+  const scoreSynced =
+    !!scoreDocument && ((!!scoreLink && validAlignment(scoreLink)) || !!scoreDocument.recordingSync);
+  /** The recording as the band of a game that teaches this track. */
   function songForGame(own: number): Song {
     const result = songStems ?? analysis;
     const text = result?.stems.length && isTauri() ? streamDescription(result) : '';
     const tracks = text ? (JSON.parse(text) as StreamDescription) : null;
-    const solo = scoreDocument && (earSource(scoreDocument, own)?.track ?? own);
-    const stem = scoreDocument && result ? stemForScoreTrack(scoreDocument, result, solo!) : null;
+    const stem = scoreDocument && result ? stemForScoreTrack(scoreDocument, result, own) : null;
     const guitar = tracks && stem !== null ? tracks.ids.indexOf(stem) : -1;
     return {
       engine: player.engine,
-      synced:
-        !!scoreDocument && ((!!scoreLink && validAlignment(scoreLink)) || !!scoreDocument.recordingSync),
+      synced: scoreSynced,
       mediaTime: recordingTimeOf,
       semitones: semitones + cents / 100,
       volume,
@@ -1151,7 +1155,7 @@ function App() {
       if (event.code === 'Escape') {
         if (help) setHelp(false);
         // The full screen notes close themselves; the practice view stays open behind them.
-        else if (!instrumentView && !projectLocked) setPracticeMode(false);
+        else if (!instrumentView && !games && !projectLocked) setPracticeMode(false);
         return;
       }
       const typing =
@@ -1184,12 +1188,13 @@ function App() {
       if (event.code === 'KeyA' && loopKeys) markA();
       if (event.code === 'KeyB' && loopKeys) markB();
       if (event.code === 'KeyL' && loopKeys && loopValid && !masterControls()) setLooping((value) => !value);
-      if (event.code === 'KeyF' && media && !instrumentView) {
+      if (event.code === 'KeyF' && media && !instrumentView && !games) {
         if (practiceMode) prepare();
         else setPracticeMode(true);
       }
       if (event.code === 'KeyP') toggleSidePanel.current();
-      if (event.code === 'KeyZ' && loopKeys && media && !instrumentView) setZoomRequest((value) => value + 1);
+      if (event.code === 'KeyZ' && loopKeys && media && !instrumentView && !games)
+        setZoomRequest((value) => value + 1);
       if (event.code === 'ArrowLeft') {
         event.preventDefault();
         seek(clock.get() - 5);
@@ -1271,12 +1276,12 @@ function App() {
     (trigger) => {
       if (pedalMoved.current) return;
       setMidiLast(trigger);
-      if (gameLearn && earGame !== null) {
+      if (gameLearn && earGame) {
         changeMidiPrefs({ ...midiPrefs, listen: trigger });
         setGameLearn(false);
         return;
       }
-      if (earGame !== null && sameTrigger(midiPrefs.listen ?? undefined, trigger)) {
+      if (earGame && sameTrigger(midiPrefs.listen ?? undefined, trigger)) {
         gameListen.current?.();
         return;
       }
@@ -1286,7 +1291,7 @@ function App() {
         return;
       }
       const action = actionFor(midiPrefs.bindings, trigger);
-      if (earGame !== null && action && !SOUND_ACTIONS.includes(action)) return;
+      if (earGame && action && !SOUND_ACTIONS.includes(action)) return;
       if (action && area === 'studio' && !help && !projectBusy) runMidiAction(action);
     },
     (data) => {
@@ -1294,7 +1299,7 @@ function App() {
       if (pedalMoved.current) return;
       // Guitar presets by program change, scenes by a controller's value.
       if (midiLearn || gameLearn || area !== 'studio' || help || projectBusy) return;
-      if (earGame !== null && comesFrom(midiPrefs.listen, data)) return;
+      if (earGame && comesFrom(midiPrefs.listen, data)) return;
       const called = soundMessage(midiPrefs, data);
       if (!called) return;
       if ('preset' in called) sound.pickNumber(called.preset);
@@ -1385,6 +1390,54 @@ function App() {
     setB(loop.end);
     setLooping(true);
     seek(loop.start);
+  }
+  /** What the games can be played with, and what of it is set now. */
+  const gamesShown = games !== null && !!media && !!scoreDocument && area === 'studio';
+  const passages =
+    gamesShown || practiceMode
+      ? scoreDocument
+        ? gamePassages({
+            doc: scoreDocument,
+            track,
+            loops,
+            a,
+            b,
+            valid: loopValid,
+            // The notes of the demo are those it is played from.
+            synced: scoreSynced || !!media?.demo,
+            toScore: scoreTimeOf,
+            toMedia: mediaTimeOf,
+          })
+        : []
+      : [];
+  const passageSet = currentPassage(passages, { a, b, selectedId: selectedLoopId });
+  /** Sets a passage of the games, which then is the one being practised too; null is the whole song. */
+  function pickPassage(passage: GamePassage | null) {
+    if (masterControls()) return;
+    if (!passage) return setLooping(false);
+    const loop = loops.find((item) => passage.id === `loop-${item.id}`);
+    if (loop) return chooseLoop(loop);
+    restoreGeneration.current++;
+    setSelectedLoopId(null);
+    setA(passage.start);
+    setB(passage.end);
+    setLooping(true);
+    seek(passage.start);
+  }
+  function playGame(kind: GameKind) {
+    // The games that listen play the song themselves.
+    if (kind !== 'lane') player.pause();
+    setGameLearn(false);
+    saveGameKind(kind);
+    setGames(kind);
+  }
+  function openGames() {
+    const kind = loadGameKind();
+    if (!followingMaster) {
+      const first = firstPassage(passages, passageSet, looping && loopValid, kind === 'lane');
+      if (first && (first !== passageSet || !looping)) pickPassage(first);
+    }
+    playGame(kind);
   }
   /**
    * Separated tracks go straight into the mixer. Detected notes never replace the score on their own:
@@ -2514,10 +2567,6 @@ function App() {
       autoSyncSource={scoreAutoSource}
       onSeparateSong={separateSong}
       wizardNext={wizardNext}
-      onEarGame={(own) => {
-        player.pause();
-        setEarGame(own);
-      }}
     />
   ) : (
     <section className="instrument-card score-empty">
@@ -2598,7 +2647,7 @@ function App() {
         ? track
         : null;
   /** The full screen notes carry the side panel themselves, so there is only one of it. */
-  const notesFullScreen = instrumentView && !!media && !!scoreDocument;
+  const notesFullScreen = (instrumentView || (gamesShown && games === 'lane')) && !!media && !!scoreDocument;
   const phonePractice = phone && practiceMode && !!media;
   /** Preparing on a phone: its own header, the pages as a bar, playback at the bottom. */
   const phonePrepare = phone && !practiceMode && !!media && area === 'studio';
@@ -2645,6 +2694,12 @@ function App() {
                   label: t('Full screen notes'),
                   hint: t('Your track over the whole screen, page by page, following playback.'),
                   onClick: () => setInstrumentView(true),
+                },
+                {
+                  icon: <Gamepad2 size={22} />,
+                  label: t('Games'),
+                  hint: t('Note lane, guitar flight and jump game with your loops and solos.'),
+                  onClick: openGames,
                 },
               ]
             : []),
@@ -2755,6 +2810,35 @@ function App() {
       onChange={stemMix.change}
     />
   ) : null;
+  /** The notes over the whole screen; with `lane` as the note lane of the games, `track` being a solo's. */
+  const notesView = (onClose: () => void, lane?: { track: number | null }) =>
+    media &&
+    scoreDocument && (
+      <InstrumentView
+        doc={scoreDocument}
+        lane={!!lane}
+        track={lane?.track ?? (scoreDocument.tracks.some((item) => item.id === track) ? track : -1)}
+        clock={clock}
+        toScore={scoreTimeOf}
+        chordEvents={chords}
+        semitones={semitones}
+        onSeekTo={seek}
+        toMedia={mediaTimeOf}
+        title={project?.snapshot.name || media.name}
+        subtitle={setlistPosition}
+        lyrics={lyricLines}
+        duration={duration}
+        onTrack={lane && lane.track !== null ? undefined : setTrack}
+        playing={playing}
+        onPlayPause={() => void playPause()}
+        onSongStart={toSongStart}
+        onSeek={(delta) => seek(clock.get() + delta)}
+        looping={looping}
+        onLoop={loopValid ? () => !masterControls() && setLooping(!looping) : undefined}
+        side={sidePanel}
+        onClose={onClose}
+      />
+    );
   return (
     <div
       className={`app ${mobileApp ? 'android-preview' : ''} ${practiceMode ? 'focus-mode' : ''} ${editorMode ? 'editor-mode' : ''} ${slimNav ? 'slim-nav' : ''} ${phone ? 'phone' : ''} ${phonePrepare ? 'phone-prepare' : ''} ${landscape ? 'phone-landscape' : ''} ${iosDevice ? 'ios' : ''}`}
@@ -2866,31 +2950,7 @@ function App() {
           onClose={closeKaraoke}
         />
       )}
-      {notesFullScreen && (
-        <InstrumentView
-          doc={scoreDocument}
-          track={scoreDocument.tracks.some((item) => item.id === track) ? track : -1}
-          clock={clock}
-          toScore={scoreTimeOf}
-          chordEvents={chords}
-          semitones={semitones}
-          onSeekTo={seek}
-          toMedia={mediaTimeOf}
-          title={project?.snapshot.name || media.name}
-          subtitle={setlistPosition}
-          lyrics={lyricLines}
-          duration={duration}
-          onTrack={setTrack}
-          playing={playing}
-          onPlayPause={() => void playPause()}
-          onSongStart={toSongStart}
-          onSeek={(delta) => seek(clock.get() + delta)}
-          looping={looping}
-          onLoop={loopValid ? () => !masterControls() && setLooping(!looping) : undefined}
-          side={sidePanel}
-          onClose={closeInstrumentView}
-        />
-      )}
+      {instrumentView && !gamesShown && notesFullScreen && notesView(closeInstrumentView)}
       <nav className="area-mobile" aria-label={t('Work area')}>
         <button className={area === 'projects' ? 'active' : ''} onClick={showProjects}>
           <FolderOpen size={20} aria-hidden="true" />
@@ -3059,11 +3119,9 @@ function App() {
             onBack={phonePrepare ? () => setPracticeMode(true) : showProjects}
             backLabel={phonePrepare ? t('Practice') : undefined}
             onFullScreen={
-              phoneFullScreen.length > 1
+              phonePractice && (scoreDocument || lyricsSummary.lines > 0)
                 ? () => setPhoneMenu('full')
-                : phoneFullScreen.length === 1
-                  ? phoneFullScreen[0].onClick
-                  : undefined
+                : undefined
             }
             onMenu={() => setPhoneMenu('menu')}
             extra={isTauri() && !webClient ? <MasterButton onError={setMessage} /> : undefined}
@@ -3294,6 +3352,15 @@ function App() {
                 onClick={() => setInstrumentView(true)}
               >
                 <Guitar size={16} /> {t('Full screen notes')}
+              </button>
+            )}
+            {practiceMode && media && scoreDocument && (
+              <button
+                className="button subtle focus-keep"
+                title={t('Note lane, guitar flight and jump game with your loops and solos.')}
+                onClick={openGames}
+              >
+                <Gamepad2 size={16} /> {t('Games')}
               </button>
             )}
             {!media && (
@@ -3940,7 +4007,7 @@ function App() {
               end={b}
               valid={loopValid}
               duration={duration}
-              silent={bandSilent || band.stemsLoading || (earGame !== null && area === 'studio')}
+              silent={bandSilent || band.stemsLoading || (earGame && area === 'studio')}
               onWholeSong={() => {
                 changeRange({ a: 0, b: duration }, 'both');
                 setLooping(false);
@@ -4085,22 +4152,30 @@ function App() {
           onClose={closeTuner}
         />
       )}
-      {earGame !== null && scoreDocument && area === 'studio' && (
-        <EarGames
+      {gamesShown && (
+        <GamesView
           doc={scoreDocument}
-          track={earGame}
+          kind={games!}
+          onKind={playGame}
+          passages={passages}
+          current={passageSet}
+          looping={looping && loopValid}
+          following={followingMaster}
+          duration={duration}
+          onPick={pickPassage}
+          lane={(own, onClose) => notesView(onClose, { track: own })}
+          songFor={songForGame}
           engine={nativeEngine}
           problem={engineProblem()}
           guitar={tunerAvailable}
           guitarInput={sound.inputs.guitar}
-          recording={songForGame(earGame)}
           onRelease={player.reclaim}
           onHearMyself={setGameHears}
           voice={earVoice ?? 'song'}
           onVoice={(voice) => setEarVoice(voice === 'guitar' ? voice : undefined)}
           onClose={() => {
             setGameLearn(false);
-            closeEarGame();
+            setGames(null);
           }}
           midi={{
             trigger: midiPrefs.listen,

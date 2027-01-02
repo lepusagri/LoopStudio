@@ -8,7 +8,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ChevronLeft, Ear, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { createEarSound } from './earAudio';
 import type { Band, SongKind } from './earBand';
 import {
@@ -23,7 +24,6 @@ import {
 } from './EarSoundSettings';
 import { bendSize, fromStandard, shifted, EarGameState, MEASURE_CLICKS, type EarSolo } from './earGameState';
 import {
-  earSource,
   loadEarPrefs,
   loadLearned,
   MOST_DELAY,
@@ -63,7 +63,7 @@ import {
   type Voice,
 } from './soloEar';
 import type { Spot } from './soloPosition';
-import { sectionName, sectionTimes, type SoloSection } from './soloSections';
+import { LOOP_SLACK, type GamePassage } from './games';
 import { useGuitarNotes } from './useGuitarNotes';
 import { t } from './i18n';
 
@@ -73,34 +73,6 @@ const spotAt = (key: string): Spot => {
   const [string, fret] = key.split('-').map(Number);
   return { string, fret };
 };
-
-/** Opens the game from the practice view; hidden where there is no solo to learn. */
-export function EarGameChip({
-  doc,
-  track,
-  onOpen,
-}: {
-  doc: ScoreDocument;
-  track: number;
-  onOpen: () => void;
-}) {
-  const source = useMemo(() => earSource(doc, track), [doc, track]);
-  if (!source) return null;
-  return (
-    <button
-      type="button"
-      className="solo-chip"
-      title={t('Learn the solo by ear, piece by piece')}
-      onClick={(event) => {
-        event.stopPropagation();
-        onOpen();
-      }}
-    >
-      <Ear size={16} aria-hidden="true" />
-      <span>{t('By ear')}</span>
-    </button>
-  );
-}
 
 /**
  * The notes with bends, slides and other techniques, which only the Guitar Pro file knows. Empty
@@ -142,12 +114,18 @@ function labelOf(note: Voice, known: boolean, width: number, dead?: boolean): st
   return note.glide && note.glide.some((point) => Math.abs(point[1]) >= 0.75) ? `${name}/` : name;
 }
 
-/** A solo section as the game needs it. */
-export function earSolo(doc: ScoreDocument, track: number, placed: Placed[], section: SoloSection): EarSolo {
+/** A passage as the game needs it. */
+export function earSolo(
+  doc: ScoreDocument,
+  track: number,
+  placed: Placed[],
+  { from, to, kind, cuts }: Pick<GamePassage, 'from' | 'to' | 'kind' | 'cuts'>,
+): EarSolo {
   const strings = placed[0].position.tuning.map((open) => open + placed[0].position.capo);
   const grid = scoreGrid(scoreBars(doc), doc.meter, doc.bpm);
-  const { start, end } = sectionTimes(doc, section);
-  const notes = earNotes(placed, grid, start, end).map((note) => {
+  const loop = kind === 'loop' || kind === 'range';
+  const slack = loop ? LOOP_SLACK : 0;
+  const notes = earNotes(placed, grid, from - slack, to - slack).map((note) => {
     // What is asked is the note at the shown place, also where a file writes it transposed.
     const midi = strings[note.string] + note.fret;
     return {
@@ -163,71 +141,43 @@ export function earSolo(doc: ScoreDocument, track: number, placed: Placed[], sec
     chords,
     strings,
     key: doc.solo?.key ?? estimatedKey(doc, chords),
-    ...(section.cuts?.length ? { cuts: section.cuts } : {}),
+    ...(loop ? { loop } : {}),
+    ...(cuts?.length ? { cuts } : {}),
   };
 }
 
-/** The solos of a score, and the chosen one as a game needs it; null until its notes are there. */
-export function useEarSolo(
-  doc: ScoreDocument,
-  track: number,
-  chosen: string | null,
-  tuning: EarPrefs['tuning'],
-) {
-  const source = useMemo(() => earSource(doc, track), [doc, track]);
-  const { notes: fretted, status } = usePlacedNotes(doc, source?.track ?? -1);
-  const placed = useTechniques(doc, source?.track ?? -1, fretted);
-  const section = source?.sections.find((item) => item.id === chosen) ?? source?.sections[0];
+/** The passage as a game needs it; null until its notes are there. */
+export function useEarSolo(doc: ScoreDocument, passage: GamePassage | null, tuning: EarPrefs['tuning']) {
+  const track = passage?.track ?? -1;
+  const { notes: fretted, status } = usePlacedNotes(doc, track);
+  const placed = useTechniques(doc, track, fretted);
   const retuned = placed.length ? fromStandard(placed[0].position.tuning) : 0;
+  const { from = 0, to = 0, kind, cuts } = passage ?? {};
   const solo = useMemo(
     () =>
-      source && section && placed.length
-        ? shifted(earSolo(doc, source.track, placed, section), tuning === 'standard' ? retuned : 0)
+      kind && placed.length
+        ? shifted(earSolo(doc, track, placed, { from, to, kind, cuts }), tuning === 'standard' ? retuned : 0)
         : null,
-    [doc, source, placed, section, tuning, retuned],
+    [doc, track, placed, from, to, kind, cuts, tuning, retuned],
   );
-  const hint =
-    status ||
-    (!source || !fretted.length || (solo && !solo.notes.length)
-      ? t('There are no notes with a place on the fretboard here.')
-      : '');
-  return { source, section, solo, retuned, hint };
-}
-
-/** Which solo of the score, when there are several. */
-export function SoloPicker({
-  doc,
-  sections,
-  value,
-  onChange,
-}: {
-  doc: ScoreDocument;
-  sections: SoloSection[] | undefined;
-  value: string | undefined;
-  onChange: (id: string) => void;
-}) {
-  if (!sections || sections.length < 2) return null;
-  return (
-    <select
-      className="ear-solos"
-      aria-label={t('Solo')}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      {sections.map((item) => (
-        <option key={item.id} value={item.id}>
-          {doc.solo?.sections.includes(item)
-            ? sectionName(doc.solo, item)
-            : t('Bars {from}–{to}', { from: item.from, to: item.to })}
-        </option>
-      ))}
-    </select>
-  );
+  const loop = kind === 'loop' || kind === 'range';
+  /** Under which the progress is kept: a loop that was moved has other notes. */
+  const soloId = `${doc.id}|${passage?.id}${loop ? `@${from.toFixed(2)}-${to.toFixed(2)}` : ''}`;
+  const hint = !passage
+    ? t('There is nothing to play yet: set a loop with A and B while practising.')
+    : doc.tracks.find((item) => item.id === track)?.percussion
+      ? t('Drum tracks have no strings. Please choose another track.')
+      : status ||
+        (!fretted.length || (solo && !solo.notes.length)
+          ? t('There are no notes with a place on the fretboard here.')
+          : '');
+  return { solo, soloId, retuned, hint };
 }
 
 export type EarGameProps = {
   doc: ScoreDocument;
-  track: number;
+  /** What to play; null without any loop or solo. */
+  passage: GamePassage | null;
   /** The native engine, which hears the guitar; without it notes are tapped. */
   engine: NativeEngine | null;
   /** Why it is missing. */
@@ -246,17 +196,42 @@ export type EarGameProps = {
   onHearMyself: (on: boolean) => void;
   onClose: () => void;
   midi: ListenSwitch;
-  /** The solo to play; null is the first one. */
-  chosen: string | null;
-  onChoose: (id: string) => void;
-  /** The choice between the games, for the head. */
-  games: ReactNode;
+  /** Where the button for the settings goes, in the head of the games. */
+  slot: HTMLElement | null;
 };
+
+/** Opens the settings of a game, from the head all games share. */
+export function SettingsButton({
+  slot,
+  open,
+  onClick,
+}: {
+  slot: HTMLElement | null;
+  open: boolean;
+  onClick: () => void;
+}) {
+  return (
+    slot &&
+    createPortal(
+      <button
+        type="button"
+        className={`ear-icon${open ? ' on' : ''}`}
+        aria-expanded={open}
+        aria-label={t('Settings')}
+        title={t('Settings')}
+        onClick={onClick}
+      >
+        <SlidersHorizontal size={20} aria-hidden="true" />
+      </button>,
+      slot,
+    )
+  );
+}
 
 /** Over the whole window: learning a solo by ear, piece by piece. */
 export function EarGame({
   doc,
-  track,
+  passage,
   engine,
   problem,
   guitar,
@@ -269,9 +244,7 @@ export function EarGame({
   onHearMyself,
   onClose,
   midi,
-  chosen,
-  onChoose,
-  games,
+  slot,
 }: EarGameProps) {
   const [prefs, setPrefs] = useState<EarPrefs>(() => {
     const saved = loadEarPrefs();
@@ -281,7 +254,7 @@ export function EarGame({
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const [settings, setSettings] = useState(false);
   const graphics = useHighGraphics('flight');
-  const { source, section, solo, retuned, hint } = useEarSolo(doc, track, chosen, prefs.tuning);
+  const { solo, soloId, retuned, hint } = useEarSolo(doc, passage, prefs.tuning);
   const away = songShift(retuned, prefs.tuning, pitch);
   const shift = useShift(voice === 'song' ? away : 0);
   // Another solo: the game before it is over.
@@ -292,11 +265,8 @@ export function EarGame({
   });
   useKeepAwake(true);
 
-  const docId = doc.id,
-    sectionId = section?.id;
   useEffect(() => {
     if (!solo?.notes.length) return;
-    const soloId = `${docId}|${sectionId}`;
     // Which notes the pieces start with: split another way, the steps are others.
     const pieces = () =>
       [
@@ -317,7 +287,7 @@ export function EarGame({
     if (!first) next.resumeFrom(loadLearned(soloId, pieces()));
     setGame(next);
     return () => next?.dispose();
-  }, [solo, docId, sectionId, band, shift]);
+  }, [solo, soloId, band, shift]);
 
   const change = useCallback((part: Partial<EarPrefs>) => {
     const next = { ...current.current.prefs, ...part };
@@ -397,53 +367,30 @@ export function EarGame({
     hear: (note) => current.current.game?.hear(note),
   });
 
-  const next = game ? game.next() : -1;
   const neckNeeded = needsNeck(prefs, game?.phase === 'find');
   return (
     <div
       className={`ear-view${game?.pass ? ' ear-run' : ''}`}
       role="dialog"
       aria-modal="true"
-      aria-label={t('Solo by ear')}
+      aria-label={t('Guitar flight')}
     >
       <div className="ear-side">
-        <header className="ear-head">
-          <button type="button" className="ear-icon" aria-label={t('Back')} onClick={onClose}>
-            <ChevronLeft size={22} aria-hidden="true" />
-          </button>
-          <div className="ear-title">
-            <h2>{t('Solo by ear')}</h2>
-            <small>
-              {game &&
-                game.title(game.step) +
-                  (game.single ? ` ${t('of {n}', { n: game.pieces })}` : '') +
-                  (next < 0 || next === game.index
-                    ? ''
-                    : ` · ${t('then: {step}', { step: game.title(game.steps[next]) })}`)}
-            </small>
-          </div>
-          {games}
-          <SoloPicker doc={doc} sections={source?.sections} value={section?.id} onChange={onChoose} />
-          <button
-            type="button"
-            className={`ear-icon${settings ? ' on' : ''}`}
-            aria-expanded={settings}
-            aria-label={t('Settings')}
-            title={t('Settings')}
-            onClick={() => {
-              game?.stop();
-              setSettings(!settings);
-            }}
-          >
-            <SlidersHorizontal size={20} aria-hidden="true" />
-          </button>
-        </header>
+        <SettingsButton
+          slot={slot}
+          open={settings}
+          onClick={() => {
+            game?.stop();
+            setSettings(!settings);
+          }}
+        />
         {game && (
           <>
             <Way game={game} />
             <div className="ear-phase">
               <PieceRange
                 pieces={game.pieces}
+                loop={solo?.loop}
                 from={game.step.from}
                 to={game.step.to}
                 onChoose={(from, to) => game.choose(from, to)}
@@ -494,7 +441,7 @@ export function EarGame({
               />
             </div>
             {prefs.view === '3d' ? (
-              <Lane key={docId + sectionId} game={game} />
+              <Lane key={soloId} game={game} />
             ) : prefs.view === 'signal' ? (
               <>
                 <EarSignal
@@ -1486,7 +1433,7 @@ function Settings({
           high={100}
           onChange={(goal) => rule({ goal })}
         />
-        <p>{t('The whole solo always goes up to 100 %.')}</p>
+        <p>{t('Everything in one go always goes up to 100 %.')}</p>
         <h4>{t('Delay of the strokes')}</h4>
         <Stepper
           label={answer === 'guitar' ? t('Of the guitar') : t('Of the taps')}

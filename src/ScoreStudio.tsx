@@ -14,7 +14,6 @@ import { useScoreSynth } from './useScoreSynth';
 import { t } from './i18n';
 import { ScoreSongSync } from './ScoreSongSync';
 import { SoloMenu } from './SoloMenu';
-import { EarGameChip } from './EarGame';
 import { FretboardToggle, SoloFretboard } from './SoloFretboard';
 import { soloStack, takenSections, useSoloPrefs } from './soloSections';
 import { scoreTimeAt, type ScoreBar, type ScoreSync, type SyncAnchor } from './scoreSync';
@@ -100,12 +99,9 @@ export function ScoreStudio({
   autoSyncSource,
   onSeparateSong,
   wizardNext,
-  onEarGame,
 }: {
   /** The way on after a sync the new-project wizard started. */
   wizardNext?: import('./wizardStart').WizardNext;
-  /** Opens learning a solo by ear (practice view). */
-  onEarGame?: (track: number) => void;
   /** What the automatic sync listens to; none where it cannot run. */
   autoSyncSource?: import('./scoreAutoSync').AutoSyncSource | null;
   /** Leads to separating the whole song into tracks. */
@@ -511,7 +507,6 @@ export function ScoreStudio({
             {!phoneBar && <> · {audioOnly ? t('follows the song') : t('follows the video')}</>}
           </span>
           <FretboardToggle doc={doc} track={track} />
-          {onEarGame && <EarGameChip doc={doc} track={track} onOpen={() => onEarGame(track)} />}
           <SoloMenu doc={doc} ownTrack={track} />
         </div>
       ) : (

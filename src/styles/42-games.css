@@ -1,0 +1,303 @@
+/* The games view (GamesView): one head for the three games, which lie under it over the whole window. */
+.games {
+  --games-head: calc(116px + env(safe-area-inset-top));
+}
+.games-head {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 206;
+  height: var(--games-head);
+  padding: calc(8px + env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0
+    max(10px, env(safe-area-inset-left));
+  background: #0f131a;
+  color: #eef1f6;
+  font-size: 15px;
+}
+.games-head button,
+.games-list button {
+  font: inherit;
+  color: inherit;
+}
+.games-head button:focus-visible,
+.games-list button:focus-visible {
+  outline: 2px solid #4cc9f0;
+  outline-offset: 2px;
+}
+.games-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px 8px;
+}
+.games-back,
+.games-passage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 11px;
+  border: 1px solid #29313d;
+  border-radius: 11px;
+  background: #1c222b;
+}
+.games-back span {
+  display: none;
+}
+.games-passage {
+  min-width: 0;
+  text-align: left;
+}
+.games-passage strong {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.games-passage small,
+.games-line small {
+  color: #a9b3c1;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.games-passage i,
+.games-line i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #98a2b2;
+  border-radius: 50%;
+}
+.games-line i.solo {
+  border-radius: 3px;
+}
+.games-slot {
+  grid-column: 3;
+  grid-row: 1;
+  width: 44px;
+}
+.games-kinds {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  gap: 4px;
+  height: 50px;
+  padding: 3px;
+  border: 1px solid #323c4b;
+  border-radius: 12px;
+  background: #0d1116;
+}
+.games-head .games-kinds button {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #d5dbe5;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.games-head .games-kinds button[aria-pressed='true'] {
+  background: #f5a524;
+  color: #1b1203;
+}
+.games-strip {
+  display: none;
+}
+
+/* Choosing the passage: a sheet from below, in a large window a list under its button. */
+.games-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 207;
+  display: flex;
+  align-items: flex-end;
+  background: #000a;
+}
+.games-list {
+  width: 100%;
+  max-height: 82%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px max(10px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+  border-top: 1px solid #3d4859;
+  border-radius: 20px 20px 0 0;
+  background: #151b24;
+  color: #eef1f6;
+  font-size: 15px;
+}
+.games-list h3 {
+  margin: 0;
+  padding: 2px 14px 4px;
+  font: 600 18px/1.3 var(--font-head);
+}
+.games-list h4 {
+  margin: 0;
+  padding: 10px 14px 4px;
+  color: #a9b3c1;
+  font-size: 13px;
+  font-weight: 600;
+}
+.games-list p {
+  margin: 0;
+  padding: 4px 14px 8px;
+  color: #a9b3c1;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.games-list hr {
+  margin: 8px 14px;
+  border: 0;
+  border-top: 1px solid #323c4b;
+}
+.games-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+}
+.games-line strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.games-line[aria-pressed='true'] {
+  background: #2a2111;
+}
+
+/* The games make room for the head; their pictures lie under it. */
+.games .ear-view {
+  padding-top: var(--games-head);
+}
+.games .rocker-bar {
+  padding-top: 8px;
+}
+.games .ear-shade {
+  top: var(--games-head);
+}
+.games .instrument-view {
+  padding-top: calc(var(--games-head) + 4px);
+}
+
+/* A phone held sideways, or any low window: all in one row. */
+@media (min-width: 600px) {
+  .games {
+    --games-head: calc(62px + env(safe-area-inset-top));
+  }
+  .games-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+  .games-kinds {
+    grid-column: 3;
+    grid-row: 1;
+    height: 44px;
+  }
+  .games-head .games-kinds button {
+    flex: 1 0 auto;
+    padding: 0 10px;
+  }
+  .games-slot {
+    grid-column: 4;
+  }
+}
+@media (min-width: 900px) and (min-height: 640px) {
+  .games {
+    --games-head: calc(70px + 29px * var(--games-rows) + env(safe-area-inset-top));
+  }
+  .games-head {
+    padding-inline: 20px;
+    background: #05070bcc;
+  }
+  .games-bar {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 16px;
+  }
+  .games-back {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    padding: 0 15px 0 9px;
+  }
+  .games-back span {
+    display: inline;
+    font-weight: 600;
+  }
+  .games-passage {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    max-width: calc(100% - 112px);
+    margin-left: 112px;
+    padding: 0 15px;
+  }
+  .games-kinds {
+    grid-column: 2;
+    grid-row: 1;
+    height: 46px;
+  }
+  .games-head .games-kinds button {
+    padding: 0 16px;
+    font-size: 15px;
+  }
+  .games-slot {
+    grid-column: 3;
+    justify-self: end;
+  }
+  .games-strip {
+    display: grid;
+    gap: 3px;
+    margin-top: 8px;
+  }
+  .games-strip > div {
+    position: relative;
+    height: 26px;
+  }
+  .games-strip button {
+    position: absolute;
+    top: 0;
+    height: 26px;
+    min-width: 10px;
+    padding: 0 8px;
+    overflow: hidden;
+    border: 1px solid var(--passage);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--passage) 20%, #05070b);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .games-strip button[aria-pressed='true'] {
+    background: var(--passage);
+    color: #10141a;
+    box-shadow: 0 0 0 2px #fff;
+  }
+  .games-shade {
+    align-items: flex-start;
+    background: transparent;
+  }
+  .games-list {
+    width: 360px;
+    max-height: calc(100% - 90px);
+    margin: 64px 0 0 132px;
+    padding: 6px 6px 8px;
+    border: 1px solid #3d4859;
+    border-radius: 14px;
+    box-shadow: 0 20px 50px #000a;
+  }
+  .games-list h3 {
+    display: none;
+  }
+}

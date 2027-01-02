@@ -27,7 +27,6 @@ import { scoreBars } from './ScoreSongSync';
 import { SoloMenu } from './SoloMenu';
 import { FretboardToggle, SoloFretboard } from './SoloFretboard';
 import {
-  barIndexAt,
   paleSoloBars,
   sectionName,
   sectionTimes,
@@ -45,10 +44,9 @@ import { DARK_NOTATION, LIGHT_NOTATION } from './notationColors';
 
 export type InstrumentSettings = {
   /**
-   * How the notes are drawn, or `bars`: the chords bar by bar (solos as notes in their place), or
-   * `lane`: blocks travelling down a 3D neck.
+   * How the notes are drawn, or `bars`: the chords bar by bar (solos as notes in their place).
    */
-  staff: 'tab' | 'score' | 'both' | 'bars' | 'lane';
+  staff: 'tab' | 'score' | 'both' | 'bars';
   /** Note lane: the low string on top, as when looking down at the guitar. */
   lowOnTop: boolean;
   leftHanded: boolean;
@@ -75,7 +73,7 @@ export function loadInstrumentSettings(): InstrumentSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<InstrumentSettings>;
     return {
-      staff: raw.staff && ['score', 'both', 'bars', 'lane'].includes(raw.staff) ? raw.staff : 'tab',
+      staff: raw.staff && ['score', 'both', 'bars'].includes(raw.staff) ? raw.staff : 'tab',
       lowOnTop: raw.lowOnTop !== false,
       leftHanded: raw.leftHanded === true,
       spacing: typeof raw.spacing === 'number' && SPACINGS[raw.spacing] ? raw.spacing : DEFAULT_SPACING,
@@ -110,6 +108,8 @@ function saveInstrumentSettings(settings: InstrumentSettings) {
 }
 
 type Props = {
+  /** The note lane of the games view: blocks travelling down a 3D neck, without a head of its own. */
+  lane?: boolean;
   doc: ScoreDocument;
   /** The musician's own track. */
   track: number;
@@ -130,7 +130,7 @@ type Props = {
   /** Turns a score time back into the recording's time (a tap on a bar of the chord chart). */
   toMedia?: (scoreTime: number) => number;
   /** Makes another track the musician's own, here and in the practice view. */
-  onTrack: (id: number) => void;
+  onTrack?: (id: number) => void;
   playing: boolean;
   onPlayPause: () => void;
   onSongStart: () => void;
@@ -150,6 +150,7 @@ type Props = {
  * the master by itself.
  */
 export function InstrumentView({
+  lane: laneMode = false,
   doc,
   track,
   clock,
@@ -195,14 +196,10 @@ export function InstrumentView({
     const lines = timeLyrics(voiceLines(lyrics, 1), duration || Infinity).filter((line) => line.text.trim());
     return chartBars(scoreBars(doc), doc.duration, chordEvents, lines, toScore, semitones);
   }, [doc, chordEvents, lyrics, duration, toScore, semitones]);
-  const laneMode = settings.staff === 'lane';
-  const barsMode = settings.staff === 'bars' && chart.length > 0;
+  const barsMode = !laneMode && settings.staff === 'bars' && chart.length > 0;
   // Notes drawn by alphaTab never show the chord chart: there "bars" stands for tablature.
   const sheetSettings = useMemo(
-    () =>
-      settings.staff === 'bars' || settings.staff === 'lane'
-        ? { ...settings, staff: 'tab' as const }
-        : settings,
+    () => (settings.staff === 'bars' ? { ...settings, staff: 'tab' as const } : settings),
     [settings],
   );
   const setup = doc.solo;
@@ -218,12 +215,7 @@ export function InstrumentView({
   // Without a Guitar Pro file only one track can be drawn: then the line switches instead.
   const switching = !!moment && !textMode && !laneMode && !stack;
   // The bar in the header comes from the full sheet; without it it would stand still.
-  const allBars = laneMode ? scoreBars(doc) : [];
-  const headerBar: Bar | null = laneMode
-    ? { index: Math.max(1, barIndexAt(allBars, scoreTime) + 1), total: allBars.length, section: '' }
-    : textMode
-      ? null
-      : bar;
+  const headerBar: Bar | null = textMode ? null : bar;
   const soloShown = switching && moment.phase !== 'warn';
   const soloRange = moment && setup ? writtenRange(doc, moment.section, setup.lead) : undefined;
   const soloName = moment && setup ? sectionName(setup, moment.section) : '';
@@ -322,52 +314,57 @@ export function InstrumentView({
   }, [onClose, showControls]);
 
   const progress = doc.duration > 0 ? Math.max(0, Math.min(1, scoreTime / doc.duration)) : 0;
+  const trackChoice = (
+    <>
+      {doc.tracks.length > 1 && onTrack ? (
+        <select
+          className="instrument-track"
+          aria-label={t('Instrument')}
+          value={trackId}
+          onChange={(event) => onTrack(+event.target.value)}
+        >
+          {doc.tracks.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <strong>{trackName}</strong>
+      )}
+      <SoloMenu doc={doc} ownTrack={trackId} />
+    </>
+  );
   return (
     <div
       className={`instrument-view theme-${laneMode ? 'dark lane' : settings.theme}`}
       role="dialog"
-      aria-label={t('Full screen notes')}
+      aria-label={laneMode ? t('Note lane') : t('Full screen notes')}
     >
-      <header className="karaoke-head with-title">
-        <div className="fullscreen-titlebar">
-          <h1 className="fullscreen-title">{title}</h1>
-          <button className="karaoke-button fullscreen-close" aria-label={t('Close')} onClick={onClose}>
-            <X size={20} />
-          </button>
-        </div>
-        <div className="karaoke-meta">
-          <span className="karaoke-title instrument-title">
-            {doc.tracks.length > 1 ? (
-              <select
-                className="instrument-track"
-                aria-label={t('Instrument')}
-                value={trackId}
-                onChange={(event) => onTrack(+event.target.value)}
-              >
-                {doc.tracks.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <strong>{trackName}</strong>
-            )}
-            <SoloMenu doc={doc} ownTrack={trackId} />
-          </span>
-          <span>
-            {[
-              subtitle,
-              headerBar && headerBar.total
-                ? t('Bar {bar}/{bars}', { bar: headerBar.index, bars: headerBar.total })
-                : '',
-              headerBar?.section,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </div>
-      </header>
+      {!laneMode && (
+        <header className="karaoke-head with-title">
+          <div className="fullscreen-titlebar">
+            <h1 className="fullscreen-title">{title}</h1>
+            <button className="karaoke-button fullscreen-close" aria-label={t('Close')} onClick={onClose}>
+              <X size={20} />
+            </button>
+          </div>
+          <div className="karaoke-meta">
+            <span className="karaoke-title instrument-title">{trackChoice}</span>
+            <span>
+              {[
+                subtitle,
+                headerBar && headerBar.total
+                  ? t('Bar {bar}/{bars}', { bar: headerBar.index, bars: headerBar.total })
+                  : '',
+                headerBar?.section,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </div>
+        </header>
+      )}
       {laneMode ? (
         <LaneMap
           doc={doc}
@@ -511,27 +508,30 @@ export function InstrumentView({
           onLoop={onLoop}
         />
         <div className="instrument-settings">
-          <div className="instrument-staff" role="radiogroup" aria-label={t('Staff')}>
-            {(
-              [
-                ['tab', t('Tab')],
-                ['score', t('Notes')],
-                ['both', t('Both')],
-                ...(chart.length ? [['bars', t('Bars')] as const] : []),
-                ['lane', t('3D')],
-              ] as const
-            ).map(([staff, label]) => (
-              <button
-                key={staff}
-                role="radio"
-                aria-checked={settings.staff === staff}
-                className={`karaoke-button wide${settings.staff === staff ? ' active' : ''}`}
-                onClick={() => change({ ...settings, staff })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {laneMode ? (
+            <span className="instrument-title">{trackChoice}</span>
+          ) : (
+            <div className="instrument-staff" role="radiogroup" aria-label={t('Staff')}>
+              {(
+                [
+                  ['tab', t('Tab')],
+                  ['score', t('Notes')],
+                  ['both', t('Both')],
+                  ...(chart.length ? [['bars', t('Bars')] as const] : []),
+                ] as const
+              ).map(([staff, label]) => (
+                <button
+                  key={staff}
+                  role="radio"
+                  aria-checked={settings.staff === staff}
+                  className={`karaoke-button wide${settings.staff === staff ? ' active' : ''}`}
+                  onClick={() => change({ ...settings, staff })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {barsMode && (
             <button
               className="karaoke-button wide"
@@ -651,9 +651,11 @@ export function InstrumentView({
               {settings.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
             </button>
           )}
-          <button className="karaoke-button bar-close" aria-label={t('Close')} onClick={onClose}>
-            <X size={20} />
-          </button>
+          {!laneMode && (
+            <button className="karaoke-button bar-close" aria-label={t('Close')} onClick={onClose}>
+              <X size={20} />
+            </button>
+          )}
         </div>
       </div>
     </div>

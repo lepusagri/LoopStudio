@@ -30,59 +30,6 @@
   outline: 2px solid #4cc9f0;
   outline-offset: 2px;
 }
-.ear-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-}
-.ear-title {
-  flex: 1;
-  min-width: 0;
-}
-.ear-title h2 {
-  margin: 0;
-  font: 600 20px/1.15 var(--font-head);
-}
-/* On a phone the choice of the game takes the place of the title. */
-@media (max-width: 699px), (max-height: 520px) {
-  .ear-head {
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
-  .ear-games {
-    flex: 1;
-    order: 1;
-  }
-  .ear-head .ear-games .ear-choice {
-    display: flex;
-  }
-  .ear-games button {
-    flex: 1;
-    white-space: nowrap;
-  }
-  .ear-head > .ear-icon {
-    order: 1;
-  }
-  .ear-head > .ear-icon:first-child {
-    order: 0;
-  }
-  .ear-title {
-    order: 2;
-    flex: 1 0 40%;
-  }
-  .ear-title h2,
-  .ear-title:not(:has(small)) {
-    display: none;
-  }
-  .ear-solos {
-    order: 3;
-  }
-}
-.ear-title small {
-  color: #98a2b2;
-  font-size: 13px;
-}
 .ear-icon {
   flex: none;
   width: 44px;
@@ -97,15 +44,11 @@
   border-color: #f5a524;
   color: #f5a524;
 }
-.ear-solos {
-  max-width: 34%;
-  height: 44px;
-}
 .ear-way {
   position: relative;
   display: flex;
   gap: 6px;
-  padding: 2px 14px 12px;
+  padding: 10px 14px 12px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -674,9 +617,6 @@
     grid-area: play;
     padding: 6px;
   }
-  .ear-head {
-    padding-block: 4px;
-  }
   .ear-way,
   .ear-phase {
     padding-bottom: 6px;
@@ -972,7 +912,6 @@
   .ear-view:has(.deep) .ear-way .done {
     background-color: #4a3512;
   }
-  .ear-view:has(.deep) .ear-title,
   .ear-view:has(.deep) .ear-say,
   .ear-view:has(.deep) .ear-place,
   .ear-view:has(.deep) .ear-signal-foot {

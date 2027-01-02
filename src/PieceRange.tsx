@@ -7,6 +7,7 @@ export function PieceRange({
   from,
   to,
   steps,
+  loop,
   onChoose,
 }: {
   pieces: number;
@@ -15,6 +16,8 @@ export function PieceRange({
   to: number;
   /** Arrows that move on by one piece. */
   steps?: boolean;
+  /** The pieces are those of a loop, not of a solo. */
+  loop?: boolean;
   onChoose: (from: number, to: number) => void;
 }) {
   if (pieces < 2) return null;
@@ -62,7 +65,7 @@ export function PieceRange({
         aria-pressed={to - from === pieces}
         onClick={() => onChoose(0, pieces)}
       >
-        {t('Whole solo')}
+        {loop ? t('Whole loop') : t('Whole solo')}
       </button>
     </div>
   );

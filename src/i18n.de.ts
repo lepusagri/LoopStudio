@@ -1198,7 +1198,6 @@ export const de: Record<string, string> = {
   Tab: 'Tab',
   Notes: 'Noten',
   Both: 'Beides',
-  '3D': '3D',
   Spacing: 'Abstand',
   'Room between the blocks': 'Abstand der Blöcke',
   'Less room, see further ahead': 'Kleinerer Abstand, weiter voraus sehen',
@@ -2610,13 +2609,8 @@ export const de: Record<string, string> = {
     'Für die Pentatonik-Boxen auf dem Griffbrett in der Übungsansicht.',
   Key: 'Tonart',
   'Automatic ({key})': 'Automatisch ({key})',
-  'Learn the solo by ear, piece by piece': 'Das Solo Stück für Stück nach Gehör lernen',
-  'By ear': 'Nach Gehör',
   'There are no notes with a place on the fretboard here.':
     'Hier gibt es keine Noten mit einem Platz auf dem Griffbrett.',
-  'Solo by ear': 'Solo nach Gehör',
-  'of {n}': 'von {n}',
-  'then: {step}': 'danach: {step}',
   Step: 'Schritt',
   Find: 'Finden',
   'In time': 'Im Takt',
@@ -2709,7 +2703,6 @@ export const de: Record<string, string> = {
   'Faster or slower by': 'Schneller / langsamer um',
   'After passes in a row': 'Nach Durchgängen in Folge',
   'A piece is learned at': 'Ein Stück sitzt bei',
-  'The whole solo always goes up to 100 %.': 'Das ganze Solo geht immer bis 100 %.',
   'Of the guitar': 'Der Gitarre',
   'Of the taps': 'Beim Antippen',
   'Play one note on every click': 'Spiel auf jeden Klick einen Ton',
@@ -2879,14 +2872,11 @@ export const de: Record<string, string> = {
     'LoopStudio hört am Gitarreneingang mit. Mit einem Mikrofon brauchst du Kopfhörer.',
   'After a wrong note': 'Nach einem falschen Ton',
   'One jump back': 'Ein Sprung',
-  'Keep going: the rocker only stumbles. Else he tumbles back by one jump, to the start of the piece or of the whole solo.':
-    'Weitermachen: Der Rocker stolpert nur. Sonst purzelt er einen Sprung zurück, an den Anfang des Stücks oder des ganzen Solos.',
+  'Keep going: the rocker only stumbles. Else he tumbles back by one jump, to the start of the piece or all the way.':
+    'Weitermachen: Der Rocker stolpert nur. Sonst purzelt er einen Sprung zurück, an den Anfang des Stücks oder ganz an den Anfang.',
   'Keep going': 'Weitermachen',
   'Missed! Keep going.': 'Verpasst! Lauf weiter.',
   'Missing: note {list}. Once more.': 'Gefehlt hat: Ton {list}. Gleich noch mal.',
-  'The same as in Solo by ear': 'Gilt auch für „Solo nach Gehör“',
-  'When loose, one note in four may be missed in time, and a bend need not get all the way up. The delay of the strokes is measured in Solo by ear.':
-    'Bei „Locker“ darf im Takt eine von vier Noten fehlen, und ein Bending muss nicht ganz oben ankommen. Die Verzögerung der Anschläge misst du in „Solo nach Gehör“.',
   'The rocker runs by himself and lands on the beat. Play each note as he lands.':
     'Der Rocker läuft von selbst und landet im Takt. Spiel jeden Ton, wenn er landet.',
   'Press this note and bend it up.': 'Drück diesen Ton und zieh ihn hoch.',
@@ -2969,4 +2959,31 @@ export const de: Record<string, string> = {
   'Chords of {section}': 'Akkorde in {section}',
   'Key of {section}': 'Tonart von {section}',
   Sections: 'Abschnitte',
+  Games: 'Games',
+  'Note lane, guitar flight and jump game with your loops and solos.':
+    'Notenbahn, Gitarrenflug und Hüpfspiel mit deinen Loops und Solos.',
+  'Note lane': 'Notenbahn',
+  'Back to practice': 'Zurück zum Üben',
+  'What to play: {name}': 'Gespielt wird: {name}',
+  'No loop': 'Kein Loop',
+  'Loops and solos in the song': 'Loops und Solos im Song',
+  'What do you want to play?': 'Was willst du spielen?',
+  'Your loops': 'Deine Loops',
+  Solos: 'Solos',
+  'Your track': 'Deine Spur',
+  'only in the note lane for now': 'vorerst nur in der Notenbahn',
+  'Loops can be played here once the notes are synced with the recording.':
+    'Loops gehen hier, sobald die Noten mit der Aufnahme abgeglichen sind.',
+  'There is nothing to play yet: set a loop with A and B while practising.':
+    'Hier gibt es noch nichts zu spielen: Setz beim Üben mit A und B einen Loop.',
+  'Everything in one go always goes up to 100 %.': 'Alles am Stück geht immer bis 100 %.',
+  'Whole loop': 'Ganzer Loop',
+  'The whole loop': 'Der ganze Loop',
+  'Now the whole loop in one go.': 'Jetzt der ganze Loop am Stück.',
+  'You can play the whole loop!': 'Du kannst den ganzen Loop!',
+  'You are on stage! You played the whole loop.': 'Du bist auf der Bühne! Du hast den ganzen Loop gespielt.',
+  'The same as in the guitar flight': 'Gilt auch für den Gitarrenflug',
+  'When loose, one note in four may be missed in time, and a bend need not get all the way up. The delay of the strokes is measured in the guitar flight.':
+    'Bei „Locker“ darf im Takt eine von vier Noten fehlen, und ein Bending muss nicht ganz oben ankommen. Die Verzögerung der Anschläge misst du im Gitarrenflug.',
+  'All the way': 'Ganz zurück',
 };

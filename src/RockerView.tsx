@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ChevronLeft, SlidersHorizontal, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { createEarSound } from './earAudio';
 import type { SongKind } from './earBand';
 import {
@@ -20,7 +20,7 @@ import {
   VoiceChoice,
   type ListenSwitch,
 } from './EarSoundSettings';
-import { Choice, SoloPicker, useEarSolo, type EarGameProps } from './EarGame';
+import { Choice, SettingsButton, useEarSolo, type EarGameProps } from './EarGame';
 import { loadEarPrefs, needsNeck, saveEarPrefs, songShift, type EarPrefs } from './earPrefs';
 import { Difficulty, NeckSwitch } from './Difficulty';
 import { PieceRange } from './PieceRange';
@@ -74,7 +74,7 @@ const optionsOf = (ear: EarPrefs, own: RockerPrefs): RockerOptions => ({
 /** Over the whole window: a rocker jumps from note to note of a solo. */
 export function RockerView({
   doc,
-  track,
+  passage,
   engine,
   problem,
   guitar,
@@ -87,9 +87,7 @@ export function RockerView({
   onHearMyself,
   onClose,
   midi,
-  chosen,
-  onChoose,
-  games,
+  slot,
 }: EarGameProps) {
   const [ear, setEar] = useState<EarPrefs>(() => {
     const saved = loadEarPrefs();
@@ -99,7 +97,7 @@ export function RockerView({
   const [made, setGame] = useState<RockerGame | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const [settings, setSettings] = useState(false);
-  const { source, section, solo, retuned, hint } = useEarSolo(doc, track, chosen, ear.tuning);
+  const { solo, soloId, retuned, hint } = useEarSolo(doc, passage, ear.tuning);
   const away = songShift(retuned, ear.tuning, pitch);
   const shift = useShift(voice === 'song' ? away : 0);
   const game = made?.solo === solo ? made : null;
@@ -112,11 +110,8 @@ export function RockerView({
   });
   useKeepAwake(true);
 
-  const docId = doc.id,
-    sectionId = section?.id;
   useEffect(() => {
     if (!solo?.notes.length) return;
-    const soloId = `${docId}|${sectionId}`;
     const { ear, own } = current.current;
     const next: RockerGame = new RockerGame(
       solo,
@@ -132,7 +127,7 @@ export function RockerView({
     if (reached > 0 && reached < solo.notes.length) next.goTo(next.pieceOf(reached));
     setGame(next);
     return () => next.dispose();
-  }, [solo, docId, sectionId, band, shift]);
+  }, [solo, soloId, band, shift]);
 
   const change = useCallback((part: Partial<EarPrefs & RockerPrefs>) => {
     const { mode, back, tempo, land, board, follow, ...shared } = part;
@@ -243,29 +238,14 @@ export function RockerView({
       aria-label={t('Jump game')}
     >
       <div className="rocker-main">
-        <header className="ear-head">
-          <button type="button" className="ear-icon" aria-label={t('Back')} onClick={onClose}>
-            <ChevronLeft size={22} aria-hidden="true" />
-          </button>
-          <div className="ear-title">
-            <h2>{t('Solo by ear')}</h2>
-          </div>
-          {games}
-          <SoloPicker doc={doc} sections={source?.sections} value={section?.id} onChange={onChoose} />
-          <button
-            type="button"
-            className={`ear-icon${settings ? ' on' : ''}`}
-            aria-expanded={settings}
-            aria-label={t('Settings')}
-            title={t('Settings')}
-            onClick={() => {
-              if (game?.playing) game.stop();
-              setSettings(!settings);
-            }}
-          >
-            <SlidersHorizontal size={20} aria-hidden="true" />
-          </button>
-        </header>
+        <SettingsButton
+          slot={slot}
+          open={settings}
+          onClick={() => {
+            if (game?.playing) game.stop();
+            setSettings(!settings);
+          }}
+        />
         <div className="rocker-bar">
           <Choice
             label={t('Way to play')}
@@ -295,6 +275,7 @@ export function RockerView({
           {game && (
             <PieceRange
               steps
+              loop={solo?.loop}
               pieces={game.pieces}
               from={game.span?.from ?? piece}
               to={game.span?.to ?? piece + 1}
@@ -312,7 +293,7 @@ export function RockerView({
         >
           {game && (
             <Picture
-              key={`${docId}|${sectionId}|${game.cuts.join()}|${high}|${graphics.attempt}`}
+              key={`${soloId}|${game.cuts.join()}|${high}|${graphics.attempt}`}
               game={game}
               sceneRef={scene}
               high={high}
@@ -737,14 +718,14 @@ function Settings({
               ['none', t('Keep going')],
               ['one', t('One jump back')],
               ['piece', t('Piece')],
-              ['solo', t('Solo')],
+              ['solo', t('All the way')],
             ]}
             onChange={(back) => change({ back })}
           />,
         )}
         <p>
           {t(
-            'Keep going: the rocker only stumbles. Else he tumbles back by one jump, to the start of the piece or of the whole solo.',
+            'Keep going: the rocker only stumbles. Else he tumbles back by one jump, to the start of the piece or all the way.',
           )}
         </p>
         {row(
@@ -787,7 +768,7 @@ function Settings({
           {t('In time the camera is near when the tempo is slow, and shows more platforms the faster it is.')}
         </p>
         <GraphicsChoice {...graphics} />
-        <h4>{t('The same as in Solo by ear')}</h4>
+        <h4>{t('The same as in the guitar flight')}</h4>
         {voice}
         {retuned &&
           row(
@@ -858,7 +839,7 @@ function Settings({
         )}
         <p>
           {t(
-            'When loose, one note in four may be missed in time, and a bend need not get all the way up. The delay of the strokes is measured in Solo by ear.',
+            'When loose, one note in four may be missed in time, and a bend need not get all the way up. The delay of the strokes is measured in the guitar flight.',
           )}
         </p>
       </section>

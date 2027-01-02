@@ -43,6 +43,8 @@ export type EarSolo = {
   key: SongKey | null;
   /** Score times of the pieces' first notes where they were set by hand. */
   cuts?: number[];
+  /** It is a loop, not a solo. */
+  loop?: boolean;
 };
 /** Standard tunings by their number of strings, highest first: basses and guitars. */
 const STANDARD: Record<number, number[]> = {
@@ -325,7 +327,9 @@ export class EarGameState {
   title(step: Step): string {
     const count = step.to - step.from;
     return count === this.pieces && count > 1
-      ? t('The whole solo')
+      ? this.solo.loop
+        ? t('The whole loop')
+        : t('The whole solo')
       : count === 1
         ? t('Piece {n}', { n: step.to })
         : count === 2
@@ -404,7 +408,9 @@ export class EarGameState {
     else
       this.say(
         this.whole
-          ? t('Now the whole solo in one go.')
+          ? this.solo.loop
+            ? t('Now the whole loop in one go.')
+            : t('Now the whole solo in one go.')
           : to - from === 2
             ? t('Now both pieces together.')
             : t('Now pieces {from} to {to} together.', { from: from + 1, to }),
@@ -1013,7 +1019,9 @@ export class EarGameState {
     if (change === 'learned') {
       this.finishStep(
         this.whole
-          ? t('You can play the whole solo!')
+          ? this.solo.loop
+            ? t('You can play the whole loop!')
+            : t('You can play the whole solo!')
           : this.single
             ? t('This piece is learned!')
             : t('Learned together as well!'),
