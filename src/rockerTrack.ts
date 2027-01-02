@@ -3,11 +3,14 @@
  * long as an eighth. A platform begins where its note is due and lasts as long as the note; rests stay
  * open, and the beats are lines across the way.
  */
+import { chordOf } from './rockerChords';
 import type { RockerGame } from './rockerState';
+import { voicesOf } from './soloEar';
 
 /** In steps of a pixel of the flat picture, y counts downwards. */
 export type Point = { x: number; y: number };
-export type Platform = Point & { w: number; note: number };
+/** `chord`: a stomp box instead of an amplifier. */
+export type Platform = Point & { w: number; note: number; chord?: boolean };
 export type Thing = Point & { note: number };
 /** A rest before a note: `long` in eighth notes; `w` 0: too short to stand on. */
 export type Rest = Platform & { long: number };
@@ -55,6 +58,8 @@ const LEAP = 0.36;
 const WIDEST = 44;
 /** So wide at least the shortest notes of a solo should be, from one start to the next. */
 const ROOM = 92;
+/** A chord needs more of it, or its grip cannot be read. */
+const CHORD_ROOM = 0.75;
 /** Nothing less is shown as a rest: notes end a little early anyway. */
 const LEAST_REST = 0.85;
 
@@ -67,7 +72,12 @@ export type Track = ReturnType<typeof layWorld>;
 export function layWorld(game: Pick<RockerGame, 'notes' | 'solo' | 'gapBefore'>) {
   const { notes } = game,
     { grid } = game.solo;
-  const sorted = notes.map((note) => note.midi).sort((a, b) => a - b),
+  const chords = notes.map((note) => !!chordOf(note, game.solo.strings.length));
+  // A chord stands where its lowest note is: that is the line of a riff.
+  const pitches = notes.map((note, i) =>
+    chords[i] ? Math.min(...voicesOf(note).map((voice) => voice.midi)) : note.midi,
+  );
+  const sorted = [...pitches].sort((a, b) => a - b),
     middle = sorted[sorted.length >> 1] ?? 60;
   const starts = notes.map((note) => grid.toUnits(note.time));
   const ends = notes.map((note, i) =>
@@ -75,10 +85,12 @@ export function layWorld(game: Pick<RockerGame, 'notes' | 'solo' | 'gapBefore'>)
   );
   // As wide as the shortest notes need it; the odd grace note does not count.
   const short = notes
-    .map((note, i) => ((starts[i + 1] ?? ends[i]) - starts[i]) * (note.bend ? 0.6 : 1))
+    .map(
+      (note, i) => ((starts[i + 1] ?? ends[i]) - starts[i]) * (note.bend ? 0.6 : chords[i] ? CHORD_ROOM : 1),
+    )
     .sort((a, b) => a - b);
   const step = clamp(ROOM / Math.max(0.05, short[Math.floor(short.length / 10)] ?? 1), 76, 200);
-  const tops = notes.map((note) => note.midi + (note.bend ?? 0));
+  const tops = notes.map((note, i) => pitches[i] + (note.bend ?? 0));
   const rise = clamp(TALLEST / Math.max(1, Math.max(...tops) - (sorted[0] ?? 0)), LEAST_RISE, RISE);
   const origin = starts[0] ?? 0;
   const xOf = (units: number) => (units - origin) * step;
@@ -104,7 +116,7 @@ export function layWorld(game: Pick<RockerGame, 'notes' | 'solo' | 'gapBefore'>)
   notes.forEach((note, i) => {
     const gap = game.gapBefore(i),
       x = xOf(starts[i]),
-      y = -(note.midi + (note.bend ?? 0) - middle) * rise,
+      y = -(pitches[i] + (note.bend ?? 0) - middle) * rise,
       high = (note.bend ?? 0) * rise;
     leap({ x, y: y + high }, gap === 'ring' ? 62 : 46);
     if (gap === 'ring') {
@@ -126,7 +138,7 @@ export function layWorld(game: Pick<RockerGame, 'notes' | 'solo' | 'gapBefore'>)
       monsters.push({ x: x + begin * 0.6, y: y + high + 50, note: i });
       way.push({ kind: 'bend', from: { x, y: y + high }, to: { x: x + begin, y }, high });
     }
-    platforms.push({ x: x + begin, w: wide - begin, y, note: i });
+    platforms.push({ x: x + begin, w: wide - begin, y, note: i, ...(chords[i] ? { chord: true } : {}) });
     stand(x + begin, wide - begin, y);
     if (!open) return;
     const long = rest * step,
@@ -197,16 +209,19 @@ function heightIn({ kind, from, to, high }: Part, x: number) {
 }
 /** An amplifier of the usual size (steps), and the shortest footbridge worth it. */
 const AMP = 84;
+/** A stomp box at its largest: its grip has to be read from afar. */
+const PEDAL = 150;
 const LEAST_BRIDGE = 26;
 type Span = { x: number; w: number };
 /** What a platform consists of: an amplifier where the note begins, then a footbridge as long as it lasts. */
 export function partsOf(platform: Platform | Rest): { amp: Span | null; rail: Span | null } {
   const { x, w, note } = platform;
   if ('long' in platform) return { amp: null, rail: { x, w } };
-  if (w < AMP + LEAST_BRIDGE) return { amp: { x, w }, rail: null };
+  const size = platform.chord ? PEDAL : AMP;
+  if (w < size + LEAST_BRIDGE) return { amp: { x, w }, rail: null };
   // At the start he waits on the amplifier, at the end of the run-up.
   if (note < 0) return { amp: { x: x + w - AMP, w: AMP }, rail: { x, w: w - AMP } };
-  return { amp: { x, w: AMP }, rail: { x: x + AMP, w: w - AMP } };
+  return { amp: { x, w: size }, rail: { x: x + size, w: w - size } };
 }
 /** Where he comes down on a platform. */
 export const standing = ({ x, y, w }: Platform): Point => ({ x: x + Math.min(w * 0.42, 30), y });

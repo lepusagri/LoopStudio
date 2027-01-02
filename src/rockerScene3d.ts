@@ -558,6 +558,7 @@ export function createRockerScene3d(
           runs: hero.runs && !hero.flies,
           flies: hero.flies,
           floats: hero.floats,
+          slides: hero.slides,
           teeters: hero.teeters && !still,
           falls,
           rocks: party && !hero.flies,
@@ -579,6 +580,17 @@ export function createRockerScene3d(
           life: 0.55,
           size: 0.24,
         });
+      // Sparks fly from under his knees.
+      if (hero.slides && vx > 0.5 && !still && passed)
+        for (let i = 0; i < 2; i++)
+          spark({ x: hero.x - 2, y: hero.y - 3 }, Math.random() * 0.3, i % 2 ? '#ffb040' : '#ff7a20', {
+            vx: -vx * (0.1 + Math.random() * 0.5),
+            vy: 0.5 + Math.random() * 1.9,
+            vz: Math.random() * 1.6,
+            fall: 6,
+            life: 0.3 + Math.random() * 0.3,
+            size: 0.13,
+          });
       if (party && !still && chance(time * 91) < 0.25)
         spark(
           { x: stageX + 30 + Math.random() * 230, y: end.y - 190 },

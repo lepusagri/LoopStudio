@@ -13,6 +13,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { stringColors } from './laneData';
+import { chordOf } from './rockerChords';
 import type { Actor } from './rockerActor';
 import type { RockerGame } from './rockerState';
 import { drawBoard } from './rockerBoard';
@@ -57,6 +58,7 @@ export function spread(names: { x: number; y: number; w: number; h: number }[]):
 /** `spot`: where a place of the world is in the picture (pixels). */
 export function createNames(game: RockerGame, { platforms, track, hero }: Actor) {
   const colors = stringColors(game.solo.strings.length);
+  const chords = game.notes.map((note) => chordOf(note, colors.length));
   /** How far each one has been moved, and how visible and large it is: all of it changes softly. */
   const states = new Map<number, { up: number; over: number; alpha: number; size: number }>();
   /** Said by the one before, which lies close. */
@@ -67,6 +69,7 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
         before &&
         before.midi === note.midi &&
         before.string === note.string &&
+        chords[i - 1]?.name === chords[i]?.name &&
         !before.dead === !note.dead &&
         before.bend === note.bend &&
         !game.cuts.includes(i) &&
@@ -78,11 +81,12 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
     const usual = Math.max(19, Math.min(27, 15 + height / 55)),
       ease = Math.min(1, passed * 9);
     const next = game.wanted ? game.at : -1;
-    const seen = platforms.flatMap(({ x, y, w, note }) => {
+    const seen = platforms.flatMap((platform) => {
+      const { x, y, note } = platform;
       if (note < 0) return [];
       const main = note === next || note === game.sounding;
       if (quiet.has(note) && !main && !game.missed.has(note)) return [];
-      const { amp } = partsOf({ x, y, w, note }),
+      const { amp } = partsOf(platform),
         place = { x: amp ? amp.x + amp.w / 2 : x, y },
         at = spot(place);
       if (at.x < -60 || at.x > width + 60) return [];
@@ -91,7 +95,7 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
       // Out of his way while he is there.
       const his = Math.abs(hero.x - place.x) < 46 && Math.abs(hero.y - y) < 90;
       state.over += ((his ? OVER_HIM : OVER) - state.over) * ease;
-      state.size += (usual * (main ? 1.5 : 1) - state.size) * ease;
+      state.size += (usual * (main ? 1.5 : 1) * (chords[note] ? 1.3 : 1) - state.size) * ease;
       const text = game.labelOf(note);
       return [
         {
@@ -123,7 +127,7 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
         : game.missed.has(note)
           ? '#ff8d8d'
           : done
-            ? colors[game.notes[note].string]
+            ? (chords[note]?.color ?? colors[game.notes[note].string])
             : '#ffffff';
       return { note, text, x, y: y - state.up, size: state.size, alpha: state.alpha, color };
     });

@@ -17,6 +17,7 @@ import {
   type EarSolo,
   type Message,
 } from './earGameState';
+import { chordOf } from './rockerChords';
 import { t } from './i18n';
 import type { HeardNote } from './noteListener';
 import {
@@ -244,12 +245,17 @@ export class RockerGame {
   labelOf(note: number): string {
     return this.nameOf(note) + (this.missed.has(note) ? '!' : '');
   }
+  /** Its name, and for a chord its grip, is to be seen. */
+  namedAt(note: number): boolean {
+    return note >= 0 && this.nameOf(note) !== '?';
+  }
   /** Unknown ones tell where to strike, if they tell at all. */
   private nameOf(note: number): string {
-    const own = this.notes[note];
-    if (this.known.has(note) || own.dead) return namesOf(own);
+    const own = this.notes[note],
+      chord = chordOf(own, this.solo.strings.length)?.name;
+    if (this.known.has(note) || own.dead) return chord ?? namesOf(own);
     const told = this.hint && note === this.at && this.options.mode === 'calm' && !!this.wanted;
-    return this.options.help === 'ear' && !told ? '?' : struckNames(own);
+    return this.options.help === 'ear' && !told ? '?' : (chord ?? struckNames(own));
   }
   /** The next note is to be seen on the neck. */
   get shown() {
@@ -1018,7 +1024,11 @@ export class RockerGame {
       if (note.legato) return;
       // Only one of two strings: right, but not all of it.
       if (voicesOf(wanted).some((voice) => mod12(voice.midi - note.midi) === 0)) {
-        this.say(t('Right, but two strings sound together here. Play both.'));
+        this.say(
+          wanted.along.length > 1
+            ? t('Right, but this is a chord. Play all of its strings.')
+            : t('Right, but two strings sound together here. Play both.'),
+        );
         return this.onChange();
       }
     }

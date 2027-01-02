@@ -38,7 +38,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { chance, clamp } from './rockerActor';
+import { chance, clamp, mix } from './rockerActor';
 
 /** Height and depth of an amplifier. */
 export const AMP_HIGH = 1.16,
@@ -200,6 +200,8 @@ export type Pose = {
   runs: boolean;
   flies: boolean;
   floats: boolean;
+  /** On his knees. */
+  slides: boolean;
   teeters: boolean;
   falls: boolean;
   rocks: boolean;
@@ -425,24 +427,31 @@ export function makeRocker() {
     bend = new Vector3(),
     pole = new Vector3(),
     place = new Matrix4();
+  const kneel = new Vector3();
+  /** `down`: how far he is on his knees (0–1). */
   let blow = 0,
     lift = 0,
+    down = 0,
     yaw = -0.8;
   function pose(now: Pose, passed: number) {
-    const { time, runs, flies, floats, falls, rocks } = now;
+    const { time, runs, flies, floats, falls, rocks, slides } = now;
     const pace = time * 15,
       ease = Math.min(1, passed * 9);
     blow += (clamp(now.vx / 7, -1, 1) - blow) * ease;
     lift += (clamp(now.vy / 7, -1, 1) - lift) * ease;
-    yaw += ((runs ? -0.5 : rocks ? -1.25 : flies ? -0.72 : -0.92) - yaw) * ease;
+    down += ((slides ? 1 : 0) - down) * Math.min(1, passed * 15);
+    yaw += ((runs || slides ? -0.5 : rocks ? -1.25 : flies ? -0.72 : -0.92) - yaw) * ease;
     body.rotation.y = yaw;
     const bob = runs
       ? Math.abs(Math.sin(pace)) * 0.05
       : rocks
         ? Math.abs(Math.sin(time * 7)) * 0.16
         : Math.sin(time * 3) * 0.012;
-    body.position.y = bob;
+    body.position.y = mix(bob, -0.2, down);
     torso.rotation.z = runs ? -0.16 : rocks ? Math.sin(time * 7) * 0.1 : floats ? 0.18 : flies ? -0.06 : 0;
+    // Leaning far back, with the hips where they are.
+    torso.rotation.z = mix(torso.rotation.z, 0.44, down);
+    torso.position.set(0.18 * down, 0.04 * down, 0);
     torso.rotation.y = runs ? Math.sin(pace) * 0.1 : 0;
     // The head nods along; on stage it bangs.
     head.rotation.z = rocks
@@ -450,8 +459,9 @@ export function makeRocker() {
       : floats
         ? 0.25
         : Math.sin(time * 6) * 0.05 - lift * 0.15;
+    head.rotation.z = mix(head.rotation.z, 0.28 + Math.sin(time * 9) * 0.05, down);
     head.rotation.y = runs || flies ? 0.35 : 0.12;
-    smile.visible = !(falls || rocks || floats);
+    smile.visible = !(falls || rocks || floats || slides);
     open.visible = !smile.visible;
     for (const { lock, tip, seed, out } of locks) {
       const swing =
@@ -470,8 +480,8 @@ export function makeRocker() {
     held.updateMatrix();
     guitar.updateMatrix();
     place.multiplyMatrices(held.matrix, guitar.matrix);
-    strings.color.setScalar(runs || floats || rocks ? 1.6 : 1);
-    const strum = runs || floats || rocks ? Math.sin(time * 26) * 0.05 : Math.sin(time * 3) * 0.008;
+    strings.color.setScalar(runs || floats || rocks || slides ? 1.6 : 1);
+    const strum = runs || floats || rocks || slides ? Math.sin(time * 26) * 0.05 : Math.sin(time * 3) * 0.008;
     fingers.visible = rocks;
     for (const { side, upper, lower, hand } of arms) {
       from.set(0, 0.87, side * 0.2);
@@ -492,12 +502,17 @@ export function makeRocker() {
       else if (falls) to.set(0.1 + Math.sin(time * 24 + side) * 0.14, 0.16, side * 0.17);
       else if (flies) to.set(side > 0 ? -0.13 : 0.19, side > 0 ? 0.16 : 0.24, side * 0.1);
       else to.set(side * -0.05 + 0.02, 0.09 - bob, side * 0.15);
-      joint(from, to, THIGH, SHIN, pole.set(1, 0.2, side * 0.25), bend);
+      to.lerp(kneel.set(-0.03, 0.315, side * 0.13), down);
+      joint(from, to, THIGH, SHIN, pole.set(1, mix(0.2, -0.95, down), side * 0.25), bend);
       upper(from, bend);
       lower(bend, to);
       boot.position.copy(to).y -= 0.09;
       boot.rotation.z = flies || falls ? -0.5 : runs ? Math.max(0, Math.cos(phase)) * -0.5 : 0;
-      boot.rotation.y = runs || flies ? 0 : side * -0.35;
+      boot.rotation.y = (runs || flies ? 0 : side * -0.35) * (1 - down);
+      // The toes point back, around the ankle.
+      boot.rotation.z = mix(boot.rotation.z, -1.75, down);
+      boot.position.x -= 0.088 * down;
+      boot.position.y += 0.105 * down;
     }
     figure.rotation.x = now.teeters ? Math.sin(time * 19) * 0.07 : 0;
   }

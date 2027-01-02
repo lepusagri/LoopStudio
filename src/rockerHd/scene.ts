@@ -237,8 +237,13 @@ export function createRockerSceneHd(
 
   // ---- What stands along the way
 
-  const stands = createStands(game, actor, ampMakerHd(), STEPS, (material, surface) =>
-    grained(material, surface, surface === 'steel' ? 0.0008 : 0.012),
+  const stands = createStands(
+    game,
+    actor,
+    ampMakerHd(),
+    STEPS,
+    (material, surface) => grained(material, surface, surface === 'steel' ? 0.0008 : 0.012),
+    true,
   );
   scene.add(stands.group);
   const beasts = monsters.map((one) => {
@@ -552,6 +557,7 @@ export function createRockerSceneHd(
           runs: hero.runs && !hero.flies,
           flies: hero.flies,
           floats: hero.floats,
+          slides: hero.slides,
           teeters: hero.teeters && !still,
           falls,
           rocks: party && !hero.flies,
@@ -573,6 +579,17 @@ export function createRockerSceneHd(
           life: 0.55,
           size: 0.13,
         });
+      // Sparks fly from under his knees.
+      if (hero.slides && vx > 0.5 && !still && passed)
+        for (let i = 0; i < 4; i++)
+          spark({ x: hero.x - 2, y: hero.y - 3 }, Math.random() * 0.3, i % 2 ? '#ffb040' : '#ff7a20', {
+            vx: -vx * (0.1 + Math.random() * 0.5),
+            vy: 0.5 + Math.random() * 1.9,
+            vz: Math.random() * 1.6,
+            fall: 6,
+            life: 0.3 + Math.random() * 0.3,
+            size: 0.09,
+          });
       if (party && !still && chance(time * 91) < 0.6)
         spark(
           { x: stageX + 30 + Math.random() * 230, y: end.y - 190 },

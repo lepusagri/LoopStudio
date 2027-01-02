@@ -2625,6 +2625,8 @@ export const de: Record<string, string> = {
     'Richtig. Dazu klingt noch eine zweite Saite: Such auch die.',
   'Right, but two strings sound together here. Play both.':
     'Richtig, aber hier klingen zwei Saiten zusammen. Spiel beide.',
+  'Right, but this is a chord. Play all of its strings.':
+    'Richtig, aber das ist ein Akkord. Spiel alle seine Saiten.',
   'Pieces to practise': 'Stücke zum Üben',
   'From piece': 'Von Stück',
   'To piece': 'Bis Stück',

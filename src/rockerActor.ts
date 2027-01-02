@@ -23,6 +23,10 @@ const CATCH_UP = 0.24;
 /** Over the highest and under the lowest platform in the picture (steps): he and a name, the amplifier. */
 const HEAD = 128;
 const FOOT = 68;
+/** A stomp box reaches so much deeper. */
+const DEEPER = 75;
+/** Shorter chords are over before he is on his knees (s as heard). */
+const SLIDE = 0.3;
 
 /** In time the camera keeps so much of the music in front of him in the picture (s as heard). */
 const SIGHT = 1.5;
@@ -66,6 +70,8 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     flies: false,
     /** Over a monster, waiting for the bend. */
     floats: false,
+    /** On his knees over a chord. */
+    slides: false,
   };
   let motion: ((time: number) => void) | null = null;
   let hover: (Point & { at: number; height: number }) | null = null;
@@ -170,6 +176,14 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     };
   };
 
+  const slidesAt = (x: number) =>
+    platforms.some(
+      (one) =>
+        one.chord &&
+        x >= one.x &&
+        x <= one.x + one.w &&
+        (!game.running || game.notes[one.note].duration / game.speed >= SLIDE),
+    );
   /** In time he is always where the solo is: over the gap with the beat, and down when the note is due. */
   function roll(passed: number, x: number) {
     const { at, phase } = game,
@@ -300,8 +314,8 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     const next = party ? [] : coming(head);
     let low = seen.y,
       top = seen.y;
-    for (const { y } of next) {
-      low = Math.max(low, y);
+    for (const { y, chord } of next) {
+      low = Math.max(low, y + (chord ? DEEPER : 0));
       top = Math.min(top, y);
     }
     // The next one has to fit in whole, those after it as far as that does not make all too small.
@@ -338,9 +352,9 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
   function rangeAt(from: number, to: number) {
     let low = -Infinity,
       top = Infinity;
-    for (const { x, w, y, note } of platforms) {
+    for (const { x, w, y, note, chord } of platforms) {
       if (note < 0 || x + w < from || x > to) continue;
-      low = Math.max(low, y);
+      low = Math.max(low, y + (chord ? DEEPER : 0));
       top = Math.min(top, y);
     }
     return Math.max(0, low - top);
@@ -369,6 +383,8 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
       if (x !== null) light = track.at(x);
       else actor.rolled = 0;
     }
+    hero.slides = !hero.flies && game.phase !== 'fall' && !actor.party && slidesAt(hero.x);
+    if (hero.slides) hero.runs = false;
     trip = Math.max(0, trip - passed * 1.9);
     if (!motion) hero.turn = still ? 0 : Math.sin((1 - trip) * 15) * 0.42 * trip;
     actor.shake = Math.max(0, actor.shake - passed * 3);

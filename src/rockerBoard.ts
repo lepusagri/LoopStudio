@@ -3,6 +3,7 @@
  * at speed. Both stay where they are on the screen while the world rushes by, so it can always be read.
  */
 import { stringColors } from './laneData';
+import { chordOf } from './rockerChords';
 import type { Actor } from './rockerActor';
 import type { Name } from './rockerNames';
 import type { RockerGame } from './rockerState';
@@ -122,7 +123,7 @@ export function createBoard(game: RockerGame, actor: Actor) {
       }),
     ];
     const place = float.over(him, bars, size, width, cover.top, passed);
-    const color = text === '?' ? UNKNOWN : colors[note.string];
+    const color = text === '?' ? UNKNOWN : (chordOf(note, colors.length)?.color ?? colors[note.string]);
     return [{ note: at, text, size: size * (1 + pop * 0.1), ...place, alpha, color, board: true }];
   };
 }

@@ -21,7 +21,9 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stringColors } from './laneData';
 import { chance, clamp, type Actor } from './rockerActor';
+import { chordOf } from './rockerChords';
 import { AMP_HIGH, LEAST_AMP, makeFlag } from './rockerModels';
+import { pedalMaker } from './rockerPedal';
 import type { RockerGame } from './rockerState';
 import { partsOf } from './rockerTrack';
 import type { WorldName } from './rockerWorlds';
@@ -132,6 +134,7 @@ export function createStands(
   makeAmp: (w: number) => Amp,
   steps: number,
   finish: (material: MeshStandardMaterial, surface: Surface) => Material = (material) => material,
+  fine = false,
 ) {
   const { platforms, rests, hero } = actor;
   const group = new Group(),
@@ -154,6 +157,8 @@ export function createStands(
   };
   // Also before he comes, its length has to be seen.
   const dull = new MeshBasicMaterial({ color: '#a8a2b4' });
+  const makePedal = pedalMaker(fine),
+    halo = new MeshBasicMaterial();
   const unit = new BoxGeometry(1, EDGE, 0.05).translate(0.5, 0, 0);
 
   const stands = [...platforms, ...rests.filter((rest) => rest.w > 0)].map((platform, i) => {
@@ -162,7 +167,14 @@ export function createStands(
     holder.position.set(platform.x / steps, -platform.y / steps, 0);
     group.add(holder);
     const at = (x: number) => (x - platform.x) / steps;
-    const amp = box && makeAmp(box.w / steps);
+    const chord =
+      'chord' in platform && platform.chord ? chordOf(game.notes[platform.note], colors.length) : null;
+    const pedal = box && chord && makePedal(chord, box.w / steps, halo),
+      amp = box && !chord && makeAmp(box.w / steps);
+    if (pedal) {
+      pedal.group.position.x = at(box.x + box.w / 2);
+      holder.add(pedal.group);
+    }
     if (amp) {
       amp.group.position.x = at(box.x + box.w / 2);
       holder.add(amp.group);
@@ -184,12 +196,24 @@ export function createStands(
       flag.group.position.set(platform.w / steps - 0.22, 0, rail ? -0.3 : -0.45);
       holder.add(flag.group);
     }
-    return { platform, box, rail, holder, amp, light, flag, at, looks: new Map<WorldName, Group>() };
+    return {
+      platform,
+      box,
+      rail,
+      holder,
+      amp,
+      pedal,
+      chord,
+      light,
+      flag,
+      at,
+      looks: new Map<WorldName, Group>(),
+    };
   });
 
   return {
     group,
-    halo: stands[0].amp!.halo,
+    halo: (stands[0].amp as Amp).halo,
     /** Builds what belongs to a world, and shows only that. */
     enter(name: WorldName, pillar: (w: number, seed: number) => Object3D, all = true) {
       stands.forEach((stand, i) => {
@@ -201,7 +225,11 @@ export function createStands(
         if (box) {
           const w = box.w / steps,
             one = pillar(Math.max(0.5, w), i);
-          one.position.set(at(box.x + box.w / 2), -AMP_HIGH * Math.min(1, w / LEAST_AMP) + 0.02, 0);
+          one.position.set(
+            at(box.x + box.w / 2),
+            (stand.pedal ? -stand.pedal.deep : -AMP_HIGH * Math.min(1, w / LEAST_AMP)) + 0.02,
+            0,
+          );
           look.add(one);
         }
         if (rail) {
@@ -232,7 +260,7 @@ export function createStands(
     update(time: number, ease: number, from: number, to: number, beat: number, still: boolean) {
       const light = actor.firefly;
       stands.forEach((stand, i) => {
-        const { platform, holder, amp, rail, flag } = stand,
+        const { platform, holder, amp, pedal, chord, rail, flag } = stand,
           x = platform.x / steps;
         holder.visible = x + platform.w / steps > from && x < to;
         if (!holder.visible) return;
@@ -248,14 +276,12 @@ export function createStands(
           : reached || sounds || own?.dead
             ? sounds
               ? '#ffe9ad'
-              : colors[own.string]
+              : (chord?.color ?? colors[own.string])
             : null;
-        amp?.show(
-          color,
-          sounds ? 1.5 : here ? 0.35 + beat * 0.8 : 0.1,
-          i === game.at + 1 && !!game.wanted,
-          ease,
-        );
+        const loud = sounds ? 1.5 : here ? 0.35 + beat * 0.8 : 0.1,
+          next = i === game.at + 1 && !!game.wanted;
+        pedal?.show({ on: !!color, loud, next, missed, known: game.namedAt(note) }, ease);
+        if (amp) amp.show(color, loud, next, ease);
         if (stand.light && rail) {
           const him = sounds ? light?.x : i === game.at ? hero.x : undefined;
           const part = him === undefined ? 1 : clamp((him - rail.x) / rail.w, 0, 1);
@@ -270,7 +296,8 @@ export function createStands(
         holder.position.y = -platform.y / steps - press + hum;
         flag?.update(time, game.at >= i && !demo, ease);
       });
-      stands[0].amp!.halo.color.set('#fff2cf').multiplyScalar(1.3 + Math.sin(time * 6) * 0.7);
+      const glow = (stands[0].amp as Amp).halo.color.set('#fff2cf');
+      halo.color.copy(glow.multiplyScalar(1.3 + Math.sin(time * 6) * 0.7));
     },
   };
 }
