@@ -56,6 +56,7 @@ import {
   soundingPitch,
   wantedPitch,
   type SignalFrame,
+  type Take,
 } from './earTake';
 import { createShip } from './earShip';
 import { BLURRED, blackHole, buildLane, createWorld, GATE, type Lane, type WorldName } from './earWorlds';
@@ -79,6 +80,10 @@ const COLUMNS = 300;
 const ROWS = 11;
 const MOST_POINTS = 1500;
 const SPARKS = 22;
+/** Notes built in one picture at most: more would be felt. */
+const MOST_BUILT = 12;
+/** Further than this the camera does not fly, it is there at once. */
+const FAR_OFF = 40;
 /** While searching: how far ahead of the comet the next tunnel begins, and how long the longest is. */
 const AHEAD = 0.65,
   TUNNEL = 2,
@@ -87,6 +92,8 @@ const SHIP = 0.32;
 /** How long a burst is seen (ms). */
 const BURST = 800;
 
+/** What is to be seen of a note: its tunnels and its name. */
+type NotePart = { holder: Group; lanes: Lane[]; name: Sprite | null };
 type Burst = { at: number; x: number; y: number; ring: Mesh; sparks: Points; ways: Vector3[] };
 
 const noise = (a: number, b: number) => {
@@ -414,11 +421,11 @@ export function createSignalScene(
   /** When a note was hit the last time (ms). */
   let lit = -Infinity;
   /** A lane for every string of a note. */
-  let rails: Lane[][] = [];
-  /** The names over them. */
-  let names: Sprite[] = [];
+  let rails: (NotePart | undefined)[] = [];
+  /** What stands for each stroke. */
+  let marks: (Object3D[] | undefined)[] = [];
   let live: Burst[] = [];
-  let tunnels: { start: number; long: number; lanes: Lane[]; name: Sprite | null }[] = [];
+  let tunnels: { start: number; long: number; part: NotePart | undefined }[] = [];
   let coursed: unknown = null,
     coursedKey = '',
     passedNotes = 0;
@@ -426,6 +433,16 @@ export function createSignalScene(
   let flown: [number, number][] = [],
     guided = -1;
   let scale = { top: -16, range: 45 };
+  /** Of the notes shown, found once. */
+  let ranged: { notes: EarNote[]; finding: boolean; range: ReturnType<typeof pitchRange> } | null = null;
+  /** The loudest moment of a pass, which only grows. */
+  let loudest = { take: null as unknown, count: 0, most: -Infinity };
+  function scaleOf(take: Take) {
+    if (loudest.take !== take.levels) loudest = { take: take.levels, count: 0, most: -Infinity };
+    for (; loudest.count < take.levels.length; loudest.count++)
+      loudest.most = Math.max(loudest.most, take.levels[loudest.count][1]);
+    return levelScale({ ...take, levels: take.levels.length ? [[0, loudest.most]] : [] });
+  }
   let heightNow = LOW + 1;
   let last = 0;
   /** Camera: where it looks along the way, and how far it stands. */
@@ -492,58 +509,77 @@ export function createSignalScene(
     );
   }
 
-  /** Rails, rings, names and beats of a step. */
-  function build({ take, from, to }: SignalFrame, yOf: (midi: number) => number) {
-    empty(track);
-    rails = [];
-    names = [];
-    const x = (time: number) => ((time - from) / take.speed) * unit;
-    take.notes.forEach((note) => {
-      const lanes = voicesOf(note).map((voice) => {
-        const points: Vector3[] = [];
-        for (let i = 0; i <= 16; i++)
-          points.push(
-            new Vector3(x(note.time + (i / 16) * note.duration * 0.92), yOf(wantedPitch(voice, i / 16)), 0),
-          );
-        // One gate for the moment that counts; the tunnel behind it is the length of the note.
-        return buildLane(world, track, points, 1);
-      });
-      // The names of two strings stand together over the upper one.
-      const voices = [...voicesOf(note)].sort((a, b) => a.midi - b.midi);
-      const name = sign(
-        note.dead ? struckNames(note) : voices.map((voice) => noteName(voice.midi)).join(' '),
-        note.dead ? colors[note.string] : ink.text,
-        0.5,
-      );
-      name.position.set(x(note.time), yOf(peakOf(note, 0.3)) + GATE + 0.34, 0);
-      track.add(name);
-      names.push(name);
-      rails.push(lanes);
+  /**
+   * A whole song has thousands of notes: only those around the camera are there, and those ahead are
+   * built a few at a time. `begin` and `end`: along the way.
+   */
+  function inView(begin: number, end = begin) {
+    const reach = Math.max(18, eye.distance * camera.aspect * 1.1);
+    return end > eye.x - reach && begin < eye.x + reach * 1.5;
+  }
+  function drop(into: Group, parts: (Object3D | null | undefined)[]) {
+    for (const part of parts)
+      if (part) {
+        into.remove(part);
+        free(part);
+      }
+  }
+  /** Tunnels of a note, one for every string, with its name over them. */
+  function buildNote(
+    into: Group,
+    note: EarNote,
+    way: { start: number; long: number; gates?: number; yOf: (midi: number) => number },
+  ): NotePart {
+    const holder = new Group();
+    const lanes = voicesOf(note).map((voice) =>
+      buildLane(
+        world,
+        holder,
+        Array.from(
+          { length: 17 },
+          (_, k) => new Vector3(way.start + (k / 16) * way.long, way.yOf(wantedPitch(voice, k / 16)), 0),
+        ),
+        way.gates,
+      ),
+    );
+    into.add(holder);
+    return { holder, lanes, name: null };
+  }
+  function buildRail(note: EarNote, x: (time: number) => number, yOf: (midi: number) => number) {
+    const start = x(note.time);
+    // One gate for the moment that counts; the tunnel behind it is the length of the note.
+    const part = buildNote(track, note, {
+      start,
+      long: x(note.time + note.duration * 0.92) - start,
+      gates: 1,
+      yOf,
     });
-    lines(from, to, (time) => x(time));
+    // The names of two strings stand together over the upper one.
+    const voices = [...voicesOf(note)].sort((a, b) => a.midi - b.midi);
+    const name = sign(
+      note.dead ? struckNames(note) : voices.map((voice) => noteName(voice.midi)).join(' '),
+      note.dead ? colors[note.string] : ink.text,
+      0.5,
+    );
+    name.position.set(start, yOf(peakOf(note, 0.3)) + GATE + 0.34, 0);
+    track.add(name);
+    part.name = name;
+    return part;
+  }
+  /** Where the next tunnel begins; once all are found, it flies out of the last one. */
+  function nextStart() {
+    const last = tunnels[tunnels.length - 1];
+    return tunnels[game.found]?.start ?? (last ? last.start + last.long + AHEAD * 2 : 0);
   }
   /** The way ahead while searching: a tunnel for every note, as high as the note, without its name. */
   function buildCourse(yOf: (midi: number) => number) {
     empty(course);
     let start = 0;
     const lengths = courseLengths(game.notes);
-    tunnels = game.notes.map((note, i) => {
-      const long = lengths[i] * TUNNEL;
-      const from = start;
-      const lanes = voicesOf(note).map((voice) =>
-        buildLane(
-          world,
-          course,
-          Array.from(
-            { length: 17 },
-            (_, k) => new Vector3(from + (k / 16) * long, yOf(wantedPitch(voice, k / 16)), 0),
-          ),
-        ),
-      );
-      let name: Sprite | null = null;
-      if (game.namedAt(i) || note.dead) name = nameOf(note, start + long * 0.3, yOf);
-      const tunnel = { start, long, lanes, name };
-      start += long + BETWEEN;
+    heightOf = yOf;
+    tunnels = game.notes.map((_, i) => {
+      const tunnel = { start, long: lengths[i] * TUNNEL, part: undefined };
+      start += tunnel.long + BETWEEN;
       return tunnel;
     });
   }
@@ -575,9 +611,23 @@ export function createSignalScene(
   function glowCourse(heard: number | null, time: number, soften: number) {
     const wanted = game.notes[game.found];
     const inside = heard !== null && !!wanted && Math.abs(offBy(wanted, heard)) < IN_RING;
-    // Beyond the edges nothing needs to be drawn.
-    const reach = Math.max(12, eye.distance * camera.aspect * 0.75);
-    tunnels.forEach(({ start, long, lanes, name }, i) => {
+    let built = 0;
+    tunnels.forEach((tunnel, i) => {
+      const { start, long } = tunnel,
+        note = game.notes[i];
+      if (!inView(start, start + long)) {
+        if (tunnel.part) drop(course, [tunnel.part.holder, tunnel.part.name]);
+        tunnel.part = undefined;
+        return;
+      }
+      if (!tunnel.part) {
+        if (++built > MOST_BUILT) return;
+        tunnel.part = buildNote(course, note, { start, long, yOf: heightOf });
+      }
+      // Searched for long enough, a note gets its name as well.
+      if (!tunnel.part.name && (note.dead || game.namedAt(i)))
+        tunnel.part.name = nameOf(note, start + long * 0.3, heightOf);
+      const { lanes, name } = tunnel.part;
       const next = i === game.found,
         past = i < game.found;
       const sounds = game.playing && game.sounding === i;
@@ -618,7 +668,6 @@ export function createSignalScene(
         );
         // Found ones make room; while the piece plays, all of it is there.
         lane.fade(past && !game.playing ? 0 : 1, soften * 0.6);
-        lane.pipe.visible = start + long > eye.x - reach && start < eye.x + 2 * reach;
       });
     });
     return inside;
@@ -739,13 +788,16 @@ export function createSignalScene(
     // While searching the ship waits before the next tunnel and its trail flows past; else it flies.
     if (finding && coursed === game.notes) {
       const time = game.playing ? game.timeAt(now) : null;
-      const goal = (tunnels[game.found]?.start ?? 0) - AHEAD;
-      at += (goal - at) * (still || fresh ? 1 : 1 - Math.exp(-passed * 4));
+      const goal = nextStart() - AHEAD;
+      at += (goal - at) * (still || fresh || Math.abs(goal - at) > FAR_OFF ? 1 : 1 - Math.exp(-passed * 4));
       if (time !== null) at = placeAt(time, heightOf).along;
     }
     const origin = finding ? to : from;
     const x = (time: number) => (finding ? at : 0) + ((time - origin) / speed) * unit;
-    const range = finding ? searchRange(game.notes) : pitchRange(take);
+    const asked = finding ? game.notes : take.notes;
+    if (ranged?.notes !== asked || ranged.finding !== finding)
+      ranged = { notes: asked, finding, range: finding ? searchRange(asked) : pitchRange(take) };
+    const { range } = ranged;
     // Slim tunnels, tall steps: a whole tone bend climbs by about the width of its tunnel. Where little
     // of the picture can be seen, lower steps let the camera stay closer.
     const shown = Math.max(120, tall - cover.top - cover.bottom);
@@ -757,8 +809,11 @@ export function createSignalScene(
 
     const key = `${finding}|${take.number}|${from}|${speed}|${unit}`;
     if (!finding && (drawn !== take.notes || key !== drawnKey)) {
-      build(frame, yOf);
+      empty(track);
+      rails = [];
+      lines(from, to, x);
       empty(strokes);
+      marks = [];
       marked = 0;
       // Looked at without playing, a long way begins at its start.
       pan = -Infinity;
@@ -782,13 +837,9 @@ export function createSignalScene(
         coursed = game.notes;
         coursedKey = shape;
         passedNotes = game.found;
-        at = (tunnels[game.found]?.start ?? 0) - AHEAD;
+        at = nextStart() - AHEAD;
       }
       const time = game.playing ? game.timeAt(now) : null;
-      // Searched for long enough, a note gets its name.
-      const sought = tunnels[game.found];
-      if (sought && !sought.name && game.namedAt(game.found))
-        sought.name = nameOf(game.notes[game.found], sought.start + sought.long * 0.3, yOf);
       guide = time === null ? null : placeAt(time, yOf);
       if (!guide) {
         flown = [];
@@ -805,6 +856,7 @@ export function createSignalScene(
       }
       passedNotes = game.found;
       empty(strokes);
+      marks = [];
       marked = 0;
     }
 
@@ -829,13 +881,30 @@ export function createSignalScene(
       }
     }
 
-    // Strokes: a beam from the floor, its label in front, a burst while it is fresh.
+    const strokeHeight = ({ time, midi }: Take['strokes'][number]) =>
+      midi === null ? LOW + rise / 2 : yOf(pitchAt(take, time, midi));
+    // Strokes: a burst while they are fresh.
     for (; marked < take.strokes.length; marked++) {
-      const stroke = take.strokes[marked];
-      const good = stroke.kind === 'hit',
-        color = good ? ink.good : stroke.kind === 'heard' ? ink.heard : ink.bad;
-      const where = x(stroke.time),
-        height = stroke.midi === null ? LOW + rise / 2 : yOf(pitchAt(take, stroke.time, stroke.midi));
+      const stroke = take.strokes[marked],
+        good = stroke.kind === 'hit';
+      if (playing !== null && !good) stumbled = now;
+      // Only a hit flashes: in the colour of its tunnel, on the ship and its gate.
+      if (playing !== null && !still && good) {
+        burst(x(stroke.time), strokeHeight(stroke), colors[take.notes[stroke.note].string], now);
+        lit = now;
+      }
+    }
+    // A beam from the floor, its label in front.
+    take.strokes.forEach((stroke, i) => {
+      const where = x(stroke.time);
+      if (!inView(where)) {
+        if (marks[i]) drop(strokes, marks[i]);
+        marks[i] = undefined;
+        return;
+      }
+      if (marks[i]) return;
+      const color = stroke.kind === 'hit' ? ink.good : stroke.kind === 'heard' ? ink.heard : ink.bad;
+      const height = strokeHeight(stroke);
       const post = new Mesh(
         new PlaneGeometry(0.07, height),
         new MeshBasicMaterial({
@@ -852,45 +921,52 @@ export function createSignalScene(
       spot.position.set(where, 0.05, 0);
       const label = sign(labelOfStroke(take, stroke), color, 0.46);
       // Neighbours take turns, so that they can be read.
-      label.position.set(where, marked % 2 ? 0.78 : 0.36, 0.9);
+      label.position.set(where, i % 2 ? 0.78 : 0.36, 0.9);
       strokes.add(post, spot, label);
-      if (playing !== null && !good) stumbled = now;
-      // Only a hit flashes: in the colour of its tunnel, on the ship and its gate.
-      if (playing !== null && !still && good) {
-        burst(where, height, colors[take.notes[stroke.note].string], now);
-        lit = now;
-      }
-    }
+      marks[i] = [post, spot, label];
+    });
     moveBursts(now);
 
-    let lostNotes = 0;
+    let lostNotes = 0,
+      built = 0;
+    const struck = new Set<number>(),
+      right = new Set<number>();
+    for (const { note, kind } of take.strokes) {
+      struck.add(note);
+      if (kind === 'hit') right.add(note);
+    }
     take.notes.forEach((note, i) => {
-      const rail = rails[i];
-      if (!rail) return;
-      const mine = take.strokes.filter((stroke) => stroke.note === i);
-      const hit = mine.some((stroke) => stroke.kind === 'hit');
+      const hit = right.has(i);
       // Before the first pass nothing was missed yet.
       const gone = playing === null ? take.window > 0 : playing > note.time + note.duration + 0.25 * speed;
       const sounds = playing !== null && playing >= note.time && playing < note.time + note.duration;
-      const missed = !frame.listening && !hit && (gone || mine.length > 0);
+      const missed = !frame.listening && !hit && (gone || struck.has(i));
       if (missed) lostNotes++;
+      const old = rails[i];
+      if (!inView(x(note.time), x(note.time + note.duration))) {
+        if (old) drop(track, [old.holder, old.name]);
+        rails[i] = undefined;
+        return;
+      }
+      if (!old && ++built > MOST_BUILT) return;
+      const rail = (rails[i] ??= buildRail(note, x, yOf));
       const ahead = playing === null ? 9 : (note.time - playing) / speed;
       const near = ahead > 0 && ahead < 1.2 ? 1 - ahead / 1.2 : 0;
       // Passed: it dissolves, hit or not, so that the eye goes ahead. Later all of it can be looked at.
       const past = playing !== null && playing > note.time + note.duration;
       const review = playing === null;
-      const label = names[i].material;
+      const label = rail.name!.material;
       label.opacity += ((past ? 0 : 1) - label.opacity) * (still ? 1 : Math.min(1, passed * 5));
       voicesOf(note).forEach((voice, k) => {
-        rail[k].paint(
+        rail.lanes[k].paint(
           review && missed ? world.colors.missed : colors[voice.string],
           review ? (missed ? 0.4 : 0.75) : sounds ? (hit || frame.listening ? 1.2 : 0.75) : 0.5 + near * 0.6,
           still ? 0 : now / 1000,
           still ? 1 : Math.min(1, passed * 12),
         );
-        rail[k].fade(past ? 0 : 1, still ? 1 : Math.min(1, passed * 5));
+        rail.lanes[k].fade(past ? 0 : 1, still ? 1 : Math.min(1, passed * 5));
         // The gates on the way breathe, the next one most.
-        rail[k].open(still ? 1 : 1 + near * 0.22);
+        rail.lanes[k].open(still ? 1 : 1 + near * 0.22);
       });
     });
 
@@ -910,6 +986,8 @@ export function createSignalScene(
     const need = ((rise + 1.9 + 0.7 * room) / 2 / view) * (tall / (shown - above));
     let goal: typeof eye;
     if (flying) {
+      // Stopped there, it is what one wants to look at.
+      if (playing !== null && fall === null) pan = x(playing) - x(to) / 2;
       // The ship flies at the left, so that most of the picture shows what comes.
       const distance = Math.max(aspect < 1 ? 9 : aspect < 2 ? 7.8 : 6.4, need);
       // In a very wide picture the edges are bent too much for what matters.
@@ -923,7 +1001,9 @@ export function createSignalScene(
       pan = Math.max(-room, Math.min(room, pan));
       goal = { x: head + (room ? -room + (pan + room) : 0), distance, side: 0.25 };
     }
-    const ease = still || fresh ? 1 : 1 - Math.exp(-passed * (flying ? 9 : 3.5));
+    // Far off, as from the end of a song back to its start, it does not fly all the way.
+    const ease =
+      still || fresh || Math.abs(goal.x - eye.x) > FAR_OFF ? 1 : 1 - Math.exp(-passed * (flying ? 9 : 3.5));
     fresh = false;
     eye = {
       x: eye.x + (goal.x - eye.x) * ease,
@@ -955,7 +1035,7 @@ export function createSignalScene(
     haze.scale.set(eye.distance * 6 * Math.max(1, aspect), eye.distance * 6, 1);
 
     // The landscape of the level, as far as it is seen.
-    const aim = levelScale(take);
+    const aim = finding ? levelScale(take) : scaleOf(take);
     scale = {
       range: aim.range,
       top: scale.top + (aim.top - scale.top) * (still ? 1 : Math.min(1, passed * 4)),

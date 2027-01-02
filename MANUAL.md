@@ -555,7 +555,7 @@ Am quer gehaltenen Handy steht das Griffbrett anstelle der Noten.
 ### Games
 
 **Games** (neben **Noten im Vollbild**, am Handy im Menü **Vollbild**) sammelt drei Spiele, mit denen du
-einen Loop oder ein Solo übst:
+einen Loop, ein Solo oder den ganzen Song übst:
 
 - **Notenbahn:** Die Noten laufen auf einem Griffbrett auf dich zu, du spielst zur Aufnahme mit.
 - **Gitarrenflug:** Du lernst die Stelle Stück für Stück nach Gehör und steuerst ein Raumschiff.
@@ -566,13 +566,13 @@ Oben wechselst du das Spiel, die Stelle bleibt dieselbe. Daneben steht, was du g
 der Länge des Songs, ein Klick genügt.
 
 - Ist beim Üben ein Loop an, geht es mit ihm los, auch mit A–B ohne Speichern. Sonst beginnt das Spiel mit
-  dem ersten Solo. Was du hier wählst, gilt danach auch beim Üben.
-- Den **ganzen Song** gibt es vorerst nur in der Notenbahn.
-- Für Loops im Gitarrenflug und im Hüpfspiel müssen die Noten mit der Aufnahme abgeglichen sein.
+  dem ersten Solo und ohne Solo mit dem ganzen Song. Was du hier wählst, gilt danach auch beim Üben.
+- **Ganzer Song** steht in allen drei Spielen unten in der Liste.
+- Für Loops und den ganzen Song müssen im Gitarrenflug und im Hüpfspiel die Noten mit der Aufnahme abgeglichen sein.
 - Ein Loop kann auch ein Riff mit Akkorden sein. Gespielt wird deine Spur; hat sie dort Pause und
-  spielt die Solospur, dann diese. Was sitzt, merkt sich LoopStudio auf diesem Gerät für jeden Loop
-  und jedes Solo. Verschiebst du den Loop, fängt er neu an.
+  spielt die Solospur, dann diese.
 - Die Notenbahn läuft im Tempo der Übungsansicht, die beiden anderen haben ihr eigenes.
+- Gitarrenflug und Hüpfspiel bedienst du gleich: dieselbe Leiste oben, dieselben Knöpfe unten.
 
 **Üben** (der Pfeil) oder **Esc** führt zurück.
 
@@ -591,20 +591,18 @@ weniger Vorschau. Die Balken oben zeigen, wie viel in jedem Takt zu spielen ist;
 Der Gitarrenflug macht aus einem Solo oder Loop eine Übung. Du lernst die Stelle Stück für Stück,
 ohne Noten zu lesen.
 
-1. **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Die Röhren stehen so hoch wie ihre
-   Töne. Das Griffbrett unten zeigt die Lage mit den möglichen Tönen. Liegst du daneben, erfährst du nur, ob der Ton höher oder tiefer liegt.
-   Bei wenigen Tönen zur Auswahl wird die erste Note gezeigt; spielen musst du sie trotzdem. Du
-   darfst jederzeit wieder bei der ersten Note anfangen und dich bis zur gesuchten vorspielen.
-   **Langsam** spielt langsamer vor. **Saite zeigen** färbt die richtige Saite, danach verrät
-   **Ton zeigen** den Bund. Ein Pfeil (↑) heißt Bending: Gesucht ist der Bund, in dem es anfängt.
-   Bendings, Slides und Vibrato kommen aus der Guitar-Pro-Datei.
-2. **Im Takt:** Nach einem Takt Einzähler spielst du mit. Ein Durchgang folgt auf den anderen, bis du stoppst oder das Stück sitzt.
-   Zwei saubere Durchgänge machen es schneller, zwei verpatzte langsamer, aber
-   nie langsamer als dein Anfangstempo. Ging etwas daneben,
-   steht der Grund da, z. B. „Note 3: 180 ms zu spät“.
-3. **Zusammen:** Sitzen zwei Stücke, spielst du sie am Stück, und so weiter bis zum ganzen Solo oder Loop. Die
-   Reihe oben zeigt, was sitzt; ein Tipp springt dorthin. LoopStudio merkt sich den Stand auf
-   diesem Gerät.
+- **Finden:** Hör dir das Stück an und such die Töne, ohne Zeitdruck. Die Röhren stehen so hoch wie ihre
+  Töne. Das Griffbrett unten zeigt die Lage mit den möglichen Tönen. Liegst du daneben, erfährst du nur, ob
+  der Ton höher oder tiefer liegt. Bei wenigen Tönen zur Auswahl wird die erste Note gezeigt; spielen musst du
+  sie trotzdem. Du darfst jederzeit wieder bei der ersten Note anfangen und dich bis zur gesuchten vorspielen.
+  **Ton zeigen** verrät den Bund. Ein Pfeil (↑) heißt Bending: Gesucht ist der Bund, in dem es anfängt.
+  Bendings, Slides und Vibrato kommen aus der Guitar-Pro-Datei.
+- **Im Takt** (oder unten **Mitspielen**): Nach einem Takt Einzähler spielst du mit. Das Tempo wählst du
+  daneben, es bleibt, bis du es änderst. Ging etwas daneben, steht der Grund da, z. B. „Note 3: 180 ms zu
+  spät“, und das Stück beginnt von vorn.
+
+Hast du ein Stück geschafft, geht es mit dem nächsten weiter, bis zum Ende des Solos, des Loops oder des Songs.
+Die Pfeile neben **Stück** springen zu einem anderen Stück; LoopStudio merkt sich auf diesem Gerät, wo du warst.
 
 **Schwierigkeit** wählst du in beiden Spielen oben:
 
@@ -632,9 +630,9 @@ und ihre Stelle am Griffbrett. In den Einstellungen des Spiels wählst du 2, 5 o
 treten. Im Spiel spielt er nur das Stück vor, auch wenn er sonst ein Preset umschaltet. Außerhalb der
 Spiele bleibt alles, wie es war. Andere MIDI-Tasten ändern im Spiel nur den Gitarrensound.
 
-**Bereich wählen:** Mit **Stück … bis …** übst du mehrere Stücke am Stück, z. B. 2 bis 4. **Ganzes
-Solo** (beim Loop **Ganzer Loop**) nimmt alle. Der Bereich läuft im Takt und wiederholt sich, bis er sitzt oder du etwas anderes
-wählst. Ein einzelnes Stück suchst du wie gewohnt erst nach Gehör.
+**Bereich wählen:** Mit **Stück … bis …** übst du in beiden Spielen mehrere Stücke am Stück, z. B. 2 bis 4, mit
+**Finden** oder **Im Takt**. **Ganzes Solo** (**Ganzer Loop**, **Ganzer Song**) nimmt alle. Der Bereich fängt
+danach wieder vorn an, bis du etwas anderes wählst.
 
 **Klingende Saiten und Akkorde:** Zerlegte Akkorde darfst du klingen lassen (Let Ring). Das Spiel
 hört, welcher Ton mit jedem Anschlag dazukommt. Powerchords und volle Akkorde prüft es im Ganzen: Ein
@@ -689,14 +687,12 @@ Das Regler-Symbol öffnet die Einstellungen:
 - **Welt:** das Level, im Wechsel oder immer dasselbe.
 - **Klang der Gitarre:** *Crunch* (Vorgabe), *Verzerrt* oder *Clean*. Zu hören sind Aufnahmen einer
   echten E-Gitarre.
-- **Saite zeigen:** nur als Tipp oder immer.
+- **Saite zeigen:** färbt beim Finden die richtige Saite, *Aus* oder *Immer*.
 - **Genauigkeit:** wie pünktlich du im Takt spielen musst. *Locker* lässt 280 ms Abstand zu und
   überhört Nebengeräusche; von vier Noten darf eine fehlen. Ein Bending um einen Ganzton oder mehr
   zählt auch, wenn es einen Halbton danebenliegt. *Normal* lässt 140 ms zu, *Streng* 80 ms; dort
   ist je zehn Noten ein Patzer erlaubt, auch ein Anschlag zu viel ist einer. Die Werte gelten
   im Originaltempo; spielst du langsamer, darfst du entsprechend weiter danebenliegen.
-- **Tempo:** womit du anfängst, um wie viel es schneller oder langsamer wird, nach wie vielen
-  Durchgängen, und ab wann ein Stück sitzt.
 - **Verzögerung der Anschläge:** Heißt es immer zu spät, obwohl du im Takt spielst, drück
   **Messen** und spiel oder tippe auf jeden Klick.
 

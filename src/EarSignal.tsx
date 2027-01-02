@@ -35,7 +35,7 @@ export function EarSignal({
     canvas = useRef<HTMLCanvasElement>(null);
   /** The pass looked at; null follows the newest. */
   const [chosen, setChosen] = useState<Take | null>(null);
-  const finding = game.phase === 'find';
+  const finding = game.options.mode === 'calm';
   const seen = game.takes.filter((take) => isHeard(take) || take === game.pass?.take);
   const take = finding
     ? null
@@ -93,7 +93,7 @@ export function EarSignal({
           // The picture lies under everything: what is free of it is in the middle.
           const whole = sheet.getBoundingClientRect(),
             seen = free.getBoundingClientRect();
-          const above = free.closest('.ear-view')?.querySelector('.ear-phase')?.getBoundingClientRect();
+          const above = free.closest('.ear-view')?.querySelector('.rocker-bar')?.getBoundingClientRect();
           // In a low window the flight also takes the room beside the line that is read.
           const top =
             above && seen.height < 260 && whole.width >= 600 ? Math.min(seen.top, above.bottom) : seen.top;

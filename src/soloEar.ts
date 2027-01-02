@@ -317,17 +317,6 @@ export function cutsAt(notes: EarNote[], times: number[]): number[] {
 /** Pieces `from` up to, but not including, `to`. */
 export type Step = { from: number; to: number };
 
-/** The order of learning: two neighbours one by one, then together, and so on up to the whole solo. */
-export function learningPlan(pieces: number): Step[] {
-  const plan = (from: number, to: number): Step[] => {
-    if (to - from <= 1) return to > from ? [{ from, to }] : [];
-    let half = 1;
-    while (half * 2 < to - from) half *= 2;
-    return [...plan(from, from + half), ...plan(from + half, to), { from, to }];
-  };
-  return plan(0, pieces);
-}
-
 export type Level = 'easy' | 'medium' | 'hard';
 export type Place = { from: number; to: number; box: Box['box'] | null; choices: Spot[] };
 
@@ -383,76 +372,6 @@ export function placeOf(
     choices = choices.filter((spot) => pitch(spot) >= below && pitch(spot) <= above);
   }
   return { from, to, box: near?.box ?? null, choices };
-}
-
-/** When the tempo changes; all tempos in percent. */
-export type TempoRules = {
-  start: number;
-  step: number;
-  /** Clean passes in a row until it gets faster, and failed ones until it gets slower. */
-  passes: number;
-  /** A piece is learned at this tempo; the whole solo goes up to 100. */
-  goal: number;
-};
-export const DEFAULT_RULES: TempoRules = { start: 60, step: 10, passes: 2, goal: 80 };
-export const SLOWEST = 40;
-
-export function normalizeRules(value: unknown): TempoRules {
-  const raw = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof TempoRules, unknown>>;
-  const number = (key: keyof TempoRules, low: number, high: number) => {
-    const given = raw[key];
-    return typeof given === 'number' && Number.isFinite(given)
-      ? Math.round(Math.min(high, Math.max(low, given)))
-      : DEFAULT_RULES[key];
-  };
-  const goal = number('goal', 50, 100);
-  return {
-    start: Math.min(goal, number('start', SLOWEST, 100)),
-    step: number('step', 1, 20),
-    passes: number('passes', 1, 5),
-    goal,
-  };
-}
-
-export type TempoState = { tempo: number; clean: number; failed: number; learned: boolean };
-
-/** Where a step starts: pieces put together have been played before, so a little faster. */
-export function startTempo(rules: TempoRules, single: boolean): TempoState {
-  const tempo = single ? rules.start : Math.min(rules.goal, rules.start + rules.step);
-  return { tempo, clean: 0, failed: 0, learned: false };
-}
-
-/** The tempos on the way from the start to the goal, with the current one among them. */
-export function tempoLadder(rules: TempoRules, goal: number, current: number): number[] {
-  const found = new Set([goal, current]);
-  for (let tempo = rules.start; tempo < goal; tempo += rules.step) found.add(tempo);
-  return [...found].sort((a, b) => a - b);
-}
-
-export function afterPass(
-  state: TempoState,
-  clean: boolean,
-  rules: TempoRules,
-  goal: number,
-): TempoState & { change: 'faster' | 'slower' | 'learned' | null } {
-  if (clean) {
-    if (state.clean + 1 < rules.passes)
-      return { ...state, clean: state.clean + 1, failed: 0, learned: false, change: null };
-    if (state.tempo >= goal) return { ...state, clean: 0, failed: 0, learned: true, change: 'learned' };
-    const tempo = Math.min(goal, state.tempo + rules.step);
-    return { tempo, clean: 0, failed: 0, learned: false, change: 'faster' };
-  }
-  if (state.failed + 1 < rules.passes)
-    return { ...state, clean: 0, failed: state.failed + 1, learned: false, change: null };
-  // Never below the chosen start: too slow is no easier to play in time.
-  const tempo = Math.max(Math.min(rules.start, state.tempo), state.tempo - rules.step);
-  return {
-    tempo,
-    clean: 0,
-    failed: 0,
-    learned: false,
-    change: tempo < state.tempo ? 'slower' : null,
-  };
 }
 
 /** How exactly one has to play in time. */

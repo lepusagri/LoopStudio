@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { useState } from 'react';
-import { Choice } from './EarGame';
+import { Choice } from './Choice';
 import { t } from './i18n';
 import { graphicsCard, highPossible, type Failure, type HighGraphics } from './rockerGraphics';
 

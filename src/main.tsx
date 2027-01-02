@@ -133,7 +133,7 @@ import {
 } from './nativeAudio';
 import { closeLeftEngine, NativeEngine } from './nativeEngine';
 import { GamesView } from './GamesView';
-import { currentPassage, firstPassage, gamePassages, type GamePassage } from './games';
+import { currentPassage, firstPassage, gamePassages, wholeSong, type GamePassage } from './games';
 import type { Song } from './earBand';
 import type { EngineProblem } from './EarSoundSettings';
 import { loadGameKind, saveGameKind, type GameKind } from './earPrefs';
@@ -4158,6 +4158,7 @@ function App() {
           kind={games!}
           onKind={playGame}
           passages={passages}
+          song={wholeSong(scoreDocument, track, duration)}
           current={passageSet}
           looping={looping && loopValid}
           following={followingMaster}

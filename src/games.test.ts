@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { currentPassage, firstPassage, gamePassages, stripRows } from './games';
+import { currentPassage, firstPassage, gamePassages, stripRows, wholeSong } from './games';
 import type { Loop, Note } from './music';
 import type { ScoreDocument } from './ScoreStudio';
 
@@ -70,10 +70,10 @@ test('the games start with the loop being practised, else with the first solo', 
   expect(firstPassage(found, riff, false, false)).toBe(solo);
   expect(firstPassage(found, null, false, true)).toBe(solo);
   const loops = found.slice(0, 2);
-  expect(firstPassage(loops, loops[1], false, false)).toBe(loops[1]);
-  expect(firstPassage(loops, null, false, false)).toBe(riff);
-  // Only the note lane plays the whole song.
+  // Without either it is the whole song, in every game.
+  expect(firstPassage(loops, loops[1], false, false)).toBeNull();
   expect(firstPassage(loops, null, false, true)).toBeNull();
+  expect(wholeSong(doc, 0, 41)).toMatchObject({ kind: 'song', end: 41, from: 0, track: 0 });
 });
 
 test('a loop whose notes are not known only works in the note lane', () => {

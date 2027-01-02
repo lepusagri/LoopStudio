@@ -17,7 +17,7 @@ export const LOOP_SLACK = 0.06;
 export type GamePassage = {
   id: string;
   /** `range`: A and B without a saved loop. `part`: where the own track plays, without marked solos. */
-  kind: 'loop' | 'solo' | 'range' | 'part';
+  kind: 'loop' | 'solo' | 'range' | 'part' | 'song';
   name: string;
   color: string;
   /** In the recording. */
@@ -101,6 +101,21 @@ export function gamePassages(given: Given): GamePassage[] {
   return [...found, ...solos];
 }
 
+/** All of it, as the games that listen play it. */
+export function wholeSong(doc: ScoreDocument, track: number, duration: number): GamePassage {
+  return {
+    id: 'song',
+    kind: 'song',
+    name: t('Whole song'),
+    color: '#98a2b2',
+    start: 0,
+    end: duration,
+    from: 0,
+    to: Infinity,
+    track: trackIn(doc, track, 0, Infinity),
+  };
+}
+
 /** The passage that is set in the practice view. */
 export function currentPassage(
   passages: GamePassage[],
@@ -112,7 +127,7 @@ export function currentPassage(
 
 /**
  * Where the games start: with the loop being practised, else with A and B, else with the first solo.
- * Null for the note lane is the whole song.
+ * Null is the whole song.
  */
 export function firstPassage(
   passages: GamePassage[],
@@ -122,11 +137,7 @@ export function firstPassage(
 ): GamePassage | null {
   const open = lane ? passages : passages.filter((item) => !item.unsynced);
   if (looping && current && open.includes(current)) return current;
-  return (
-    open.find((item) => item.kind === 'range') ??
-    open.find((item) => item.kind === 'solo') ??
-    (lane ? null : current && open.includes(current) ? current : (open[0] ?? null))
-  );
+  return open.find((item) => item.kind === 'range') ?? open.find((item) => item.kind === 'solo') ?? null;
 }
 
 /** Rows for a strip on which no two passages cover each other, as far as `most` rows allow it. */

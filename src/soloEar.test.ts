@@ -1,19 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { tuning, type FretPosition, type Note } from './music';
 import {
-  afterPass,
   cutsAt,
-  DEFAULT_RULES,
   earNotes,
   isClean,
-  learningPlan,
-  normalizeRules,
   noteForStroke,
   placeOf,
   scoreGrid,
   splitSolo,
-  startTempo,
-  tempoLadder,
   type EarNote,
 } from './soloEar';
 
@@ -183,16 +177,6 @@ it('takes over how a note is played', () => {
   expect(notes.map((note) => !!note.palm)).toEqual([false, false, false, false, false, false, true]);
 });
 
-describe('the order of learning', () => {
-  const plan = (n: number) => learningPlan(n).map(({ from, to }) => `${from + 1}-${to}`);
-  it('puts neighbours together until the whole solo is played', () => {
-    expect(plan(4)).toEqual(['1-1', '2-2', '1-2', '3-3', '4-4', '3-4', '1-4']);
-    expect(plan(3)).toEqual(['1-1', '2-2', '1-2', '3-3', '1-3']);
-    expect(plan(1)).toEqual(['1-1']);
-    expect(plan(0)).toEqual([]);
-  });
-});
-
 describe('the place on the neck', () => {
   const am = { root: 9, minor: true };
   const at = (spots: [number, number][]) =>
@@ -277,46 +261,7 @@ describe('the place on the neck', () => {
   });
 });
 
-describe('the tempo', () => {
-  const rules = DEFAULT_RULES;
-  it('rises after two clean passes, falls after two failed ones and ends at the goal', () => {
-    let state = startTempo(rules, true);
-    expect(state.tempo).toBe(60);
-    const pass = (clean: boolean) => {
-      const next = afterPass(state, clean, rules, 80);
-      state = next;
-      return [next.tempo, next.change];
-    };
-    expect(pass(true)).toEqual([60, null]);
-    expect(pass(false)).toEqual([60, null]);
-    expect(pass(true)).toEqual([60, null]);
-    expect(pass(true)).toEqual([70, 'faster']);
-    expect(pass(false)).toEqual([70, null]);
-    expect(pass(false)).toEqual([60, 'slower']);
-    for (let i = 0; i < 4; i++) pass(true);
-    expect(state.tempo).toBe(80);
-    pass(true);
-    expect(pass(true)).toEqual([80, 'learned']);
-    expect(state.learned).toBe(true);
-  });
-  it('never gets slower than the chosen start', () => {
-    let state = { tempo: 45, clean: 0, failed: 0, learned: false };
-    for (let i = 0; i < 6; i++) state = afterPass(state, false, rules, 80);
-    expect(state.tempo).toBe(45);
-    state = { ...state, tempo: 75 };
-    for (let i = 0; i < 6; i++) state = afterPass(state, false, rules, 80);
-    expect(state.tempo).toBe(60);
-  });
-  it('keeps the rules within reason', () => {
-    expect(normalizeRules(null)).toEqual(DEFAULT_RULES);
-    expect(normalizeRules({ start: 95, goal: 70, step: 0, passes: 99 })).toEqual({
-      start: 70,
-      goal: 70,
-      step: 1,
-      passes: 5,
-    });
-    expect(tempoLadder(rules, 100, 55)).toEqual([55, 60, 70, 80, 90, 100]);
-  });
+describe('a clean pass', () => {
   it('allows one slip per ten notes', () => {
     expect([isClean(4, 0, 3, 'loose'), isClean(4, 1, 0, 'loose'), isClean(7, 2, 0, 'loose')]).toEqual([
       true,

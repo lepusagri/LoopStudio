@@ -3,7 +3,7 @@ import type { ScoreDocument } from './ScoreStudio';
 import type { EarOptions } from './earGameState';
 import { mobileApp } from './platform';
 import type { WorldName } from './earWorlds';
-import { DEFAULT_RULES, normalizeRules } from './soloEar';
+import { TEMPOS } from './rockerPrefs';
 import { isMelody } from './soloPosition';
 import { detectSolos, type SoloSection } from './soloSections';
 
@@ -49,7 +49,8 @@ export const EAR_DEFAULTS: EarPrefs = {
   // A phone hears its own speaker through its microphone: there it is switched on deliberately.
   monitor: !mobileApp,
   world: 'auto',
-  rules: DEFAULT_RULES,
+  mode: 'calm',
+  tempo: 60,
   autoListen: 3,
   reveal: 2,
   delay: { tap: 0, guitar: 20 },
@@ -79,7 +80,8 @@ export function loadEarPrefs(): EarPrefs {
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : EAR_DEFAULTS.monitor,
       strings: raw.strings === true,
       help: one(raw.help, ['place', 'names', 'ear'], EAR_DEFAULTS.help),
-      rules: normalizeRules(raw.rules),
+      mode: one(raw.mode, ['calm', 'beat'], EAR_DEFAULTS.mode),
+      tempo: TEMPOS.find((tempo) => tempo === raw.tempo) ?? EAR_DEFAULTS.tempo,
       reveal: REVEAL.find((n) => n === raw.reveal) ?? EAR_DEFAULTS.reveal,
       autoListen: AUTO_LISTEN.find((n) => n === raw.autoListen) ?? EAR_DEFAULTS.autoListen,
       delay: { tap: delay('tap'), guitar: delay('guitar') },
@@ -110,30 +112,6 @@ export function loadGameKind(): GameKind {
   }
 }
 export const saveGameKind = (kind: GameKind) => store(KIND, kind);
-
-const PROGRESS = 'loopstudio.earProgress';
-/** Solos whose progress is kept. */
-const KEPT = 60;
-type Progress = { solo: string; pieces: string; learned: number[] }[];
-function loadProgress(): Progress {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(PROGRESS) ?? '[]');
-    return Array.isArray(raw)
-      ? (raw as Progress).filter((item) => item?.solo && Array.isArray(item.learned))
-      : [];
-  } catch {
-    return [];
-  }
-}
-/** The learned steps of a solo; `pieces` tells how it was split, else they mean something else. */
-export function loadLearned(solo: string, pieces: string): number[] {
-  const found = loadProgress().find((item) => item.solo === solo && item.pieces === pieces);
-  return found?.learned.filter((step) => Number.isInteger(step) && step >= 0) ?? [];
-}
-export function saveLearned(solo: string, pieces: string, learned: number[]) {
-  const others = loadProgress().filter((item) => item.solo !== solo || item.pieces !== pieces);
-  store(PROGRESS, [...(learned.length ? [{ solo, pieces, learned }] : []), ...others].slice(0, KEPT));
-}
 
 /**
  * The solos to learn: the sections marked in the preparation, else the passages of the musician's

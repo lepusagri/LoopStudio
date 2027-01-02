@@ -31,7 +31,7 @@ import {
 } from 'three';
 import { stringColors } from '../laneData';
 import { bendMark, chance, clamp, createActor, onBend, type Point } from '../rockerActor';
-import { createStands } from '../rockerStands';
+import { aside, createStands } from '../rockerStands';
 import { grained } from './surfaces';
 import { makeBeats } from '../rockerBeats';
 import { boardRoom, createBoard } from '../rockerBoard';
@@ -247,7 +247,7 @@ export function createRockerSceneHd(
   );
   scene.add(stands.group);
   const beasts = monsters.map((one) => {
-    const holder = new Group();
+    const holder = aside(new Group());
     holder.position.set(X(one.x), Y(one.y + 20), 0);
     scene.add(holder);
     return { one, holder, looks: {} as Partial<Record<WorldName, Beast>> };
@@ -255,7 +255,7 @@ export function createRockerSceneHd(
   const hoops = rings.map((one) => {
     const made = makeRing();
     made.group.position.set(X(one.x), Y(one.y), 0);
-    scene.add(made.group);
+    scene.add(aside(made.group));
     return { one, ...made };
   });
   const stage = makeStage(colors);
@@ -317,7 +317,7 @@ export function createRockerSceneHd(
       bendMark(game.notes[one.note].bend!),
       game.notes[one.note].bend!,
     );
-    scene.add(arrow.group);
+    scene.add(aside(arrow.group));
     return { one, ...arrow };
   });
 
@@ -364,13 +364,6 @@ export function createRockerSceneHd(
       made.group.traverse((one) => one.layers.set(one instanceof Points && name === 'lava' ? 0 : BEHIND));
       scene.add(made.group);
       places.set(name, (found = { made, room: pmrem.fromScene(made.around, 0.01, 0.1, 100) }));
-      for (const { one, holder, looks } of beasts) {
-        const look = (looks[name] = {
-          ...makeMonsterHd(made.monster, one.note),
-          pillar: made.pillar(1.15, one.note + 50),
-        });
-        holder.add(look.group, look.pillar);
-      }
     }
     const { made, room } = found;
     for (const [key, { made: other }] of places) other.group.visible = key === name;
@@ -440,8 +433,15 @@ export function createRockerSceneHd(
     for (const { one, holder, looks } of beasts) {
       holder.visible = holder.position.x > from - 1 && holder.position.x < to + 1;
       if (!holder.visible) continue;
+      let look = looks[place.name];
+      if (!look) {
+        const { made } = place,
+          pillar = made.pillar(1.15, one.note + 50);
+        look = looks[place.name] = { ...makeMonsterHd(made.monster, one.note), pillar };
+        holder.add(look.group, pillar);
+      }
       const bite = time - (actor.bites.get(one.note) ?? -9);
-      looks[place.name]!.update(
+      look.update(
         time,
         game.at === one.note && game.phase !== 'demo',
         game.at > one.note && game.phase !== 'demo',
@@ -543,6 +543,8 @@ export function createRockerSceneHd(
       left.intensity = made.spots[1][1] * (1 + beat * 0.9);
       right.intensity = made.spots[2][1] * (1 + beat * 0.9);
       stands.update(time, ease, from, to, beat, still);
+      // The world of what has come into the picture.
+      stands.enter(place.name, made.pillar);
       showThings(time, from, to);
       beats.update(view.y + 0.55, actor.head, zoom);
 

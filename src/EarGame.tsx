@@ -16,11 +16,9 @@ import {
 import { bendSize, fromStandard, shifted, EarGameState, MEASURE_CLICKS, type EarSolo } from './earGameState';
 import {
   loadEarPrefs,
-  loadLearned,
   MOST_DELAY,
   needsNeck,
   saveEarPrefs,
-  saveLearned,
   songShift,
   WORLD_NAMES,
   type EarPrefs,
@@ -39,9 +37,10 @@ import type { ScoreDocument } from './ScoreStudio';
 import { scoreBars } from './ScoreSongSync';
 import { backingChords, estimatedKey } from './scoreKey';
 import { loadFretboardPrefs, usePlacedNotes, type Placed } from './SoloFretboard';
-import { Difficulty, NeckSwitch } from './Difficulty';
-import { PieceRange } from './PieceRange';
-import { WINDOWS, voicesOf, earNotes, scoreGrid, splitSolo, SLOWEST, tempoLadder } from './soloEar';
+import { GameBar, GameButtons } from './GameBar';
+import { Choice } from './Choice';
+import { loadReached, saveReached } from './rockerPrefs';
+import { WINDOWS, voicesOf, earNotes, scoreGrid } from './soloEar';
 import type { Spot } from './soloPosition';
 import { LOOP_SLACK, type GamePassage } from './games';
 import { useGuitarNotes } from './useGuitarNotes';
@@ -112,7 +111,7 @@ export function earSolo(
     chords,
     strings,
     key: doc.solo?.key ?? estimatedKey(doc, chords),
-    ...(loop ? { loop } : {}),
+    ...(loop ? { what: 'loop' as const } : kind === 'song' ? { what: 'song' as const } : {}),
     ...(cuts?.length ? { cuts } : {}),
   };
 }
@@ -135,7 +134,7 @@ export function useEarSolo(doc: ScoreDocument, passage: GamePassage | null, tuni
   /** Under which the progress is kept: a loop that was moved has other notes. */
   const soloId = `${doc.id}|${passage?.id}${loop ? `@${from.toFixed(2)}-${to.toFixed(2)}` : ''}`;
   const hint = !passage
-    ? t('There is nothing to play yet: set a loop with A and B while practising.')
+    ? ''
     : doc.tracks.find((item) => item.id === track)?.percussion
       ? t('Drum tracks have no strings. Please choose another track.')
       : status ||
@@ -147,7 +146,6 @@ export function useEarSolo(doc: ScoreDocument, passage: GamePassage | null, tuni
 
 export type EarGameProps = {
   doc: ScoreDocument;
-  /** What to play; null without any loop or solo. */
   passage: GamePassage | null;
   /** The native engine, which hears the guitar; without it notes are tapped. */
   engine: NativeEngine | null;
@@ -238,26 +236,21 @@ export function EarGame({
 
   useEffect(() => {
     if (!solo?.notes.length) return;
-    // Which notes the pieces start with: split another way, the steps are others.
-    const pieces = () =>
-      [
-        ...(next?.cuts ?? splitSolo(solo.notes, current.current.prefs.length, solo.grid)),
-        solo.notes.length,
-      ].join('.');
-    let next: EarGameState | null = null;
-    const first = solo.cuts ? null : pieces();
-    next = new EarGameState(
+    // The jump game has a place of its own.
+    const place = `flight|${soloId}`,
+      reached = loadReached(place);
+    const next = new EarGameState(
       solo,
       current.current.prefs,
       createEarSound(() => shift.current),
       redraw,
-      first ? loadLearned(soloId, first) : [],
-      (learned) => saveLearned(soloId, pieces(), learned),
+      0,
+      (note) => saveReached(place, note),
       band,
     );
-    if (!first) next.resumeFrom(loadLearned(soloId, pieces()));
+    if (reached) next.resumeAt(reached);
     setGame(next);
-    return () => next?.dispose();
+    return () => next.dispose();
   }, [solo, soloId, band, shift]);
 
   const change = useCallback((part: Partial<EarPrefs>) => {
@@ -315,9 +308,9 @@ export function EarGame({
   useEffect(() => {
     press.current = () => {
       const { game, settings } = current.current;
-      if (!game || settings || game.measuring) return;
-      if (game.phase === 'learned') game.goOn();
-      else game.listen(true);
+      if (!game || settings || game.measuring || game.phase === 'clear') return;
+      if (game.phase === 'done') game.restart();
+      else game.listen();
     };
     return () => {
       press.current = null;
@@ -338,7 +331,7 @@ export function EarGame({
     hear: (note) => current.current.game?.hear(note),
   });
 
-  const neckNeeded = needsNeck(prefs, game?.phase === 'find');
+  const neckNeeded = needsNeck(prefs, prefs.mode === 'calm');
   const neckShown = prefs.neck || neckNeeded;
   return (
     <div
@@ -356,29 +349,17 @@ export function EarGame({
             setSettings(!settings);
           }}
         />
-        {game && (
-          <>
-            <Way game={game} />
-            <div className="ear-phase">
-              <PieceRange
-                pieces={game.pieces}
-                loop={solo?.loop}
-                from={game.step.from}
-                to={game.step.to}
-                onChoose={(from, to) => game.choose(from, to)}
-              />
-              <Choice
-                label={t('Step')}
-                value={game.phase === 'find' ? 'find' : 'time'}
-                options={[...(game.single ? ([['find', t('Find')]] as const) : []), ['time', t('In time')]]}
-                onChange={(value) => (value === 'find' ? game.find() : game.inTime())}
-              />
-              <Difficulty value={prefs.help} onChange={(help) => change({ help })} />
-              <NeckSwitch on={prefs.neck} needed={neckNeeded} onChange={(neck) => change({ neck })} />
-              {game.phase !== 'find' && <Tempos game={game} />}
-            </div>
-          </>
-        )}
+        <GameBar
+          mode={prefs.mode}
+          tempo={prefs.tempo}
+          help={prefs.help}
+          neck={prefs.neck}
+          neckNeeded={neckNeeded}
+          change={change}
+          game={game}
+          range={game?.step}
+          what={solo?.what}
+        />
         <p className={`ear-say ${game?.message.tone ?? ''}`} role="status">
           {hint || (listening || prefs.answer === 'tap' ? game?.message.text : problem?.text)}
         </p>
@@ -406,7 +387,22 @@ export function EarGame({
           </>
         )}
       </div>
-      {game && <Buttons game={game} />}
+      {game && (
+        <GameButtons
+          calm={prefs.mode === 'calm'}
+          playing={game.playing}
+          busy={game.phase === 'clear'}
+          done={game.phase === 'done'}
+          hinted={game.phase !== 'find' || game.shown}
+          onHint={() => game.showHint()}
+          onListen={() => game.listen()}
+          onGo={() => goOn(game)}
+          onPlayAlong={() => {
+            change({ mode: 'beat' });
+            game.play();
+          }}
+        />
+      )}
       <GraphicsNote {...graphics} />
       {settings && game && (
         <Settings
@@ -430,169 +426,10 @@ export function EarGame({
 /** What the large button does. */
 function goOn(game: EarGameState) {
   if (game.playing) game.stop();
-  else if (game.phase === 'learned') game.goOn();
-  else if (game.phase === 'time') game.play();
+  else if (game.phase === 'done') game.restart();
+  else if (game.phase === 'clear') return;
+  else if (game.options.mode === 'beat') game.play();
   else game.listen();
-}
-
-function Buttons({ game }: { game: EarGameState }) {
-  const { phase, playing } = game;
-  const go = playing
-    ? t('Stop')
-    : phase === 'learned'
-      ? game.next() < 0
-        ? t('From the start')
-        : t('Go on')
-      : phase === 'time'
-        ? t('Play along')
-        : t('Listen');
-  return (
-    <div className="ear-play">
-      {phase === 'find' ? (
-        <button type="button" aria-pressed={game.slow} onClick={() => game.setSlow(!game.slow)}>
-          {t('Slowly')}
-        </button>
-      ) : (
-        <button type="button" disabled={playing} onClick={() => game.listen()}>
-          {t('Listen')}
-        </button>
-      )}
-      <button
-        type="button"
-        className="ear-go"
-        onClick={(event) => {
-          // The space bar plays along; it must not press this button again.
-          event.currentTarget.blur();
-          goOn(game);
-        }}
-      >
-        {go}
-      </button>
-      {phase === 'find' ? (
-        <button type="button" disabled={game.shown} onClick={() => game.showHint()}>
-          {game.shownString === null ? t('Show string') : t('Show note')}
-        </button>
-      ) : phase === 'learned' ? (
-        <button type="button" disabled={playing} onClick={() => game.play()}>
-          {t('Once more')}
-        </button>
-      ) : (
-        <button type="button" disabled={playing} onClick={() => game.skip()}>
-          {t('Skip')}
-        </button>
-      )}
-    </div>
-  );
-}
-
-export function Choice<T extends string>({
-  label,
-  value,
-  options,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly (readonly [T, string])[];
-  disabled?: boolean;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="ear-choice" role="group" aria-label={label}>
-      {options.map(([id, text]) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={value === id}
-          disabled={disabled}
-          onClick={() => value !== id && onChange(id)}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** The pieces in a row; learned neighbours have become one. */
-function Way({ game }: { game: EarGameState }) {
-  const row = useRef<HTMLDivElement>(null);
-  const { steps, learned, step } = game;
-  const blocks: { index: number; done: boolean }[] = [];
-  for (let piece = 0; piece < game.pieces;) {
-    let index = -1;
-    steps.forEach(({ from, to }, i) => {
-      if (!learned.has(i) || from > piece || to <= piece) return;
-      if (index < 0 || to - from > steps[index].to - steps[index].from) index = i;
-    });
-    const done = index >= 0;
-    if (!done) index = steps.findIndex(({ from, to }) => from === piece && to === piece + 1);
-    blocks.push({ index, done });
-    piece = steps[index].to;
-  }
-  useEffect(() => {
-    const here = row.current?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (row.current && here)
-      row.current.scrollTo?.({ left: here.offsetLeft - row.current.clientWidth / 3, behavior: 'smooth' });
-  }, [game.index]);
-  return (
-    <div className="ear-way" ref={row}>
-      {blocks.map(({ index, done }) => {
-        const { from, to } = steps[index];
-        return (
-          <button
-            key={from}
-            type="button"
-            className={done ? 'done' : ''}
-            style={{ flexGrow: to - from }}
-            aria-current={from < step.to && to > step.from}
-            aria-label={
-              done ? t('{step}, learned', { step: game.title(steps[index]) }) : game.title(steps[index])
-            }
-            onClick={() => game.start(index)}
-          >
-            {to - from > 1 ? `${from + 1}–${to}` : to}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function Tempos({ game }: { game: EarGameState }) {
-  const { tempo, clean } = game.tempo,
-    learned = game.phase === 'learned';
-  const all = tempoLadder(game.options.rules, game.goal, tempo);
-  // Small steps make a long ladder: what lies around the current tempo.
-  const at = all.indexOf(tempo),
-    from = Math.max(0, Math.min(at - 2, all.length - 5));
-  return (
-    <div className="ear-tempo">
-      {all.slice(from, from + 5).map((value) => (
-        <button
-          key={value}
-          type="button"
-          className={value < tempo || learned ? 'done' : ''}
-          aria-current={value === tempo}
-          aria-label={t('Tempo {n} %', { n: value })}
-          onClick={() => game.setTempo(value)}
-        >
-          {value}
-          {value === tempo && ' %'}
-        </button>
-      ))}
-      <span
-        className="ear-dots"
-        role="img"
-        aria-label={t('{n} of {count} clean passes', { n: clean, count: game.options.rules.passes })}
-      >
-        {Array.from({ length: game.options.rules.passes }, (_, i) => (
-          <i key={i} className={i < clean || learned ? 'on' : ''} />
-        ))}
-      </span>
-    </div>
-  );
 }
 
 function useWidth<T extends Element>() {
@@ -709,7 +546,7 @@ function Neck({ game }: { game: EarGameState }) {
   const upcoming = game.nextShown();
   // Shown as long as it is wanted, not just for a moment as a hint.
   const told =
-    upcoming >= 0 && (!!pass || game.options.help === 'place' || game.hint === 2 || !!notes[upcoming].dead);
+    upcoming >= 0 && (!!pass || game.options.help === 'place' || game.hint || !!notes[upcoming].dead);
   const wanted = keysOf(upcoming >= 0, upcoming),
     playing = keysOf(sounding >= 0 && sounding < found, sounding),
     struck = keysOf(pass && pass.hits.has(game.reached), game.reached);
@@ -911,15 +748,8 @@ function Settings({
   change: (part: Partial<EarPrefs>) => void;
   onClose: () => void;
 }) {
-  const { rules, answer, delay } = prefs;
+  const { answer, delay } = prefs;
   const [result, setResult] = useState('');
-  const rule = (part: Partial<EarPrefs['rules']>) => {
-    const next = { ...rules, ...part };
-    // The start never lies above the goal.
-    if (part.start !== undefined) next.goal = Math.max(next.goal, part.start);
-    if (part.goal !== undefined) next.start = Math.min(next.start, part.goal);
-    change({ rules: next });
-  };
   const row = (label: string, control: ReactNode) => (
     <div className="ear-row">
       <span>{label}</span>
@@ -1059,9 +889,9 @@ function Settings({
           t('Show the string'),
           <Choice
             label={t('Show the string')}
-            value={prefs.strings ? 'always' : 'hint'}
+            value={prefs.strings ? 'always' : 'off'}
             options={[
-              ['hint', t('As a hint')],
+              ['off', t('Off')],
               ['always', t('Always')],
             ]}
             onChange={(value) => change({ strings: value === 'always' })}
@@ -1091,44 +921,6 @@ function Settings({
                 { ms: WINDOWS[prefs.accuracy] * 1000 },
               )}
         </p>
-        <h4>{t('Tempo')}</h4>
-        <Stepper
-          label={t('Start with')}
-          value={rules.start}
-          unit="%"
-          step={5}
-          low={SLOWEST}
-          high={100}
-          onChange={(start) => rule({ start })}
-        />
-        <Stepper
-          label={t('Faster or slower by')}
-          value={rules.step}
-          unit="%"
-          step={rules.step < 5 ? 1 : 5}
-          low={1}
-          high={20}
-          onChange={(step) => rule({ step })}
-        />
-        <Stepper
-          label={t('After passes in a row')}
-          value={rules.passes}
-          unit="×"
-          step={1}
-          low={1}
-          high={5}
-          onChange={(passes) => rule({ passes })}
-        />
-        <Stepper
-          label={t('A piece is learned at')}
-          value={rules.goal}
-          unit="%"
-          step={5}
-          low={50}
-          high={100}
-          onChange={(goal) => rule({ goal })}
-        />
-        <p>{t('Everything in one go always goes up to 100 %.')}</p>
         <h4>{t('Delay of the strokes')}</h4>
         <Stepper
           label={answer === 'guitar' ? t('Of the guitar') : t('Of the taps')}

@@ -48,6 +48,8 @@ const FILES = import.meta.glob<string>('./guitar/*/*.mp3', { query: '?url', impo
 
 /** So long a device may take until it sounds (ms). */
 const WAKE = 700;
+/** Sounds are made this long before they are due (s): a whole song at once would be too many. */
+const AHEAD = 3;
 
 type Recording = { midi: number; take: number; buffer: AudioBuffer; stroke: number };
 
@@ -169,7 +171,7 @@ export function createEarSound(shift: () => number = () => 0): EarSound {
     source.playbackRate.value = speed;
     return { source, speed, stroke: recording.stroke };
   };
-  return {
+  const sound: EarSound = {
     resume() {
       try {
         context ??= new AudioContext({ latencyHint: 'interactive' });
@@ -311,6 +313,35 @@ export function createEarSound(shift: () => number = () => 0): EarSound {
       void context?.close().catch(() => {});
       context = null;
       rooms = null;
+    },
+  };
+  const planned = new Set<ReturnType<typeof setTimeout>>();
+  const soon = (at: number, run: () => void) => {
+    const wait = context ? at - context.currentTime - AHEAD : 0;
+    if (wait <= 0) return run();
+    const timer = setTimeout(() => {
+      planned.delete(timer);
+      soon(at, run);
+    }, wait * 1000);
+    planned.add(timer);
+  };
+  const forget = () => {
+    for (const timer of planned) clearTimeout(timer);
+    planned.clear();
+  };
+  return {
+    ...sound,
+    pluck: (midi, at, ...how) => soon(at, () => sound.pluck(midi, at, ...how)),
+    thud: (midi, at, volume) => soon(at, () => sound.thud(midi, at, volume)),
+    chord: (midis, at, length) => soon(at, () => sound.chord(midis, at, length)),
+    click: (at, strong, soft) => soon(at, () => sound.click(at, strong, soft)),
+    stop() {
+      forget();
+      sound.stop();
+    },
+    close() {
+      forget();
+      sound.close();
     },
   };
 }

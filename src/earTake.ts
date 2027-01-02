@@ -136,8 +136,15 @@ export function pitchRange({ notes, pitch }: Take): { low: number; high: number 
 }
 /** Where a pitch heard at `time` is drawn: in the octave of the note wanted there. Null: that note. */
 export function pitchAt({ notes }: Take, time: number, midi: number | null): number {
-  let near = notes[0];
-  for (const note of notes) if (note.time <= time + 0.05) near = note;
+  // The last one that has begun; they are in order, and a whole song has many.
+  let low = 0,
+    high = notes.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (notes[mid].time <= time + 0.05) low = mid + 1;
+    else high = mid;
+  }
+  const near = notes[Math.max(0, low - 1)];
   if (!near) return midi ?? 60;
   const wanted = wantedPitch(near, Math.min(1, Math.max(0, (time - near.time) / near.duration)));
   return midi === null ? wanted : nearOctave(midi, wanted);

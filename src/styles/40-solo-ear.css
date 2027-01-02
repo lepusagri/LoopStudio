@@ -44,35 +44,6 @@
   border-color: #f5a524;
   color: #f5a524;
 }
-.ear-way {
-  position: relative;
-  display: flex;
-  gap: 6px;
-  padding: 10px 14px 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.ear-way button {
-  flex: 1 0 44px;
-  min-height: 44px;
-  padding: 0 2px;
-  border: 1px solid #29313d;
-  border-radius: 10px;
-  background: #12161d;
-  color: #c3cad5;
-  font: 600 15px/1.2 var(--font-head);
-  white-space: nowrap;
-}
-.ear-view .ear-way .done {
-  border-color: #4a3512;
-  background: #4a3512;
-  color: #ffd48a;
-}
-.ear-view .ear-way [aria-current='true'] {
-  border-color: #f5a524;
-  box-shadow: inset 0 0 0 1px #f5a524;
-  color: #eef1f6;
-}
 /* Which pieces to practise in one go. */
 .piece-range {
   display: flex;
@@ -105,13 +76,6 @@
 .piece-range button:disabled {
   opacity: 0.4;
 }
-.ear-phase {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  padding: 0 14px 12px;
-}
 .ear-choice {
   flex: none;
   display: inline-flex;
@@ -133,44 +97,6 @@
   box-shadow: inset 0 0 0 1px #465266;
   color: #eef1f6;
   font-weight: 600;
-}
-.ear-tempo {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.ear-tempo button {
-  min-width: 42px;
-  min-height: 44px;
-  padding: 0 4px;
-  border: 0;
-  border-bottom: 3px solid #343d4b;
-  background: none;
-  color: #c3cad5;
-  font: 600 15px/1 var(--font-head);
-}
-.ear-tempo .done {
-  border-color: #9a6a17;
-}
-.ear-view .ear-tempo [aria-current='true'] {
-  border-color: #f5a524;
-  color: #eef1f6;
-  font-size: 18px;
-}
-.ear-dots {
-  display: inline-flex;
-  gap: 5px;
-  margin-left: 6px;
-}
-.ear-dots i {
-  width: 13px;
-  height: 13px;
-  border: 2px solid #465266;
-  border-radius: 50%;
-}
-.ear-dots .on {
-  border-color: #f5a524;
-  background: #f5a524;
 }
 .ear-board svg {
   display: block;
@@ -464,16 +390,9 @@
   touch-action: manipulation;
 }
 @media (max-width: 430px) {
-  .ear-phase {
-    gap: 8px 10px;
-    padding-inline: 10px;
-  }
   .ear-choice button {
     padding: 0 10px;
     font-size: 14px;
-  }
-  .ear-tempo button {
-    min-width: 36px;
   }
   .ear-play {
     gap: 8px;
@@ -681,11 +600,8 @@
 .ear-view .ear-say.bad {
   color: #ff8080;
 }
-.ear-view :is(.ear-way button, .ear-phase .ear-choice, .rocker-bar .ear-choice, .rocker-bar .ear-icon) {
+.ear-view :is(.rocker-bar .ear-choice, .rocker-bar .ear-icon) {
   background-color: #0b0814c8;
-}
-.ear-view .ear-way .done {
-  background-color: #4a3512;
 }
 .ear-view .ear-wood {
   fill-opacity: 0.78;
@@ -694,13 +610,6 @@
   fill: #dcd8e8;
 }
 @media (max-width: 599px) {
-  .ear-way {
-    padding-block: 8px;
-  }
-  .ear-phase {
-    gap: 6px 10px;
-    padding-bottom: 8px;
-  }
   .ear-view .ear-say {
     font-size: 15px;
   }
@@ -710,13 +619,11 @@
 }
 /* On a small phone the controls stand in one row that moves sideways. */
 @media (max-width: 380px), (max-height: 740px) and (max-width: 599px) {
-  .ear-phase,
-  .rocker .rocker-bar {
+  .ear-view .rocker-bar {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .ear-phase > *,
   .rocker-bar > * {
     flex: none;
   }
@@ -776,17 +683,12 @@
   .ear-view .ear-play .ear-go {
     min-height: 48px;
   }
-  .ear-way {
-    display: none;
-  }
-  .ear-phase,
-  .rocker .rocker-bar {
+  .ear-view .rocker-bar {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
     padding-block: 4px;
   }
-  .ear-phase > *,
   .rocker-bar > * {
     flex: none;
   }

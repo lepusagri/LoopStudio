@@ -45,7 +45,7 @@ import {
   makeRocker,
   makeStage,
 } from './rockerModels';
-import { createStands } from './rockerStands';
+import { aside, createStands } from './rockerStands';
 import { makeBeats } from './rockerBeats';
 import { boardRoom, createBoard } from './rockerBoard';
 import { createNames, createNameSheet } from './rockerNames';
@@ -223,7 +223,7 @@ export function createRockerScene3d(
   const stands = createStands(game, actor, ampMaker(), STEPS);
   scene.add(stands.group);
   const beasts = monsters.map((one) => {
-    const holder = new Group();
+    const holder = aside(new Group());
     holder.position.set(X(one.x), Y(one.y + 20), 0);
     scene.add(holder);
     return {
@@ -235,7 +235,7 @@ export function createRockerScene3d(
   const hoops = rings.map((one) => {
     const made = makeRing();
     made.group.position.set(X(one.x), Y(one.y), 0);
-    scene.add(made.group);
+    scene.add(aside(made.group));
     return { one, ...made };
   });
   const stage = makeStage(colors);
@@ -295,7 +295,7 @@ export function createRockerScene3d(
       bendMark(game.notes[one.note].bend!),
       game.notes[one.note].bend!,
     );
-    scene.add(arrow.group);
+    scene.add(aside(arrow.group));
     return { one, ...arrow };
   });
 
@@ -543,7 +543,7 @@ export function createRockerScene3d(
 
       stands.update(time, ease, from, to, beat, still);
       // The world of what has come into the picture.
-      stands.enter(world.name, world.made.pillar, false);
+      stands.enter(world.name, world.made.pillar);
       showThings(time, from, to);
       beats.update(view.y + 0.55, actor.head, zoom);
 

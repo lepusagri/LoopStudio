@@ -625,9 +625,11 @@ export class RockerGame {
       this.phase = 'done';
       if (!span) this.onPiece(0);
       this.say(
-        this.solo.loop
-          ? t('You are on stage! You played the whole loop.')
-          : t('You are on stage! You played the whole solo.'),
+        this.solo.what === 'song'
+          ? t('You are on stage! You played the whole song.')
+          : this.solo.what
+            ? t('You are on stage! You played the whole loop.')
+            : t('You are on stage! You played the whole solo.'),
         'good',
       );
       this.onMove({ kind: 'stage' });

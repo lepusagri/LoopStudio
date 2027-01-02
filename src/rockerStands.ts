@@ -12,11 +12,11 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  Object3D,
   Quaternion,
   Vector3,
   type BufferGeometry,
   type Material,
-  type Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stringColors } from './laneData';
@@ -27,6 +27,15 @@ import { pedalMaker } from './rockerPedal';
 import type { RockerGame } from './rockerState';
 import { partsOf } from './rockerTrack';
 import type { WorldName } from './rockerWorlds';
+
+/** A group far off the picture costs nothing: a whole song has thousands of them. */
+export function aside<T extends Object3D>(group: T): T {
+  group.visible = false;
+  group.updateMatrixWorld = function (force) {
+    if (this.visible) Object3D.prototype.updateMatrixWorld.call(this, force);
+  };
+  return group;
+}
 
 type Amp = {
   group: Group;
@@ -164,7 +173,7 @@ export function createStands(
   const stands = [...platforms, ...rests.filter((rest) => rest.w > 0)].map((platform, i) => {
     const { amp: box, rail, shelves = [] } = partsOf(platform),
       { slides = [] } = platform;
-    const holder = new Group();
+    const holder = aside(new Group());
     holder.position.set(platform.x / steps, -platform.y / steps, 0);
     group.add(holder);
     const at = (x: number) => (x - platform.x) / steps;
@@ -237,11 +246,11 @@ export function createStands(
   return {
     group,
     halo: (stands[0].amp as Amp).halo,
-    /** Builds what belongs to a world, and shows only that. */
-    enter(name: WorldName, pillar: (w: number, seed: number) => Object3D, all = true) {
+    /** Builds what belongs to a world for all that is in the picture, and shows only that. */
+    enter(name: WorldName, pillar: (w: number, seed: number) => Object3D) {
       stands.forEach((stand, i) => {
         for (const [key, look] of stand.looks) look.visible = key === name;
-        if (!all && !stand.holder.visible) return;
+        if (!stand.holder.visible) return;
         if (stand.looks.has(name)) return;
         const look = new Group(),
           { box, rail, shelves, platform, at } = stand,

@@ -1,6 +1,6 @@
 /** Settings both solo games share: when the piece is played, what plays along, and hearing one's own guitar. */
 import { useEffect, useRef } from 'react';
-import { Choice } from './EarGame';
+import { Choice } from './Choice';
 import type { SongKind } from './earBand';
 import { AUTO_LISTEN, REVEAL, type EarPrefs, type EarVoice } from './earPrefs';
 import { t } from './i18n';

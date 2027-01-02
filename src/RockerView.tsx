@@ -20,10 +20,10 @@ import {
   VoiceChoice,
   type ListenSwitch,
 } from './EarSoundSettings';
-import { Choice, SettingsButton, useEarSolo, type EarGameProps } from './EarGame';
+import { Choice } from './Choice';
+import { GameBar, GameButtons } from './GameBar';
+import { SettingsButton, useEarSolo, type EarGameProps } from './EarGame';
 import { loadEarPrefs, needsNeck, saveEarPrefs, songShift, type EarPrefs } from './earPrefs';
-import { Difficulty, NeckSwitch } from './Difficulty';
-import { PieceRange } from './PieceRange';
 import { voicesOf } from './soloEar';
 import { stringColors } from './laneData';
 import { t } from './i18n';
@@ -32,14 +32,7 @@ import { useKeepAwake } from './keepAwake';
 import { noteName } from './music';
 import { GraphicsChoice, GraphicsNote } from './GraphicsChoice';
 import { painted, useHighGraphics, type HighGraphics } from './rockerGraphics';
-import {
-  loadReached,
-  loadRockerPrefs,
-  saveReached,
-  saveRockerPrefs,
-  TEMPOS,
-  type RockerPrefs,
-} from './rockerPrefs';
+import { loadReached, loadRockerPrefs, saveReached, saveRockerPrefs, type RockerPrefs } from './rockerPrefs';
 import { createRockerScene, type RockerScene } from './rockerScene';
 import type { Quality } from './rockerScene3d';
 import { RockerGame, type Move, type RockerOptions } from './rockerState';
@@ -246,43 +239,17 @@ export function RockerView({
             setSettings(!settings);
           }}
         />
-        <div className="rocker-bar">
-          <Choice
-            label={t('Way to play')}
-            value={own.mode}
-            options={[
-              ['calm', t('Find')],
-              ['beat', t('In time')],
-            ]}
-            onChange={(mode) => change({ mode })}
-          />
-          {!calm && (
-            <select
-              className="rocker-tempo"
-              aria-label={t('Tempo')}
-              value={own.tempo}
-              onChange={(event) => change({ tempo: Number(event.target.value) })}
-            >
-              {TEMPOS.map((tempo) => (
-                <option key={tempo} value={tempo}>
-                  {tempo} %
-                </option>
-              ))}
-            </select>
-          )}
-          <Difficulty value={ear.help} onChange={(help) => change({ help })} />
-          <NeckSwitch on={ear.neck} needed={neckNeeded} onChange={(neck) => change({ neck })} />
-          {game && (
-            <PieceRange
-              steps
-              loop={solo?.loop}
-              pieces={game.pieces}
-              from={game.span?.from ?? piece}
-              to={game.span?.to ?? piece + 1}
-              onChoose={(from, to) => game.choose(from, to)}
-            />
-          )}
-        </div>
+        <GameBar
+          mode={own.mode}
+          tempo={own.tempo}
+          help={ear.help}
+          neck={ear.neck}
+          neckNeeded={neckNeeded}
+          change={change}
+          game={game}
+          range={game?.span ?? { from: piece, to: piece + 1 }}
+          what={solo?.what}
+        />
         <div
           className="rocker-stage"
           onPointerDown={(event) => {
@@ -310,57 +277,20 @@ export function RockerView({
       </div>
       {(ear.neck || neckNeeded) && <div className="rocker-neck">{game && <Neck game={game} />}</div>}
       {game && (
-        <div className="ear-play">
-          {calm ? (
-            <button
-              type="button"
-              disabled={game.phase !== 'turn' || game.shown}
-              onClick={() => game.showHint()}
-            >
-              {t('Show note')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={game.playing || game.phase === 'done'}
-              onClick={() => game.listen()}
-            >
-              {t('Listen')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="ear-go"
-            disabled={game.phase === 'fall' || game.phase === 'clear'}
-            onClick={(event) => {
-              // The space bar jumps; it must not press this button again.
-              event.currentTarget.blur();
-              goOn(game);
-            }}
-          >
-            {game.playing
-              ? t('Stop')
-              : game.phase === 'done'
-                ? t('From the start')
-                : calm
-                  ? t('Listen')
-                  : t('Play along')}
-          </button>
-          {calm && (
-            <button
-              type="button"
-              disabled={game.playing || game.phase === 'fall' || game.phase === 'clear'}
-              title={t('In time')}
-              onClick={(event) => {
-                event.currentTarget.blur();
-                change({ mode: 'beat' });
-                game.play();
-              }}
-            >
-              {t('Play along')}
-            </button>
-          )}
-        </div>
+        <GameButtons
+          calm={calm}
+          playing={game.playing}
+          busy={game.phase === 'fall' || game.phase === 'clear'}
+          done={game.phase === 'done'}
+          hinted={game.phase !== 'turn' || game.shown}
+          onHint={() => game.showHint()}
+          onListen={() => game.listen()}
+          onGo={() => goOn(game)}
+          onPlayAlong={() => {
+            change({ mode: 'beat' });
+            game.play();
+          }}
+        />
       )}
       <GraphicsNote {...graphics} />
       {settings && (

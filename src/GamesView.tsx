@@ -48,6 +48,7 @@ export function GamesView({
   kind,
   onKind,
   passages,
+  song,
   current,
   looping,
   following,
@@ -62,6 +63,8 @@ export function GamesView({
   kind: GameKind;
   onKind: (kind: GameKind) => void;
   passages: GamePassage[];
+  /** All of it, where no passage is chosen. */
+  song: GamePassage;
   /** The one set in the practice view. */
   current: GamePassage | null;
   looping: boolean;
@@ -82,13 +85,9 @@ export function GamesView({
   const [open, setOpen] = useState(false);
   const inLane = kind === 'lane';
   const usable = (item: GamePassage) => !item.unsynced;
-  const kept = following ? passages.find((item) => item.id === own) : current;
-  const played =
-    (kept && usable(kept) ? kept : null) ??
-    passages.find((item) => usable(item) && item.kind === 'solo') ??
-    passages.find(usable) ??
-    null;
-  const shown = inLane ? (following || !looping ? null : current) : played;
+  const kept = following ? passages.find((item) => item.id === own) : looping ? current : null;
+  const played = kept && usable(kept) ? kept : song;
+  const shown = inLane ? (following || !looping ? null : current) : played === song ? null : played;
 
   const pick = (item: GamePassage | null) => {
     setOpen(false);
@@ -98,8 +97,6 @@ export function GamesView({
   const play = (next: GameKind) => {
     setOpen(false);
     if (next === kind) return;
-    // What is played now is what one practises afterwards.
-    if (next !== 'lane' && !following && played && (played !== current || !looping)) onPick(played);
     onKind(next);
   };
 
@@ -150,7 +147,7 @@ export function GamesView({
             onClick={() => setOpen(!open)}
           >
             <i style={shown ? dot(shown) : undefined} />
-            <strong>{shown?.name ?? (inLane ? t('Whole song') : t('No loop'))}</strong>
+            <strong>{shown?.name ?? t('Whole song')}</strong>
             <small>{shown && time(shown)}</small>
             <ChevronDown size={16} aria-hidden="true" />
           </button>
@@ -212,16 +209,10 @@ export function GamesView({
             {solos.length > 0 && <h4>{solos[0].kind === 'solo' ? t('Solos') : t('Your track')}</h4>}
             {solos.map(line)}
             <hr />
-            <button
-              type="button"
-              className="games-line"
-              aria-pressed={inLane && !shown}
-              disabled={!inLane}
-              onClick={() => pick(null)}
-            >
+            <button type="button" className="games-line" aria-pressed={!shown} onClick={() => pick(null)}>
               <i />
               <strong>{t('Whole song')}</strong>
-              <small>{!inLane && t('only in the note lane for now')}</small>
+              <small>{duration > 0 && time(song)}</small>
             </button>
             {inLane && following && <p>{t('In the band session the master controls playback.')}</p>}
           </section>
@@ -236,7 +227,7 @@ export function GamesView({
           kind={kind}
           passage={played}
           slot={slot}
-          recording={songFor(played?.track ?? -1)}
+          recording={songFor(played.track)}
           onRelease={onRelease}
           onClose={steadyClose}
         />

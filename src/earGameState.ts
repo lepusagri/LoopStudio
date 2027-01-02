@@ -1,6 +1,5 @@
 /**
- * The game of learning a solo by ear, without its picture: what is asked, what was played, when a
- * step is learned. EarGame.tsx shows it and passes on taps and the notes of the guitar.
+ * The game of learning a solo by ear, without its picture: what is asked and what was played. EarGame.tsx shows it and passes on taps and the notes of the guitar.
  */
 import { chordTones, type ChordEvent } from './chords';
 import type { Band } from './earBand';
@@ -11,17 +10,14 @@ import { addReading, forget, isHeard, newTake, type StrokeKind, type Take } from
 import { noteName, tuning } from './music';
 import type { HeardNote } from './noteListener';
 import {
-  afterPass,
   cutsAt,
   isClean,
   WIDE_SHARE,
   windowAt,
   type Accuracy,
-  learningPlan,
   noteForStroke,
   placeOf,
   splitSolo,
-  startTempo,
   voicesOf,
   type EarNote,
   type Grid,
@@ -29,8 +25,6 @@ import {
   type PieceLength,
   type Place,
   type Step,
-  type TempoRules,
-  type TempoState,
 } from './soloEar';
 import { pentatonicRoot, type SongKey, type Spot, type Strings } from './soloPosition';
 
@@ -43,8 +37,8 @@ export type EarSolo = {
   key: SongKey | null;
   /** Score times of the pieces' first notes where they were set by hand. */
   cuts?: number[];
-  /** It is a loop, not a solo. */
-  loop?: boolean;
+  /** It is not a solo. */
+  what?: 'loop' | 'song';
 };
 /** Standard tunings by their number of strings, highest first: basses and guitars. */
 const STANDARD: Record<number, number[]> = {
@@ -100,7 +94,9 @@ export type EarOptions = {
   guitar: Tone;
   /** How exactly one has to play in time. */
   accuracy: Accuracy;
-  rules: TempoRules;
+  /** Searching the notes at one's own pace, or playing them in time; and at which tempo then (%). */
+  mode: 'calm' | 'beat';
+  tempo: number;
   /** The game plays by itself what is asked: at first, and again after so many failures; 0: never. */
   autoListen: number;
   /** After so many seconds of searching, the next note is named and shown; 0: never. */
@@ -123,7 +119,8 @@ export type Pass = {
   /** What was heard, to look at. */
   take: Take;
 };
-export type Phase = 'find' | 'time' | 'learned';
+/** `clear`: what was asked is played, and it goes on by itself; `done`: all of it is. */
+export type Phase = 'find' | 'time' | 'clear' | 'done';
 export type Message = { text: string; tone: '' | 'good' | 'bad' };
 
 /** The pitches of a chord as the second guitar plays it. */
@@ -132,9 +129,7 @@ const voicing = (chord: ChordEvent) => chordTones(chord).map((tone) => 45 + mod1
 const mod12 = (value: number) => ((value % 12) + 12) % 12;
 /** A look ahead before the first note, so that the 3D view shows it coming. */
 const LEAD = 0.5;
-/** Pause between two passes. */
-const BREAK = 0.7;
-/** After a failed pass it is longer: the black hole needs its time (s). */
+/** Pause after a failed pass: the black hole needs its time (s). */
 export const FALL = 1.5;
 /** Beats further apart than this get soft clicks between them (s). */
 const SLOW_BEAT = 0.7;
@@ -144,10 +139,8 @@ const KEPT_TAKES = 8;
 const RECENT = 5;
 /** Before the game plays by itself, the guitar has to be still for so long (ms). */
 export const STILL = 700;
-/** So long the praise stays before the next step begins by itself (s). */
-const PRAISE = 3;
-/** Slow listening, as a share of the tempo. */
-const SLOW = 0.6;
+/** So long the praise stays before it goes on by itself (s). */
+const PRAISE = 1.5;
 /** So much later than the last moment that counts, a note was missed (s). */
 const GONE = 0.02;
 /** Strokes of the right note this far off are told as too early or too late (s at full tempo). */
@@ -164,15 +157,13 @@ const MEASURE_GAP = 0.6;
 export class EarGameState {
   notes: EarNote[] = [];
   cuts: number[] = [];
-  steps: Step[] = [];
+  /** The piece being learned, or the first of several. */
   index = 0;
-  /** Pieces chosen freely that are no step of the plan. */
-  private free: Step | null = null;
+  /** Pieces practised in one go. */
+  private span: Step | null = null;
   phase: Phase = 'find';
-  /** Notes found so far, from the first of the step. */
+  /** Notes found so far, from the first one asked for. */
   found = 0;
-  learned = new Set<number>();
-  tempo: TempoState = { tempo: 60, clean: 0, failed: 0, learned: false };
   message: Message = { text: '', tone: '' };
   /** Something sounds: a replay or a pass. */
   playing = false;
@@ -182,9 +173,8 @@ export class EarGameState {
   /** Number of the count-in. */
   count = 0;
   pass: Pass | null = null;
-  slow = false;
-  /** Hints for the next note: 1 its string, 2 the note itself. */
-  hint = 0;
+  /** The next note is shown. */
+  hint = false;
   /** The spot last tried, if it was wrong. */
   missed: Spot | null = null;
   /** Of two strings wanted together, the one already found. */
@@ -225,20 +215,22 @@ export class EarGameState {
     public options: EarOptions,
     private readonly sound: EarSound,
     private readonly onChange: () => void,
-    learned: number[] = [],
-    private readonly onLearned: (learned: number[]) => void = () => {},
+    piece = 0,
+    /** The note to go on with the next time. */
+    private readonly onPiece: (note: number) => void = () => {},
     private readonly band: Band | null = null,
   ) {
     sound.setTone(options.guitar);
     this.root = solo.key ? pentatonicRoot(solo.key, asNotes(solo.notes)) : 0;
     this.split();
-    this.resumeFrom(learned);
+    this.enter(piece < this.pieces ? piece : 0);
+    this.begin();
   }
-  /** Goes on where one stopped the last time. */
-  resumeFrom(learned: number[]) {
-    this.learned = new Set(learned.filter((step) => step < this.steps.length));
-    const next = this.next(-1);
-    this.begin(next < 0 ? this.steps.length - 1 : next);
+
+  /** Goes on with the piece of a note, where one stopped the last time. */
+  resumeAt(note: number) {
+    if (note < this.solo.notes.length) this.enter(this.pieceAt(note));
+    this.begin();
   }
 
   // ---- The solo and its pieces
@@ -246,29 +238,32 @@ export class EarGameState {
   private split() {
     const { notes, grid, cuts } = this.solo;
     this.cuts = cuts ? cutsAt(notes, cuts) : splitSolo(notes, this.options.length, grid);
-    this.steps = learningPlan(this.cuts.length);
   }
   get pieces() {
     return this.cuts.length;
   }
+  /** What is played in one go. */
   get step(): Step {
-    return this.free ?? this.steps[this.index];
+    return this.span ?? { from: this.index, to: this.index + 1 };
   }
   get single() {
-    return this.step.to - this.step.from === 1;
+    return !this.span;
   }
   get whole() {
     return this.step.to - this.step.from === this.pieces;
   }
-  /** The tempo at which this step is learned. */
-  get goal() {
-    return this.whole ? 100 : this.options.rules.goal;
+  private get calm() {
+    return this.options.mode === 'calm';
   }
   /** Index of the first note of a piece in the solo. */
   edge(piece: number) {
     return this.cuts[piece] ?? this.solo.notes.length;
   }
-  /** The piece a note of the step belongs to. */
+  /** The piece a note of the whole solo belongs to. */
+  private pieceAt(note: number) {
+    return Math.max(0, this.cuts.filter((cut) => cut <= note).length - 1);
+  }
+  /** The piece a note of `notes` belongs to. */
   pieceOf(note: number) {
     let piece = this.step.from;
     while (piece + 1 < this.step.to && this.edge(piece + 1) - this.edge(this.step.from) <= note) piece++;
@@ -291,13 +286,7 @@ export class EarGameState {
   }
   /** The piece the player is in right now: the neck shows its place. */
   get piece() {
-    const note = this.pass
-      ? this.reached
-      : this.sounding >= 0
-        ? this.sounding
-        : this.phase === 'find'
-          ? this.found
-          : 0;
+    const note = this.pass ? this.reached : this.sounding >= 0 ? this.sounding : this.calm ? this.found : 0;
     return this.pieceOf(note);
   }
   /** Score seconds right now while something sounds. */
@@ -328,100 +317,116 @@ export class EarGameState {
   isRoot(spot: Spot) {
     return this.solo.key !== null && mod12(this.pitch(spot)) === mod12(this.root);
   }
-  title(step: Step): string {
-    const count = step.to - step.from;
-    return count === this.pieces && count > 1
-      ? this.solo.loop
-        ? t('The whole loop')
-        : t('The whole solo')
-      : count === 1
-        ? t('Piece {n}', { n: step.to })
-        : count === 2
-          ? t('Pieces {from} and {to} together', { from: step.from + 1, to: step.to })
-          : t('Pieces {from} to {to} together', { from: step.from + 1, to: step.to });
-  }
-  /** The next step not learned yet; -1 when all are. */
-  next(from = this.index): number {
-    for (let i = this.free ? 0 : 1; i <= this.steps.length; i++) {
-      const step = (from + i) % this.steps.length;
-      if (!this.learned.has(step)) return step;
-    }
-    return -1;
-  }
-
   // ---- Changes from outside
 
   setOptions(options: EarOptions) {
     const before = this.options;
     this.options = options;
     this.sound.setTone(options.guitar);
-    if (options.length !== before.length && !this.solo.cuts) {
-      this.halt();
-      this.split();
-      this.learned = new Set();
-      this.places.clear();
-      this.begin(0);
-    } else if (options.level !== before.level && this.phase === 'find') this.start(this.index);
-    else if (options.rules !== before.rules) {
-      this.halt();
-      const { start, goal } = options.rules;
-      // Rules changed on the way apply from here on.
-      this.tempo = {
-        ...this.tempo,
-        tempo: Math.min(this.goal, Math.max(Math.min(start, goal), this.tempo.tempo)),
-        clean: 0,
-        failed: 0,
-      };
-      if (start !== before.rules.start) this.tempo = startTempo(options.rules, this.single);
-    } else if (options.answer !== before.answer) this.halt();
-    this.onChange();
-  }
-  /** Practises pieces `from` up to before `to` in one go, as on a loop. */
-  choose(from: number, to: number) {
-    const planned = this.steps.findIndex((step) => step.from === from && step.to === to);
-    if (planned >= 0) return this.start(planned);
-    this.halt();
-    this.begin(this.index, { from, to });
-    this.onChange();
-  }
-  start(index: number) {
-    this.halt();
-    this.begin(index);
-    this.onChange();
-  }
-  private begin(index: number, free: Step | null = null) {
-    this.index = index;
-    this.free = free;
     const { from, to } = this.step;
+    if (options.length !== before.length && !this.solo.cuts) {
+      const note = this.edge(from);
+      this.split();
+      this.places.clear();
+      this.enter(this.pieceAt(note));
+    } else if (options.mode !== before.mode) {
+      this.enter(from, to);
+      this.begin();
+    } else if (options.tempo !== before.tempo) {
+      this.enter(from, to);
+      this.say(t('Tempo {n} %', { n: options.tempo }));
+    } else if (options.level !== before.level && this.phase === 'find') this.enter(from, to);
+    else if (options.answer !== before.answer) this.halt();
+    this.onChange();
+  }
+  /** Practises pieces `from` up to before `to` in one go; several come around again like a loop. */
+  choose(from: number, to: number) {
+    this.enter(from, to);
+    this.begin();
+    this.onChange();
+  }
+  restart() {
+    if (this.span) this.choose(this.span.from, this.span.to);
+    else this.choose(0, 1);
+  }
+  /** Stands at the start of a piece, or of several. */
+  private enter(from: number, to = from + 1) {
+    this.halt();
+    this.index = from;
+    this.span = to - from > 1 ? { from, to } : null;
+    if (this.single) this.onPiece(this.edge(from));
     this.notes = this.solo.notes.slice(this.edge(from), this.edge(to));
-    this.tempo = startTempo(this.options.rules, this.single);
     this.missed = null;
     this.heard = null;
-    this.phase = this.single ? 'find' : 'time';
-    const given = this.single && this.options.level === 'easy' && this.notes.length > 1;
+    this.phase = this.calm ? 'find' : 'time';
     // Shown, but played by the learner all the same.
+    const given = this.calm && this.options.level === 'easy' && this.notes.length > 1;
     this.half = null;
-    this.hint = given ? 2 : 0;
-    this.found = this.single ? 0 : this.notes.length;
+    this.hint = given;
+    this.found = this.calm ? 0 : this.notes.length;
     this.again = 0;
     this.takes = [];
     this.passes = 0;
     this.recent = newTake([]);
-    if (this.single)
-      this.say(given ? t('The first note is shown. Listen to the piece.') : t('Listen to the piece.'));
-    else
-      this.say(
-        this.whole
-          ? this.solo.loop
+    this.say(
+      this.whole && this.span
+        ? this.solo.what === 'song'
+          ? t('Now the whole song in one go.')
+          : this.solo.what
             ? t('Now the whole loop in one go.')
             : t('Now the whole solo in one go.')
-          : to - from === 2
-            ? t('Now both pieces together.')
-            : t('Now pieces {from} to {to} together.', { from: from + 1, to }),
-      );
+        : this.span
+          ? t('Now pieces {from} to {to} together.', { from: from + 1, to })
+          : !this.calm
+            ? t('Play the notes in time.')
+            : given
+              ? t('The first note is shown. Listen to the piece.')
+              : t('Listen to the piece.'),
+    );
     this.fails = 0;
     this.searching = null;
+  }
+  /** Something new: it is played once. */
+  private begin() {
     if (this.options.autoListen) this.whenStill(() => this.listen(), 0.9);
+  }
+  /** All of it was played right: on to the next piece; several come around again. */
+  private cleared() {
+    const { from, to } = this.step;
+    this.fails = 0;
+    if (this.whole || (this.single && to === this.pieces)) {
+      this.phase = 'done';
+      if (this.single) this.onPiece(0);
+      this.say(
+        this.solo.what === 'song'
+          ? t('You are through! You played the whole song.')
+          : this.solo.what
+            ? t('You are through! You played the whole loop.')
+            : t('You are through! You played the whole solo.'),
+        'good',
+      );
+      return this.onChange();
+    }
+    this.phase = 'clear';
+    this.say(
+      this.span
+        ? t('Pieces {from} to {to} done! Once more.', { from: from + 1, to })
+        : t('Piece {n} done!', { n: to }),
+      'good',
+    );
+    this.whenStill(() => {
+      const again = !!this.span;
+      this.advance();
+      if (!again && this.options.autoListen) this.listen();
+      else if (!this.calm) this.play();
+    }, PRAISE);
+    this.onChange();
+  }
+  private advance() {
+    const { from, to } = this.step;
+    if (this.span) this.enter(from, to);
+    else this.enter(to);
+    this.onChange();
   }
   /** Meanwhile (the settings are open) nothing begins by itself. */
   pause(paused: boolean) {
@@ -442,17 +447,17 @@ export class EarGameState {
     const { reveal } = this.options;
     const now = performance.now();
     if (anew || this.searching === null) this.searching = now;
-    if (!reveal || this.phase !== 'find' || this.playing || this.hint === 2) return;
+    if (!reveal || this.phase !== 'find' || this.playing || this.hint) return;
     const { found, searching } = this;
     const look = () => {
       if (this.phase !== 'find' || this.found !== found || this.searching !== searching) return;
       if (this.paused) return this.later(look, 0.2);
-      this.hint = 2;
+      this.hint = true;
       this.onChange();
     };
     const left = reveal - (now - searching!) / 1000;
     if (left > 0) this.later(look, left);
-    else this.hint = 2;
+    else this.hint = true;
   }
   /** Something went wrong; whether it is time to hear the piece again. */
   private failed() {
@@ -461,35 +466,11 @@ export class EarGameState {
     this.fails = 0;
     return true;
   }
-  find() {
-    if (this.single) this.start(this.index);
-  }
-  /** Straight to playing in time. */
-  inTime() {
-    this.halt();
-    this.phase = 'time';
-    this.half = null;
-    this.found = this.notes.length;
-    this.missed = null;
-    this.hint = 0;
-    this.say(t('Play the notes in time.'));
-    this.onChange();
-  }
-  setTempo(tempo: number) {
-    this.halt();
-    this.phase = 'time';
-    this.tempo = { tempo, clean: 0, failed: 0, learned: false };
-    this.say(t('Tempo {n} %', { n: tempo }));
-    this.onChange();
-  }
-  setSlow(slow: boolean) {
-    this.slow = slow;
-    this.onChange();
-  }
   /** Ends whatever sounds. */
   stop() {
     const was = this.pass;
     this.halt();
+    if (this.phase === 'clear') return this.advance();
     if (was) this.say(t('Paused'));
     this.onChange();
   }
@@ -571,9 +552,10 @@ export class EarGameState {
         );
   }
   /** Plays the piece; while searching, the notes stay unnamed. In time, `goOn` lets a pass follow. */
-  listen(goOn = this.options.autoListen > 0) {
+  /** Plays what is asked for; in time, the pass follows. */
+  listen() {
     this.replay(() => {
-      if (this.phase === 'time' && goOn) return this.play();
+      if (!this.calm) return this.play();
       if (this.phase !== 'find') return;
       this.revealLater(true);
       if (this.notes[this.found].dead) this.say(this.deadHint());
@@ -592,7 +574,7 @@ export class EarGameState {
     this.halt();
     this.sound.resume();
     if (this.waits(() => this.replay(then))) return;
-    const speed = this.phase === 'find' ? (this.slow ? SLOW : 1) : this.tempo.tempo / 100;
+    const speed = this.calm ? 1 : this.options.tempo / 100;
     const from = this.notes[0].time,
       start = this.sound.now() + LEAD;
     const at = (time: number) => start + (time - from) / speed;
@@ -749,7 +731,9 @@ export class EarGameState {
       (midi === this.notes[i].midi || midi === this.notes[i].midi + (this.notes[i].bend ?? 0));
     // In a run from the first note, dead ones may be left out.
     while (this.again < this.found && this.notes[this.again].dead) this.again++;
-    return same(this.again) ? this.again : same(0) ? 0 : -1;
+    // In a run from the start of the piece, or of all of it.
+    const first = this.edge(this.pieceOf(this.found)) - this.edge(this.step.from);
+    return [this.again, first, 0].find(same) ?? -1;
   }
   private judge(midi: number, spot: Spot | null) {
     const wanted = this.notes[this.found];
@@ -759,13 +743,13 @@ export class EarGameState {
     if (midi === wanted.midi) {
       this.fails = 0;
       this.asked++;
-      this.hint = 0;
+      this.hint = false;
       this.moved = !!wanted.glide;
       this.missed = null;
       // The same note on another string counts too, but shows where the solo plays it.
       this.flash = { spot: wanted, at: performance.now() };
       this.found++;
-      if (this.found === this.notes.length) return this.allFound();
+      if (this.found === this.notes.length) return this.cleared();
       const next = this.notes[this.found];
       const hint = next.dead ? ` ${this.deadHint()}` : next.bend ? ` ${this.bendHint()}` : '';
       this.say(hint ? `${t('Right')}.${hint}` : t('Right'), 'good');
@@ -786,8 +770,6 @@ export class EarGameState {
       this.revealLater(false);
     } else {
       this.missed = spot;
-      // The first note stays shown when it was from the start.
-      if (this.found > 0 || this.options.level !== 'easy') this.hint = Math.min(1, this.hint);
       const higher = midi < wanted.midi;
       if (spot && wanted.bend && midi === wanted.midi + wanted.bend)
         this.say(t('That is where the bend ends. Look for the fret where it starts.'), 'bad');
@@ -804,33 +786,23 @@ export class EarGameState {
     }
     this.onChange();
   }
-  private allFound() {
-    this.phase = 'time';
-    this.say(t('Found! Now in time.'), 'good');
-    this.whenStill(() => this.listen(), 0.8);
-    this.onChange();
-  }
-  /** The next hint: the string first, then the note itself. */
   showHint() {
     if (this.phase !== 'find') return;
     this.halt();
-    this.hint = this.shownString === null ? 1 : 2;
+    this.hint = true;
     this.missed = null;
-    this.say(
-      this.hint === 1 ? t('The note lies on the coloured string.') : t('This is where the next note lies.'),
-    );
+    this.say(t('This is where the next note lies.'));
     this.onChange();
   }
   /** The next note is shown. */
   get shown() {
     return (
-      this.phase === 'find' &&
-      (this.hint === 2 || this.options.help === 'place' || !!this.notes[this.found].dead)
+      this.phase === 'find' && (this.hint || this.options.help === 'place' || !!this.notes[this.found].dead)
     );
   }
   /** The name stands on a note before it is found. */
   namedAt(note: number) {
-    return this.options.help !== 'ear' || (this.phase === 'find' && this.hint === 2 && note === this.found);
+    return this.options.help !== 'ear' || (this.phase === 'find' && this.hint && note === this.found);
   }
   /** The note to play next when its place shall be seen, also in time; -1 when it shall not. */
   nextShown(now = performance.now()): number {
@@ -843,7 +815,7 @@ export class EarGameState {
   }
   /** The string of the next note, once it may be seen. */
   get shownString(): number | null {
-    return this.phase === 'find' && (this.shown || this.hint > 0 || this.options.strings)
+    return this.phase === 'find' && (this.shown || this.options.strings)
       ? this.notes[this.found].string
       : null;
   }
@@ -858,7 +830,7 @@ export class EarGameState {
     this.half = null;
     this.found = this.notes.length;
     const { grid } = this.solo;
-    const speed = this.tempo.tempo / 100;
+    const speed = this.options.tempo / 100;
     const first = this.notes[0],
       LOOSE = 0.12;
     // A bar of clicks up to the first note, on the beats of the score.
@@ -929,7 +901,7 @@ export class EarGameState {
   private get tolerance() {
     const { answer, delay, accuracy } = this.options;
     return (
-      windowAt(accuracy, this.tempo.tempo / 100) +
+      windowAt(accuracy, this.options.tempo / 100) +
       GONE +
       Math.max(0, delay[answer]) / 1000 +
       (answer === 'guitar' ? LISTEN : 0)
@@ -1017,39 +989,19 @@ export class EarGameState {
       return this.onChange();
     }
     const clean = isClean(count, missed, pass.extra, this.options.accuracy);
-    if (clean) this.fails = 0;
-    const { change, ...state } = afterPass(this.tempo, clean, this.options.rules, this.goal);
-    this.tempo = state;
-    if (change === 'learned') {
-      this.finishStep(
-        this.whole
-          ? this.solo.loop
-            ? t('You can play the whole loop!')
-            : t('You can play the whole solo!')
-          : this.single
-            ? t('This piece is learned!')
-            : t('Learned together as well!'),
-      );
-      return;
-    }
+    if (clean) return this.cleared();
     const why = this.why(pass);
-    if (change === 'faster') this.say(t('Clean, now {n} %', { n: state.tempo }), 'good');
-    else if (clean) this.say(t('Clean! Once more.'), 'good');
-    else if (change === 'slower')
-      this.say(`${t('A little slower, now {n} %', { n: state.tempo })}${why}`, 'bad');
-    else {
-      const what = missed ? t('{n} of {count} notes missed', { n: missed, count }) : t('A stroke too many');
-      const how =
-        why || !pass.hits.size || Math.abs(early) < DRAGGING
-          ? ''
-          : `, ${early < 0 ? t('rather early') : t('rather late')}`;
-      this.say(what + how + why, 'bad');
-    }
+    const what = missed ? t('{n} of {count} notes missed', { n: missed, count }) : t('A stroke too many');
+    const how =
+      why || !pass.hits.size || Math.abs(early) < DRAGGING
+        ? ''
+        : `, ${early < 0 ? t('rather early') : t('rather late')}`;
+    this.say(what + how + why, 'bad');
     // The next pass follows by itself: hands stay on the guitar.
     this.playing = true;
-    if (!clean) this.fell = performance.now();
-    if (!clean && this.failed()) this.whenStill(() => this.listen(), FALL);
-    else this.later(() => this.play(), clean ? BREAK : FALL);
+    this.fell = performance.now();
+    if (this.failed()) this.whenStill(() => this.listen(), FALL);
+    else this.later(() => this.play(), FALL);
     this.onChange();
   }
   /** What was wrong with the first note missed. */
@@ -1079,32 +1031,6 @@ export class EarGameState {
               })
             : t('Note {n}: not heard', { n });
     return `. ${reason}`;
-  }
-  private finishStep(text: string) {
-    this.phase = 'learned';
-    // A free choice is no step of the plan: there is nothing to tick off.
-    if (!this.free) {
-      this.learned.add(this.index);
-      this.onLearned([...this.learned]);
-    }
-    this.say(text, 'good');
-    if (this.options.autoListen && !this.free && this.next() >= 0) this.whenStill(() => this.goOn(), PRAISE);
-    this.onChange();
-  }
-  skip() {
-    this.halt();
-    this.finishStep(t('Skipped'));
-  }
-  /** On to the next step, or from the start again. */
-  goOn() {
-    let next = this.next();
-    if (next < 0) {
-      this.learned = new Set();
-      this.onLearned([]);
-      next = 0;
-    }
-    this.start(next);
-    if (this.phase === 'find') this.listen();
   }
 
   // ---- The guitar
