@@ -601,11 +601,11 @@ export function createRockerScene(
       });
       const said = names(spot, W, H, passed);
       const all = [...overhead(spot, said, W, H, cover, passed), ...said].reverse();
-      for (const { x, y, size, alpha, text, color, board } of all) {
+      for (const { x, y, size, alpha, text, mark, color, board } of all) {
         g.save();
         g.globalAlpha = alpha;
         g.translate(x, y);
-        (board ? drawBoard : drawName)(g, text, size, color);
+        (board ? drawBoard : drawName)(g, text, size, color, mark);
         g.restore();
       }
       g.globalAlpha = 1;

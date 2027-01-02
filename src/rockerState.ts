@@ -245,6 +245,10 @@ export class RockerGame {
   labelOf(note: number): string {
     return this.nameOf(note) + (this.missed.has(note) ? '!' : '');
   }
+  /** How a note is played, as tablature writes it over the lines. */
+  markOf(note: number): string {
+    return this.notes[note]?.palm ? 'P.M.' : '';
+  }
   /** Its name, and for a chord its grip, is to be seen. */
   namedAt(note: number): boolean {
     return note >= 0 && this.nameOf(note) !== '?';
@@ -489,6 +493,7 @@ export class RockerGame {
           note.along.length ? 0.44 : 0.55,
           glideOf(voice, length),
           legato,
+          note.palm,
         );
   }
   private playChords(from: number, to: number, at: (time: number) => number, speed: number) {

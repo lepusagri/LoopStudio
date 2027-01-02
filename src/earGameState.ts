@@ -557,6 +557,7 @@ export class EarGameState {
           each,
           glideOf(voice, length),
           legato,
+          note.palm,
         );
   }
   /** Plays the piece; while searching, the notes stay unnamed. In time, `goOn` lets a pass follow. */

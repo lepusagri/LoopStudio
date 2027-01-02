@@ -80,3 +80,30 @@ describe('chords of the jump game', () => {
     expect(long.rail!.x + long.rail!.w).toBeCloseTo(platforms[1].x + platforms[1].w);
   });
 });
+
+describe('a riff with damped strokes', () => {
+  const grid = scoreGrid(
+    [0, 2, 4].map((time, i) => ({ time, bar: i + 1 })),
+    { numerator: 4, denominator: 4 },
+    120,
+  );
+  it('keeps the eighth note of a damped stroke, and shows only real rests', () => {
+    const notes = [
+      stroke('x79xxx', 0, 1, { dead: true, duration: 0.03 }),
+      stroke('x79xxx', 1, 1),
+      stroke('x0xxxx', 3, 1, { palm: true, duration: 0.05 }),
+      stroke('x57xxx', 5, 1),
+    ];
+    const { platforms, rests, step } = layWorld({
+      notes,
+      solo: { notes, grid, chords: [], strings: tuning, key: null },
+      gapBefore: () => null,
+    });
+    expect(platforms.map((one) => !!one.chord)).toEqual([false, false, true, false, true]);
+    expect(rests.map((one) => [one.note, Math.round(one.long)])).toEqual([
+      [2, 1],
+      [3, 1],
+    ]);
+    expect(platforms[3].w).toBeCloseTo(step, 0);
+  });
+});

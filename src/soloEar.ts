@@ -67,6 +67,8 @@ export type EarNote = {
   bend?: number;
   /** Struck with the string damped: only the stroke counts. `midi` is that of its place. */
   dead?: boolean;
+  /** Struck with the palm on the strings: short and dull, but with its pitch. */
+  palm?: boolean;
   /** A harmonic sounds so many semitones above `midi`, the fretted note. */
   harmonic?: number;
 };
@@ -201,6 +203,7 @@ export function earNotes(
       at,
       length: grid.toUnits(top.time + duration) - at,
       ...(dead ? { dead } : {}),
+      ...(stroke.some((note) => note.technique?.kind === 'palm') ? { palm: true } : {}),
       ...(top.harmonic ? { harmonic: top.harmonic } : {}),
       tied: legato || (technique?.kind === 'slide' && technique.at >= 1),
       along: stroke

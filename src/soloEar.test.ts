@@ -148,6 +148,7 @@ it('takes over how a note is played', () => {
       ],
     },
     { kind: 'vibrato' },
+    { kind: 'palm' },
   ];
   const notes = earNotes(
     kinds.map((technique, i) => ({
@@ -166,11 +167,20 @@ it('takes over how a note is played', () => {
     99,
   );
   // A hammer-on belongs to the note before it.
-  expect(notes.map((note) => note.tied)).toEqual([false, true, false, false, false, false]);
-  expect(notes.map((note) => note.bend)).toEqual([2, undefined, undefined, undefined, undefined, undefined]);
+  expect(notes.map((note) => note.tied)).toEqual([false, true, false, false, false, false, false]);
+  expect(notes.map((note) => note.bend)).toEqual([
+    2,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
   expect(notes[3].glide?.at(-1)).toEqual([0.5, 4]);
   expect(notes[4].glide?.at(-1)).toEqual([1, 0.5]);
   expect(notes[5].vibrato).toBe(true);
+  expect(notes.map((note) => !!note.palm)).toEqual([false, false, false, false, false, false, true]);
 });
 
 describe('the order of learning', () => {

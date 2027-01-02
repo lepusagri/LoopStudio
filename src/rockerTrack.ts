@@ -73,15 +73,22 @@ export function layWorld(game: Pick<RockerGame, 'notes' | 'solo' | 'gapBefore'>)
   const { notes } = game,
     { grid } = game.solo;
   const chords = notes.map((note) => !!chordOf(note, game.solo.strings.length));
-  // A chord stands where its lowest note is: that is the line of a riff.
+  // A chord stands where its lowest note is: that is the line of a riff. So do its damped strokes.
   const pitches = notes.map((note, i) =>
-    chords[i] ? Math.min(...voicesOf(note).map((voice) => voice.midi)) : note.midi,
+    chords[i] || note.dead ? Math.min(...voicesOf(note).map((voice) => voice.midi)) : note.midi,
   );
   const sorted = [...pitches].sort((a, b) => a - b),
     middle = sorted[sorted.length >> 1] ?? 60;
   const starts = notes.map((note) => grid.toUnits(note.time));
   const ends = notes.map((note, i) =>
-    Math.max(starts[i], Math.min(starts[i + 1] ?? Infinity, grid.toUnits(note.time + note.duration))),
+    Math.max(
+      starts[i],
+      Math.min(
+        starts[i + 1] ?? Infinity,
+        // Damped strokes end at once; what is left of their eighth note is no rest.
+        Math.max(grid.toUnits(note.time + note.duration), note.palm || note.dead ? starts[i] + 1 : 0),
+      ),
+    ),
   );
   // As wide as the shortest notes need it; the odd grace note does not count.
   const short = notes

@@ -535,3 +535,8 @@ describe('going on after a mistake', () => {
     expect(other.message.text).toBe('Piece 1 done!');
   });
 });
+
+it('marks damped strokes the way tablature does', () => {
+  const game = { notes: [{ ...notes[0], palm: true }, notes[1]] } as unknown as RockerGame;
+  expect([0, 1].map((i) => RockerGame.prototype.markOf.call(game, i))).toEqual(['P.M.', '']);
+});

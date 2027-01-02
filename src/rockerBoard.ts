@@ -124,7 +124,18 @@ export function createBoard(game: RockerGame, actor: Actor) {
     ];
     const place = float.over(him, bars, size, width, cover.top, passed);
     const color = text === '?' ? UNKNOWN : (chordOf(note, colors.length)?.color ?? colors[note.string]);
-    return [{ note: at, text, size: size * (1 + pop * 0.1), ...place, alpha, color, board: true }];
+    return [
+      {
+        note: at,
+        text,
+        mark: game.markOf(at),
+        size: size * (1 + pop * 0.1),
+        ...place,
+        alpha,
+        color,
+        board: true,
+      },
+    ];
   };
 }
 
@@ -134,7 +145,13 @@ const mixed = (color: string, white: number) => {
   return `rgb(${part(16)},${part(8)},${part(0)})`;
 };
 /** Draws it around the middle of where the canvas stands. */
-export function drawBoard(g: CanvasRenderingContext2D, label: string, size: number, color: string) {
+export function drawBoard(
+  g: CanvasRenderingContext2D,
+  label: string,
+  size: number,
+  color: string,
+  mark = '',
+) {
   const lines = linesOf(label),
     edge = size * 0.075,
     high = lines.length > 1 ? 0.84 / lines.length : 0.62;
@@ -156,6 +173,14 @@ export function drawBoard(g: CanvasRenderingContext2D, label: string, size: numb
     const room = size * (lines.length > 1 ? 0.6 : 0.72),
       needs = g.measureText(text).width;
     if (needs > room) g.font = `700 ${(font *= room / needs)}px 'Space Grotesk', sans-serif`;
-    g.fillText(text, 0, (i - (lines.length - 1) / 2) * size * high * 0.84 + font * 0.35);
+    g.fillText(
+      text,
+      0,
+      (i - (lines.length - 1) / 2) * size * high * 0.84 + font * 0.35 - (mark ? size * 0.06 : 0),
+    );
   });
+  if (!mark) return;
+  g.font = `700 ${size * 0.17}px 'Space Grotesk', sans-serif`;
+  g.fillStyle = '#ffffff';
+  g.fillText(mark, 0, size * 0.34);
 }

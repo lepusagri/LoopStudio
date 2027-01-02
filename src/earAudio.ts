@@ -12,7 +12,7 @@ export type EarSound = {
   latency(): number;
   /**
    * `glide`: how the pitch moves, as seconds from the start and semitones. `legato`: hammered on or
-   * pulled off, without the pick.
+   * pulled off, without the pick. `palm`: damped by the palm.
    */
   pluck(
     midi: number,
@@ -21,6 +21,7 @@ export type EarSound = {
     volume: number,
     glide?: [number, number][],
     legato?: boolean,
+    palm?: boolean,
   ): void;
   /** A string struck while it is damped: a short, dull stroke. */
   thud(midi: number, at: number, volume: number): void;
@@ -204,7 +205,7 @@ export function createEarSound(shift: () => number = () => 0): EarSound {
       // The chords are always played clean.
       load('clean');
     },
-    pluck(midi, at, length, volume, glide, legato) {
+    pluck(midi, at, length, volume, glide, legato, palm) {
       if (!context || !rooms) return;
       const string = stringOf(midi, tone);
       if (!string) return;
@@ -218,13 +219,24 @@ export function createEarSound(shift: () => number = () => 0): EarSound {
         playbackRate.linearRampToValueAtTime(rate, from + Math.max(0, seconds));
       });
       // A hammered note has no pick: it starts a moment into the string, softer.
-      const loud = legato ? volume * 0.75 : volume;
+      const loud = legato ? volume * 0.75 : palm ? volume * 1.25 : volume;
       gain.gain.setValueAtTime(legato ? 0 : loud, from);
       if (legato) gain.gain.linearRampToValueAtTime(loud, from + 0.012);
       // The finger stops the string where the next note comes.
-      gain.gain.setValueAtTime(loud, from + Math.max(0.02, length * 0.96));
-      gain.gain.linearRampToValueAtTime(0, from + Math.max(0.02, length * 0.96) + 0.07);
-      play(source, gain, from, from + length + 0.15, rooms[tone], stroke + (legato ? 0.06 : 0));
+      let into: AudioNode = rooms[tone];
+      if (palm) {
+        const dull = context.createBiquadFilter();
+        dull.type = 'lowpass';
+        dull.frequency.value = 1400;
+        dull.connect(into);
+        into = dull;
+        gain.gain.setTargetAtTime(0, from + 0.035, 0.055);
+        length = Math.min(length, 0.3);
+      } else {
+        gain.gain.setValueAtTime(loud, from + Math.max(0.02, length * 0.96));
+        gain.gain.linearRampToValueAtTime(0, from + Math.max(0.02, length * 0.96) + 0.07);
+      }
+      play(source, gain, from, from + length + 0.15, into, stroke + (legato ? 0.06 : 0));
     },
     thud(midi, at, volume) {
       const string = context && rooms ? stringOf(midi, tone) : null;

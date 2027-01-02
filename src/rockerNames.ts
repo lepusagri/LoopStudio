@@ -26,6 +26,8 @@ export type Name = Point & {
   size: number;
   alpha: number;
   color: string;
+  /** How it is played, in small over the name. */
+  mark?: string;
   /** On the board over the rocker (rockerBoard.ts); `size`: how wide that is. */
   board?: boolean;
 };
@@ -96,18 +98,20 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
       const his = Math.abs(hero.x - place.x) < 46 && Math.abs(hero.y - y) < 90;
       state.over += ((his ? OVER_HIM : OVER) - state.over) * ease;
       state.size += (usual * (main ? 1.5 : 1) * (chords[note] ? 1.3 : 1) - state.size) * ease;
-      const text = game.labelOf(note);
+      const text = game.labelOf(note),
+        mark = game.markOf(note);
       return [
         {
           note,
           text,
+          mark,
           main,
           his,
           state,
           x: at.x,
           y: spot({ x: place.x, y: y - state.over }).y - state.size * 0.62,
           w: wideOf(text, state.size),
-          h: state.size * 1.05,
+          h: state.size * (mark ? 1.55 : 1.05),
         },
       ];
     });
@@ -115,7 +119,7 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
     seen.sort((a, b) => Number(b.main) - Number(a.main) || a.note - b.note);
     const ups = spread(seen);
     for (const note of states.keys()) if (!seen.some((one) => one.note === note)) states.delete(note);
-    return seen.map(({ note, text, main, his, state, x, y }, i) => {
+    return seen.map(({ note, text, mark, main, his, state, x, y }, i) => {
       const up = ups[i],
         done = game.at > note && game.phase !== 'demo';
       state.up += ((up ?? state.up) - state.up) * ease;
@@ -129,13 +133,22 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
           : done
             ? (chords[note]?.color ?? colors[game.notes[note].string])
             : '#ffffff';
-      return { note, text, x, y: y - state.up, size: state.size, alpha: state.alpha, color };
+      return { note, text, mark, x, y: y - state.up, size: state.size, alpha: state.alpha, color };
     });
   };
 }
 
+/** How high its picture is, of its size. */
+const tallOf = (mark?: string) => (mark ? 2.6 : 1.5);
+
 /** Draws one around the middle of where the canvas stands. */
-export function drawName(g: CanvasRenderingContext2D, text: string, size: number, color: string) {
+export function drawName(g: CanvasRenderingContext2D, text: string, size: number, color: string, mark = '') {
+  if (mark) {
+    g.save();
+    g.translate(0, -size * 0.8);
+    drawName(g, mark, size * 0.52, color);
+    g.restore();
+  }
   g.font = `700 ${size}px 'Space Grotesk', sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -154,18 +167,20 @@ export function createNameSheet() {
     plane = new PlaneGeometry(1, 1);
   const maps = new Map<string, { map: CanvasTexture; wide: number }>();
   /** One texture for a name in a color, four pixels to one of a usual name. */
-  const mapOf = (text: string, color: string, onBoard = false) => {
-    const key = `${onBoard ? 'board' : ''}${color}${text}`;
+  const mapOf = (text: string, color: string, mark = '', onBoard = false) => {
+    const key = `${onBoard ? 'board' : ''}${color}${text}/${mark}`;
     let found = maps.get(key);
     if (!found) {
       const size = onBoard ? 224 : 84,
         canvas = document.createElement('canvas');
-      canvas.width = onBoard ? size : Math.ceil(wideOf(text, size) + size * 0.5);
-      canvas.height = onBoard ? size : Math.ceil(size * 1.5);
+      canvas.width = onBoard
+        ? size
+        : Math.ceil(Math.max(wideOf(text, size), mark ? size * 1.5 : 0) + size * 0.5);
+      canvas.height = onBoard ? size : Math.ceil(size * tallOf(mark));
       const g = canvas.getContext('2d')!;
       g.translate(canvas.width / 2, canvas.height / 2);
-      if (onBoard) drawBoard(g, text, size, color);
-      else drawName(g, text, size, color);
+      if (onBoard) drawBoard(g, text, size, color, mark);
+      else drawName(g, text, size, color, mark);
       const map = new CanvasTexture(canvas);
       map.colorSpace = SRGBColorSpace;
       maps.set(key, (found = { map, wide: canvas.width / canvas.height }));
@@ -197,11 +212,11 @@ export function createNameSheet() {
         const one = shown[i];
         sheet.visible = !!one;
         if (!one) return;
-        const { map, wide } = mapOf(one.text, one.color, one.board);
+        const { map, wide } = mapOf(one.text, one.color, one.mark, one.board);
         sheet.material.map = map;
         sheet.material.opacity = one.alpha * light;
         sheet.position.set(one.x, -one.y, 0);
-        const tall = one.board ? one.size : one.size * 1.5;
+        const tall = one.size * (one.board ? 1 : tallOf(one.mark));
         sheet.scale.set(tall * wide, tall, 1);
       });
       const { autoClear } = renderer;
