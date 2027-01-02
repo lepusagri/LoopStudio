@@ -22,6 +22,7 @@ import {
   type Object3D,
 } from 'three';
 import { bendAt, laneBarAt, stringColors, type Lane, type LaneBar, type LaneNote } from './laneData';
+import { slideStops } from './music';
 
 /** Drawing of the note lane. Knows neither React nor the player: it draws a lane at a score time. */
 export type LaneLook = {
@@ -159,8 +160,12 @@ export function createLaneScene(canvas: HTMLCanvasElement, lane: Lane, look: Lan
     let y = yOf(note.string);
     const how = note.technique;
     if (how?.kind === 'slide') {
-      const e = Math.max(0, Math.min(1, (part / how.at - 0.3) / 0.7));
-      x += (xOf(Math.max(1, how.to)) - x) * e * e * (3 - 2 * e);
+      let from = 0;
+      for (const [to, at] of slideStops(how)) {
+        const e = Math.max(0, Math.min(1, ((part - from) / Math.max(1e-3, at - from) - 0.3) / 0.7));
+        x += (xOf(Math.max(1, to)) - x) * e * e * (3 - 2 * e);
+        from = at;
+      }
     } else if (how?.kind === 'bend')
       // Towards the middle of the neck, so that it never leaves the strings.
       y += (y > (BASE + top) / 2 ? -1 : 1) * 0.21 * bendAt(how.curve, part);

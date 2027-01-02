@@ -118,6 +118,30 @@ describe('techniques from Guitar Pro', () => {
     expect((await parseGuitarPro(buffer)).notes.some((item) => 'technique' in item)).toBe(false);
   });
 
+  it('follows a slide on to the next stroke, over tied notes too', async () => {
+    const settings = new Settings();
+    const techniques = async (tex: string) => {
+      const score = importer.ScoreLoader.loadAlphaTex(`\\tempo 120 . ${tex}`, settings);
+      const bytes = new exporter.Gp7Exporter().export(score, settings);
+      const { notes } = await parseGuitarPro(Uint8Array.from(bytes).buffer, { techniques: true });
+      return notes.map((item) => item.technique);
+    };
+    // Up, down again, and then to a note struck anew.
+    expect(await techniques('5.5{sl}.4 7.5{sl}.4 5.5{ss}.4 9.5.4')).toEqual([
+      {
+        kind: 'slide',
+        to: 7,
+        at: expect.closeTo(1 / 3),
+        on: [
+          [5, expect.closeTo(2 / 3)],
+          [9, 1],
+        ],
+      },
+      undefined,
+    ]);
+    expect((await techniques('5.5.4 -.5{sl}.4 7.5.2'))[0]).toEqual({ kind: 'slide', to: 7, at: 0.5 });
+  });
+
   it('follows a bend over tied notes', async () => {
     const settings = new Settings();
     // Bent up in a quarter, held for a half, let down in the last quarter.

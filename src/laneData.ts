@@ -1,5 +1,8 @@
 import { chordName, identifyChord } from './chords';
-import type { Note, NoteTechnique } from './music';
+import { slideStops, type Note, type NoteTechnique } from './music';
+
+const slidTo = (technique?: NoteTechnique) =>
+  technique?.kind === 'slide' ? slideStops(technique).map(([fret]) => fret) : [];
 import type { ScoreBar } from './scoreSync';
 
 /** The data behind the 3D note lane (NoteLane.tsx, laneScene.ts), free of drawing code. */
@@ -85,8 +88,7 @@ export function buildLane(notes: Note[], bars: ScoreBar[], duration: number, bea
     const chord = new Set(stroke.map((note) => note.position!.string)).size > 1;
     for (const note of stroke) {
       const { string, fret } = note.position!;
-      const to = note.technique?.kind === 'slide' ? note.technique.to : fret;
-      frets = Math.max(frets, fret, to);
+      frets = Math.max(frets, fret, ...slidTo(note.technique));
       out[at].notes.push({
         time: stroke[0].time,
         duration: Math.max(0.03, note.duration),
@@ -115,7 +117,7 @@ export function buildLane(notes: Note[], bars: ScoreBar[], duration: number, bea
   for (const bar of out) {
     const used = bar.notes
       .filter((note) => note.fret > 0)
-      .flatMap((note) => (note.technique?.kind === 'slide' ? [note.fret, note.technique.to] : [note.fret]))
+      .flatMap((note) => [note.fret, ...slidTo(note.technique)])
       .filter((fret) => fret > 0);
     if (used.length) {
       let low = Math.min(...used);

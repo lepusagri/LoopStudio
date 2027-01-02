@@ -3,7 +3,7 @@
  * together, which places on the neck are offered, and when the tempo changes. Pure calculation;
  * EarGame.tsx plays it.
  */
-import { noteName, type FretPosition, type Note, type NoteTechnique } from './music';
+import { noteName, slideStops, type FretPosition, type Note, type NoteTechnique } from './music';
 import {
   pentatonicBox,
   pentatonicBoxes,
@@ -27,23 +27,38 @@ export const deadName = (voices: Voice[]) =>
       return string || !open.startsWith('E') ? open : open.replace('E', 'e');
     })
     .join(' ')})`;
-/** The names of its strings where they are struck, with an arrow when they are bent from there. */
-export const struckNames = (note: EarNote) =>
+/**
+ * Where a slide leads, one place after the other: so many semitones from the struck note, and the
+ * part of its length by then. Empty for a note that does not slide.
+ */
+export function slidesOf({ glide = [], bend }: Pick<Voice, 'glide' | 'bend'>): { by: number; at: number }[] {
+  if (bend || !glide.some((point) => Math.abs(point[1]) >= 0.75)) return [];
+  return glide.flatMap(([at, by], i) => (i && by !== glide[i - 1][1] ? [{ by, at }] : []));
+}
+/** A name, with those a slide leads to if they are wanted too. */
+const nameWith = (midi: number, voice: Voice, slides: boolean) =>
+  [midi, ...(slides ? slidesOf(voice).map(({ by }) => voice.midi + by) : [])]
+    .map((one) => noteName(one))
+    .join('→');
+/**
+ * The names of its strings where they are struck, with an arrow when they are bent from there;
+ * `slides`: also where they slide to, as D→E.
+ */
+export const struckNames = (note: EarNote, slides = false) =>
   note.dead
     ? deadName(voicesOf(note))
     : voicesOf(note)
-        .map((voice) => voice.midi)
-        .sort((a, b) => a - b)
-        .map((midi) => noteName(midi))
+        .sort((a, b) => a.midi - b.midi)
+        .map((voice) => nameWith(voice.midi, voice, slides))
         .join(' ') + (voicesOf(note).some((voice) => voice.bend) ? '↑' : '');
 /** The names of its strings where a bend has taken them, the low one first. */
-export const namesOf = (note: EarNote) =>
+export const namesOf = (note: EarNote, slides = false) =>
   note.dead
     ? deadName(voicesOf(note))
     : voicesOf(note)
-        .map(({ midi, bend = 0 }) => midi + bend)
-        .sort((a, b) => a - b)
-        .map((midi) => noteName(midi))
+        .map((voice) => ({ voice, midi: voice.midi + (voice.bend ?? 0) }))
+        .sort((a, b) => a.midi - b.midi)
+        .map(({ voice, midi }) => nameWith(midi, voice, slides))
         .join(' ');
 
 export type EarNote = {
@@ -125,15 +140,13 @@ export function pitchMoves(
 ): Pick<EarNote, 'glide' | 'vibrato' | 'bend'> {
   if (technique?.kind === 'vibrato') return { vibrato: true };
   if (technique?.kind === 'slide') {
-    const { to, at } = technique;
-    // Stays on the first fret for a while and arrives in time.
-    return {
-      glide: [
-        [0, 0],
-        [at * 0.65, 0],
-        [at, to - fret],
-      ],
-    };
+    // Stays on each fret for a while and arrives at the next one in time.
+    const glide: [number, number][] = [[0, 0]];
+    for (const [to, at] of slideStops(technique)) {
+      const [from, step] = glide[glide.length - 1];
+      glide.push([from + (at - from) * 0.65, step], [at, to - fret]);
+    }
+    return { glide };
   }
   if (technique?.kind !== 'bend') return {};
   const highest = Math.max(...technique.curve.map((point) => point[1]));
@@ -205,7 +218,7 @@ export function earNotes(
       ...(dead ? { dead } : {}),
       ...(stroke.some((note) => note.technique?.kind === 'palm') ? { palm: true } : {}),
       ...(top.harmonic ? { harmonic: top.harmonic } : {}),
-      tied: legato || (technique?.kind === 'slide' && technique.at >= 1),
+      tied: legato || (technique?.kind === 'slide' && slideStops(technique).at(-1)![1] >= 1),
       along: stroke
         .filter((note, k) => note.midi !== top.midi && stroke.findIndex((o) => o.midi === note.midi) === k)
         .sort((a, b) => b.midi - a.midi)

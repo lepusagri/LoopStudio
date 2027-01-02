@@ -12,8 +12,11 @@ export type FretPosition = {
 /** How a written note is played; read from Guitar Pro on request, see guitarPro.ts. */
 export type NoteTechnique =
   | { kind: 'mute' | 'palm' | 'hammer' | 'pull' | 'vibrato' }
-  /** `at`: part of the note's length (0–1) by which the slide has reached the fret `to`. */
-  | { kind: 'slide'; to: number; at: number }
+  /**
+   * `at`: part of the note's length (0–1) by which the slide has reached the fret `to`; `on`: where it
+   * slides on to from there without a new stroke, each with its fret and part.
+   */
+  | { kind: 'slide'; to: number; at: number; on?: [fret: number, at: number][] }
   /** Bend curve: part of the note's length (0–1) and semitones above the fretted pitch. */
   | { kind: 'bend'; curve: [number, number][] };
 export type Note = {
@@ -242,3 +245,10 @@ export function peaksFrom(
   const max = peaks.reduce((highest, value) => Math.max(highest, value), 0.01);
   return peaks.map((value) => value / max);
 }
+
+/** All the frets a slide leads to, in order, with the part of the note's length by which it is there. */
+export const slideStops = ({
+  to,
+  at,
+  on = [],
+}: Extract<NoteTechnique, { kind: 'slide' }>): [number, number][] => [[to, at], ...on];

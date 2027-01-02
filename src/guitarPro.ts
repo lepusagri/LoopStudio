@@ -27,14 +27,33 @@ function bendCurve(first: model.Note): [number, number][] {
   return curve;
 }
 
+/**
+ * The frets a note slides to until the next stroke, over tied notes too. A legato slide plays on
+ * through its target, which may slide again; a shift slide ends where its target is struck.
+ * `end`: of the written note, `start` and `long`: of the sounding one (ticks).
+ */
+function slidesFrom(first: model.Note, end: number, start: number, long: number): [number, number][] {
+  const stops: [number, number][] = [];
+  for (let note: model.Note | null = first, i = 0; note && i < 64; i++) {
+    if (note !== first) end += note.beat.playbackDuration;
+    const shifts: boolean = note.slideOutType === 1,
+      target: model.Note | null = shifts || note.slideOutType === 2 ? note.slideTarget : null;
+    if (target) stops.push([target.fret, Math.min(1, (end - start) / long)]);
+    note = shifts && target ? null : (target ?? note.tieDestination);
+  }
+  return stops;
+}
+
 /** The one technique shown on a note; the most telling comes first. */
-function techniqueOf(note: model.Note): NoteTechnique | undefined {
+function techniqueOf(note: model.Note, slides: [number, number][]): NoteTechnique | undefined {
   if (note.isDead) return { kind: 'mute' };
   const curve = bendCurve(note);
   if (curve.length) return { kind: 'bend', curve };
   // Shift and legato slides lead to the next note; the others just slide off.
-  if ((note.slideOutType === 1 || note.slideOutType === 2) && note.slideTarget)
-    return { kind: 'slide', to: note.slideTarget.fret, at: 1 };
+  if (slides.length) {
+    const [[to, at], ...on] = slides;
+    return { kind: 'slide', to, at, ...(on.length ? { on } : {}) };
+  }
   if (note.hammerPullOrigin) return { kind: note.fret > note.hammerPullOrigin.fret ? 'hammer' : 'pull' };
   if (note.vibrato || note.beat.vibrato) return { kind: 'vibrato' };
   if (note.isPalmMute) return { kind: 'palm' };
@@ -162,14 +181,14 @@ export async function parseGuitarPro(
   const notes: Note[] = events
     .map((e) => {
       const written = source(e);
-      const technique = options.techniques && written ? techniqueOf(written.note) : undefined;
+      const technique =
+        options.techniques && written
+          ? techniqueOf(written.note, slidesFrom(written.note, written.end, e.start, e.end - e.start))
+          : undefined;
       const harmonic =
         options.techniques && written
           ? written.note.realValue - written.note.calculateRealValue(true, false)
           : 0;
-      // A legato slide plays on through its target: it arrives where the written note ends.
-      if (written && technique?.kind === 'slide')
-        technique.at = Math.min(1, (written.end - e.start) / (e.end - e.start));
       return {
         midi: e.midi,
         track: e.track,
