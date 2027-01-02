@@ -8,6 +8,7 @@ export function PieceRange({
   from,
   to,
   what,
+  learned,
   onChoose,
 }: {
   pieces: number;
@@ -16,6 +17,8 @@ export function PieceRange({
   to: number;
   /** Of what the pieces are, if not of a solo. */
   what?: EarSolo['what'];
+  /** Pieces that are learned get a tick. */
+  learned: ReadonlySet<number>;
   onChoose: (from: number, to: number) => void;
 }) {
   if (pieces < 2) return null;
@@ -23,7 +26,7 @@ export function PieceRange({
     <select aria-label={label} value={value} onChange={(event) => choose(Number(event.target.value))}>
       {Array.from({ length: pieces }, (_, i) => (
         <option key={i} value={i + 1}>
-          {i + 1}
+          {learned.has(i) ? `${i + 1} ✓` : i + 1}
         </option>
       ))}
     </select>

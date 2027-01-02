@@ -8,9 +8,7 @@ it('the rocker goes on after a mistake, also where tumbling back was saved befor
     setItem: (key: string, value: string) => void kept.set(key, value),
   });
   expect(loadRockerPrefs()).toMatchObject({
-    mode: 'beat',
     back: 'none',
-    tempo: 80,
     board: true,
     follow: true,
   });

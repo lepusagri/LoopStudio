@@ -79,6 +79,8 @@ function start(change: Partial<RockerOptions> = {}, band: Band | null = null, of
       mode: 'beat',
       back: 'piece',
       tempo: 100,
+      listen: 100,
+      strings: false,
       land: 'change',
       board: true,
       follow: true,

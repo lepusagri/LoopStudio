@@ -3,15 +3,16 @@ import { Choice } from './Choice';
 import { Difficulty, NeckSwitch } from './Difficulty';
 import type { EarOptions, EarSolo } from './earGameState';
 import { PieceRange } from './PieceRange';
-import { TEMPOS } from './rockerPrefs';
+import { TEMPOS } from './earPrefs';
 import type { Step } from './soloEar';
 import { t } from './i18n';
 
-type Set = Pick<EarOptions, 'mode' | 'tempo' | 'help'> & { neck: boolean };
+type Set = Pick<EarOptions, 'mode' | 'tempo' | 'listen' | 'help'> & { neck: boolean };
 
 export function GameBar({
   mode,
   tempo,
+  listen,
   help,
   neck,
   neckNeeded,
@@ -23,7 +24,12 @@ export function GameBar({
   /** The neck cannot be hidden now. */
   neckNeeded: boolean;
   change: (part: Partial<Set>) => void;
-  game: { pieces: number; choose: (from: number, to: number) => void } | null;
+  game: {
+    pieces: number;
+    learned: ReadonlySet<number>;
+    tempo: number;
+    choose: (from: number, to: number) => void;
+  } | null;
   /** The pieces being practised. */
   range: Step | undefined;
   what?: EarSolo['what'];
@@ -39,26 +45,34 @@ export function GameBar({
         ]}
         onChange={(mode) => change({ mode })}
       />
-      {mode === 'beat' && (
-        <select
-          className="rocker-tempo"
-          aria-label={t('Tempo')}
-          value={tempo}
-          onChange={(event) => change({ tempo: Number(event.target.value) })}
-        >
-          {TEMPOS.map((tempo) => (
-            <option key={tempo} value={tempo}>
-              {tempo} %
-            </option>
-          ))}
-        </select>
-      )}
+      <select
+        className="rocker-tempo"
+        aria-label={mode === 'beat' ? t('Tempo') : t('Tempo for listening')}
+        title={mode === 'beat' ? t('Tempo') : t('Tempo for listening')}
+        value={mode === 'beat' ? tempo : listen}
+        onChange={({ target: { value } }) => {
+          if (mode === 'calm') change({ listen: Number(value) });
+          else change({ tempo: value === 'auto' ? value : Number(value) });
+        }}
+      >
+        {mode === 'beat' && (
+          <option value="auto">
+            {tempo === 'auto' && game ? t('Auto · {n} %', { n: game.tempo }) : t('Automatic')}
+          </option>
+        )}
+        {TEMPOS.map((tempo) => (
+          <option key={tempo} value={tempo}>
+            {tempo} %
+          </option>
+        ))}
+      </select>
       <Difficulty value={help} onChange={(help) => change({ help })} />
       <NeckSwitch on={neck} needed={neckNeeded} onChange={(neck) => change({ neck })} />
       {game && range && (
         <PieceRange
           what={what}
           pieces={game.pieces}
+          learned={game.learned}
           from={range.from}
           to={range.to}
           onChoose={(from, to) => game.choose(from, to)}

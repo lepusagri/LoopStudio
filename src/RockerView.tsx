@@ -23,7 +23,7 @@ import {
 import { Choice } from './Choice';
 import { GameBar, GameButtons } from './GameBar';
 import { SettingsButton, useEarSolo, type EarGameProps } from './EarGame';
-import { loadEarPrefs, needsNeck, saveEarPrefs, songShift, type EarPrefs } from './earPrefs';
+import { loadEarPrefs, needsNeck, progressOf, saveEarPrefs, songShift, type EarPrefs } from './earPrefs';
 import { voicesOf } from './soloEar';
 import { stringColors } from './laneData';
 import { t } from './i18n';
@@ -56,9 +56,11 @@ const optionsOf = (ear: EarPrefs, own: RockerPrefs): RockerOptions => ({
   guitar: ear.guitar,
   backing: ear.backing,
   delay: ear.delay,
-  mode: own.mode,
+  strings: ear.strings,
+  mode: ear.mode,
+  tempo: ear.tempo,
+  listen: ear.listen,
   back: own.back,
-  tempo: own.tempo,
   land: own.land,
   board: own.board,
   follow: own.follow,
@@ -115,6 +117,7 @@ export function RockerView({
       0,
       (piece) => saveReached(soloId, next.edge(piece)),
       band,
+      progressOf(soloId),
     );
     const reached = loadReached(soloId);
     if (reached > 0 && reached < solo.notes.length) next.goTo(next.pieceOf(reached));
@@ -123,12 +126,10 @@ export function RockerView({
   }, [solo, soloId, band, shift]);
 
   const change = useCallback((part: Partial<EarPrefs & RockerPrefs>) => {
-    const { mode, back, tempo, land, board, follow, ...shared } = part;
+    const { back, land, board, follow, ...shared } = part;
     const before = current.current;
     const own = {
-      mode: mode ?? before.own.mode,
       back: back ?? before.own.back,
-      tempo: tempo ?? before.own.tempo,
       land: land ?? before.own.land,
       board: board ?? before.own.board,
       follow: follow ?? before.own.follow,
@@ -221,7 +222,7 @@ export function RockerView({
   });
 
   const piece = game?.piece ?? 0;
-  const calm = own.mode === 'calm';
+  const calm = ear.mode === 'calm';
   const neckNeeded = needsNeck(ear, calm);
   return (
     <div
@@ -240,8 +241,9 @@ export function RockerView({
           }}
         />
         <GameBar
-          mode={own.mode}
-          tempo={own.tempo}
+          mode={ear.mode}
+          tempo={ear.tempo}
+          listen={ear.listen}
           help={ear.help}
           neck={ear.neck}
           neckNeeded={neckNeeded}
@@ -463,7 +465,7 @@ function Neck({ game }: { game: RockerGame }) {
     () => loadInstrumentSettings().leftHanded || loadFretboardPrefs().leftHanded,
     [],
   );
-  const { place, solo, wanted } = game,
+  const { place, solo, wanted, shownString } = game,
     count = solo.strings.length;
   const from = Math.max(0, place.from - 1),
     to = place.to + 1,
@@ -483,6 +485,8 @@ function Neck({ game }: { game: RockerGame }) {
   const hint = new Set(
     game.shown && wanted ? voicesOf(wanted).map((voice) => `${voice.string}-${voice.fret}`) : [],
   );
+  // The strings to look on, once they are shown.
+  const strings = shownString === null ? [] : voicesOf(wanted!).map((voice) => voice.string);
   return (
     <div ref={box}>
       <svg
@@ -535,6 +539,13 @@ function Neck({ game }: { game: RockerGame }) {
         {solo.strings.map((open, string) => (
           <g key={string}>
             <path d={`M${LEFT} ${y(string)}H${W - 2}`} stroke="#a9a39b" strokeWidth={0.9 + string * 0.35} />
+            {strings.includes(string) && (
+              <path
+                className="ear-lit"
+                d={`M${LEFT} ${y(string)}H${W - 2}`}
+                stroke={stringColors(count)[string]}
+              />
+            )}
             <text className="ear-string" x={2} y={y(string) + 5}>
               {noteName(open)}
             </text>
@@ -545,7 +556,7 @@ function Neck({ game }: { game: RockerGame }) {
           return (
             <g
               key={key}
-              className={`ear-spot${hint.has(key) ? ' rocker-next' : ''}`}
+              className={`ear-spot${hint.has(key) ? ' rocker-next' : ''}${strings.length && !strings.includes(spot.string) ? ' off' : ''}`}
               data-spot={key}
               tabIndex={0}
               role="button"
@@ -760,6 +771,18 @@ function Settings({
               ['clean', t('Clean')],
             ]}
             onChange={(guitar) => change({ guitar })}
+          />,
+        )}
+        {row(
+          t('Show the string'),
+          <Choice
+            label={t('Show the string')}
+            value={ear.strings ? 'always' : 'off'}
+            options={[
+              ['off', t('Off')],
+              ['always', t('Always')],
+            ]}
+            onChange={(value) => change({ strings: value === 'always' })}
           />,
         )}
         {row(

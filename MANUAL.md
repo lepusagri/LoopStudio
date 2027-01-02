@@ -595,11 +595,20 @@ ohne Noten zu lesen.
   Töne. Das Griffbrett unten zeigt die Lage mit den möglichen Tönen. Liegst du daneben, erfährst du nur, ob
   der Ton höher oder tiefer liegt. Bei wenigen Tönen zur Auswahl wird die erste Note gezeigt; spielen musst du
   sie trotzdem. Du darfst jederzeit wieder bei der ersten Note anfangen und dich bis zur gesuchten vorspielen.
-  **Ton zeigen** verrät den Bund. Ein Pfeil (↑) heißt Bending: Gesucht ist der Bund, in dem es anfängt.
+  **Ton zeigen** hilft in zwei Stufen: Der erste Tipp zeigt die Saite, der zweite den Bund. Das Tempo fürs
+  Anhören wählst du oben, 100 % ist das Original. Ein Pfeil (↑) heißt Bending: Gesucht ist der Bund, in dem es anfängt.
   Bendings, Slides und Vibrato kommen aus der Guitar-Pro-Datei.
 - **Im Takt** (oder unten **Mitspielen**): Nach einem Takt Einzähler spielst du mit. Das Tempo wählst du
-  daneben, es bleibt, bis du es änderst. Ging etwas daneben, steht der Grund da, z. B. „Note 3: 180 ms zu
+  daneben, 50 bis 100 % oder **Automatisch**. Ging etwas daneben, steht der Grund da, z. B. „Note 3: 180 ms zu
   spät“, und das Stück beginnt von vorn.
+
+**Automatisch** fängt bei 60 % an. Nach jedem sauberen Durchgang wird es 10 % schneller, nach zwei verpatzten
+in Folge 10 % langsamer, aber nie langsamer als 60 %. Ein einzelnes Stück geht so bis 80 %, dann folgt das
+nächste. Mehrere Stücke am Stück gehen bis 100 %.
+
+**Was sitzt:** Spielst du ein Stück im Takt bei mindestens 80 % sauber, bekommt es in der Auswahl **Stück** ein
+Häkchen (✓). Das zählt für beide Spiele, auch wenn du mehrere Stücke am Stück spielst. LoopStudio merkt es sich
+auf diesem Gerät, bis du die Aufteilung änderst oder den Loop verschiebst.
 
 Hast du ein Stück geschafft, geht es mit dem nächsten weiter, bis zum Ende des Solos, des Loops oder des Songs.
 Die Pfeile neben **Stück** springen zu einem anderen Stück; LoopStudio merkt sich auf diesem Gerät, wo du warst.
@@ -736,7 +745,7 @@ Ein Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richt
 - **Im Takt** (oder unten **Mitspielen**) läuft er nach einem Takt Einzähler von selbst und landet genau auf
   dem Schlag. Spiel jeden Ton in dem Moment, in dem er landet: mit der Gitarre, mit einem Tipp ins Bild oder
   der Leertaste.
-  Das Tempo wählst du daneben.
+  Das Tempo wählst du daneben, auch **Automatisch** wie im Gitarrenflug.
 - **Kamera:** Im Takt folgt sie dem Tempo. Langsam ist sie nah dran und zeigt wenige Verstärker, schnell geht
   sie weiter weg und zeigt mehr. Tafel und Kamera schaltest du in den Einstellungen ab.
 
@@ -749,7 +758,7 @@ Mit **Stück … bis …** läuft der Rocker einen ganzen Bereich durch und fän
 
 Am Ende steht der Rocker auf der Bühne. Die Pfeile neben **Stück** springen zu einem anderen Stück;
 LoopStudio merkt sich auf diesem Gerät, wo du warst. Antippen oder Gitarre, eigene Gitarre hören, Begleitung, Stimmung, Länge der Stücke,
-Töne zur Auswahl, Klang und Genauigkeit gelten für Gitarrenflug und Hüpfspiel gemeinsam.
+Töne zur Auswahl, Klang, Genauigkeit, **Saite zeigen**, Finden/Im Takt, Tempo und die Häkchen gelten für Gitarrenflug und Hüpfspiel gemeinsam.
 
 ### Song-Analyse
 

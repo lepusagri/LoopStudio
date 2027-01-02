@@ -67,6 +67,8 @@ const options: RockerOptions = {
   mode: 'calm',
   back: 'piece',
   tempo: 100,
+  listen: 100,
+  strings: false,
   land: 'change',
   board: true,
   follow: true,
@@ -539,4 +541,34 @@ describe('going on after a mistake', () => {
 it('marks damped strokes the way tablature does', () => {
   const game = { notes: [{ ...notes[0], palm: true }, notes[1]] } as unknown as RockerGame;
   expect([0, 1].map((i) => RockerGame.prototype.markOf.call(game, i))).toEqual(['P.M.', '']);
+});
+describe('the same helps as in the flight', () => {
+  it('shows the string first, then the fret', () => {
+    const { game } = start();
+    press(game, 0);
+    game.showHint();
+    expect([game.shownString, game.shown]).toEqual([2, false]);
+    game.showHint();
+    expect(game.shown).toBe(true);
+  });
+  it('gets faster by itself until the piece is learned', () => {
+    const { game } = start({ mode: 'beat', tempo: 'auto', back: 'none' });
+    game.play();
+    for (const tempo of [60, 70, 80]) {
+      expect([game.tempo, game.learned.size]).toEqual([tempo, 0]);
+      for (const i of [0, 1, 2, 3]) {
+        pass(game.due(performance.now())! * 1000);
+        press(game, i);
+      }
+      pass(1000);
+      expect(game.phase).toBe('clear');
+      if (tempo < 80) {
+        expect(game.message.text).toBe(`Clean, now ${tempo + 10} %`);
+        pass(2100);
+      }
+    }
+    expect([...game.learned]).toEqual([0]);
+    pass(1600);
+    expect([game.piece, game.tempo]).toEqual([1, 60]);
+  });
 });

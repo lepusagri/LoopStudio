@@ -54,6 +54,8 @@ const play = (answer: 'tap' | 'guitar') => {
       mode: 'beat',
       back: 'none',
       tempo: 100,
+      listen: 100,
+      strings: false,
       land: 'canyon',
       board: true,
       follow: true,

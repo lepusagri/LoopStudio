@@ -16,6 +16,7 @@ import {
 import { bendSize, fromStandard, shifted, EarGameState, MEASURE_CLICKS, type EarSolo } from './earGameState';
 import {
   loadEarPrefs,
+  progressOf,
   MOST_DELAY,
   needsNeck,
   saveEarPrefs,
@@ -247,6 +248,7 @@ export function EarGame({
       0,
       (note) => saveReached(place, note),
       band,
+      progressOf(soloId),
     );
     if (reached) next.resumeAt(reached);
     setGame(next);
@@ -352,6 +354,7 @@ export function EarGame({
         <GameBar
           mode={prefs.mode}
           tempo={prefs.tempo}
+          listen={prefs.listen}
           help={prefs.help}
           neck={prefs.neck}
           neckNeeded={neckNeeded}

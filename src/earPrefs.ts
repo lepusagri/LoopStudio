@@ -1,9 +1,9 @@
 /** What this device remembers of learning solos by ear: how it is played, and how far one got. */
 import type { ScoreDocument } from './ScoreStudio';
 import type { EarOptions } from './earGameState';
+import type { Progress } from './earProgress';
 import { mobileApp } from './platform';
 import type { WorldName } from './earWorlds';
-import { TEMPOS } from './rockerPrefs';
 import { isMelody } from './soloPosition';
 import { detectSolos, type SoloSection } from './soloSections';
 
@@ -34,6 +34,8 @@ export const WORLD_NAMES = ['space', 'city', 'sky'] as const satisfies WorldName
 export const AUTO_LISTEN = [0, 1, 2, 3, 5];
 /** Seconds of searching until the next note is told; 0: never. */
 export const REVEAL = [2, 5, 10, 0];
+/** In percent of the original. */
+export const TEMPOS = [50, 60, 70, 80, 90, 100];
 const KEY = 'loopstudio.earGame';
 export const EAR_DEFAULTS: EarPrefs = {
   length: 'medium',
@@ -51,6 +53,7 @@ export const EAR_DEFAULTS: EarPrefs = {
   world: 'auto',
   mode: 'calm',
   tempo: 60,
+  listen: 100,
   autoListen: 3,
   reveal: 2,
   delay: { tap: 0, guitar: 20 },
@@ -81,7 +84,9 @@ export function loadEarPrefs(): EarPrefs {
       strings: raw.strings === true,
       help: one(raw.help, ['place', 'names', 'ear'], EAR_DEFAULTS.help),
       mode: one(raw.mode, ['calm', 'beat'], EAR_DEFAULTS.mode),
-      tempo: TEMPOS.find((tempo) => tempo === raw.tempo) ?? EAR_DEFAULTS.tempo,
+      tempo:
+        raw.tempo === 'auto' ? 'auto' : (TEMPOS.find((tempo) => tempo === raw.tempo) ?? EAR_DEFAULTS.tempo),
+      listen: TEMPOS.find((tempo) => tempo === raw.listen) ?? EAR_DEFAULTS.listen,
       reveal: REVEAL.find((n) => n === raw.reveal) ?? EAR_DEFAULTS.reveal,
       autoListen: AUTO_LISTEN.find((n) => n === raw.autoListen) ?? EAR_DEFAULTS.autoListen,
       delay: { tap: delay('tap'), guitar: delay('guitar') },
@@ -99,6 +104,33 @@ function store(key: string, value: unknown) {
   }
 }
 export const saveEarPrefs = (prefs: EarPrefs) => store(KEY, prefs);
+
+const LEARNED = 'loopstudio.earLearned';
+/** Solos whose learned pieces are kept. */
+const KEPT = 60;
+type Learned = { solo: string; cuts: string; pieces: number[] };
+function loadLearned(): Learned[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(LEARNED) ?? 'null');
+    return Array.isArray(raw)
+      ? (raw as Learned[]).filter((item) => typeof item?.solo === 'string' && Array.isArray(item.pieces))
+      : [];
+  } catch {
+    return [];
+  }
+}
+/** What is learned of a solo counts for both games, as long as it is split the same way. */
+export const progressOf = (solo: string): Progress => ({
+  load: (cuts) =>
+    loadLearned()
+      .find((item) => item.solo === solo && item.cuts === cuts.join())
+      ?.pieces.filter((piece) => Number.isInteger(piece) && piece >= 0 && piece < cuts.length) ?? [],
+  save: (cuts, pieces) => {
+    const key = cuts.join();
+    const others = loadLearned().filter((item) => item.solo !== solo || item.cuts !== key);
+    store(LEARNED, [{ solo, cuts: key, pieces }, ...others].slice(0, KEPT));
+  },
+});
 
 /** The games: the note lane, and the two that listen and teach by ear. */
 export type GameKind = 'lane' | 'flight' | 'jump';

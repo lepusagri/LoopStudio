@@ -67,6 +67,7 @@ const options: EarOptions = {
   board: true,
   mode: 'calm',
   tempo: 60,
+  listen: 100,
   delay: { tap: 0, guitar: 0 },
 };
 function start(change: Partial<EarOptions> = {}, piece = 0) {
@@ -99,7 +100,7 @@ function start(change: Partial<EarOptions> = {}, piece = 0) {
 const inTime = (game: EarGameState) => game.setOptions({ ...game.options, mode: 'beat' });
 /** One pass from play() on: `strikes` are note numbers, late by `late` seconds as heard. */
 function playPass(game: EarGameState, strikes: number[], late = 0, midi?: (i: number) => number) {
-  const speed = game.options.tempo / 100,
+  const speed = game.tempo / 100,
     lead = 250,
     from = game.notes[0].time - 2;
   const begin = performance.now();
@@ -128,7 +129,7 @@ describe('the picture of the flight', () => {
     expect(first.listening).toBe(true);
     vi.advanceTimersByTime(1000);
     const gone = pictureOf(game, null).now! - first.now!;
-    expect(gone).toBeCloseTo(game.options.tempo / 100, 2);
+    expect(gone).toBeCloseTo(game.tempo / 100, 2);
     // An earlier pass being looked at does not stop it.
     game.stop();
     const take = newTake(game.notes, 1);
@@ -190,6 +191,9 @@ describe('finding the notes', () => {
   it('shows the next note until it is found, its string always if wanted', () => {
     const { game } = start();
     expect(game.shownString).toBeNull();
+    // First the string, then the fret.
+    game.showHint();
+    expect([game.shownString, game.shown, game.message.text]).toEqual([2, false, 'Look on string 3 (G).']);
     game.showHint();
     expect([game.shownString, game.shown]).toEqual([2, true]);
     game.pick({ string: 2, fret: 5 });
@@ -382,6 +386,30 @@ describe('playing in time', () => {
     playPass(game, all, 0.03);
     expect(game.phase).toBe('done');
   });
+  it('gets faster by itself until the piece is learned, and slower after two failed passes', () => {
+    const { game } = start({ mode: 'beat', tempo: 'auto' });
+    game.play();
+    for (const tempo of [60, 70]) {
+      expect([game.tempo, game.learned.size]).toEqual([tempo, 0]);
+      playPass(game, all);
+      expect(game.message.text).toBe(`Clean, now ${tempo + 10} %`);
+      vi.advanceTimersByTime(1600);
+      expect([game.index, game.pass !== null, game.takes.length > 1]).toEqual([0, true, true]);
+    }
+    for (const _ of [1, 2]) {
+      playPass(game, [0]);
+      vi.advanceTimersByTime(FALL * 1000);
+    }
+    expect([game.tempo, game.message.text]).toEqual([
+      70,
+      expect.stringContaining('A little slower, now 70 %'),
+    ]);
+    for (const _ of [1, 2]) {
+      playPass(game, all);
+      vi.advanceTimersByTime(1600);
+    }
+    expect([game.index, game.tempo, [...game.learned]]).toEqual([1, 60, [0]]);
+  });
   it('counts missed notes and strokes too many, and plays it once more', () => {
     const { game } = start({ mode: 'beat' });
     game.play();
@@ -415,7 +443,7 @@ describe('playing in time', () => {
   it('forgives noise and late strokes when loose, and says what was wrong', () => {
     const noisy = (accuracy: EarOptions['accuracy'], late: number) => {
       const { game } = start({ mode: 'beat', answer: 'guitar', accuracy });
-      const speed = game.options.tempo / 100;
+      const speed = game.tempo / 100;
       game.play();
       const begin = performance.now();
       const at = (i: number, off: number) => {
@@ -658,7 +686,7 @@ describe('the difficulty', () => {
     inTime(game);
     game.play();
     expect(game.nextShown()).toBe(0);
-    vi.advanceTimersByTime(250 + (2 / (game.options.tempo / 100)) * 1000);
+    vi.advanceTimersByTime(250 + (2 / (game.tempo / 100)) * 1000);
     game.strike();
     expect(game.nextShown()).toBe(1);
   });

@@ -73,7 +73,13 @@
 }
 @media (max-width: 430px) {
   .rocker-bar {
-    padding-inline: 10px;
+    gap: 8px 6px;
+    padding-inline: 8px;
+  }
+  /* The way to play, the tempo, the difficulty and the neck in one row. */
+  .ear-view .rocker-bar > :is(.rocker-tempo, .ear-difficulty, .ear-neck-switch) {
+    padding-inline: 6px;
+    font-size: 14px;
   }
 }
 

@@ -11,7 +11,7 @@ export function pictureOf(game: EarGameState, take: Take | null): SignalFrame {
     return { take: game.recent, from: clock / 1000 - RECENT, to: clock / 1000, now: null };
   const { notes } = game,
     last = notes[notes.length - 1];
-  const speed = take?.speed ?? game.options.tempo / 100;
+  const speed = take?.speed ?? game.tempo / 100;
   const from = notes[0].time - 0.5 * speed,
     to = last.time + last.duration + 0.3 * speed;
   const blank = { ...game.recent, notes, speed, window: 0, levels: [], pitch: [], strokes: [] };
