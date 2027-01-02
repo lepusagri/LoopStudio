@@ -707,7 +707,11 @@ Rocker mit E-Gitarre springt von Verstärker zu Verstärker, und jeder richtige 
 - **Monster:** Es sitzt vor jedem Bending. Spiel den Ton und zieh ihn hoch, dann fliegst du darüber.
   Ein Pfeil wie in der Tabulatur zeigt, wie weit du ziehen musst (1 = ein Ganzton), und füllt sich
   dabei. Beim Antippen hältst du den Ton gedrückt und ziehst nach oben oder unten. Bendings kommen aus der Guitar-Pro-Datei.
-- **Ringe:** Sie hängen bei Hammer-ons, Pull-offs, Slides und großen Tonsprüngen. Du springst
+- **Slides:** Eine Rampe in der Farbe der Saite führt vom ersten Ton hinauf oder hinab auf die Höhe des
+  Zieltons, und der Rocker rutscht darüber. Auf Verstärker und Tafel stehen beide Töne, zum Beispiel
+  **D→E** oder **D→E→D**. Du schlägst nur den ersten an. Steht der Zielton danach auf einem eigenen Verstärker, schlägst du
+  ihn neu an. Slides kommen aus der Guitar-Pro-Datei.
+- **Ringe:** Sie hängen bei Hammer-ons, Pull-offs und großen Tonsprüngen. Du springst
   hindurch, ohne etwas Besonderes zu tun.
 - **Rhythmus:** Der Weg ist eine Zeitachse, gleich lange Zeit ist ein gleich langer Weg. Eine Viertel ist
   also doppelt so lang wie eine Achtel. Dünne Striche zeigen die Zählzeiten, dicke den Anfang eines Takts.

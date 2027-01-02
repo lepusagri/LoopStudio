@@ -90,8 +90,11 @@ export function makeBeats({ beats, platforms, rests }: Track, steps: number, dee
     // Across the top of what lies there: how many beats a long note has.
     const under = grounds.find((one) => at > one.x - 1 && at < one.x + one.w - 4);
     if (!under) continue;
-    const y = -under.y / steps + 0.012,
-      z = partsOf(under).amp && inside(partsOf(under).amp!, at) ? deep / 2 - 0.05 : BRIDGE / 2,
+    const { slides = [] } = under;
+    if (slides.some(({ from, to }) => at > from && at < to)) continue;
+    const { amp } = partsOf(under);
+    const y = -(slides.filter(({ to }) => at >= to).at(-1)?.y ?? under.y) / steps + 0.012,
+      z = amp && inside(amp, at) ? deep / 2 - 0.05 : BRIDGE / 2,
       left = Math.max(x - w * 1.6, under.x / steps + 0.03);
     quad(
       [

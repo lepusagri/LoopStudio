@@ -6,6 +6,7 @@ import type { Move, RockerGame } from './rockerState';
 import {
   arc,
   clamp,
+  heightsOf,
   layWorld,
   mix,
   onBend,
@@ -68,7 +69,7 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     runs: false,
     teeters: false,
     flies: false,
-    /** Over a monster, waiting for the bend. */
+    /** Over a monster, waiting for the bend, or on a slide. */
     floats: false,
     /** On his knees over a chord. */
     slides: false,
@@ -221,7 +222,7 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     hero.runs = spot.kind === 'ground';
     hero.teeters = false;
     hero.flies = spot.kind !== 'ground';
-    hero.floats = spot.kind === 'bend';
+    hero.floats = spot.kind === 'bend' || spot.kind === 'slide';
   }
   /** 1 right after a mistake, then less: he sways. */
   let trip = 0;
@@ -239,7 +240,13 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     if (hero.x >= goal.x - 0.5 || !own) return;
     const pace = (track.xAt(own.time + 0.1) - track.xAt(own.time)) * 10;
     const spot = track.at(Math.min(goal.x, hero.x + pace * passed));
-    Object.assign(hero, { x: spot.x, y: spot.y, runs: spot.kind === 'ground', flies: spot.kind === 'air' });
+    Object.assign(hero, {
+      x: spot.x,
+      y: spot.y,
+      runs: spot.kind === 'ground',
+      flies: spot.kind !== 'ground',
+      floats: spot.kind === 'slide',
+    });
   }
   function float(time: number, passed: number) {
     const note = game.notes[game.at],
@@ -314,9 +321,9 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
     const next = party ? [] : coming(head);
     let low = seen.y,
       top = seen.y;
-    for (const { y, chord } of next) {
-      low = Math.max(low, y + (chord ? DEEPER : 0));
-      top = Math.min(top, y);
+    for (const one of next) {
+      low = Math.max(low, ...heightsOf(one).map((y) => y + (one.chord ? DEEPER : 0)));
+      top = Math.min(top, ...heightsOf(one));
     }
     // The next one has to fit in whole, those after it as far as that does not make all too small.
     const way = next.reduce((far, { x }, i) => (!i || x - seen.x < step * 4 ? x - seen.x : far), 0) + 60;
@@ -352,10 +359,10 @@ export function createActor(game: RockerGame, effects: Effects, { still }: { sti
   function rangeAt(from: number, to: number) {
     let low = -Infinity,
       top = Infinity;
-    for (const { x, w, y, note, chord } of platforms) {
-      if (note < 0 || x + w < from || x > to) continue;
-      low = Math.max(low, y + (chord ? DEEPER : 0));
-      top = Math.min(top, y);
+    for (const one of platforms) {
+      if (one.note < 0 || one.x + one.w < from || one.x > to) continue;
+      low = Math.max(low, ...heightsOf(one).map((y) => y + (one.chord ? DEEPER : 0)));
+      top = Math.min(top, ...heightsOf(one));
     }
     return Math.max(0, low - top);
   }

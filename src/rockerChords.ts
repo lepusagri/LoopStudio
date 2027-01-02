@@ -3,7 +3,7 @@
  * and the color by which one is known again from afar. Pure calculation; rockerPedal.ts shows them.
  */
 import { chordName, identifyChord } from './chords';
-import { struckNames, voicesOf, type EarNote } from './soloEar';
+import { slidesOf, struckNames, voicesOf, type EarNote } from './soloEar';
 
 export type Chord = {
   name: string;
@@ -47,6 +47,22 @@ export function chordOf(note: EarNote, strings: number): Chord | null {
     color: COLORS[found?.root ?? mod12(voices[0].midi)],
     frets,
   };
+}
+
+/** Its name, and those of the chords it slides to, as D5→E5. */
+export function chordNames(note: EarNote, strings: number): string | undefined {
+  const first = chordOf(note, strings);
+  if (!first) return undefined;
+  const names = [first.name];
+  slidesOf(note).forEach((_, i) => {
+    const [top, ...along] = voicesOf(note).map((voice) => {
+      const by = slidesOf(voice)[i]?.by ?? 0;
+      return { ...voice, midi: voice.midi + by, fret: voice.fret + by };
+    });
+    const there = chordOf({ ...note, ...top, along }, strings);
+    if (there) names.push(there.name);
+  });
+  return names.join('→');
 }
 
 /** The part of the neck a chord box shows: its first fret, and how many. */

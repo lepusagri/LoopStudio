@@ -168,19 +168,59 @@ export function drawBoard(
   g.textAlign = 'center';
   g.textBaseline = 'alphabetic';
   lines.forEach((text, i) => {
+    const middle = (i - (lines.length - 1) / 2) * size * high * 0.84 - (mark ? size * 0.06 : 0);
+    if (text.includes('→')) return drawSlide(g, text.split('→'), size, middle, lines.length > 1);
     let font = size * high;
     g.font = `700 ${font}px 'Space Grotesk', sans-serif`;
     const room = size * (lines.length > 1 ? 0.6 : 0.72),
       needs = g.measureText(text).width;
     if (needs > room) g.font = `700 ${(font *= room / needs)}px 'Space Grotesk', sans-serif`;
-    g.fillText(
-      text,
-      0,
-      (i - (lines.length - 1) / 2) * size * high * 0.84 + font * 0.35 - (mark ? size * 0.06 : 0),
-    );
+    g.fillText(text, 0, middle + font * 0.35);
   });
   if (!mark) return;
   g.font = `700 ${size * 0.17}px 'Space Grotesk', sans-serif`;
   g.fillStyle = '#ffffff';
   g.fillText(mark, 0, size * 0.34);
+}
+/** From one name to the next, with arrows so short that the names are as large as they can be. */
+function drawSlide(
+  g: CanvasRenderingContext2D,
+  names: string[],
+  size: number,
+  middle: number,
+  several: boolean,
+) {
+  const room = size * (several ? 0.62 : 0.7);
+  /** An arrow and the space around it, in parts of the letters. */
+  const ARROW = 0.36,
+    AIR = 0.07;
+  let font = size * 0.46;
+  const set = () => (g.font = `700 ${font}px 'Space Grotesk', sans-serif`);
+  const wide = () =>
+    names.reduce((sum, name) => sum + g.measureText(name).width, 0) +
+    (names.length - 1) * (ARROW + 2 * AIR) * font;
+  set();
+  font *= Math.min(1, room / wide());
+  set();
+  let x = -wide() / 2;
+  const tip = font * 0.13;
+  g.lineWidth = font * 0.1;
+  g.strokeStyle = g.fillStyle;
+  names.forEach((name, i) => {
+    if (i) {
+      const from = x + AIR * font,
+        to = from + ARROW * font;
+      g.beginPath();
+      g.moveTo(from, middle);
+      g.lineTo(to, middle);
+      g.moveTo(to - tip, middle - tip);
+      g.lineTo(to, middle);
+      g.lineTo(to - tip, middle + tip);
+      g.stroke();
+      x = to + AIR * font;
+    }
+    const { width } = g.measureText(name);
+    g.fillText(name, x + width / 2, middle + font * 0.35);
+    x += width;
+  });
 }

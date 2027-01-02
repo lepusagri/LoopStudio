@@ -162,7 +162,8 @@ export function createStands(
   const unit = new BoxGeometry(1, EDGE, 0.05).translate(0.5, 0, 0);
 
   const stands = [...platforms, ...rests.filter((rest) => rest.w > 0)].map((platform, i) => {
-    const { amp: box, rail } = partsOf(platform);
+    const { amp: box, rail, shelves = [] } = partsOf(platform),
+      { slides = [] } = platform;
     const holder = new Group();
     holder.position.set(platform.x / steps, -platform.y / steps, 0);
     group.add(holder);
@@ -180,31 +181,53 @@ export function createStands(
       holder.add(amp.group);
     }
     // The light along the edge runs with him.
-    let light: Mesh<BoxGeometry, MeshBasicMaterial> | null = null;
-    if (rail) {
-      const edge = new Mesh(unit, dull);
-      edge.position.set(at(rail.x), -0.045, BRIDGE_DEEP / 2 + 0.005);
-      edge.scale.x = rail.w / steps;
-      light = new Mesh(unit, new MeshBasicMaterial());
-      light.position.set(at(rail.x), -0.045, BRIDGE_DEEP / 2 + 0.018);
+    const lights = [
+      ...(rail ? [{ ...rail, y: platform.y, drop: 0 }] : []),
+      ...slides.map(({ from, to, start, y }) => ({ x: from, w: to - from, y: start, drop: y - start })),
+      ...shelves.map((shelf) => ({ ...shelf, drop: 0 })),
+    ].map(({ x, w, y, drop }) => {
+      const ramp = drop !== 0,
+        long = Math.hypot(w, drop) / steps,
+        line = new Group();
+      line.position.set(at(x), -(y - platform.y) / steps - 0.045, 0);
+      line.rotation.z = -Math.atan2(drop, w);
+      // A slide has the color of its string before it is played: that is how it is seen in time.
+      const own = new MeshBasicMaterial();
+      if (ramp) own.color.set(chord?.color ?? colors[game.notes[platform.note].string]).multiplyScalar(1.35);
+      const light = new Mesh(unit, new MeshBasicMaterial());
+      for (const side of ramp ? [1, -1] : [1]) {
+        const edge = new Mesh(unit, ramp ? own : dull);
+        edge.position.z = (BRIDGE_DEEP / 2 + 0.005) * side;
+        edge.scale.set(long, ramp ? 2 : 1, 1);
+        line.add(edge);
+      }
+      light.position.z = BRIDGE_DEEP / 2 + 0.018;
+      light.scale.y = ramp ? 2 : 1;
       light.visible = false;
-      holder.add(edge, light);
-    }
+      line.add(light);
+      holder.add(line);
+      return { x, w, long, light };
+    });
     const last = i > 0 && i < game.notes.length && game.cuts.includes(i);
     const flag = last ? makeFlag() : null;
     if (flag) {
-      flag.group.position.set(platform.w / steps - 0.22, 0, rail ? -0.3 : -0.45);
+      flag.group.position.set(
+        platform.w / steps - 0.22,
+        (platform.y - (slides.at(-1)?.y ?? platform.y)) / steps,
+        rail || slides.length ? -0.3 : -0.45,
+      );
       holder.add(flag.group);
     }
     return {
       platform,
       box,
       rail,
+      shelves,
       holder,
       amp,
       pedal,
       chord,
-      light,
+      lights,
       flag,
       at,
       looks: new Map<WorldName, Group>(),
@@ -221,7 +244,19 @@ export function createStands(
         if (!all && !stand.holder.visible) return;
         if (stand.looks.has(name)) return;
         const look = new Group(),
-          { box, rail, at } = stand;
+          { box, rail, shelves, platform, at } = stand,
+          { slides = [] } = platform,
+          { surface, build } = BRIDGES[name];
+        const bridge = (long: number, x: number, y: number) => {
+          const one = new Mesh(
+            mergeGeometries(build(long, i).map((part) => part.toNonIndexed()))!,
+            surfaceOf(surface),
+          );
+          one.castShadow = one.receiveShadow = true;
+          one.position.set(at(x), -(y - platform.y) / steps, 0);
+          look.add(one);
+          return one;
+        };
         if (box) {
           const w = box.w / steps,
             one = pillar(Math.max(0.5, w), i);
@@ -233,15 +268,8 @@ export function createStands(
           look.add(one);
         }
         if (rail) {
-          const long = rail.w / steps,
-            { surface, build } = BRIDGES[name];
-          const bridge = new Mesh(
-            mergeGeometries(build(long, i).map((part) => part.toNonIndexed()))!,
-            surfaceOf(surface),
-          );
-          bridge.castShadow = bridge.receiveShadow = true;
-          bridge.position.x = at(rail.x);
-          look.add(bridge);
+          const long = rail.w / steps;
+          bridge(long, rail.x, platform.y);
           // Something to carry it now and then, and at its end.
           const many = Math.max(box ? 0 : 1, Math.ceil((long - 1.3) / 3.2));
           for (let k = 0; k < many; k++) {
@@ -249,6 +277,25 @@ export function createStands(
               right = box && box.x > rail.x;
             const place = box ? ((k + 1) * (long - 0.4)) / many : ((k + 0.5) * long) / many;
             one.position.set(at(rail.x) + (right ? long - place : place), -0.2, 0);
+            look.add(one);
+          }
+        }
+        for (const { from, to, start, y } of slides)
+          bridge(Math.hypot(to - from, y - start) / steps, from, start).rotation.z = -Math.atan2(
+            y - start,
+            to - from,
+          );
+        for (const shelf of shelves) {
+          const long = shelf.w / steps,
+            many = Math.ceil(long / 3.2);
+          bridge(long, shelf.x, shelf.y);
+          for (let k = 0; k < many; k++) {
+            const one = pillar(Math.min(0.66, long), i * 3.7 + k * 5.1 + 40);
+            one.position.set(
+              at(shelf.x) + ((k + 0.5) * long) / many,
+              (platform.y - shelf.y) / steps - 0.2,
+              0,
+            );
             look.add(one);
           }
         }
@@ -260,7 +307,7 @@ export function createStands(
     update(time: number, ease: number, from: number, to: number, beat: number, still: boolean) {
       const light = actor.firefly;
       stands.forEach((stand, i) => {
-        const { platform, holder, amp, pedal, chord, rail, flag } = stand,
+        const { platform, holder, amp, pedal, chord, lights, flag } = stand,
           x = platform.x / steps;
         holder.visible = x + platform.w / steps > from && x < to;
         if (!holder.visible) return;
@@ -282,13 +329,13 @@ export function createStands(
           next = i === game.at + 1 && !!game.wanted;
         pedal?.show({ on: !!color, loud, next, missed, known: game.namedAt(note) }, ease);
         if (amp) amp.show(color, loud, next, ease);
-        if (stand.light && rail) {
-          const him = sounds ? light?.x : i === game.at ? hero.x : undefined;
-          const part = him === undefined ? 1 : clamp((him - rail.x) / rail.w, 0, 1);
-          const lit = missed || reached || sounds;
-          stand.light.visible = lit && part > 0.001;
-          stand.light.scale.x = (part * rail.w) / steps;
-          if (lit) stand.light.material.color.set(color!).multiplyScalar(here || sounds ? 2.2 : 1.1);
+        const him = sounds ? light?.x : i === game.at ? hero.x : undefined,
+          lit = missed || reached || sounds;
+        for (const one of lights) {
+          const part = him === undefined ? 1 : clamp((him - one.x) / one.w, 0, 1);
+          one.light.visible = lit && part > 0.001;
+          one.light.scale.x = part * one.long;
+          if (lit) one.light.material.color.set(color!).multiplyScalar(here || sounds ? 2.2 : 1.1);
         }
         // It gives way a little under the rocker and trembles while it sounds.
         const press = here ? hero.squash * 0.09 : 0,

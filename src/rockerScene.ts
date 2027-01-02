@@ -7,6 +7,7 @@ import {
   bendMark,
   chance,
   clamp,
+  mix,
   createActor,
   onBend,
   partsOf,
@@ -215,16 +216,24 @@ export function createRockerScene(
   }
   function amplifier(platform: Platform, index: number, time: number) {
     const { note } = platform,
-      { amp, rail } = partsOf(platform),
+      { slides = [] } = platform,
+      { amp, rail, shelves = [] } = partsOf(platform),
       { x: left, w } = amp!,
       own = game.notes[note];
     const sounds = note >= 0 && game.sounding === note,
       lit = (note >= 0 && index <= game.at && game.phase !== 'demo') || sounds,
       next = index === game.at + 1 && !!game.wanted;
-    if (rail) {
-      const him = sounds ? actor.firefly?.x : index === game.at ? hero.x : undefined;
-      const color = game.missed.has(note) ? '#ff4a55' : sounds ? '#fff0c8' : lit ? colors[own.string] : null;
-      bridge(rail, platform.y, color, him === undefined ? 1 : clamp((him - rail.x) / rail.w, 0, 1));
+    const him = sounds ? actor.firefly?.x : index === game.at ? hero.x : undefined,
+      color = game.missed.has(note) ? '#ff4a55' : sounds ? '#fff0c8' : lit ? colors[own.string] : null;
+    const gone = ({ x, w }: { x: number; w: number }) => (him === undefined ? 1 : clamp((him - x) / w, 0, 1));
+    if (rail) bridge(rail, platform.y, color, gone(rail));
+    for (const shelf of shelves) bridge(shelf, shelf.y, color, gone(shelf));
+    for (const { from, to, start, y } of slides) {
+      // In the color of its string, so that it is seen before the stroke.
+      const part = color ? gone({ x: from, w: to - from }) : 0;
+      line('#4b2a17', 15, [from, start + 8], [to, y + 8]);
+      line(colors[own.string], 7, [from, start + 4], [to, y + 4]);
+      if (part > 0) line('#fff0c8', 3, [from, start + 3], [mix(from, to, part), mix(start, y, part) + 3]);
     }
     g.save();
     g.translate(left, platform.y);
@@ -281,9 +290,10 @@ export function createRockerScene(
     if (index > 0 && index < game.notes.length && game.cuts.includes(index)) {
       const up = game.at >= index,
         x = platform.x + platform.w - left - 15,
-        y = up ? -53 : -24,
+        high = (slides.at(-1)?.y ?? platform.y) - platform.y,
+        y = high + (up ? -53 : -24),
         wave = Math.sin(time * 5) * 3;
-      line('#e9dcc4', 3, [x, 0], [x, -54]);
+      line('#e9dcc4', 3, [x, high], [x, high - 54]);
       g.beginPath();
       g.moveTo(x, y);
       g.quadraticCurveTo(x + 14, y - 3 + wave, x + 28, y + 9 + wave);

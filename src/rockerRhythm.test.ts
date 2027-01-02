@@ -363,3 +363,110 @@ describe('the names', () => {
     expect(seen(0.5)[1].size).toBeCloseTo(other.size, 1);
   });
 });
+
+describe('a slide', () => {
+  const at = (from: number, length: number, fret: number, slide?: [number, number]) => ({
+    ...notes[0],
+    midi: tuning[1] + fret,
+    fret,
+    at: from,
+    length,
+    time: grid.toTime(from),
+    duration: grid.toTime(from + length) - grid.toTime(from),
+    ...(slide
+      ? {
+          glide: [
+            [0, 0],
+            [slide[1] * 0.65, 0],
+            [slide[1], slide[0]],
+          ] as [number, number][],
+          tied: slide[1] === 1,
+        }
+      : {}),
+  });
+  const slid = {
+    ...solo,
+    notes: [
+      at(0, 1, 5, [2, 0.5]),
+      at(1, 1, 3),
+      at(2, 2, 9, [-4, 0.5]),
+      at(4, 1, 5, [2, 1]),
+      at(5, 1, 7),
+      at(8, 1, 5),
+    ],
+    cuts: [0],
+  };
+  const { game, actor } = start({ help: 'place' }, null, slid);
+  const { track, platforms } = actor;
+
+  it('leads up or down to the height of its end, and is there on time', () => {
+    const [, up, , down] = platforms;
+    expect(up.slides![0].y).toBeCloseTo(up.y - 2 * track.rise);
+    expect(down.slides![0].y).toBeCloseTo(down.y + 4 * track.rise);
+    expect(up.slides![0].to).toBeCloseTo(track.xAt(slid.notes[0].time + slid.notes[0].duration / 2));
+    expect([0.1, 0.45, 0.8].map((part) => track.at(up.x + up.w * part).kind)).toEqual([
+      'ground',
+      'slide',
+      'ground',
+    ]);
+    expect(track.at(up.x + up.w - 1).y).toBeCloseTo(up.slides![0].y);
+    // Nothing between an amplifier, the ramp and what follows it.
+    expect(partsOf(down).shelves).toEqual([
+      {
+        x: down.slides![0].to,
+        w: down.x + down.w - down.slides![0].to,
+        y: down.slides![0].y,
+      },
+    ]);
+  });
+  it('goes right up to a note struck anew, without a ring', () => {
+    const on = platforms[4],
+      next = platforms[5];
+    expect(on.slides![0].to).toBeCloseTo(next.x);
+    expect(on.slides![0].y).toBeCloseTo(next.y);
+    expect(game.gapBefore(4)).toBeNull();
+  });
+  it('names both notes, unless they are to be found', () => {
+    expect([0, 1, 2].map((note) => game.labelOf(note))).toEqual(['E→F♯', 'D', 'G♯→E']);
+    const { game: hard } = start({ help: 'ear', mode: 'beat' }, null, slid);
+    expect(hard.labelOf(2)).toBe('?');
+  });
+  it('he slides along at his own pace too, and waits at the height of its end', () => {
+    const { game, actor } = start({ mode: 'calm' }, null, slid);
+    actor.update(performance.now() / 1000);
+    game.press(slid.notes[0], 0);
+    game.release();
+    let slides = 0;
+    film(2, () => {
+      actor.update(performance.now() / 1000);
+      if (actor.hero.floats) slides++;
+    });
+    expect(slides).toBeGreaterThan(0);
+    expect(actor.hero.y).toBeCloseTo(actor.platforms[1].slides![0].y);
+  });
+  it('leads on where it slides again without a stroke', () => {
+    const chain = {
+      ...notes[0],
+      time: 0,
+      at: 0,
+      length: 6,
+      duration: grid.toTime(6),
+      midi: 64,
+      glide: [
+        [0, 0],
+        [0.2, 0],
+        [1 / 3, 2],
+        [0.55, 2],
+        [2 / 3, 0],
+      ] as [number, number][],
+    };
+    const { game, actor } = start({ help: 'place' }, null, { ...solo, notes: [chain], cuts: [0] });
+    const [, platform] = actor.platforms,
+      { rise, at } = actor.track;
+    expect(game.labelOf(0)).toBe('E→F♯→E');
+    expect(
+      [0.05, 0.4, 0.9].map((part) => (platform.y - at(platform.x + platform.w * part).y) / rise),
+    ).toEqual([0, 2, 0]);
+    expect(partsOf(platform).shelves).toHaveLength(2);
+  });
+});

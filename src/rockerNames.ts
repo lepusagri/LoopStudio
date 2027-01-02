@@ -17,7 +17,8 @@ import { chordOf } from './rockerChords';
 import type { Actor } from './rockerActor';
 import type { RockerGame } from './rockerState';
 import { drawBoard } from './rockerBoard';
-import { partsOf, type Point } from './rockerTrack';
+import { heightsOf, partsOf, type Point } from './rockerTrack';
+import { slidesOf } from './soloEar';
 
 /** In pixels of the page; `x`, `y`: its middle. */
 export type Name = Point & {
@@ -37,8 +38,8 @@ const AGAIN = 1.1;
 /** Over the platform, and so much further up where the rocker is (steps). */
 const OVER = 12;
 const OVER_HIM = 98;
-/** About as wide as it is drawn. */
-const wideOf = (text: string, size: number) => size * (0.5 + text.length * 0.42);
+/** About as wide as it is drawn; the arrow of a slide takes as much as two letters. */
+const wideOf = (text: string, size: number) => size * (0.5 + text.replaceAll('→', '--').length * 0.42);
 
 /** Moves names up that would lie on others; the first ones keep their place. Null: no room at all. */
 export function spread(names: { x: number; y: number; w: number; h: number }[]): (number | null)[] {
@@ -74,6 +75,8 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
         chords[i - 1]?.name === chords[i]?.name &&
         !before.dead === !note.dead &&
         before.bend === note.bend &&
+        !slidesOf(before).length &&
+        !slidesOf(note).length &&
         !game.cuts.includes(i) &&
         (track.xAt(note.time) - track.xAt(before.time)) / track.step < AGAIN;
       return same ? [i] : [];
@@ -84,12 +87,14 @@ export function createNames(game: RockerGame, { platforms, track, hero }: Actor)
       ease = Math.min(1, passed * 9);
     const next = game.wanted ? game.at : -1;
     const seen = platforms.flatMap((platform) => {
-      const { x, y, note } = platform;
+      const { x, note, slides } = platform;
       if (note < 0) return [];
       const main = note === next || note === game.sounding;
       if (quiet.has(note) && !main && !game.missed.has(note)) return [];
       const { amp } = partsOf(platform),
-        place = { x: amp ? amp.x + amp.w / 2 : x, y },
+        y = Math.min(...heightsOf(platform)),
+        // What slides has its name over the ramp.
+        place = { x: slides ? (slides[0].from + slides.at(-1)!.to) / 2 : amp ? amp.x + amp.w / 2 : x, y },
         at = spot(place);
       if (at.x < -60 || at.x > width + 60) return [];
       const state = states.get(note) ?? { up: 0, over: OVER, alpha: 0, size: usual };

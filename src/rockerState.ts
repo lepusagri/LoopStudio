@@ -17,7 +17,7 @@ import {
   type EarSolo,
   type Message,
 } from './earGameState';
-import { chordOf } from './rockerChords';
+import { chordNames } from './rockerChords';
 import { t } from './i18n';
 import type { HeardNote } from './noteListener';
 import {
@@ -31,6 +31,7 @@ import {
   type Place,
   type Step,
   namesOf,
+  slidesOf,
   struckNames,
   voicesOf,
 } from './soloEar';
@@ -235,7 +236,10 @@ export class RockerGame {
       before = this.notes[note - 1];
     if (own?.bend) return 'monster';
     if (!own || !before || own.dead || before.dead) return null;
-    return before.tied || Math.abs(own.midi - before.midi) >= WIDE ? 'ring' : null;
+    const slide = slidesOf(before).at(-1);
+    // He slides right up to where the next one begins.
+    if (slide && slide.at > 0.99 && before.midi + slide.by === own.midi) return null;
+    return before.tied || Math.abs(own.midi - before.midi - (slide?.by ?? 0)) >= WIDE ? 'ring' : null;
   }
   /** The next note, once all is ready for it. */
   get wanted(): EarNote | undefined {
@@ -256,10 +260,10 @@ export class RockerGame {
   /** Unknown ones tell where to strike, if they tell at all. */
   private nameOf(note: number): string {
     const own = this.notes[note],
-      chord = chordOf(own, this.solo.strings.length)?.name;
-    if (this.known.has(note) || own.dead) return chord ?? namesOf(own);
+      chord = chordNames(own, this.solo.strings.length);
+    if (this.known.has(note) || own.dead) return chord ?? namesOf(own, true);
     const told = this.hint && note === this.at && this.options.mode === 'calm' && !!this.wanted;
-    return this.options.help === 'ear' && !told ? '?' : (chord ?? struckNames(own));
+    return this.options.help === 'ear' && !told ? '?' : (chord ?? struckNames(own, true));
   }
   /** The next note is to be seen on the neck. */
   get shown() {

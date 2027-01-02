@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { tuning } from './music';
 import { layWorld, partsOf } from './rockerActor';
-import { boxOf, chordOf } from './rockerChords';
+import { boxOf, chordNames, chordOf } from './rockerChords';
+import type { RockerGame } from './rockerState';
 import { scoreGrid, type EarNote } from './soloEar';
 
 /** '577xxx': the low string first, as chord books write it. */
@@ -53,6 +54,21 @@ describe('chords of the jump game', () => {
     expect(boxOf(chordOf(stroke('577xxx'), 6)!.frets)).toEqual({ from: 5, rows: 3 });
     expect(boxOf([null, null, null, 9, 7, 5])).toEqual({ from: 5, rows: 5 });
     expect(boxOf([0, 0, null, null, null, null])).toEqual({ from: 1, rows: 3 });
+  });
+  it('names the chord it slides to, and the ramp leads there', () => {
+    const glide: EarNote['glide'] = [
+      [0, 0],
+      [0.3, 0],
+      [0.5, 2],
+    ];
+    const chord = stroke('577xxx', 0, 4, { glide });
+    chord.along = chord.along.map((voice) => ({ ...voice, glide }));
+    expect(chordNames(chord, 6)).toBe('A5→B5');
+    const solo = { strings: tuning, grid: scoreGrid([], undefined, 120) } as RockerGame['solo'];
+    const { platforms, rise } = layWorld({ notes: [chord], solo, gapBefore: () => null });
+    const [, one] = platforms;
+    expect(one.chord).toBe(true);
+    expect((one.y - one.slides![0].y) / rise).toBeCloseTo(2);
   });
   it('gives chords a stomp box at the height of their lowest note', () => {
     const grid = scoreGrid(
